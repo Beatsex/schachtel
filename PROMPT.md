@@ -13,18 +13,21 @@ Before planning, read median's README and examples (an MSP/signal object example
 
 ## M0 – Skeleton
 - Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-max).
-- schachtel~ external: 0 signal inlets, 2 signal outlets, messages `note <pitch> <vel>`, `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, one sine + ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform.
+- schachtel~ external: 0 signal inlets, 2 signal outlets, messages `note <pitch> <vel>`, `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform.
+- Voice structure from "Voice architecture" in CLAUDE.md: 3 osc slots (each a preallocated Engine, a plain sine for now) + sub osc + noise → mixer (level, pan, on/off per source; sources that are off are skipped).
 - Define the Engine trait from CLAUDE.md and the voice allocator in schachtel-engines.
 - scripts/build_mac.sh: build aarch64 + x86_64, lipo into a universal binary, package as schachtel~.mxo into device/externals/. scripts/build_win.ps1 for .mxe64.
 - device/schachtel.maxpat: midiin → midiparse → (route/prepend note) → schachtel~ → plugout~ 1 2, plus a live.dial "Gain" bound to the gain attribute. Tell me exactly how to save it as device/schachtel.amxd from Live (Max Instrument → open in Max → paste/replace → save).
 - GitHub Actions CI: fmt --check, clippy -D warnings, test for the DSP crates on Linux.
 
-## M1 – Wavetable engine
-- Built-in table generated in code (sine → saw → square morph) so it works without files; `wavetable <path>` message loads a WAV (2048-sample frames, up to 256) on a background thread and swaps it in with arc-swap.
-- Band-limited mipmaps per octave via realfft at load time.
-- Attributes: position (0–1), unison (1–8), detune, stereo width, fine, octave, ADSR. All smoothed in Rust.
-- Add a live.* object for each attribute to the patch with stable Long Names, ranges, units and "Automated and Stored".
-- Cubic Hermite interpolation, f64 phase.
+## M1 – Wavetable oscs + sub + noise
+- Wavetable engine in all 3 osc slots, each with its **own** table: `wavetable <osc 1-3> <path>` loads a WAV (2048-sample frames, up to 256) on a background thread and swaps it in with arc-swap. Slots loading the same file share one Arc. Built-in tables generated in code (sine → saw → square morph) so it works without files.
+- Band-limited mipmaps per octave via realfft at load time. Cubic Hermite interpolation, f64 phase.
+- Per-osc attributes: level, pan, octave, semi, fine, position (0–1), unison (1–8), detune, stereo width. Use an indexed form (e.g. `osc <n> <param> <value>` or attributes osc1_pos, osc2_pos, …) — pick what median supports cleanly and say why.
+- Sub osc: sine/triangle/square/saw (square/saw band-limited with PolyBLEP), -1/-2 octave from Osc 1's pitch, level, pan.
+- Noise: white (xorshift, no allocation), pink (Paul Kellet filter), brown (leaky integrator), tone tilt, stereo decorrelated option, level, pan.
+- Global: ADSR, gain. Everything smoothed in Rust.
+- Add a live.* object for every parameter to the patch with stable Long Names (`Osc1 Pos`, `Osc2 Level`, `Sub Shape`, `Noise Color`, …), ranges, units and "Automated and Stored". Lay the device out in sections: Osc 1 | Osc 2 | Osc 3 | Sub + Noise | Amp.
 
 ## Constraints
 - Every rule under "Real-time rules" in CLAUDE.md: no allocation, locks, file I/O or post() in perform. Prove it with an assert_no_alloc render test.
@@ -36,6 +39,10 @@ Before planning, read median's README and examples (an MSP/signal object example
 - Aliasing: saw at MIDI 108, 48 kHz; aliased energy ≥ 60 dB below the fundamental.
 - Voice stealing: 20 notes into 16 voices; no discontinuity above threshold (no click).
 - Morph: position 0 vs 1 differ; position sweep is continuous between blocks.
+- Osc independence: different tables in osc 1/2/3 produce different spectra; muting one removes only its contribution.
+- Sub: pitch is exactly 1 or 2 octaves below Osc 1 (FFT peak).
+- Noise: pink/brown spectra slope ≈ -3 / -6 dB per octave (±1 dB); output bounded, no DC buildup in brown.
+- CPU bench: 16 voices × 3 wavetable oscs, unison 4, + sub + noise at 48 kHz/128 — report the real number against the < 25 % target.
 
 ## Process
 1. Explore the repo and median.
@@ -65,6 +72,13 @@ Read CLAUDE.md. Implement M3, the granular engine: preallocated pool of 128 grai
 **M4 – Spectral**
 ```
 Read CLAUDE.md. Implement M4, the spectral engine: STFT (FFT 512–8192, default 2048/hop 512, Hann, correct OLA normalization), phase vocoder with identity phase locking. Features: time-stretch on the buffer~ source, pitch-shift, freeze, blur, bin shift, spectral tilt/filter. FFT size changes are prepared off the audio thread and swapped in. Check the Max docs for how an M4L device reports latency to Live in my Max version and implement it, or document the latency if it isn't possible. Tests: identity null < -90 dB, freeze holds a stable spectrum, +12 st moves the FFT peak by one octave. Plan first, then code, test, dsp-reviewer, commit, build.
+```
+
+For M2–M4: the new engine becomes selectable in **every** osc slot (`Osc1 Type` … `Osc3 Type` live.menu). Switching type swaps a preallocated engine instance — no allocation on the audio thread — with a short crossfade to avoid clicks.
+
+**M4b – Sync & FM**
+```
+Read CLAUDE.md. Implement M4b: hard sync of Osc 2 and Osc 3 to Osc 1 (band-limited reset, PolyBLEP-style correction) and phase modulation Osc 2 → Osc 1 (amount 0–1), wavetable engine only; the controls are disabled in the UI when the slot isn't wavetable. Tests: sync at high ratio stays below the aliasing threshold, FM amount 0 equals no FM bit-for-bit. Plan first, then code, test, dsp-reviewer, commit, build.
 ```
 
 **M5 / M6** — mod matrix + FX, then the device UI (jsui/live.scope~ displays), Live device presets and a frozen release `.amxd`: same pattern, scope from CLAUDE.md.

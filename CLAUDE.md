@@ -1,5 +1,5 @@
 # Project
-**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`) with four sound engines: **wavetable**, **granular**, **spectral** (FFT resynthesis) and **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
+**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**; every oscillator can run one of four engines: **wavetable**, **granular**, **spectral** (FFT resynthesis) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
 
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
@@ -29,7 +29,22 @@ assets/wavetables/    # factory tables (2048-sample frames)
 scripts/              # build_mac.sh (universal .mxo), build_win.ps1 (.mxe64)
 tests/                # offline render tests + golden files
 ```
-Every engine implements one trait (in `schachtel-engines`):
+# Voice architecture
+Each of the 16 voices has **5 sound sources** mixed into the filter/FX chain:
+
+| Source | What it is | Key params |
+|---|---|---|
+| **Osc 1, 2, 3** | Each slot picks an engine: **Wavetable** (default) / Granular / Spectral / Sampler | type, level, pan, octave (-3..+3), semi (±24), fine (±100 ct), engine params (wavetable: table, position, unison 1–8, detune, width, warp) |
+| **Sub osc** | Simple band-limited osc tracking **Osc 1's pitch** | shape (sine / triangle / square / saw), octave (-1 / -2), level, pan |
+| **Noise** | Noise generator | color (white / pink / brown), tone (tilt filter), stereo (mono/decorrelated), level, pan |
+
+- All three oscs are independent: each has its **own wavetable** (or sample/buffer for sampler/granular/spectral) and its own params. Osc slots that share the same source file share the read-only data (`Arc`), never copies.
+- Osc 2/3 can **sync** to Osc 1 (hard sync, band-limited via PolyBLEP-style correction on the reset) and Osc 1 can be **FM/PM** target of Osc 2 (wavetable engine only, amount 0–1). Later milestone; reserve the params now.
+- Mixer: per-source level (linear internally, dB in UI), pan, on/off. A source that is off or at level 0 is **not processed** (saves CPU).
+- Sub osc and noise are cheap DSP in `schachtel-dsp`, not full engines.
+- **CPU budget:** 16 voices × 3 oscs. Spectral is the expensive engine — when 2+ osc slots use Spectral, cap spectral voices (default 8) and document it. Measure with `criterion`: target < 25 % of one core at 48 kHz/128 samples with 16 voices of 3 wavetable oscs, unison 4.
+
+Every oscillator engine implements one trait (in `schachtel-engines`); each voice holds 3 slots of `Box<dyn Engine>` created at prepare time (switching engine type swaps a preallocated instance, never allocates on the audio thread):
 ```rust
 pub trait Engine {
     fn prepare(&mut self, sample_rate: f32, max_block: usize); // allocate here, never in perform
@@ -99,11 +114,12 @@ Inside the `perform64` routine and everything it calls:
 Explore → Plan → Code → Commit. One engine or feature per commit series. Commit messages in imperative mood (`Add granular grain scheduler`). Commit `schachtel.maxpat` alongside `.amxd` changes so patch diffs are readable.
 
 # Status & open items
-- [ ] M0: workspace, median `schachtel~` skeleton (sine voices, note messages), minimal `.amxd` (midiin → external → plugout~, gain dial), build scripts, CI for DSP crates
-- [ ] M1: wavetable engine with mipmaps + frame morph, live.* params
+- [ ] M0: workspace, median `schachtel~` skeleton (voice with 3 osc slots + sub + noise + mixer, sine in each slot), note messages, minimal `.amxd`, build scripts, CI for DSP crates
+- [ ] M1: wavetable engine (mipmaps, frame morph, unison) in all 3 osc slots, each with its own table; sub osc shapes; noise colors; mixer live.* params
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`
 - [ ] M3: granular engine (sample + wavetable source)
 - [ ] M4: spectral engine (STFT resynth, freeze, stretch, shift) + latency handling
+- [ ] M4b: osc sync (2/3 → 1) and FM (2 → 1)
 - [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
 - [ ] M6: device UI polish (wavetable/spectrum display via `jsui` or `live.scope~`), presets via Live's device presets, frozen release build
 - [ ] Later: MPE, Push 3 parameter banks, wavetable import from audio
