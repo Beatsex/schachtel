@@ -1,65 +1,65 @@
 # Kickoff prompt for Claude Code
 
-Paste this into Claude Code in this repo **on your Mac/PC** (with Max/Live installed) — the external can't be built in a Linux cloud container. Start in **plan mode** (Shift+Tab twice) and approve the plan before any code is written.
+**The plugin (CLAP/VST3/AU + standalone) is the main product; the Max for Live device is the "Live edition", built later on the same core (L-track).**
+M0/M1 run fine in a Linux cloud session (CLAP + `clap-validator` build there); VST3/AU bundles for macOS and DAW tests happen on your Mac/PC. Start in **plan mode** (Shift+Tab twice) and approve the plan before any code is written.
 
 ---
 
 ```
-Read CLAUDE.md first; it is the source of truth for stack, layout, Max for Live architecture, real-time rules, performance rules and the definition of done.
+Read CLAUDE.md first; it is the source of truth for stack, layout, hosts & formats, real-time rules, performance rules and the definition of done.
 
-Goal: build "schachtel", a polyphonic, MPE-capable Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Each voice: 3 oscs + sub osc + noise, cross-modulated by FM/PM/AM and spectral modulation; each osc runs one of five engines: wavetable, granular, spectral, stretch (PaulStretch-style), sampler. CPU must be as low as possible — follow the "Performance" section from the first line of code, not as a later cleanup. Work milestone by milestone (see "Status & open items" in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
+Goal: build "schachtel", a polyphonic, MPE-capable software synthesizer in Rust. Main product: a CLAP plugin (VST3 and AU produced from it with clap-wrapper later) plus a standalone app, all thin front ends over schachtel-core. A Max for Live edition comes later on the same core. Each voice: 3 oscs + sub osc + noise, cross-modulated by FM/PM/AM and spectral modulation; each osc runs one of five engines: wavetable, granular, spectral, stretch (PaulStretch-style), sampler. CPU must be as low as possible — follow the "Performance" section from the first line of code. Work milestone by milestone ("Status & open items" in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
 
-Before planning, read median's README and examples (an MSP/signal object example in particular) so the external structure, dsp64/perform setup, attributes and packaging follow how median actually works. Don't invent median APIs; if something isn't supported, say so and propose a workaround.
+Before planning, read nih-plug's README and its synth examples so the plugin structure, parameters, MIDI/note events and standalone setup follow how nih-plug actually works. Do NOT enable nih-plug's VST3 export unless you verify its VST3 bindings are no longer GPL — say what you found.
 
-## M0 – Skeleton
-- Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-core, schachtel-max). schachtel-core holds the Synth API, the parameter registry and the Patch type from the start — schachtel-max is only an adapter over it (schachtel must also ship as a plugin and standalone app; see CLAUDE.md "Hosts & formats"). Release profile from "Performance" (lto fat, codegen-units 1, debug symbols, panic unwind).
-- schachtel~ external: 0 signal inlets, 2 signal outlets, raw MIDI input (`midi <status> <d1> <d2>`; parsed in Rust, channel kept on every event so M1c can add MPE without restructuring), `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform. Early-out when no voice is active.
-- Voice structure from "Voice architecture": 3 osc slots as `enum OscEngine` (static dispatch, a plain table sine for now) + sub osc + noise → mixer (level, pan, on/off; disabled sources skipped). Control-rate (32 samples) modulation plumbing with linear ramps.
-- Engine trait (with the `pm: Option<&[f32]>` input) and voice allocator in schachtel-engines.
-- criterion bench harness with the budget rows from "Performance" (rows for engines that don't exist yet are added later).
-- scripts/build_mac.sh: aarch64 (target-cpu=apple-m1) + x86_64 (x86-64-v2), lipo into a universal binary, package as schachtel~.mxo into device/externals/. scripts/build_win.ps1 for .mxe64.
-- device/schachtel.maxpat: midiin → (bytes to `midi` lists) → schachtel~ → plugout~ 1 2, plus a live.dial "Gain". Tell me exactly how to save it as device/schachtel.amxd from Live.
-- GitHub Actions CI: fmt --check, clippy -D warnings, test for the DSP crates on Linux.
+## M0 – Core + CLAP plugin skeleton
+- Cargo workspace: schachtel-dsp, schachtel-engines, schachtel-core, schachtel-plugin, schachtel-render, xtask (nih-plug bundler), tools/gen-params. Release profile from "Performance" (lto fat, codegen-units 1, debug symbols, panic unwind).
+- schachtel-core: Synth API (prepare / note & MIDI events with sample offsets / param changes / process), the parameter registry (stable IDs, names, ranges, units, defaults, smoothing, short names), the Patch type + .schachtel JSON, a clock/transport trait. Raw MIDI parsed in Rust with the channel kept on every event (MPE later without restructuring).
+- 16 voices, ADSR, oldest-note stealing with 2 ms fade, early-out when idle. Voice structure from "Voice architecture": 3 osc slots as `enum OscEngine` (table sine for now) + sub + noise → mixer. 32-sample control-rate plumbing. Engine trait (with `pm: Option<&[f32]>`) + voice allocator in schachtel-engines.
+- schachtel-plugin (nih-plug): CLAP + standalone targets; parameters generated from the registry; MIDI in; host transport → core clock; state = serialized Patch; master gain param.
+- schachtel-render: render a Patch + note list to WAV offline (used by the golden tests).
+- criterion bench harness with the budget rows from "Performance".
+- GitHub Actions CI on Linux: fmt --check, clippy -D warnings, tests, build the CLAP, run clap-validator.
 
 ## M1 – Wavetable oscs + sub + noise
-- Wavetable engine in all 3 osc slots, each with its own table: `wavetable <osc 1-3> <path>` loads a WAV (2048-sample frames, up to 256) on a background thread, swapped in with arc-swap. Slots loading the same file share one Arc. Built-in tables generated in code (sine → saw → square morph).
-- Band-limited mipmaps per octave via realfft at load time; guard samples per frame (no wrap branch). Cubic Hermite (Quality Normal/High) or linear (Eco), f64 phase.
-- Unison in SIMD lanes (`wide` crate, structure-of-arrays).
-- Per-osc params: level, pan, octave, semi, fine, position, unison (1–8), detune, width. Indexed form (`osc <n> <param> <value>` or osc1_pos, …) — pick what median supports cleanly and say why.
-- Sub osc: sine/triangle/square/saw (PolyBLEP), -1/-2 oct from Osc 1, level, pan. Noise: white (xorshift), pink (Paul Kellet), brown (leaky integrator), tone tilt, stereo option, level, pan.
-- Global: ADSR, gain, Quality (Eco/Normal/High).
-- live.* object for every parameter with stable Long Names (`Osc1 Pos`, `Osc2 Level`, `Sub Shape`, `Noise Color`, `Quality`, …). Device sections: Osc 1 | Osc 2 | Osc 3 | Sub + Noise | Amp.
+- Wavetable engine in all 3 osc slots, each with its own table, loaded from WAV on a background thread (file dialog/drag-and-drop arrives with the editor; for now a param-free "load table" API + tests), swapped in with arc-swap; slots loading the same file share one Arc. Built-in tables generated in code (sine → saw → square morph).
+- Band-limited mipmaps per octave via realfft at load time; guard samples per frame. Cubic Hermite (Normal/High) or linear (Eco), f64 phase. Unison in SIMD lanes (`wide`).
+- Per-osc params: level, pan, octave, semi, fine, position, unison, detune, width. Sub: sine/tri/square/saw (PolyBLEP), -1/-2 oct, level, pan. Noise: white/pink/brown, tone tilt, stereo, level, pan. Global: ADSR, gain, Quality.
+- All parameters registered in schachtel-core with stable IDs (`osc1_pos`, `osc2_level`, `sub_shape`, `noise_color`, `quality`, …); nih-plug's generic editor is fine until the web editor (P3).
 
 ## Constraints
-- Every rule under "Real-time rules": no allocation, locks, file I/O or post() in perform. Prove it with an assert_no_alloc render test.
+- Every rule under "Real-time rules": no allocation, locks, file I/O or logging in process(). Prove it with an assert_no_alloc render test.
 - Every rule under "Performance": no per-sample dispatch, no transcendental math per sample, skip silent work.
-- schachtel-dsp and schachtel-engines must not depend on median.
+- schachtel-dsp, schachtel-engines and schachtel-core must not depend on nih-plug or median.
 - No silent placeholder paths: the engine menu only offers engines that work.
 
 ## Tests
-- Offline render: C3–C6 chord, 1 s; no NaN/Inf, peak < 0 dBFS.
+- Offline render (via schachtel-render): C3–C6 chord, 1 s; no NaN/Inf, peak < 0 dBFS; golden file with tolerance.
 - Aliasing: saw at MIDI 108, 48 kHz; aliased energy ≥ 60 dB below the fundamental.
 - Voice stealing: 20 notes into 16 voices; no click at the steal point.
 - Morph: position 0 vs 1 differ; position sweep continuous between blocks.
 - Osc independence; sub exactly -1/-2 oct; pink/brown slopes ≈ -3/-6 dB/oct, no DC buildup.
-- Benches: report real numbers for the wavetable budget rows (unison 1 < 5 %, unison 4 < 12 %) and idle ≈ 0 %. If a target is missed, profile (flamegraph/Instruments), say where the time goes and fix it before moving on.
+- Plugin: clap-validator passes; state save/load round-trips the Patch; the same Patch renders bit-identically through the plugin's process loop and schachtel-render.
+- Benches: real numbers for the wavetable budget rows (unison 1 < 5 %, unison 4 < 12 %) and idle ≈ 0 %. If a target is missed, profile, say where the time goes and fix it before moving on.
 
 ## Process
-1. Explore the repo and median.
-2. Plan: files, crates, dependency versions, build order. Wait for my approval.
-3. Code M0 → build + test + clippy + bench → commit.
-4. Code M1 → build + test + clippy + bench → dsp-reviewer subagent on the diff → fix → commit.
-5. Run the build script and give me the exact steps to load the device in Live.
+1. Explore the repo and nih-plug.
+2. Plan: files, crates, dependency versions (check licenses), build order. Wait for my approval.
+3. Code M0 → build + test + clippy + clap-validator + bench → commit.
+4. Code M1 → same → dsp-reviewer subagent on the diff → fix → commit.
+5. Bundle the CLAP and the standalone; give me the exact steps to load it in Bitwig/Reaper (CLAP) on my machine.
 6. Update "Status & open items" in CLAUDE.md.
 
-Report at the end: what works, real test and bench output, what you skipped and why, and what I should check in Live (Max Console, CPU meter with 4 instances, automation, save/reload).
+Report at the end: what works, real test/bench/validator output, what you skipped and why, and what I should listen and look for in the DAW.
 ```
 
 ---
 
 ## Follow-up prompts (one per session)
 
-Every follow-up ends with: **plan first → code → test → bench (before/after numbers) → dsp-reviewer → commit → build.** From M2 on, each new engine is selectable in **every** osc slot (`Osc1 Type` … `Osc3 Type` live.menu); switching swaps a preallocated instance with a short crossfade, never allocating on the audio thread.
+Every follow-up ends with: **plan first → code → test → bench (before/after numbers) → dsp-reviewer → commit → build + clap-validator.** From M2 on, each new engine is selectable in **every** osc slot (`osc1_type` … `osc3_type`); switching swaps a preallocated instance with a short crossfade, never allocating on the audio thread.
+
+**Plugin-first reading of the prompts below:** "live.* params" means registry parameters (host parameters in the plugin). Max-specific steps — `buffer~`/`live.drop`, `defer_low`, Max docs checks, `plugsync~`, M4L latency — belong to the **L-track** (Live edition); in the plugin the equivalents are: file dialog / drag-and-drop onto the editor + core sample loader, editor viz frames, host transport, host latency reporting.
 
 **M1c – MPE**
 ```
@@ -134,14 +134,12 @@ Read CLAUDE.md, section "Performance". Run every criterion bench and profile the
 
 **U0 – Spike (do this before any real UI work)**
 ```
-Read CLAUDE.md and docs/UI_UX.md. Build a throwaway spike to settle the open tech decisions in §10:
-1. A floating window opened from the M4L device (pcontrol/thispatcher) containing jweb with a minimal page; bridge.js translating Max messages ⇄ JSON via the window.max API.
-2. Round trip: a slider in the page → live.dial → schachtel~ → audible change → value back to the page with `set`. Measure latency. Check: automation recording in Live, Live undo, saving/reloading the set.
-3. One v8ui display in the strip fed by schachtel~ viz data (decimated spectrum, 128 points, 30 Hz via defer_low, only while visible).
-4. A pattr blob parameter storing a file path: survives set save/reload and .adv preset save/load.
-5. Measure main-thread / web-view CPU: editor closed, open idle, open with 30 fps viz. Same display in v8ui vs. jweb.
-6. Find out which Max version is bundled with my Live version, and whether v8ui is available.
-Report the numbers and a recommendation for each decision in docs/UI_UX.md §10. Don't build production UI yet. Ask me to decide, then record the decisions in docs/UI_UX.md.
+Read CLAUDE.md and docs/UI_UX.md. The plugin is the main product, so spike the plugin editor first (the M4L jweb/v8ui spike moves to the L-track):
+1. Embed a minimal ui/ page in the CLAP plugin + standalone via a webview (compare wry vs. a maintained nih-plug webview integration: maintenance, license, macOS/Windows/Linux support, HiDPI, keyboard focus in hosts).
+2. Round trip: a slider in the page → host parameter (begin/perform/end gesture) → audible change → value back to the page. Measure latency. Check automation recording, host undo and project save/reload in Bitwig and Reaper (CLAP), later Logic/Live (AU/VST3).
+3. A viz stream from the core (decimated spectrum, 128 points, 30 Hz, only while the window is open) into a canvas.
+4. Measure CPU of the editor: closed, open idle, open with 30 fps viz.
+Report the numbers and a recommendation in docs/UI_UX.md §10. Don't build production UI yet. Ask me to decide, then record the decisions.
 ```
 
 **U1 – Design**
@@ -151,12 +149,11 @@ Read docs/UI_UX.md. Produce the design system and wireframes: tokens JSON (gener
 
 **U2 – U7** — one session each, scope and exit criteria from docs/UI_UX.md §7. Every UI session: read docs/UI_UX.md → plan → build against the mock bridge first → wire to the real device → Playwright + Live checks from §8 → measure the UI budget from §6 → commit.
 
-## Plugin & standalone track (CLAUDE.md "Hosts & formats") — start P0 right after M0
+## Plugin & standalone track (CLAUDE.md "Hosts & formats")
 
-**P0 – Core + CLAP plugin skeleton** (runs in the Linux container too)
-```
-Read CLAUDE.md "Hosts & formats" and "Targets & platforms". Make sure every audible behaviour lives in schachtel-core. Add schachtel-plugin (nih-plug): CLAP + standalone targets, parameters generated from the core registry (tools/gen-params also regenerates the M4L live.* specs — one source of truth), MIDI + MPE input, host transport → core clock, state = serialized Patch. Do NOT enable nih-plug's VST3 export unless you verify its bindings are no longer GPL (say what you found). CI: build the CLAP on Linux and run clap-validator. Tests: a .schachtel preset renders bit-identically through the core, the plugin (offline process loop) and schachtel-render. Pick nih-plug standalone vs clap-wrapper standalone and justify.
-```
+**P0** — merged into the kickoff's M0 (core + CLAP + standalone + clap-validator CI). In M0, also pick nih-plug standalone vs. clap-wrapper standalone and justify.
+
+**P1 should follow M1 early**, so VST3/AU users (Logic, Cubase, FL, Live) can test from the first sounds on.
 
 **P1 – VST3 + AU via clap-wrapper**
 ```
@@ -181,6 +178,25 @@ CLAP polyphonic note expressions and polyphonic modulation mapped to the core's 
 **P5 – Release builds**
 ```
 Codesign + notarize all macOS artifacts (external, .clap, .vst3, .component, app), optional Windows signing, installers (pkg / zip), secrets only from the environment. Run the host matrix from CLAUDE.md "6c" with me and record results in docs/HOSTS.md.
+```
+
+## Live edition track (L-track: Max for Live device on the same core — after the plugin has M1–M5)
+
+Run these on your Mac/PC with Max/Live installed (the Max external can't be built in a Linux container).
+
+**L0 – schachtel~ external + minimal device**
+```
+Read CLAUDE.md "Max / Max for Live architecture" and "Hosts & formats". Read median's README and examples first (MSP object, dsp64/perform, attributes, packaging); don't invent median APIs. Build schachtel-max as a thin adapter over schachtel-core: 0 signal inlets, 2 signal outlets, raw MIDI (`midi <status> <d1> <d2>`), params from the registry as attributes/messages, events via rtrb into perform. scripts/build_mac.sh (aarch64 apple-m1 + x86_64 v2, lipo, .mxo into device/externals/) and build_win.ps1 (.mxe64). tools/gen-params generates the live.* objects into device/schachtel.maxpat (midiin → schachtel~ → plugout~ 1 2). Tell me exactly how to save it as device/schachtel.amxd from Live. Test: the same .schachtel preset renders identically through schachtel-render and the external (record in Live, compare).
+```
+
+**L1 – Live integration**
+```
+Make the device MPE-enabled (find the setting in the Max docs and cite it), plugsync~/transport → core clock, live.drop → buffer~ ---schachtel_src as a core sample source, M4L latency reporting (verify in Max docs), pattr blob holding the .schachtel Patch so Live .adv presets work, Push banks (live.banks), Info View annotations. Test Live 12 tuning systems via ±48 MPE bend.
+```
+
+**L2 – Device strip + jweb editor**
+```
+Read docs/UI_UX.md. The 169 px strip (live.* + v8ui visuals) and the shared ui/ editor in a jweb window via the Max bridge adapter (bridge.js ⇄ ui/src/protocol.ts). Freeze the release device.
 ```
 
 ## Sound-design depth (CLAUDE.md "Sound-design feature set")

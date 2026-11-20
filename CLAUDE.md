@@ -1,10 +1,11 @@
 # Project
 **schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, fully playable with **MPE**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**.
 
-**schachtel ships in three front ends over one shared core** (see "Hosts & formats"):
-1. **Max for Live device** (`.amxd`) — deepest Live integration (device strip, Live tuning, Push, `live.*` automation).
-2. **Plugin** — **CLAP**, **VST3**, **AU (v2)** for every other DAW (Bitwig, Reaper, Logic, Cubase, FL Studio, Studio One, …) and for Live without Max for Live.
-3. **Standalone app** (macOS, Windows, Linux) with audio/MIDI device selection.
+**The plugin is the main product.** schachtel ships as front ends over one shared core (see "Hosts & formats"), built in this order:
+1. **Plugin (main)** — **CLAP**, **VST3**, **AU (v2)** for every DAW (Bitwig, Reaper, Logic, Cubase, FL Studio, Studio One, Live, …).
+2. **Standalone app** (macOS, Windows, Linux) with audio/MIDI device selection — same build as the plugin.
+3. **Live edition (later)** — Max for Live device (`.amxd`) on the same core for the deepest Live integration (device strip, Live tuning, Push, `live.*` automation).
+Where this file describes Max-specific mechanisms (`live.*`, `buffer~`, `defer_low`, `plugsync~`), they apply to the Live edition; the plugin uses the equivalents in the "Hosts & formats" table.
 Same sound, same presets (`.schachtel`), same editor UI everywhere. Goal: a clean, real-time-safe instrument that sounds good in any host.
 
 # Stack
@@ -324,15 +325,17 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 6. External builds on macOS (and Windows if targeted) and loads in Max without errors in the Max Console.
 6b. Plugin: `clap-validator` passes on the CLAP; pluginval (VST3/AU) passes at strictness 5+; `auval -v aumu` passes on macOS; state save/reload round-trips the full Patch; parameter automation sample-accurate; a `.schachtel` preset saved in one front end loads identically (bit-identical render via `schachtel-render`) in the others.
 6c. Host matrix before release: Bitwig (CLAP), Reaper (CLAP/VST3), Logic (AU), Cubase (VST3), FL Studio (VST3), Live (VST3/AU **and** M4L), standalone on all three OSes.
-7. **Final check: load `schachtel.amxd` in Ableton Live and play it.** Not done until: no clicks on note on/off, no CPU spikes in Live's CPU meter, every `live.*` parameter automates, state reloads after saving and reopening the Live set, two instances on two tracks don't share buffers.
+7. **Final check: load the plugin in a DAW and play it** (CLAP in Bitwig or Reaper; VST3/AU once P1 exists). Not done until: no clicks on note on/off, no CPU spikes in the DAW's meter, every parameter automates, state reloads after saving and reopening the project, two instances don't share sample/table buffers. For Live-edition work (L-track) the same check applies to `schachtel.amxd` in Live.
 - Before committing audio code, run the `dsp-reviewer` subagent on the diff.
 
 # Workflow
 Explore → Plan → Code → Commit. One engine or feature per commit series. Commit messages in imperative mood (`Add granular grain scheduler`). Commit `schachtel.maxpat` alongside `.amxd` changes so patch diffs are readable.
 
 # Status & open items
-- [ ] P-track (plugin & standalone; P0 right after M0 so both front ends grow together): P0 `schachtel-core` + param registry + CLAP plugin skeleton + clap-validator in CI → P1 VST3/AU via clap-wrapper → P2 standalone (audio/MIDI devices) → P3 web editor in the plugin/app webview (same `ui/` code, second bridge adapter) → P4 host extras (CLAP note expressions/poly-mod, Scala/MTS-ESP, host transport) → P5 signing/notarization + host matrix test
-- [ ] M0: workspace, median `schachtel~` skeleton (voice with 3 osc slots + sub + noise + mixer, sine in each slot), note messages, minimal `.amxd`, build scripts, CI for DSP crates
+**Order: plugin first.** M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track (Live edition) → M6.
+- [ ] M0: workspace, `schachtel-core` (Synth API, param registry, Patch), voice with 3 osc slots + sub + noise + mixer (sine in each slot), CLAP plugin + standalone skeleton (nih-plug), `schachtel-render`, CI on Linux incl. clap-validator
+- [ ] P-track (plugin & standalone): P1 VST3/AU via clap-wrapper (right after M1) → P2 standalone polish (audio/MIDI devices, internal clock) → P3 web editor in the plugin/app webview → P4 host extras (CLAP note expressions/poly-mod, Scala/MTS-ESP, latency) → P5 signing/notarization + host matrix test
+- [ ] L-track (Live edition, after M5): L0 `schachtel~` external (median) + generated `.maxpat` → L1 Live integration (MPE-enabled device, plugsync~, live.drop/buffer~, pattr Patch, Push banks, Live tuning) → L2 device strip + jweb editor + frozen device
 - [ ] M1: wavetable engine (mipmaps, frame morph, unison) in all 3 osc slots, each with its own table; sub osc shapes; noise colors; mixer live.* params
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`
 - [ ] M3: granular engine (sample + wavetable source)
