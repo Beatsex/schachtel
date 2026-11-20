@@ -207,6 +207,15 @@ Read CLAUDE.md "Preset import". In schachtel-import: WAV wavetable reader (8/16/
 Read CLAUDE.md "Preset import" and docs/formats/vital.md. Implement the Vital importer: parse JSON, decode embedded wavetables to WAV in the Imported folder, map oscillators (wavetable position/unison/detune/warp-like modes → our warps), filters (types → nearest, cutoff/res units), envelopes, LFOs (shapes as points → our drawable LFO), mod matrix (sources/targets/amounts/curves), macros, FX — via maps/vital.toml with unit-tested conversions. Produce the ImportReport. Apply the patch through live.* params as one batch. Tests per "4h"; then ask me to A/B 10 of my own Vital presets against the imports and note the differences in docs/formats/vital.md.
 ```
 
+**I3 – Serum 2 presets** (format already verified — docs/formats/serum2.md)
+```
+Read CLAUDE.md "Preset import" and docs/formats/serum2.md. In schachtel-import (crates `zstd`, `ciborium`, `serde_json`, `md5`): parse the XferJson container (magic, u64 JSON length, header, u32 size, u32 kind, zstd → CBOR), verify the MD5 hash (warn on mismatch). Then:
+1. Ask me to save in Serum 2: an init preset, and one preset per mod source routed to one fixed destination (Env 1–4, LFO 1–10, Macro 1–8, velocity, note, aftertouch, mod wheel, MPE dims) plus a few presets changing one unit-bearing param each (attack 10 ms vs 1 s, cutoff 100 Hz vs 10 kHz, table pos first/last frame). They go in tests/fixtures/private/ (git-ignored). Diff them to build the defaults table, the source-ID table and unit conversions; document in docs/formats/serum2.md.
+2. maps/serum2.toml: oscillators (WT path via a "Serum tables folder" setting, table pos, warp menu → our warps, unison/stack/detune), sub, noise (sample → our noise + report), voice filter types, envs, LFOs (curveData points/curves → our drawable LFO; Lorenz/Rossler → our chaos), macros, mod slots (named destinations), FX rack types → our modules, MPE settings.
+3. ImportReport for everything else (LFO 5–10, clips, unsupported FX).
+Tests per "4h" with synthetic containers built in the test (no Serum files in the repo); fuzz the container parser. Then A/B 10 of my presets.
+```
+
 **I5 – Import UI**
 ```
 Read docs/UI_UX.md §3.7. BROWSE tab: "Import…" button + drop zone (files and folders, batch), per-file progress, ImportReport view (mapped / approximated / dropped, filterable), "Save as schachtel preset", and an "Imported" category with the source format as a tag. Nothing blocks the UI; parsing runs off the main thread.

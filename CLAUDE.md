@@ -130,7 +130,7 @@ Users can open presets from other synths and get the closest schachtel patch plu
 | **Vital** `.vital` | JSON text, wavetables embedded as encoded sample data | High — similar architecture (3 wavetable oscs, sampler, 2 filters, envelopes, LFOs, matrix, macros, FX) |
 | **Wavetables** — Serum-style `.wav` (`clm ` chunk with frame size), Vital wavetable exports, plain WAV | WAV | Exact |
 | **Serum 1** `.fxp` | VST2 preset chunk with Serum's own opaque data | Unknown until I0; medium–high if decodable |
-| **Serum 2** preset files | Proprietary, new format | Unknown until I0 |
+| **Serum 2** `.SerumPreset` | **Verified:** `XferJson` + JSON header + zstd-compressed **CBOR** with named parameters; not encrypted; wavetables referenced by path into the user's Serum folder. See `docs/formats/serum2.md` | High for oscs/env/LFO shapes/matrix/macros; needs a defaults table + mod-source ID table (black-box) |
 | **Phase Plant** `.phaseplant` | Proprietary | Unknown until I0; low–medium (modular, unlimited generators/modulators → lossy) |
 
 ## Rules (legal + ethics — non-negotiable)
