@@ -1,9 +1,18 @@
 # Project
-**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, fully playable with **MPE**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
+**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, fully playable with **MPE**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**.
+
+**The plugin is the main product.** schachtel ships as front ends over one shared core (see "Hosts & formats"), built in this order:
+1. **Plugin (main)** — **CLAP**, **VST3**, **AU (v2)** for every DAW (Bitwig, Reaper, Logic, Cubase, FL Studio, Studio One, Live, …).
+2. **Standalone app** (macOS, Windows, Linux) with audio/MIDI device selection — same build as the plugin.
+3. **Live edition (later)** — Max for Live device (`.amxd`) on the same core for the deepest Live integration (device strip, Live tuning, Push, `live.*` automation).
+Where this file describes Max-specific mechanisms (`live.*`, `buffer~`, `defer_low`, `plugsync~`), they apply to the Live edition; the plugin uses the equivalents in the "Hosts & formats" table.
+Same sound, same presets (`.schachtel`), same editor UI everywhere. Goal: a clean, real-time-safe instrument that sounds good in any host.
 
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
 - Max external in Rust: [`median`](https://github.com/Cycling74/median) (Cycling '74's Rust wrappers for the Max SDK), crate type `cdylib`
+- Plugin + standalone: [`nih-plug`](https://github.com/robbert-vdh/nih-plug) (ISC) for CLAP + standalone; [`clap-wrapper`](https://github.com/free-audio/clap-wrapper) for VST3/AUv2; validation with `clap-validator`, `pluginval`, `auval`
+- Webview for the editor in plugin/standalone: `wry` (or a maintained nih-plug webview integration — evaluate in P3)
 - Max 8.6+/Max 9 bundled with Live 12 Suite (or Live Standard + M4L)
 - FFT: `realfft` / `rustfft` (plans and buffers created once, never on the audio thread)
 - Wavetable file loading: `hound` (WAV); samples come from Max `buffer~`
@@ -11,30 +20,59 @@
 - Tests/benches: `cargo test`, `criterion`, `approx`, `assert_no_alloc`
 
 # Targets & platforms
-- macOS: `.mxo` bundle, universal (`aarch64-apple-darwin` + `x86_64-apple-darwin`, merged with `lipo`)
-- Windows: `.mxe64` (the `cdylib` `.dll` renamed)
-- The cloud/Linux container **cannot build or load the external**. There: build and test the pure DSP crates only. The external is built and tested on the user's Mac/PC with Live.
+- **Max external:** macOS `.mxo` (universal `aarch64` + `x86_64` via `lipo`), Windows `.mxe64`.
+- **Plugins:** `.clap` (nih-plug, ISC) on macOS/Windows/Linux; **VST3** and **AUv2** produced from the CLAP with **clap-wrapper** (free-audio; MIT/Apache SDKs — VST3 SDK is MIT since v3.8, Oct 2025). Do **not** use nih-plug's own VST3 export unless its bindings are confirmed non-GPL at that time (it historically used GPLv3 `vst3-sys`, which would force schachtel to be GPL). AU needs macOS; AUv3 later if wanted.
+- **Standalone:** macOS app, Windows exe, Linux binary (nih-plug standalone or clap-wrapper's standalone — pick in P0 and say why).
+- **The Linux container** can build and test the DSP crates, `schachtel-render`, the web editor, and the **CLAP plugin incl. `clap-validator`**. It cannot build/load the Max external, VST3/AU bundles for Mac, or run Live — those are built and tested on the user's Mac/PC.
+- **Signing:** macOS builds (external, plugins, app) need codesigning + notarization for distribution; Windows optional signing. Script it in `scripts/`, secrets never in the repo.
 
 # Layout
 ```
 crates/
-  schachtel-dsp/      # pure DSP, no Max deps: oscillators, filters, envelopes, LFOs, windows, interpolation
+  schachtel-dsp/      # pure DSP, no host deps: oscillators, filters, envelopes, LFOs, windows, interpolation
   schachtel-engines/  # wavetable, granular, spectral, sampler engines + voice allocator
-  schachtel-max/      # median wrapper -> schachtel~ external: inlets/messages, attributes, buffer~ access
+  schachtel-core/     # host-agnostic synth: Synth struct (process/note/param API), PARAM REGISTRY (ids, names, ranges, units,
+                      #   smoothing, Push/short names), Patch + .schachtel preset format, transport/clock trait, sample-source trait
+  schachtel-max/      # median wrapper -> schachtel~ external (thin adapter over schachtel-core)
+  schachtel-plugin/   # nih-plug CLAP plugin + standalone (thin adapter over schachtel-core); clap-wrapper config for VST3/AU
+  schachtel-render/   # offline render CLI (tests, previews, loudness, sound matching)
+tools/gen-params/     # generates live.* specs for the .maxpat AND plugin param declarations from the registry
+  schachtel-import/   # preset/wavetable importers (Vital, Serum, Phase Plant, WAV tables) -> Patch + ImportReport
+docs/formats/         # our own notes on third-party file formats (no copied code)
 device/
   schachtel.amxd      # the Max for Live instrument device (edited in Max from Live)
   schachtel.maxpat    # same patch as plain JSON for readable diffs
   externals/          # built schachtel~.mxo / .mxe64 copied here so the device finds them
 assets/wavetables/    # factory tables (2048-sample frames)
+device/ui/            # v8ui/jsui strip visuals, bridge.js, built editor.html (single file)
+ui/                   # web editor source: TypeScript + Vite + Svelte 5, WebGL2; mock bridge for browser dev
+docs/UI_UX.md         # UI/UX plan — source of truth for everything UI
 scripts/              # build_mac.sh (universal .mxo), build_win.ps1 (.mxe64)
 tests/                # offline render tests + golden files
 ```
+# Hosts & formats (one core, three front ends)
+- **`schachtel-core` owns everything audible and every parameter.** Front ends are thin adapters: they translate host events (MIDI/MPE/CLAP note expressions, parameter changes, transport, sample loading) into core calls and nothing else. A feature implemented in a front end instead of the core is a bug.
+- **One parameter registry** (`schachtel-core::params`): stable string IDs, display names, ranges, units, default, smoothing time, automatable flag, Push/short name. `tools/gen-params` generates the M4L `live.*` objects and the plugin's parameter list from it. **IDs never change once released** (automation + presets in every host depend on them). Plugin parameter count: keep automatable set focused, as in M4L.
+- **Presets:** `.schachtel` = JSON `Patch` (params by ID + blobs: LFO shapes, routes, wavetables by path or embedded, sample paths) + metadata. Same file loads in M4L, plugin and standalone. M4L additionally keeps Live `.adv` presets working (the `.schachtel` blob lives in a `pattr`). Plugin host state = the same `Patch` serialized.
+- **Host differences, handled in the adapters:**
+  | Concern | Max for Live | Plugin (CLAP/VST3/AU) | Standalone |
+  |---|---|---|---|
+  | Parameters/automation | `live.*` objects | host parameters (CLAP param events with sample offsets; VST3/AU via clap-wrapper) | internal only (MIDI learn) |
+  | Tempo / beat position | `plugsync~`/`transport` → core clock | host transport info per block | internal clock (tempo field) + optional Ableton Link (EXPLORE) |
+  | MPE / expression | MIDI per channel | MIDI MPE; **CLAP polyphonic note expressions + polyphonic modulation** mapped to the same per-voice sources | MIDI MPE from device |
+  | Microtuning | Live 12 tuning via ±48 MPE bend | **Scala `.scl`/`.kbm` loading + MTS-ESP client** (moved to NEXT) | same as plugin |
+  | Samples / wavetables | `live.drop` → `buffer~` | file dialog / drag-and-drop onto the editor → core sample loader (WAV/AIFF/FLAC via symphonia) | same as plugin |
+  | Latency (spectral) | M4L mechanism (verify) | report to host (`set_latency_samples`) | n/a |
+  | Editor | device strip + `jweb` editor window | same web editor in a webview (e.g. `wry` / nih-plug webview integration) | same web editor in the app window |
+- **Real-time rules and Performance budgets apply identically** in all front ends; benches run on the core, so numbers are host-independent.
+- **The sampler/granular/stretch "source" is a trait** in core: M4L implements it over a locked `buffer~`, plugin/standalone over an owned `Arc<[f32]>` swapped via `arc-swap`.
+
 # Voice architecture
 Each of the 16 voices has **5 sound sources** mixed into the filter/FX chain:
 
 | Source | What it is | Key params |
 |---|---|---|
-| **Osc 1, 2, 3** | Each slot picks an engine: **Wavetable** (default) / Granular / Spectral / Stretch / Sampler | type, level, pan, octave (-3..+3), semi (±24), fine (±100 ct), engine params (wavetable: table, position, unison 1–8, detune, width, warp) |
+| **Osc 1, 2, 3** | Each slot picks an engine: **Wavetable** (default) / Granular / Spectral / Stretch / Sampler | type, level, pan, octave (-3..+3), semi (±24), fine (±100 ct), phase + random phase, keytrack on/off, filter routing (F1 / F2 / both / direct), engine params (wavetable: table, position, unison 1–16, detune, blend, width, stack, 2 warp slots) |
 | **Sub osc** | Simple band-limited osc tracking **Osc 1's pitch** | shape (sine / triangle / square / saw), octave (-1 / -2), level, pan |
 | **Noise** | Noise generator | color (white / pink / brown), tone (tilt filter), stereo (mono/decorrelated), level, pan |
 
@@ -72,6 +110,81 @@ All spectral modulation runs at **control rate** (per frame / per 32–64 sample
 3. **Spectral motion:** per-bin slow random/LFO fields over magnitudes (shimmer, drift), bin-shift and tilt LFOs. Fields are generated at frame rate from a small number of control points, interpolated across bins.
 4. **Mod-matrix targets:** every spectral and stretch parameter (freeze, blur, shift, tilt, spread, octave mix, chain stages) is a mod-matrix target, applied once per STFT frame.
 
+# Sound-design feature set (Serum 2–class)
+Target depth comparable to flagship soft synths like Serum 2. **Feature ideas only** — our own design, names, UI and code; no copied assets, presets, wavetables or look.
+
+## Modulation sources
+- **10 LFO slots** (4 shown by default, "+" adds more; each per-voice or global; inactive LFOs cost nothing):
+  - Shapes: drawable multi-point editor (curve per segment, grid snap 1–32) + presets Sine, Triangle, Saw, Square, **S&H**, **Smooth random**, **Chaos** (Lorenz / Rössler attractor, computed at control rate).
+  - Modes: **Free**, **Trigger** (restart on note), **Envelope** (one-shot, holds last value).
+  - Rate: Hz or tempo-synced (1/64 … 8 bars, straight/dotted/triplet), phase offset, **delay** + **rise** (fade-in), smooth, unipolar/bipolar.
+- **6 envelope slots** (4 shown by default): Env 1 = amp (fixed), the rest free. DAHDSR with a curve per segment, velocity sensitivity, optional loop (AD loop) for rhythmic shapes.
+- **Voice sources:** velocity, note/keytrack, per-note random (new value at note-on), mod wheel, pitch bend, aftertouch, the 5 MPE dimensions, 8 macros.
+- **Step sequencer lanes** (from the Arp/Seq, below) as mod sources.
+
+## Mod matrix
+- **64 route slots**, only active ones evaluated. Per route: source, target, amount (bipolar), **aux source** (scales the amount — e.g. mod wheel controls LFO depth), **remap curve** (drawable), unipolar/bipolar, mute, per-voice/global.
+- Route amounts are themselves targets (modulate modulation).
+- Every continuous parameter of every engine, filter, FX slot, LFO (rate, shape morph), envelope (times) and the arp is a target.
+
+## Oscillator extras
+- **Warp modes** (wavetable engine, 2 slots per osc): Sync, Bend +/−/±, Mirror, PWM, Quantize (bit/sample reduction of the frame), Flip, **Remap** (drawable phase curve). FM/PM/AM from other oscs lives in the FM matrix. Warps that reshape phase run inside the phase→table lookup (no extra pass); band-limiting via mipmap choice from effective frequency.
+- **Unison** up to 16 voices per osc: detune curve (linear/exp), blend (center vs. sides level), stereo width, **stack** (octave / fifth stacks), random start phase.
+- **Voicing:** poly / mono / legato, glide (time, always / legato only, constant time vs. constant rate), voice count limit per patch (1–16).
+
+## Filters
+- **2 filters**, routing **serial / parallel**; each source picks F1, F2, both or direct.
+- Types: LP/HP/BP/Notch 12 & 24 dB, **ladder** (nonlinear, 4-pole), SVF, **comb** (+/−), **formant/vowel** morph, **phaser-style** allpass filter, plus drive and keytrack. Coefficients at control rate; zero-delay-feedback (TPT) structures for modulation stability.
+
+## FX rack
+- **10 slots, reorderable**, each on/off and with a mix control; all parameters modulatable. Modules: Distortion (tube, soft/hard clip, diode, fold, bitcrush), **Multiband compressor** (3-band, upward + downward), EQ (4-band parametric), Chorus, Flanger, Phaser, Delay (stereo / ping-pong / tape, tempo-synced), Reverb (algorithmic), **Convolve** (IR from a `buffer~`, partitioned FFT convolution, IR ≤ 4 s), **Frequency shifter**, Utility (gain, width, mono-bass).
+- **Splitter** slot: split the chain into two parallel lanes (low/high band, L/R or mid/side) and sum back.
+- Disabled slots cost nothing; reordering swaps preallocated modules (no allocation).
+
+## Arpeggiator & step sequencer
+- **Arp** (runs inside `schachtel~` on incoming notes, before voice allocation): modes Up, Down, Up-Down, As played, Random, Chord; rate (synced), octaves 1–4, gate, swing, latch, retrigger.
+- **Step sequencer**: 1–32 steps, per step on/off, velocity, transpose, gate, tie; per-step probability. Doubles as **2 mod lanes** (each step a value) usable as mod sources.
+- **Tempo & transport:** needs Live's tempo and beat position sample-accurately. Get them in the device from `plugsync~` / `transport` (verify the exact outputs in the Max docs) and feed them to the external (a signal inlet for beat position, or per-block messages). Arp, synced LFOs, delays and the sequencer all read the same clock.
+
+# Preset import (Vital, Serum, Phase Plant)
+Users can open presets from other synths and get the closest schachtel patch plus a report of what was mapped, approximated or dropped. Import is a **translation**, never a promise of identical sound: architectures differ.
+
+## Crate & flow
+- New crate **`crates/schachtel-import`** (pure Rust, no Max deps, builds/tests on Linux). `fn import(bytes, file_name) -> Result<(Patch, ImportReport), ImportError>`.
+- Runs **off the audio thread** (worker thread or main thread via `defer_low`), triggered by `import <path>` on `schachtel~` or a file dropped on the editor/`live.drop`.
+- The resulting `Patch` is applied **through the `live.*` parameters** (the external outputs `param <long name> <value>` lists; the device sets them) plus `pattr` blobs for non-numeric state, so automation, undo and Live presets stay consistent. Apply as one batch.
+- Embedded wavetables/samples are written as WAV files to a user folder (`~/Documents/schachtel/Imported/<preset>/`) and referenced by path; never into the Live set as huge blobs.
+- **Mapping tables** per format are declarative (`crates/schachtel-import/maps/<format>.toml`): source parameter → schachtel parameter + conversion (units, curves, ranges, enum maps). Every conversion has a unit test.
+- **ImportReport**: counts + per-item list (mapped / approximated with reason / dropped with reason), shown in the editor and saved next to the imported preset.
+
+## Formats (tiers — feasibility decided by the I0 spike)
+| Format | Container (to be verified in I0) | Expected fidelity |
+|---|---|---|
+| **Vital** `.vital` | JSON text, wavetables embedded as encoded sample data | High — similar architecture (3 wavetable oscs, sampler, 2 filters, envelopes, LFOs, matrix, macros, FX) |
+| **Wavetables** — Serum-style `.wav` (`clm ` chunk with frame size), Vital wavetable exports, plain WAV | WAV | Exact |
+| **Serum 1** `.fxp` | VST2 preset chunk with Serum's own opaque data | Unknown until I0; medium–high if decodable |
+| **Serum 2** `.SerumPreset` | **Verified:** `XferJson` + JSON header + zstd-compressed **CBOR** with named parameters; not encrypted; wavetables referenced by path into the user's Serum folder. See `docs/formats/serum2.md` | High for oscs/env/LFO shapes/matrix/macros; needs a defaults table + mod-source ID table (black-box) |
+| **Phase Plant** `.phaseplant` | Proprietary | Unknown until I0; low–medium (modular, unlimited generators/modulators → lossy) |
+
+## Rules (legal + ethics — non-negotiable)
+- **Interoperability only:** read the user's own preset files to convert them. Allowed methods: public documentation, the file bytes themselves, and **black-box differential analysis** (the user saves presets that differ in one setting; we diff the files).
+- **No decompiling or disassembling** Serum, Phase Plant or Vital binaries. **No circumventing encryption, signatures or DRM** — if a format is encrypted or signed, stop and report; that format is not supported.
+- **Vital is GPL-3.0:** its source may be read to understand the *file format's field names and units*; **do not copy or translate Vital code** into schachtel (same rule as PaulXStretch). Write a short format note in `docs/formats/vital.md` in our own words, then implement from that note.
+- **No third-party presets or wavetables in the repo**, tests or factory content (they are copyrighted by their authors/vendors). Test fixtures are synthetic files we generate, or minimal presets the user creates themselves and explicitly allows us to use locally (git-ignored, `tests/fixtures/private/`).
+- Name the formats factually in the UI ("Import Vital preset"); no vendor logos or branding.
+- If any format turns out to be legally or technically off-limits, the feature ships without it — the user decides.
+
+## Superset goal (missing features get added)
+- **If an imported preset uses a feature schachtel doesn't have, that's a gap to close, not a permanent loss.** Every such feature gets a row in `docs/formats/GAPS.md` with a state: HAVE / PLANNED (with milestone) / APPROX (deliberate nearest match) / OUT (only the user decides OUT).
+- Until a PLANNED gap ships, the importer approximates or drops it and the report links to the GAPS row. When the feature ships, re-importing the same preset must map it (keep the original file path in the imported preset's metadata so "Re-import" works).
+- Batch imports write `gap-stats.json` (how many presets use each missing feature) → that count orders the PLANNED work.
+- New gap features follow every rule here (real-time, Performance budgets, tests). Adding them must not slow patches that don't use them (inactive = no CPU).
+
+## Mapping notes
+- Slot counts sized for lossless import of Serum 2 and Vital: **10 LFOs, 6 envelopes, 8 macros, 64 mod slots** (UI shows 4 LFOs / 4 envs by default; "+" reveals more; inactive slots cost nothing). Phase Plant can exceed these → report the overflow.
+- Unknown/unsupported fields never fail the import; only an unreadable container does (`ImportError`).
+- Versioning: detect the source format version and keep a per-version map; unknown newer versions import best-effort with a warning.
+
 # Commands
 - Test DSP (any OS, incl. Linux container): `cargo test -p schachtel-dsp -p schachtel-engines`
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check`
@@ -79,6 +192,18 @@ All spectral modulation runs at **control rate** (per frame / per 32–64 sample
 - Build external (macOS): `scripts/build_mac.sh` → `device/externals/schachtel~.mxo`
 - Build external (Windows): `scripts/build_win.ps1` → `device/externals/schachtel~.mxe64`
 - Follow median's README for the exact bundle/packaging steps; don't guess Info.plist or export symbols.
+- Plugin (any OS; Linux container OK for CLAP): `cargo xtask bundle schachtel-plugin --release` → `target/bundled/schachtel.clap`; validate with `clap-validator validate target/bundled/schachtel.clap`
+- VST3 / AU: `scripts/wrap_clap.sh` (clap-wrapper via CMake) → `.vst3`, `.component` (macOS for AU)
+- Standalone: `cargo run -p schachtel-plugin --release --bin schachtel-standalone`
+- Web editor (any OS, incl. Linux container): `cd ui && npm ci && npm run dev` (mock bridge in the browser), `npm test` (Vitest), `npm run e2e` (Playwright, `--trace off`), `npm run build` → `device/ui/editor.html`
+
+# UI / UX
+Full plan: @docs/UI_UX.md. Non-negotiables:
+- Surfaces: the 169 px **device strip** (M4L only; native `live.*` + `v8ui` visuals) and the **Editor** — one web UI (`ui/`) used in M4L (`jweb` window), in the plugin (webview) and in the standalone app. The editor talks to its host only through `ui/src/protocol.ts` with one bridge adapter per front end (Max, plugin, mock).
+- In M4L every parameter is a `live.*` object = single source of truth (automation, undo, Push, presets); the editor changes parameters only through them; incoming values use `set` (no feedback loops); non-numeric state lives in `pattr` blobs. In the plugin the host parameters are the source of truth (begin/perform/end-edit gestures for automation recording and undo).
+- UI never touches the audio thread. Viz data: decimated (≤ 256 points), ≤ 30 Hz, via `defer_low`, only for visible displays. Closed editor = 0 CPU.
+- Follow Live's theme; tokens shared between strip and editor; WCAG AA contrast; reduce-motion setting; keyboard-navigable editor.
+- Every `live.*` object gets an Info View annotation and a Push short name.
 
 # Max / Max for Live architecture
 - **One external, internal polyphony.** `schachtel~` owns all 16 voices and the voice allocator. Don't use `poly~` — voice stealing, glide and engine state stay in Rust.
@@ -152,6 +277,11 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 | same + PM matrix active (2 routes) | < 18 % |
 | 8 voices × 1 Spectral osc, FFT 2048 | < 15 % |
 | 16 voices × 1 Stretch osc, W = 2^16 (audio thread only; worker reported separately) | < 3 % audio, < 20 % worker |
+| 4 LFOs + 4 envs per voice, 16 voices, 16 active matrix routes (on top of row 1) | + < 1 % |
+| all 10 LFOs + 6 envs active, 64 active routes | + < 3 % |
+| 1 osc unison 16, 16 voices | < 15 % |
+| FX rack: distortion, multiband comp, chorus, delay, reverb | < 6 % |
+| Convolve, 3 s stereo IR | < 4 % |
 | Idle (no notes) | ~0 % (early-out) |
 
 **Rules**
@@ -173,8 +303,8 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 
 # Code style
 - `cargo fmt` defaults; clippy clean with `-D warnings`.
-- `schachtel-dsp` and `schachtel-engines` contain **no** median/Max types — they must build and test on Linux without the Max SDK.
-- `schachtel-max` stays thin: parse messages/attributes, own the queues, call the engines.
+- `schachtel-dsp`, `schachtel-engines` and `schachtel-core` contain **no** median/Max or plugin-framework types — they must build and test on Linux without the Max SDK.
+- `schachtel-max` and `schachtel-plugin` stay thin adapters over `schachtel-core`.
 - Public DSP items get a one-line doc comment with units and ranges.
 - No `unsafe` outside `schachtel-max` FFI glue; every `unsafe` block has a `// SAFETY:` comment.
 
@@ -186,18 +316,26 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 4a. FM/PM tests: amount 0 equals no-FM output bit-for-bit (fast path); sine→sine PM with index I produces Bessel sideband levels within tolerance; feedback 1.0 stays bounded; aliasing with oversampling below threshold.
 4b. Spectral-mod tests: vocode with identical carrier/modulator ≈ carrier; morph 0/1 equals the endpoints; warp cache crossfade has no discontinuity.
 4e. MPE tests: bend on a member channel moves only that voice; master bend moves all; expression sent before note-on is applied at note-on; RPN 0 / RPN 6 change bend range / zones; second note on the same channel steals; bend during release keeps tracking; non-MPE mode maps CC1/aftertouch correctly; 14-bit bend sweep is monotonic and click-free in the render.
+4f. Modulation tests: LFO sync stays phase-locked to the beat clock over 64 bars; Envelope-mode LFO holds its last value; chaos LFO bounded and deterministic with a fixed seed; aux source 0 → route has no effect; remap curve identity = no change; 64 routes with 0 active cost < 0.1 %.
+4g. Filter/FX/Arp tests: filters stable under full-range audio-rate cutoff modulation (no NaN, bounded); serial vs. parallel routing sums correctly; FX reorder is click-free and allocation-free; convolution with a unit impulse = identity (after latency); arp output note order matches each mode for a fixed chord; swing/gate timing sample-accurate against the clock.
+4h. Import tests: each conversion in the mapping tables has a unit test (units, ranges, enum maps); synthetic fixture files round-trip through the parser; malformed/truncated files return `ImportError` without panicking (fuzz the parsers with `cargo fuzz` or proptest); unknown fields are reported, never fatal; importing never touches the audio thread (assert_no_alloc path untouched).
 4c. Performance: every budget row in "Performance" has a criterion bench; a change that makes one >10 % slower needs a stated reason.
 4d. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
 5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
 6. External builds on macOS (and Windows if targeted) and loads in Max without errors in the Max Console.
-7. **Final check: load `schachtel.amxd` in Ableton Live and play it.** Not done until: no clicks on note on/off, no CPU spikes in Live's CPU meter, every `live.*` parameter automates, state reloads after saving and reopening the Live set, two instances on two tracks don't share buffers.
+6b. Plugin: `clap-validator` passes on the CLAP; pluginval (VST3/AU) passes at strictness 5+; `auval -v aumu` passes on macOS; state save/reload round-trips the full Patch; parameter automation sample-accurate; a `.schachtel` preset saved in one front end loads identically (bit-identical render via `schachtel-render`) in the others.
+6c. Host matrix before release: Bitwig (CLAP), Reaper (CLAP/VST3), Logic (AU), Cubase (VST3), FL Studio (VST3), Live (VST3/AU **and** M4L), standalone on all three OSes.
+7. **Final check: load the plugin in a DAW and play it** (CLAP in Bitwig or Reaper; VST3/AU once P1 exists). Not done until: no clicks on note on/off, no CPU spikes in the DAW's meter, every parameter automates, state reloads after saving and reopening the project, two instances don't share sample/table buffers. For Live-edition work (L-track) the same check applies to `schachtel.amxd` in Live.
 - Before committing audio code, run the `dsp-reviewer` subagent on the diff.
 
 # Workflow
 Explore → Plan → Code → Commit. One engine or feature per commit series. Commit messages in imperative mood (`Add granular grain scheduler`). Commit `schachtel.maxpat` alongside `.amxd` changes so patch diffs are readable.
 
 # Status & open items
-- [ ] M0: workspace, median `schachtel~` skeleton (voice with 3 osc slots + sub + noise + mixer, sine in each slot), note messages, minimal `.amxd`, build scripts, CI for DSP crates
+**Order: plugin first.** M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track (Live edition) → M6.
+- [ ] M0: workspace, `schachtel-core` (Synth API, param registry, Patch), voice with 3 osc slots + sub + noise + mixer (sine in each slot), CLAP plugin + standalone skeleton (nih-plug), `schachtel-render`, CI on Linux incl. clap-validator
+- [ ] P-track (plugin & standalone): P1 VST3/AU via clap-wrapper (right after M1) → P2 standalone polish (audio/MIDI devices, internal clock) → P3 web editor in the plugin/app webview → P4 host extras (CLAP note expressions/poly-mod, Scala/MTS-ESP, latency) → P5 signing/notarization + host matrix test
+- [ ] L-track (Live edition, after M5): L0 `schachtel~` external (median) + generated `.maxpat` → L1 Live integration (MPE-enabled device, plugsync~, live.drop/buffer~, pattr Patch, Push banks, Live tuning) → L2 device strip + jweb editor + frozen device
 - [ ] M1: wavetable engine (mipmaps, frame morph, unison) in all 3 osc slots, each with its own table; sub osc shapes; noise colors; mixer live.* params
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`
 - [ ] M3: granular engine (sample + wavetable source)
@@ -207,8 +345,16 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M4c: Stretch engine (PaulStretch core, worker thread, freeze, per-note pitch) → then spectral chain stages
 - [ ] M4d: spectral modulation (wavetable spectral warps with cached tables, cross-osc vocode/morph/gate, spectral motion, mod-matrix targets)
 - [ ] Ongoing: performance budgets + benches (every milestone reports numbers)
-- [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
-- [ ] M6: device UI polish (wavetable/spectrum display via `jsui` or `live.scope~`), presets via Live's device presets, frozen release build
+- [ ] M5a: modulation system — 4 LFOs (drawable, chaos, S&H, modes, sync), 4 envs, 64-slot matrix with aux + remap curves, macros, transport/tempo from Live
+- [ ] M5b: 2 filters (types, serial/parallel, per-source routing)
+- [ ] M5c: warp modes, unison 16 + stack, mono/legato/glide
+- [ ] M5d: FX rack (10 reorderable slots, splitter, convolve)
+- [ ] M5e: arpeggiator + step sequencer (+ mod lanes)
+- [ ] M5f: import-driven gap features from docs/formats/GAPS.md (so far: noise sample mode, 2 FX buses with sends, Hyper/Dimension FX, per-point LFO modulation, pitch quantizer, note/velocity curves, 12 arp/MIDI clip slots) — ordered by gap-stats.json
+- [ ] UI track (see docs/UI_UX.md §7), can start in parallel after M1: U0 spike (jweb + bridge + v8ui) → U1 design → U2 strip → U3 editor shell → U4 engine editors → U5 modulation UX → U6 FM/spectral/MPE screens → U7 presets & polish
+- [ ] Import track (after M5a so all targets exist): I0 format spike → I1 wavetable WAV import (Serum-style `clm`, Vital, plain) → I2 Vital presets → I3 Serum presets (if I0 says feasible) → I4 Phase Plant presets (if feasible) → I5 batch import UI + report
+- [ ] Innovation track (docs/INNOVATIONS.md): NOW items folded into milestones — Live 12 tuning test via ±48 MPE bend (M1c), ADAA on all waveshapers (M5c/M5d), `schachtel-render` offline CLI (with M1), loudness-normalized presets (M6/I5). NEXT: audio→wavetable, sound matching (CMA-ES), smart randomize from preset library, velvet-noise/FDN reverb + shimmer, HPSS in Stretch, formant-preserving pitch, find-similar presets, print arp to clip. EXPLORE: neural timbre engine (BRAVE/RAVE via ONNX), IIR-ADAA oscillator, MTS-ESP, Push 3 standalone.
+- [ ] M6: factory presets, frozen release build
 - [ ] Later: Push 3 parameter banks, wavetable import from audio
 
 # References

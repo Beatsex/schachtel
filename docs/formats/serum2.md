@@ -1,0 +1,78 @@
+# Serum 2 preset format (`.SerumPreset`) — our notes
+
+Derived from the bytes of one user-supplied preset file (black-box analysis, no decompiling).
+Version seen: `productVersion` 2.0.22, `version` 8.0. Verify against more files before relying on details.
+**No third-party preset files go into this repo** — use `tests/fixtures/private/` (git-ignored).
+
+## Container
+| Offset | Size | Content |
+|---|---|---|
+| 0 | 8 | ASCII magic `XferJson` |
+| 8 | 1 | `0x00` |
+| 9 | 8 | u64 little-endian: length *J* of the JSON header |
+| 17 | *J* | UTF-8 JSON header (metadata, below) |
+| 17+*J* | 4 | u32 LE: uncompressed payload size |
+| 21+*J* | 4 | u32 LE: `2` in the sample (meaning unknown — likely payload/compression kind; check more files) |
+| 25+*J* | rest | **zstd** frame (magic `28 B5 2F FD`) → **CBOR** map |
+
+- JSON header keys: `fileType` ("SerumPreset"), `hash`, `presetAuthor`, `presetDescription`, `presetName`, `product` ("Serum2"), `productVersion`, `tags` (list), `url`, `vendor`, `version`.
+- `hash` = **MD5 of the compressed zstd bytes** (integrity checksum, not a signature/DRM). Verify it on import; mismatch → warning, still import.
+- Not encrypted. Reading needs only zstd + CBOR (Rust: `zstd`, `ciborium`).
+
+## Payload (CBOR map, ~175 top-level keys)
+Sections are named modules, numbered by instance. A module whose `plainParams` is the string `"default"` (or a key missing from `plainParams`) means **all/that parameter at Serum's default** → the importer needs a **defaults table**, learned from an init preset the user saves (black-box).
+
+| Keys | What it holds |
+|---|---|
+| `Oscillator0..2` | Main oscs. `plainParams`: `kParamVolume`, `kParamOctave`, `kParamDetune`, `kParamUnison`, `kParamUnisonRange`, `kParamUnisonStack` (e.g. `kOctave1`), `kParamEnable`, … Sub-objects per engine: `WTOsc<n>`, `SampleOsc<n>`, `MultiSampleOsc<n>`, `GranularOsc<n>`, `SpectralOsc<n>` (only the active one non-default). |
+| `WTOsc<n>` | `relativePathToWT` (e.g. `Analog/Basic Mg.wav`), `numFrames` (total samples), `numChannels`, `sampleRate`, `flex` (curve: `xVals`/`yVals`/`curveVals`/`numPoints`), `plainParams`: `kParamTablePos`, `kParamWarp`, `kParamWarpMenu` (e.g. `kPWM`, `kQuantize`, `kDLM`). |
+| `Oscillator3` → `NoiseOsc3` | Noise **sample** by path (`relativePathToNoiseSample`), `detuneFactor`. |
+| `Oscillator4` → `SubOsc4` | Sub osc: `kParamOctave`, `kParamVolume`, `kParamEnable`. |
+| `VoiceFilter0` | `kParamType` (e.g. `N12`), `kParamFreq` (0–1 normalized?), `kParamReso`, `kParamEnable`. |
+| `Env0..3` | `kParamAttack`/`Decay`/`Release` (look like seconds), `kParamSustain` (0–1), `kParamCurve1..3`. |
+| `LFO0..9` | 10 LFOs. `curveData` (`xVals`, `yVals`, `curveVals`, `numPoints`, `loopbackPointNum`), `pathData`, `plainParams`: `kParamMode` (`Free`/`Envelope`/…), `kParamRate`, `kParamBeatSync`, `kParamDotted`, `kParamTriplets`, `kParamRate10x`, `kParamType` (`Lorenz`, `Rossler` = chaos). `LFOPointModBus*` = per-point modulation. |
+| `Macro0..7` | `name`, `kParamValue` (0–100). |
+| `ModSlot0..63` | 64 routes. `source`: `[id, ?]` (**numeric source IDs — need a table**), `destModuleTypeString` (`FXReverb`, `Env`, `VoiceFilter`, …), `destModuleID`, `destModuleParamName` (`kParamWet`, `kParamFreq`, …), `plainParams`: `kParamAmount` (0–100), optional `kParamOut`. Destinations are by **name** → easy to map. |
+| `FXRack0..2` | Up to 3 racks; `FX` list of `{type: int, FX<Name>: {plainParams…}, kUIParamMixOrGain…}` — seen: `FXHyperD` (9), `FXDistortion` (0), `FXChorus` (3), `FXComp` (5), plus `FXReverb`, `FXDelay`, `FXFilter` via mod slots. |
+| `Global0` | `kParamMasterVolume`, `kParamPortamentoTime`, `kParamLimitSameNotePolyphony`, `kParamS1Compatibility`. |
+| `Arp*`, `ArpClip0..11`, `MidiClip*`, `ClipPlayer*` | Arpeggiator and clip sequencer. |
+| `mpeEnabled`, `mpePitchBendRange`, `mpeConfig`, `scalars` (`note`/`velo` curves) | MPE + velocity/key scaling. |
+| `SerumGUI`, `RoutingSlot*`, `PitchQuantizer*`, `RetriggerState*`, `VoicePanel*` | UI state, routing, misc. |
+
+## Confirmed on 13 files (Serum 2.0.22, one sound designer's bank)
+- **Container:** identical on all 13. Second u32 is always `2`. MD5 `hash` matched on all 13. The u32 size always equals the decompressed length → use both as integrity checks.
+- **Embedded wavetables:** user tables are **embedded** as `WTOsc<n>.embeddedWTData` = CBOR array of **float32 samples**, frames of **2048** (seen: 2048 = 1 frame, 10240 = 5, 524288 = 256), plus `tableDisplayName`, `interpolateAfterLoad`, and the original `relativePathToWT` (e.g. `User/...`). Presets with embedded tables carry the tag `Embedded-Data` and are 2–6 MB decompressed. **Factory tables** (`S2 Tables/…`, `Analog/…`, `Spectral/…`) are referenced by path only.
+- **Samples:** `SampleOsc<n>.samplePathRelative` (e.g. `Factory/Plucked/Harp Higher.flac`) → by path only; **FLAC** appears → the sample loader must read FLAC (symphonia does). Sample params seen: `kParamStart`, `kParamEnd`, `kParamLoopStart`, `kParamLoopEnd`, `kParamLoopCrossfade`, `kParamLoopMode` (`kTailed`), `kParamLinkLoopLength`, `kParamPosition`, `baseNote`.
+- **Engines used:** `WTOsc` (24 slots), `SampleOsc` (2), `SpectralOsc` (2), selected via `kParamType` (`kOsc_Sample`, `kOsc_Spectral`; wavetable is the default).
+- **Mod source IDs** (`source[0]`), inferred by correlating active modules with IDs used — **hypothesis, confirm with the differential presets in I3**:
+  | ID | Source | Evidence |
+  |---|---|---|
+  | 1–4 | Env 1–4 | presets with Env 2/3 active use 3/4 |
+  | 6–15 | LFO 1–10 (ID = 5 + n) | LFO1→6 (5 presets), LFO2→7, LFO3→8, LFO4→9 all match |
+  | 25–32 | Macro 1–8 | macro names VERB/DELAY/BRIGHT/RELEASE line up with 25–28 driving reverb/delay/filter/release |
+  | 16, 17 | unknown (velocity / note / aftertouch?) | — |
+  | 0, 5, 18–24 | unseen | — |
+  `source[1]` is usually 0; one route had `[9, 25]` → likely the **aux source** (Macro 1 scaling LFO 4).
+- **Warp menu values seen** (`kParamWarpMenu`, second slot `kParamWarpMenu2`): `kSync`, `kBendPos`, `kBendNeg`, `kBendPosNeg`, `kPWM`, `kQuantize`, `kRemap_2`, `kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, `kDistHardClip`, `kDistDiode2`, `kDistTube`, `kSmear`, `kAddharmonics`, `kASYMPos`, `kDLM`, `kSpectralShift` (spectral osc).
+- **Filter types seen** (`VoiceFilter`/`FXFilter` `kParamType`): `N12`, `H12`, `B24`, `MgL6`, `MgL12` (ladder-style), `CombN`.
+- **FX `type` integers:** 0 Distortion, 1 Flanger, 2 Phaser, 3 Chorus, 4 Delay, 5 Comp, 6 Reverb, 7 EQ, 8 Filter, 9 HyperD. Distortion `kParamMode`: `kSoftClip`, `kHardClip`, `kDiode1`, `kDownsample`, `kZeroSquare`. Reverb `kParamType`: `kHall`.
+- **Other enums:** `kParamDetuneMode` `kDetuneRandom`, `kParamPhaseMemory` `kPerVoice`, `kParamRoutingDest` `kRoutingDestFilter` / `kRoutingDestMaster`, `kParamShape` `kRoundRect`, `kParamUnisonStack` `kOctave1`.
+- **Mod destinations seen** (named, easy to map): osc volume/detune/fine/coarse pitch/scan rate, WT table pos/warp/initial phase, spectral osc warp 1/2, noise color, voice filter freq/wet, env attack/sustain/release, LFO rate, LFO point values (`LFOPointModBus`), FX wet/drive/freq/feedback/threshold/makeup/EQ bands/width, global voice amp and master tuning.
+
+## Important consequences
+1. **Embedded tables import directly** (float arrays → our 2048-frame tables, saved as WAV in the Imported folder). **Factory tables and samples are referenced by path** relative to the user's Serum 2 folders → the importer needs a "Serum folder" setting and loads WAV/FLAC from there. Missing file → default table + report entry. Never bundle Serum's factory content.
+2. **Defaults table** needed (from a user-saved init preset) because defaults are omitted.
+3. **Units** of `plainParams` look like Serum's display units (e.g. table position as frame index, macro/mod amounts 0–100, times in seconds?) — confirm each with differential presets.
+4. **Mod source IDs** (`source[0]`) need a table: user saves presets routing each source (Env 1–4, LFO 1–10, macros 1–8, velocity, note, …) to one fixed destination; diff → ID table. In the sample, 25–28 drove FX wets/env release (likely macros 1–4) — unconfirmed.
+5. Serum 2 has **10 LFOs, 4 envelopes, 8 macros, 64 mod slots** — schachtel has 4 LFOs (so LFO 5–10 drop or fold), 4 envs, 8 macros, 64 slots.
+
+## Open questions for more samples
+- Meaning of the second u32 (always `2` so far).
+- Mod source IDs 0, 5, 16–24 and the role of `source[1]`.
+- Exact behaviour of `kDLM`, `kSmear`, `kASYMPos`, `kZeroSquare` (listen + differential presets).
+- Serum 1 presets loaded in Serum 2 (`kParamS1Compatibility`) — same container?
+- Sample/granular/spectral/multisample osc sections, and whether user-imported samples are ever embedded.
+- All `kParamWarpMenu` values, filter `kParamType` codes, FX `type` integers.
+
+## Probe (how this was found)
+Read u64 JSON length at offset 9 → parse header → skip two u32 → zstd-decompress → CBOR-decode → print the key tree. Re-implement in Rust in `schachtel-import`; keep the probe out of the repo's test fixtures.

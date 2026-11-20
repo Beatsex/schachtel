@@ -1,0 +1,193 @@
+# schachtel — UI / UX plan
+
+Goal: a sound-design UI on the level of today's best soft synths (in the class of Vital, Serum 2, Phase Plant, Pigments — learn from their interaction ideas, **don't copy their look**) that still feels native in Ableton Live, works with automation, undo, presets and Push, and **never costs audio performance**.
+
+---
+
+## 1. Principles
+
+1. **See what you hear.** Every engine shows what it is doing *right now*: the scanned wavetable frame, the grain cloud, the spectrum, the stretch playhead, each voice's MPE expression. No dead knobs.
+2. **One gesture to any sound change.** Every parameter is reachable in ≤ 2 clicks from the device strip; modulation is drag-and-drop, never a dialog.
+3. **Live-native first.** Parameters are real Live parameters: automatable, MIDI-mappable, undoable, saved in sets and presets, on Push banks. Follow Live's theme and conventions (shift-drag fine, double-click reset, Info View hints).
+4. **Progressive depth.** The strip is the *performance face* (play, tweak, perform). The **Editor window** is the *sound-design face* (everything). Beginners never need the editor; experts never feel limited.
+5. **UI never touches audio.** UI runs on Max's main thread / in a separate web view. Visual data is decimated and rate-limited. A hidden UI costs ~0 CPU.
+6. **Calm, precise, readable.** Dense but not cluttered: 4 px grid, one accent per oscillator, motion only to explain state, no decorative glow.
+
+---
+
+## 2. Surfaces
+**The plugin is the main product**; the standalone app shares its build; the Max for Live device is the later "Live edition" (CLAUDE.md "Hosts & formats"). **One editor (`ui/`) serves all three**; only the bridge adapter differs. Build order for UI: plugin webview + mock bridge first (U0–U7 target the plugin), Max/jweb adapter and the device strip in the L-track. The device strip (2.1) exists only in the Live edition. In the plugin and standalone, the editor window opens directly and starts with a compact **performance header** (preset, macros, A/B, MPE, output) that mirrors the strip, so the strip's workflow exists everywhere. The standalone adds an audio/MIDI settings page.
+
+### 2.1 Device strip (in Live's device chain, fixed height **169 px**, ~980 px wide)
+
+```
+┌────────┬──────────────────────────────────────────────────┬──────────┬──────────────┬────────┬─────┐
+│ HEADER │  OSC 1        │  OSC 2        │  OSC 3          │ SUB/NOISE│  8 MACROS    │ FILTER │ OUT │
+│ preset │ [WT|GR|SP|ST|SA]  type tabs per osc              │ shape    │ ◯ ◯ ◯ ◯     │ cutoff │ ▮▮  │
+│ < >  ★ │ ┌───────────┐ ┌───────────┐ ┌───────────┐       │ color    │ ◯ ◯ ◯ ◯     │ res    │ vol │
+│ A/B    │ │ live viz  │ │ live viz  │ │ live viz  │       │ level    │ (Push bank 1)│ drive  │ CPU │
+│ MPE ●  │ └───────────┘ └───────────┘ └───────────┘       │          │              │        │     │
+│ Q: Nor │  Pos  Level    Pos  Level    Pos  Level          │          │              │        │ ⤢   │
+└────────┴──────────────────────────────────────────────────┴──────────┴──────────────┴────────┴─────┘
+                                                                                         ⤢ = open Editor
+```
+- **Header:** preset name with prev/next, favorite ★, **A/B compare**, MPE badge (lights when MPE data arrives), Quality (Eco/Normal/High), Expand ⤢.
+- **Osc cards:** engine type tabs, a live mini-visual per engine, the two most important knobs per engine type (Wavetable: Position, Level · Granular: Position, Density · Spectral: Tilt/Freeze, Level · Stretch: Stretch, Freeze · Sampler: Start, Level). The knob meaning changes with the engine type, labels too.
+- **8 Macros:** user-assignable, nameable, colored; first Push bank. The main way to perform.
+- **Filter, Out:** cutoff/res/drive, output level with peak meter, CPU readout (from the external, averaged).
+- All controls here are native `live.*` objects (fast, crisp, theme-aware, Push-mapped). Visuals are `v8ui` (Max 9) / `jsui` fallback.
+
+### 2.2 Editor window (floating, resizable, opened with ⤢)
+
+A full sound-design environment built as a **web UI in `jweb`** (HTML/TypeScript, WebGL2 / Canvas2D), loaded only when opened.
+
+```
+┌ Tabs: OSC · FM · SPECTRAL · MOD · MPE · FX · PRESETS ─────────────────────── search ⌘K · undo ↶ ↷ · zoom ┐
+│ ┌ Osc 1 ─────────────────────┐ ┌ Osc 2 ───────────┐ ┌ Osc 3 ───────────┐ ┌ Sub / Noise ┐              │
+│ │  big engine editor          │ │ collapsed card   │ │ collapsed card   │ │             │              │
+│ │  (3D wavetable / grain      │ │                  │ │                  │ │             │              │
+│ │   cloud / spectrogram …)    │ └──────────────────┘ └──────────────────┘ └─────────────┘              │
+│ └─────────────────────────────┘                                                                         │
+│ ── Mod sources dock (always visible, draggable): ENV1 ENV2 LFO1 LFO2 MACRO1-8 VEL │ MPE: PITCH SLIDE PRESS STRIKE LIFT ──│
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Screens & key interactions
+
+### 3.1 Oscillators
+| Engine | Main visual | Direct manipulation |
+|---|---|---|
+| **Wavetable** | 3D stacked-frame view (toggle 2D), current frame highlighted and morphing live; harmonic bar view of the frame | drag Position on the 3D view; drop a WAV to load; spectral warps shown as an overlay on the harmonic bars |
+| **Granular** | waveform with live grain cloud (dots: position, size, pitch as color, pan as y-offset) | drag position/spray region on the waveform; density/size by dragging the cloud |
+| **Spectral** | scrolling spectrogram + current spectrum | **draw** a spectral filter/tilt curve; freeze button freezes the display too |
+| **Stretch** | waveform with playhead + loop region, spectrum of the current frame, spectral-chain strip | drag loop region; scrub position; chain stages as reorder-ready cards (fixed order in v1) |
+| **Sampler** | waveform with start/end/loop markers + key/velocity zone map | drag markers (snap to zero crossings), drag zones on the keyboard map |
+
+Engine switch: a type tab per osc; switching crossfades audio (engine side) and animates the editor card.
+
+### 3.2 FM / PM / AM
+- **Matrix view:** 5 sources × 3 carriers grid; each cell is a drag-value with mode color (PM/FM/AM); feedback on the diagonal.
+- **Graph view (toggle):** nodes = oscs, edges = routes, thickness = amount, edges pulse with the live index; cycles visibly marked. Invalid routes (non-phase carriers for PM/FM) are greyed with a reason on hover.
+
+### 3.3 Spectral modulation
+- Per-osc warp stack (tilt, odd/even, stretch, shift, phase-random, frame morph) with before/after spectrum overlay.
+- Cross-osc mode (Vocode / Morph / Gate) chosen by dragging one osc card onto another → mode picker popover.
+
+### 3.4 Modulation (the core UX)
+- **Drag-and-drop:** drag any source from the dock (envelopes, LFOs, macros, velocity, **MPE Pitch/Slide/Pressure/Strike/Lift**) onto any knob → route created.
+- **Mod ring** around every modulated knob: range arc in the source's color; a moving dot shows the live value (of the most recent voice). Drag the ring to set depth; alt-drag for bipolar.
+- **Mod list** (MOD tab): searchable table — source, target, amount, curve (linear/exp/S), per-voice/global, mute. Multi-select to scale depths.
+- **Envelope/LFO editors:** drawable multi-segment shapes with curve handles, tempo sync, retrigger modes, live playhead per voice.
+- **Macros:** name, color, range per assignment; "Learn" mode — move knobs while a macro is armed to assign.
+
+### 3.4b Sound-design depth (CLAUDE.md "Sound-design feature set")
+- **Slot counts:** 10 LFOs and 6 envelopes exist; the dock shows 4 + 4 and a "+" tab reveals the rest (also auto-revealed when an imported preset uses them). Import reports link "dropped" items to their GAPS.md row with a "planned" badge.
+- **Mod dock** (bottom of VOICE): tabs ENV 1–4, LFO 1–4, RANDOM, MACROS, MPE, each with a route count. LFO tabs show a toolbar: shape presets (Sine/Tri/Saw/Square/S&H/Random/Chaos/Custom), mode (Free/Trig/Env), rate + sync, grid, delay/rise, smooth; the graph is drawable with per-segment curve handles and a live playhead per voice.
+- **Osc rows:** two warp-mode buttons per wavetable osc; unison menu (1–16, stack).
+- **Filter panel:** F1/F2 tabs, type selector, serial/parallel; each osc row shows its filter routing.
+- **FX tab:** a 10-slot rack (reorder, on/off, mix) on the left, the selected module's editor on the right; Splitter shows two lanes.
+- **ARP tab:** arp settings + 16/32-step grid (click to toggle, drag for velocity), transpose row, probability, 2 mod lanes.
+- **MATRIX tab:** columns source · aux · target · amount · curve · scope · mute.
+
+### 3.5 MPE
+- **Expression monitor:** up to 16 voice "bubbles" — x = pitch bend, y = slide, size = pressure, ring = strike/lift; fade out on release.
+- Per-dimension curve editor (input → output) with sensitivity presets ("light touch", "firm"), bend range, zone, and a **test mode** that shows incoming raw data per channel (great for setting up controllers).
+
+### 3.6 FX
+Chain of cards (chorus, delay, reverb, later more) with bypass, mix, and a mini visual each. Reorder by drag (once the DSP supports it).
+
+### 3.7 Presets & workflow
+- Browser: categories (Pad, Bass, Lead, Keys, Texture, FX, MPE), tags, favorites, search, author; preview on click (plays a short phrase through the device).
+- **A/B compare**, **undo/redo** (Live's undo for parameter changes; editor-local history for non-parameter edits), **Init**, **Randomize** with per-section locks and amount.
+- **Snapshots:** 4 snapshot slots per preset with a morph slider (performance feature, a macro target).
+- **Import:** "Import…" button and drop zone in BROWSE for Vital, Serum and Phase Plant presets and wavetable WAVs (formats as decided in the I0 spike — see CLAUDE.md "Preset import"); batch import of folders; an import report per file (mapped / approximated / dropped, with reasons); imported presets land in an "Imported" category tagged with their source format. Drop a wavetable WAV directly on an osc display to load it.
+- Presets are Live device presets (`.adv`) so they live in Live's browser; the editor's browser reads the same folder and adds tags/favorites in a sidecar JSON.
+
+### 3.8 Onboarding & help
+- Init patch is musically useful; 20+ factory presets that each demonstrate one engine/feature.
+- Every `live.*` object has an **Info View annotation** (Live shows it on hover); the editor has hover hints and a `?` overlay mode that labels the current screen.
+- Values show on hover/drag with units; double-click resets; shift-drag fine; type-in values on double-click in the editor.
+
+### 3.9 Accessibility
+- Full keyboard navigation in the editor (tab order, arrow keys change values, ⌘K command palette for "go to parameter").
+- Contrast ≥ WCAG AA for text; mod colors distinguishable for common color-vision deficiencies (validated palette), never color as the only signal (shape/label too).
+- UI scale 100 / 125 / 150 / 200 %; **Reduce motion** setting (also lowers CPU).
+
+---
+
+## 4. Visual design system
+
+- **Direction (chosen):** *layout* in the spirit of Vital: oscillator rows with large wavetable displays, flat arc knobs, a modulation section docked at the bottom with source tabs and a big graph editor, and route-by-knob. *Look:* stark monochrome minimalism. Near-black and concrete greys, bone/sand/clay earth tones per oscillator, **one red accent reserved for modulation** (mod rings, playheads, armed state). Square corners, heavy all-caps wide-tracked type (Inter Tight 800), mono values (IBM Plex Mono), lots of negative space, no gradients or glow. Take inspiration only: no Vital assets/code (Vital is GPL-3.0) and no artist names, logos or album art.
+- **Palette tokens:** bg `#0a0a0a`, panel `#121211`, line `#1f1e1c`, text `#ebe5d8` / `#a39c8e` / `#8a8478`, Osc 1 sand `#d9c9a3`, Osc 2 clay `#b9875e`, Osc 3 stone `#a8a49a`, Sub `#c2b98a`, Noise `#a39c8e`, modulation red `#e3342f`.
+- **Theme:** follows Live's current theme (light/dark and accent) for the strip — use Live's theme color names in Max styles/objects; check how `v8ui` and `jweb` can read them and pass the palette to the web UI on load and on theme change.
+- **Tokens** (defined once, shared by `v8ui` and web UI via a generated JSON): background layers (3), text (primary/secondary/disabled), lines, **osc accents** (Osc 1/2/3, Sub, Noise — 5 hues, equal lightness), **mod source colors** (Env, LFO, Macro, MPE), state colors (active, warning, clip).
+- **Typography:** the strip uses Live's UI font and sizes; the editor uses one sans family, 3 sizes (11/13/16 px at 100 %), tabular numerals for values.
+- **Grid & shape:** 4 px grid, 8 px card padding, consistent corner radius, 1 px hairlines.
+- **Motion:** 120–200 ms ease-out for state changes; live visuals at ≤ 30 fps (60 fps only for the 3D wavetable while dragging); nothing animates while idle.
+- **Iconography:** one consistent stroke icon set, drawn as SVG, no emoji, no mixed styles.
+
+---
+
+## 5. Architecture
+
+```
+ live.* objects (source of truth for every parameter: automation, undo, Push, presets)
+      │  ▲
+      ▼  │ set (no output)                          pattr (blob params): file paths, wavetables,
+ schachtel~ (Rust) ── viz data (defer_low, ≤30 Hz) ──► v8ui strip visuals        zone maps, mod routes
+      │                                    └────────► bridge.js ⇄ jweb editor (JSON messages)
+      ▼
+   plugout~
+```
+- **Parameters:** every user-facing parameter is a `live.*` object (editor-only ones hidden in the strip but still Live parameters). The editor changes a value by messaging the `live.*` object, which then drives the external — so automation recording, undo and Push all just work. Values coming back use `set` to avoid feedback loops.
+- **Non-numeric state** (sample/wavetable file paths, zone maps, mod-route list, MPE curves, snapshots): stored in `pattr` objects with parameter mode / blob type so it's saved in Live sets and `.adv` presets — verify the exact mechanism in the Max docs before building.
+- **Live parameter count:** keep the *automatable* set focused (target ≤ ~250); routes and curve points are blob state, not individual parameters. Mod depths that users want to automate → expose via macros.
+- **Visual data from DSP:** the external sends compact, decimated frames (≤ 256 points per display: spectrum bins in log-frequency, grain list capped at 64, 16 voice expression tuples, wavetable frame index, CPU %). Sent via `defer_low` at ≤ 30 Hz, and **only for displays that are visible** (UI sends `viz <display> on/off`).
+- **Bridge:** `bridge.js` (Max JS) translates between Max messages and the web view's JSON messages (`window.max` API in `jweb`). One typed message schema (`ui/src/protocol.ts`) shared by both sides.
+- **Web editor stack:** TypeScript + Vite, **Svelte 5** (compiled, tiny runtime) for UI, WebGL2 (via a thin helper) for 3D wavetable and spectrogram, Canvas2D for the rest. Built to a **single self-contained HTML file** (no CDN, works offline) copied into `device/ui/` and frozen with the device.
+- **Dev without Max:** a **mock bridge** that simulates parameters and viz data, so the whole editor can be developed and tested in a normal browser (also in the Linux cloud container).
+- **Push:** `live.banks` defines Push banks: Bank 1 = Macros, then Osc 1/2/3, Sub/Noise, FM, Filter/Amp, MPE, FX. Short names ≤ 8 characters planned per parameter.
+
+## 6. UI performance budget
+| Situation | Target (main thread / web view) |
+|---|---|
+| Strip visible, idle | < 0.5 % CPU, no redraws |
+| Strip visible, playing | < 2 % CPU |
+| Editor open, playing, all visuals on | < 6 % CPU, 30 fps steady |
+| Editor closed | web view unloaded, 0 % |
+| Live window hidden / device collapsed | viz streaming paused |
+- Audio thread is never involved in UI work; viz data is copied out at control rate into a lock-free buffer, decimated on the main thread.
+- Redraw only on change; reuse WebGL buffers; no layout thrash (fixed-size canvases, CSS transforms for motion).
+
+## 7. Phased plan
+| Phase | Deliverable | Exit criterion |
+|---|---|---|
+| **U0 Spike** | `jweb` floating window in an M4L device + `bridge.js` round trip; one `v8ui` display fed by the external | param change in editor → `live.*` → audio and back < 30 ms; automation records; undo works; CPU numbers measured; decision jweb vs. v8ui-only confirmed |
+| **U1 Design** | tokens, wireframes for strip + every editor tab, interaction spec | reviewed and approved by the user |
+| **U2 Strip** | final 169 px strip with live visuals, macros, A/B, Push banks | usable without the editor; Push banks correct |
+| **U3 Editor shell** | tabs, mod dock, protocol, mock bridge, command palette, scaling | runs in browser (mock) and in Live (real) |
+| **U4 Engine editors** | per-engine visual editors (wavetable 3D, grain cloud, spectrogram, stretch, sampler zones) | each passes the UI budget with 16 voices playing |
+| **U5 Modulation** | drag-and-drop routes, mod rings with live values, mod list, env/LFO editors, macros learn | route created in one drag; values persist in set + preset |
+| **U6 FM, spectral-mod, MPE screens** | matrix/graph, warp stack, expression monitor | MPE test mode shows controller data correctly |
+| **U7 Presets & polish** | browser, tags, snapshots, randomize, onboarding, a11y, reduce motion | usability test (below) passed |
+
+## 8. Validation
+- **Automated:** Vitest unit tests (protocol, state), Playwright tests of the editor against the mock bridge (screenshots at 100/200 %, keyboard-only flows, reduced motion), bundle-size check (< 1.5 MB single HTML).
+- **In Live:** automation record/playback for 10 random parameters, undo after editor edits, save/reload set with samples + routes, preset save/load, Push banks, 4 instances with editors open, theme switch light/dark.
+- **Usability test** with 3–5 musicians, think-aloud, tasks timed:
+  1. Load a sample and make a pad with Stretch + Freeze (target < 2 min)
+  2. Map MPE Pressure to an FM amount (< 30 s)
+  3. Find and change the wavetable spectral tilt on Osc 2 (< 20 s)
+  4. Save a preset, A/B it against the previous one
+  Fix every task that fails or exceeds its target, retest.
+
+## 9. Clickable mockup
+Strip + Editor prototype (private, owner only): https://claude.ai/artifact/Hgwr1XmQQSK4FHzAMNaAZQ — use it as the visual reference for U1; it is a mockup, not production code.
+
+## 10. Open decisions (owner: user)
+1. **Editor tech:** `jweb` web UI (recommended — best visuals and dev speed, testable in a browser) vs. `v8ui`/`jsui` only (lighter, fewer moving parts, less capable). U0 measures both.
+2. **Minimum Max version:** Max 9 (needed for `v8ui`; check which Live 12 versions bundle it) or support Max 8 with `jsui` fallback.
+3. **Visual identity:** Live-native look everywhere vs. Live-native strip + its own branded editor.
+4. **Strip width:** ~980 px (everything visible) vs. a narrower strip with section tabs.
