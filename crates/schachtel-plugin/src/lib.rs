@@ -39,7 +39,7 @@ impl Schachtel {
 
 impl Plugin for Schachtel {
     const NAME: &'static str = "schachtel";
-    const VENDOR: &'static str = "schachtel";
+    const VENDOR: &'static str = "beatsexuell";
     const URL: &'static str = "https://github.com/Beatsex/schachtel";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");

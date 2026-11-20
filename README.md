@@ -24,6 +24,29 @@ FL Studio 2024+, Studio One 6.5+):
 | macOS | `~/Library/Audio/Plug-Ins/CLAP/` |
 | Linux | `~/.clap/` |
 
+### VST3 / AU (Ableton Live, Cubase, Logic …)
+
+Built from the CLAP with clap-wrapper. Needs CMake ≥ 3.21 and a C++ compiler (Windows: Visual Studio 2022
+Build Tools). The VST3/AU load `schachtel.clap` at runtime, so **install both**.
+
+Windows (PowerShell **as administrator**, in the repo):
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\wrap_clap.ps1 -Install
+```
+
+macOS / Linux:
+
+```bash
+scripts/wrap_clap.sh --install
+```
+
+Ready-built Windows/macOS/Linux files: GitHub → Actions → latest CI run → Artifacts.
+
+**Ableton Live:** Settings → Plug-Ins → "Use VST3 Plug-In System Folders" on → Rescan. Then Browser →
+Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track. No editor window yet: click the device's
+"Configure" button and move a parameter to show it in the device view.
+
 Standalone (no editor window yet; pick devices with flags, see `--help`):
 
 ```bash

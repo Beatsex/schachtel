@@ -48,6 +48,16 @@ jobs:
       - name: clap-validator
         run: clap-validator validate target/bundled/schachtel.clap
 
+      - name: VST3 via clap-wrapper
+        run: scripts/wrap_clap.sh --install
+
+      - name: pluginval (VST3, strictness 5)
+        run: |
+          sudo apt-get install -y xvfb
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          unzip -o pluginval.zip
+          xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate ~/.vst3/schachtel.vst3
+
       - name: Benchmarks (smoke run, numbers are not comparable on shared runners)
         run: cargo bench -p schachtel-core --bench budgets -- --warm-up-time 1 --measurement-time 2
 
@@ -56,4 +66,71 @@ jobs:
           name: schachtel-linux-x86_64
           path: |
             target/bundled/schachtel.clap
+            target/bundled/schachtel.vst3
             target/release/schachtel-standalone
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: CLAP + VST3 (clap-wrapper), installed system-wide
+        shell: pwsh
+        run: ./scripts/wrap_clap.ps1 -Install
+
+      - name: Standalone
+        run: cargo build -p schachtel-plugin --release --bin schachtel-standalone
+
+      - name: Install clap-validator
+        run: cargo install --locked --git https://github.com/free-audio/clap-validator --rev "$env:CLAP_VALIDATOR_REV" clap-validator
+
+      - name: clap-validator
+        run: clap-validator validate target/bundled/schachtel.clap
+
+      - name: pluginval (VST3, strictness 5)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive -Force pluginval.zip -DestinationPath pluginval
+          $vst3 = Join-Path ([Environment]::GetFolderPath("CommonProgramFiles")) "VST3\schachtel.vst3"
+          ./pluginval/pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$vst3"
+          if ($LASTEXITCODE -ne 0) { throw "pluginval failed" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schachtel-windows-x86_64
+          path: |
+            target/bundled/schachtel.clap
+            target/bundled/schachtel.vst3
+            target/release/schachtel-standalone.exe
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: CLAP + VST3 + AUv2 (clap-wrapper), installed for this user
+        run: scripts/wrap_clap.sh --install
+
+      - name: auval
+        run: |
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Scht Btsx
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schachtel-macos-arm64-unsigned
+          path: |
+            target/bundled/schachtel.clap
+            target/bundled/schachtel.vst3
+            target/bundled/schachtel.component
