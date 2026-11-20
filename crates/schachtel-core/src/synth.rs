@@ -30,6 +30,13 @@ pub const EVENT_CAPACITY: usize = 1024;
 const STEAL_FADE_S: f32 = 0.002;
 /// Pitch-bend smoothing in seconds.
 const BEND_SMOOTH_S: f32 = 0.005;
+/// Shortest note: a release arriving earlier is deferred so very short / same-sample notes sound.
+const MIN_GATE_S: f32 = 0.003;
+/// Fade time of the source on/off switches.
+const SOURCE_FADE_S: f32 = 0.005;
+/// Source on/off gains: osc 1–3, sub, noise.
+const SRC_SUB: usize = 3;
+const SRC_NOISE: usize = 4;
 
 #[derive(Copy, Clone, Debug, Default)]
 struct Event {
@@ -80,6 +87,12 @@ struct VoiceDsp {
     sub: SubOsc,
     noise: [NoiseGen; 2],
     tilt: [Tilt; 2],
+    /// Velocity gain; a retrigger with a new velocity ramps to it over [`SOURCE_FADE_S`].
+    velocity: LinearSmoother,
+    /// Samples until a note-off may take effect.
+    gate_left: u32,
+    /// A note-off arrived during the minimum gate.
+    release_deferred: bool,
 }
 
 impl Default for VoiceDsp {
@@ -90,6 +103,9 @@ impl Default for VoiceDsp {
             sub: SubOsc::default(),
             noise: [NoiseGen::new(1), NoiseGen::new(2)],
             tilt: [Tilt::default(); 2],
+            velocity: LinearSmoother::new(0.0),
+            gate_left: 0,
+            release_deferred: false,
         }
     }
 }
@@ -126,6 +142,11 @@ pub struct Synth {
     note_counter: u32,
     tilt_coef: f32,
     fade_step: f32,
+    min_gate: u32,
+    /// Smoothed on/off gain per source (osc 1–3, sub, noise) so switching never clicks.
+    src_on: [LinearSmoother; 5],
+    /// Position inside the global 32-sample control grid (independent of host buffer size).
+    grid: usize,
     audio_side: AudioSide,
     loader: TableLoader,
     // Declared last: dropped after everything else, joins the worker thread.
@@ -164,6 +185,9 @@ impl Synth {
             note_counter: 0,
             tilt_coef: Tilt::coef(48_000.0),
             fade_step: 1.0 / (STEAL_FADE_S * 48_000.0),
+            min_gate: (MIN_GATE_S * 48_000.0) as u32,
+            src_on: [LinearSmoother::new(0.0); 5],
+            grid: 0,
             audio_side,
             loader,
             _worker: worker,
@@ -180,6 +204,7 @@ impl Synth {
         }
         self.tilt_coef = Tilt::coef(self.sample_rate);
         self.fade_step = 1.0 / (STEAL_FADE_S * self.sample_rate).max(1.0);
+        self.min_gate = (MIN_GATE_S * self.sample_rate) as u32;
         self.adsr_dirty = true;
         self.reset();
     }
@@ -197,9 +222,20 @@ impl Synth {
             s.reset(v);
         }
         self.bend.reset(self.bend.target());
+        let on = self.source_on_flags();
+        for (s, f) in self.src_on.iter_mut().zip(on) {
+            s.reset(f);
+        }
         self.events.len = 0;
         self.sustain = false;
         self.note_counter = 0;
+        self.grid = 0;
+    }
+
+    /// Target on-gains (1/0) of osc 1–3, sub, noise from the current parameter values.
+    fn source_on_flags(&self) -> [f32; 5] {
+        let on = |p: Pid| if self.values[p as usize] >= 0.5 { 1.0 } else { 0.0 };
+        [on(Pid::Osc1On), on(Pid::Osc2On), on(Pid::Osc3On), on(Pid::SubOn), on(Pid::NoiseOn)]
     }
 
     /// Current sample rate.
@@ -320,6 +356,11 @@ impl Synth {
                 s.reset(s.target());
             }
             self.bend.reset(self.bend.target());
+            let on = self.source_on_flags();
+            for (s, f) in self.src_on.iter_mut().zip(on) {
+                s.reset(f);
+            }
+            self.grid = (self.grid + n) % CONTROL_BLOCK;
             return;
         }
 
@@ -333,8 +374,11 @@ impl Synth {
                 ev += 1;
             }
             let next_event = if ev < self.events.len { self.events.events[ev].offset as usize } else { n };
-            let end = (pos + CONTROL_BLOCK).min(next_event).min(n).max(pos + 1);
+            // Control blocks follow a global 32-sample grid (split only by events), so the output
+            // does not depend on how the host slices its buffers.
+            let end = (pos + CONTROL_BLOCK - self.grid).min(next_event).min(n).max(pos + 1);
             self.render_block(&mut out_l[pos..end], &mut out_r[pos..end]);
+            self.grid = (self.grid + end - pos) % CONTROL_BLOCK;
             pos = end;
         }
         // Events past the end of the buffer apply at its end.
@@ -364,7 +408,13 @@ impl Synth {
                 let vel = velocity as f32 / 127.0;
                 match self.voices.note_on(channel, note, vel) {
                     NoteOnResult::Start(v) => self.start_voice(v, note, vel),
-                    NoteOnResult::Retrigger(v) => self.dsp[v].env.note_on(),
+                    NoteOnResult::Retrigger(v) => {
+                        let d = &mut self.dsp[v];
+                        d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                        d.env.note_on();
+                        d.gate_left = self.min_gate;
+                        d.release_deferred = false;
+                    }
                     // The voice fades out (from wherever an earlier steal left it), then starts the
                     // pending note: see the lifecycle step in `render_block`.
                     NoteOnResult::Steal(_) => {}
@@ -381,18 +431,14 @@ impl Synth {
                     if self.sustain && !on {
                         let dsp = &mut self.dsp;
                         let slots = &mut self.slots;
-                        self.voices.sustain_off(|v| {
-                            dsp[v].env.note_off();
-                            for s in slots.iter_mut() {
-                                s.note_off(v);
-                            }
-                        });
+                        self.voices.sustain_off(|v| release(&mut dsp[v], slots, v));
                     }
                     self.sustain = on;
                 }
                 midi::CC_ALL_NOTES_OFF => {
                     let dsp = &mut self.dsp;
-                    self.voices.release_all(|v| dsp[v].env.note_off());
+                    let slots = &mut self.slots;
+                    self.voices.release_all(|v| release(&mut dsp[v], slots, v));
                     self.sustain = false;
                 }
                 midi::CC_ALL_SOUND_OFF => self.kill_all(),
@@ -419,16 +465,16 @@ impl Synth {
         d.noise[1].reset(hash_seed(seed, 0x5EED));
         d.tilt[0].reset();
         d.tilt[1].reset();
+        d.velocity.reset(velocity);
+        d.gate_left = self.min_gate;
+        d.release_deferred = false;
         for (i, s) in self.slots.iter_mut().enumerate() {
             s.note_on(v, note, velocity, hash_seed(seed, i as u32 + 1));
         }
     }
 
     fn release_voice(&mut self, v: usize) {
-        self.dsp[v].env.note_off();
-        for s in self.slots.iter_mut() {
-            s.note_off(v);
-        }
+        release(&mut self.dsp[v], &mut self.slots, v);
     }
 
     /// All sound off: every voice fades out over ~2 ms and is freed.
@@ -452,14 +498,23 @@ impl Synth {
         let ramp = |p: Pid| [ramps[p as usize].0, ramps[p as usize].1];
         let (_, bend) = self.bend.advance(n);
 
+        let on_targets = self.source_on_flags();
+        let src_ramp_len = (SOURCE_FADE_S * sr) as u32;
+        let mut on = [(0.0f32, 0.0f32); 5];
+        for ((o, s), t) in on.iter_mut().zip(self.src_on.iter_mut()).zip(on_targets) {
+            s.set_target(t, src_ramp_len);
+            *o = s.advance(n);
+        }
+        let gated = |level: [f32; 2], g: (f32, f32)| [level[0] * g.0, level[1] * g.1];
+
         let quality = val(Pid::Quality) as u32;
         let interp = if quality == 0 { InterpMode::Linear } else { InterpMode::Hermite };
         let max_unison = if quality == 0 { 4 } else { 16 };
 
         let mut slot = [SlotBlock::default(); 3];
-        for (sb, ids) in slot.iter_mut().zip(OSC_PIDS.iter()) {
-            let level = ramp(ids.level);
-            sb.on = val(ids.on) >= 0.5 && (level[0] > 0.0 || level[1] > 0.0);
+        for (i, (sb, ids)) in slot.iter_mut().zip(OSC_PIDS.iter()).enumerate() {
+            let level = gated(ramp(ids.level), on[i]);
+            sb.on = level[0] > 0.0 || level[1] > 0.0;
             sb.level = level;
             sb.pan = val(ids.pan);
             sb.pos = ramp(ids.pos);
@@ -468,13 +523,13 @@ impl Synth {
             sb.width = val(ids.width);
             sb.offset_semis = val(ids.oct) * 12.0 + val(ids.semi) + val(ids.fine) * 0.01;
         }
-        let sub_level = ramp(Pid::SubLevel);
-        let sub_on = val(Pid::SubOn) >= 0.5 && (sub_level[0] > 0.0 || sub_level[1] > 0.0);
+        let sub_level = gated(ramp(Pid::SubLevel), on[SRC_SUB]);
+        let sub_on = sub_level[0] > 0.0 || sub_level[1] > 0.0;
         let sub_shape = SubShape::from_index(val(Pid::SubShape) as u32);
         let sub_div = if val(Pid::SubOct) >= 0.5 { 4.0 } else { 2.0 };
         let (sub_gl, sub_gr) = pan_gains(val(Pid::SubPan));
-        let noise_level = ramp(Pid::NoiseLevel);
-        let noise_on = val(Pid::NoiseOn) >= 0.5 && (noise_level[0] > 0.0 || noise_level[1] > 0.0);
+        let noise_level = gated(ramp(Pid::NoiseLevel), on[SRC_NOISE]);
+        let noise_on = noise_level[0] > 0.0 || noise_level[1] > 0.0;
         let noise_color = NoiseColor::from_index(val(Pid::NoiseColor) as u32);
         let noise_tone = ramp(Pid::NoiseTone);
         let noise_stereo = val(Pid::NoiseStereo) >= 0.5;
@@ -502,8 +557,11 @@ impl Synth {
             } else {
                 (1.0, 1.0)
             };
-            let a0 = e0 * f0 * info.velocity;
-            let a1 = e1 * f1 * info.velocity;
+            let (vel0, vel1) = d.velocity.advance(n);
+            let a0 = e0 * f0 * vel0;
+            let a1 = e1 * f1 * vel1;
+            d.gate_left = d.gate_left.saturating_sub(n);
+            let deferred_release = d.gate_left == 0 && d.release_deferred;
 
             if a0 != 0.0 || a1 != 0.0 {
                 let (vl, vr) = (&mut vl[..len], &mut vr[..len]);
@@ -534,8 +592,6 @@ impl Synth {
                     let t = &mut tmp[..len];
                     d.sub.render(sub_shape, inc.min(0.45), self.sine.frame(0, 0), t);
                     add_panned(t, vl, vr, sub_level, sub_gl, sub_gr);
-                } else {
-                    d.sub.reset();
                 }
 
                 if noise_on {
@@ -563,6 +619,10 @@ impl Synth {
             }
 
             // Voice lifecycle.
+            if deferred_release {
+                self.dsp[v].release_deferred = false;
+                self.release_voice(v);
+            }
             if stealing {
                 if self.dsp[v].fade <= 0.0 {
                     match self.voices.finish_steal(v) {
@@ -620,5 +680,17 @@ fn add_stereo(sl: &[f32], sr: &[f32], l: &mut [f32], r: &mut [f32], level: [f32;
         *l += a * g * gl * k;
         *r += b * g * gr * k;
         g += dg;
+    }
+}
+
+/// Release a voice, or defer the release until its minimum gate has passed.
+fn release(d: &mut VoiceDsp, slots: &mut [OscEngine; 3], v: usize) {
+    if d.gate_left > 0 {
+        d.release_deferred = true;
+        return;
+    }
+    d.env.note_off();
+    for s in slots.iter_mut() {
+        s.note_off(v);
     }
 }

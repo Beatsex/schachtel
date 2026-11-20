@@ -109,7 +109,10 @@ impl Adsr {
                     self.stage = Stage::Sustain;
                 }
             }
-            Stage::Sustain => self.value = c.sustain,
+            // Follow sustain changes with the decay curve instead of jumping (no zipper noise).
+            Stage::Sustain => {
+                self.value = c.sustain + (self.value - c.sustain) * c.decay_k.powi(n as i32);
+            }
             Stage::Release => {
                 self.value *= c.release_k.powi(n as i32);
                 if self.value < END_LEVEL {

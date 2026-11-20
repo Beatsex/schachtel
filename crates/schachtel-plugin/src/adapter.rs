@@ -14,6 +14,8 @@ pub const BLOBS_KEY: &str = "blobs";
 pub struct Core {
     /// The core synth.
     pub synth: Synth,
+    /// Table sources last requested, so re-initialization doesn't reload unchanged tables.
+    requested: Option<PatchBlobs>,
 }
 
 impl Default for Core {
@@ -25,13 +27,30 @@ impl Default for Core {
 impl Core {
     /// New core (allocates; spawns the table worker).
     pub fn new() -> Self {
-        Self { synth: Synth::new() }
+        Self { synth: Synth::new(), requested: None }
     }
 
-    /// Load every slot's wavetable (blocking, main thread). Returns error messages per failed slot;
+    /// Request every slot's wavetable from the worker without waiting, only if the sources changed
+    /// since the last request. Safe to call where a host may be on the audio thread (nih-plug calls
+    /// `initialize` there when it restores state during playback): no blocking, and no allocation
+    /// unless the sources changed. Tables install at the start of a following block; errors are
+    /// available from the loader's `take_last_error`.
+    pub fn request_tables(&mut self, blobs: &PatchBlobs) {
+        if self.requested.as_ref() == Some(blobs) {
+            return;
+        }
+        let loader = self.synth.table_loader();
+        for (slot, src) in blobs.wavetables.iter().enumerate() {
+            loader.load_detached(slot, src.clone());
+        }
+        self.requested = Some(blobs.clone());
+    }
+
+    /// Load every slot's wavetable (blocking, main thread only: tests, offline use). Returns error messages per failed slot;
     /// a failed slot keeps its previous table.
     pub fn load_tables(&mut self, blobs: &PatchBlobs) -> Vec<String> {
         let loader = self.synth.table_loader();
+        self.requested = Some(blobs.clone());
         blobs
             .wavetables
             .iter()
@@ -43,6 +62,7 @@ impl Core {
     }
 
     /// Apply the host's current values without smoothing and prepare for `sample_rate` / `max_block`.
+    /// Real-time safe (no allocation, no blocking).
     pub fn initialize(&mut self, values: &[f32; NUM_PARAMS], sample_rate: f32, max_block: usize) {
         for (i, v) in values.iter().enumerate() {
             self.synth.set_param_index(i, *v);

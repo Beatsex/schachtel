@@ -66,10 +66,11 @@ impl Plugin for Schachtel {
         buffer_config: &BufferConfig,
         _context: &mut impl InitContext<Self>,
     ) -> bool {
-        // Called on the main thread, also after the host restored a saved state.
-        let blobs = self.params.blobs.read().map(|b| b.clone()).unwrap_or_default();
-        for e in self.core.load_tables(&blobs) {
-            nih_log!("schachtel: {e}");
+        // nih-plug calls this again after a state restore — on the audio thread if the host is
+        // playing — so nothing here may block: tables are requested from the worker and install
+        // at the start of a following block.
+        if let Ok(blobs) = self.params.blobs.try_read() {
+            self.core.request_tables(&blobs);
         }
         let values = self.values();
         self.core.initialize(&values, buffer_config.sample_rate, buffer_config.max_buffer_size as usize);

@@ -27,6 +27,8 @@ pub struct PendingNote {
     pub velocity: f32,
     /// The key was released before the note could start.
     pub released: bool,
+    /// The key was released while the sustain pedal was down: the pedal holds the note.
+    pub sustained: bool,
 }
 
 /// Bookkeeping for one voice.
@@ -129,7 +131,7 @@ impl VoiceAllocator {
         let v = &mut self.voices[i];
         v.state = VoiceState::Stealing;
         v.age = age;
-        v.pending = Some(PendingNote { channel, note, velocity, released: false });
+        v.pending = Some(PendingNote { channel, note, velocity, released: false, sustained: false });
         NoteOnResult::Steal(i)
     }
 
@@ -147,8 +149,12 @@ impl VoiceAllocator {
                 }
                 VoiceState::Stealing => {
                     if let Some(p) = v.pending.as_mut() {
-                        if p.channel == channel && p.note == note && !p.released {
-                            p.released = !sustain;
+                        if p.channel == channel && p.note == note && !p.released && !p.sustained {
+                            if sustain {
+                                p.sustained = true;
+                            } else {
+                                p.released = true;
+                            }
                             return None;
                         }
                     }
@@ -167,6 +173,12 @@ impl VoiceAllocator {
                 v.sustained = false;
                 f(i);
             }
+            if let Some(p) = v.pending.as_mut() {
+                if p.sustained {
+                    p.sustained = false;
+                    p.released = true;
+                }
+            }
         }
     }
 
@@ -180,6 +192,7 @@ impl VoiceAllocator {
             }
             if let Some(p) = v.pending.as_mut() {
                 p.released = true;
+                p.sustained = false;
             }
         }
     }
@@ -203,7 +216,7 @@ impl VoiceAllocator {
         info.channel = p.channel;
         info.note = p.note;
         info.velocity = p.velocity;
-        info.sustained = false;
+        info.sustained = p.sustained && !p.released;
         Some(p)
     }
 
@@ -239,6 +252,24 @@ mod tests {
         let p = a.finish_steal(0).unwrap();
         assert_eq!(p.note, 100);
         assert_eq!(a.voice(0).state, VoiceState::Held);
+    }
+
+    #[test]
+    fn pedal_holds_a_pending_note_released_during_the_steal_fade() {
+        let mut a = VoiceAllocator::default();
+        for n in 0..16 {
+            a.note_on(0, n, 1.0);
+        }
+        assert_eq!(a.note_on(0, 100, 1.0), NoteOnResult::Steal(0));
+        // Key up with the pedal down, before the fade is over.
+        assert_eq!(a.note_off(0, 100, true), None);
+        let p = a.finish_steal(0).unwrap();
+        assert!(!p.released);
+        assert_eq!(a.voice(0).state, VoiceState::Held);
+        assert!(a.voice(0).sustained);
+        let mut released = vec![];
+        a.sustain_off(|v| released.push(v));
+        assert_eq!(released, vec![0]);
     }
 
     #[test]

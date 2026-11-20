@@ -40,3 +40,17 @@ fn rendering_is_deterministic() {
     let b = render(&golden_patch(), &chord(), &opts).unwrap();
     assert!(a == b, "two renders of the same patch differ");
 }
+
+#[test]
+fn output_does_not_depend_on_host_block_size() {
+    let opts = |block_size| RenderOptions { length: Some(0.5), block_size, ..Default::default() };
+    let a = render(&golden_patch(), &chord(), &opts(64)).unwrap();
+    let b = render(&golden_patch(), &chord(), &opts(1024)).unwrap();
+    // Multiples of the 32-sample control grid: bit-identical.
+    assert!(a == b, "render differs between block sizes 64 and 1024");
+    // Other sizes split a control block at the buffer edge; only float rounding may differ.
+    let c = render(&golden_patch(), &chord(), &opts(997)).unwrap();
+    let err = a.0.iter().zip(&c.0).chain(a.1.iter().zip(&c.1)).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+    eprintln!("block 997 vs 64: max |diff| {err:e}");
+    assert!(err < 1e-4, "block size 997 differs by {err}");
+}

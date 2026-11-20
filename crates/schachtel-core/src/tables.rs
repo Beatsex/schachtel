@@ -7,7 +7,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -40,6 +40,9 @@ enum Request {
     Shutdown,
 }
 
+/// Last load error, readable from the main thread (UI / logs).
+type LastError = Arc<Mutex<Option<String>>>;
+
 /// Owns the worker thread; joins it on drop.
 pub(crate) struct Worker {
     tx: mpsc::Sender<Request>,
@@ -59,6 +62,7 @@ impl Drop for Worker {
 #[derive(Clone)]
 pub struct TableLoader {
     tx: mpsc::Sender<Request>,
+    last_error: LastError,
 }
 
 impl std::fmt::Debug for TableLoader {
@@ -80,6 +84,18 @@ impl TableLoader {
         rx
     }
 
+    /// Fire-and-forget load; never blocks (safe where the caller must not wait, e.g. a plugin's
+    /// `initialize` that a host may call on the audio thread). Failures go to
+    /// [`last_error`](Self::last_error).
+    pub fn load_detached(&self, slot: usize, source: TableRef) {
+        let _ = self.tx.send(Request::Load { slot, source, done: None });
+    }
+
+    /// The most recent load error (cleared by reading it).
+    pub fn take_last_error(&self) -> Option<String> {
+        self.last_error.lock().ok().and_then(|mut e| e.take())
+    }
+
     /// Like [`load`](Self::load) but waits for the result (never call from the audio thread).
     pub fn load_blocking(&self, slot: usize, source: TableRef) -> Result<(), String> {
         self.load(slot, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
@@ -91,11 +107,13 @@ pub(crate) fn spawn(basic: Arc<Wavetable>) -> (Worker, AudioSide, TableLoader) {
     let (tx, rx) = mpsc::channel::<Request>();
     let (prod, incoming) = RingBuffer::<TableMsg>::new(16);
     let (garbage, garbage_rx) = RingBuffer::<Arc<Wavetable>>::new(64);
+    let last_error: LastError = Arc::new(Mutex::new(None));
+    let errors = last_error.clone();
     let handle = std::thread::Builder::new()
         .name("schachtel-worker".into())
-        .spawn(move || worker_loop(rx, prod, garbage_rx, basic))
+        .spawn(move || worker_loop(rx, prod, garbage_rx, basic, errors))
         .ok();
-    (Worker { tx: tx.clone(), handle }, AudioSide { incoming, garbage }, TableLoader { tx })
+    (Worker { tx: tx.clone(), handle }, AudioSide { incoming, garbage }, TableLoader { tx, last_error })
 }
 
 type Pending = VecDeque<(TableMsg, Option<mpsc::Sender<Result<(), String>>>)>;
@@ -105,14 +123,18 @@ fn worker_loop(
     mut to_audio: Producer<TableMsg>,
     mut garbage: Consumer<Arc<Wavetable>>,
     basic: Arc<Wavetable>,
+    last_error: LastError,
 ) {
     let mut cache = TableCache::new(basic);
     let mut pending: Pending = VecDeque::new();
     loop {
-        match rx.recv_timeout(Duration::from_millis(20)) {
+        match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(Request::Load { slot, source, done }) => match cache.get(&source) {
                 Ok(table) => pending.push_back((TableMsg { slot, table }, done)),
                 Err(e) => {
+                    if let Ok(mut le) = last_error.lock() {
+                        *le = Some(e.clone());
+                    }
                     if let Some(d) = done {
                         let _ = d.send(Err(e));
                     }

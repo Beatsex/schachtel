@@ -11,18 +11,18 @@ Same sound, same presets (`.schachtel`), same editor UI everywhere. Goal: a clea
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
 - Max external in Rust: [`median`](https://github.com/Cycling74/median) (Cycling '74's Rust wrappers for the Max SDK), crate type `cdylib`
-- Plugin + standalone: [`nih-plug`](https://github.com/robbert-vdh/nih-plug) (ISC) for CLAP + standalone; [`clap-wrapper`](https://github.com/free-audio/clap-wrapper) for VST3/AUv2; validation with `clap-validator`, `pluginval`, `auval`
+- Plugin + standalone: [`nih-plug`](https://github.com/robbert-vdh/nih-plug) (ISC; pinned rev, **vendored** in `vendor/nih-plug` with two state-loading fixes — see `vendor/nih-plug/SCHACHTEL_PATCHES.md`; upstream is in maintenance mode, community fork: nice-plug) for CLAP + standalone, `default-features = false` so the GPLv3 VST3 bindings are never compiled; [`clap-wrapper`](https://github.com/free-audio/clap-wrapper) for VST3/AUv2; validation with `clap-validator`, `pluginval`, `auval`
 - Webview for the editor in plugin/standalone: `wry` (or a maintained nih-plug webview integration — evaluate in P3)
 - Max 8.6+/Max 9 bundled with Live 12 Suite (or Live Standard + M4L)
 - FFT: `realfft` / `rustfft` (plans and buffers created once, never on the audio thread)
 - Wavetable file loading: `hound` (WAV); samples come from Max `buffer~`
-- Lock-free handoff to the audio thread: `rtrb` (ring buffer), `arc-swap`
+- Lock-free handoff to the audio thread: `rtrb` (ring buffer). Tables/samples travel worker → audio thread through one `rtrb` queue and the replaced `Arc` travels back through a second one, so the audio thread never frees memory (`arc-swap` was not used: its first `load()` on a new thread can allocate a thread-local debt node).
 - Tests/benches: `cargo test`, `criterion`, `approx`, `assert_no_alloc`
 
 # Targets & platforms
 - **Max external:** macOS `.mxo` (universal `aarch64` + `x86_64` via `lipo`), Windows `.mxe64`.
 - **Plugins:** `.clap` (nih-plug, ISC) on macOS/Windows/Linux; **VST3** and **AUv2** produced from the CLAP with **clap-wrapper** (free-audio; MIT/Apache SDKs — VST3 SDK is MIT since v3.8, Oct 2025). Do **not** use nih-plug's own VST3 export unless its bindings are confirmed non-GPL at that time (it historically used GPLv3 `vst3-sys`, which would force schachtel to be GPL). AU needs macOS; AUv3 later if wanted.
-- **Standalone:** macOS app, Windows exe, Linux binary (nih-plug standalone or clap-wrapper's standalone — pick in P0 and say why).
+- **Standalone:** macOS app, Windows exe, Linux binary. **Decided in M0: nih-plug's standalone wrapper** — same Rust crate and cargo build as the CLAP, no CMake, JACK/ALSA/CoreAudio/WASAPI + MIDI already wired; limitation: device selection only via CLI flags, no in-app settings UI yet (P2 adds that, or revisits clap-wrapper's standalone).
 - **The Linux container** can build and test the DSP crates, `schachtel-render`, the web editor, and the **CLAP plugin incl. `clap-validator`**. It cannot build/load the Max external, VST3/AU bundles for Mac, or run Live — those are built and tested on the user's Mac/PC.
 - **Signing:** macOS builds (external, plugins, app) need codesigning + notarization for distribution; Windows optional signing. Script it in `scripts/`, secrets never in the repo.
 
@@ -87,10 +87,11 @@ Every oscillator engine implements one trait (in `schachtel-engines`). Voices ho
 ```rust
 pub trait Engine {
     fn prepare(&mut self, sample_rate: f32, max_block: usize); // allocate here, never in perform
-    fn note_on(&mut self, voice: usize, note: u8, velocity: f32);
+    fn note_on(&mut self, voice: usize, note: u8, velocity: f32, seed: u32); // seed: deterministic random start phases
     fn note_off(&mut self, voice: usize);
     /// `pm`: per-sample phase/frequency modulation input in radians (None = no FM, fast path).
-    fn process(&mut self, voice: usize, out: &mut [f32; 2], block: usize, mods: &ModFrame, pm: Option<&[f32]>);
+    /// Adds one control block (≤ 32 samples) of `voice` into `out` (stereo slices, equal length).
+    fn process(&mut self, voice: usize, out: [&mut [f32]; 2], mods: &ModFrame, pm: Option<&[f32]>);
     fn reset(&mut self);
 }
 ```
@@ -188,7 +189,9 @@ Users can open presets from other synths and get the closest schachtel patch plu
 # Commands
 - Test DSP (any OS, incl. Linux container): `cargo test -p schachtel-dsp -p schachtel-engines`
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check`
-- Bench: `cargo bench -p schachtel-engines`
+- Bench: `cargo bench -p schachtel-core --bench budgets` (budget rows; prints a CPU-% summary table at the end)
+- Regenerate plugin params after changing the registry: `cargo run -p gen-params` (a test fails if the generated file is stale)
+- Render a patch offline: `cargo run -p schachtel-render --release -- --patch p.schachtel --notes notes.json --out out.wav` (re-bless golden files: `SCHACHTEL_BLESS=1 cargo test -p schachtel-render`)
 - Build external (macOS): `scripts/build_mac.sh` → `device/externals/schachtel~.mxo`
 - Build external (Windows): `scripts/build_win.ps1` → `device/externals/schachtel~.mxe64`
 - Follow median's README for the exact bundle/packaging steps; don't guess Info.plist or export symbols.
@@ -294,7 +297,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 - **Memory:** f32 everywhere in audio paths, contiguous buffers, no pointer chasing per sample, hot per-voice state in one cache-friendly struct.
 - **Quality setting** (`Quality`: Eco / Normal / High): Eco = linear interpolation, no FM oversampling, unison ≤ 4, spectral overlap 2×; Normal = Hermite, 2× FM oversampling above threshold, overlap 4×; High = Hermite, 2× oversampling always while FM active, overlap 4–8×. Default Normal.
 - **Build profile** (`Cargo.toml`): `[profile.release] opt-level = 3, lto = "fat", codegen-units = 1, debug = 1` (symbols for profiling). Keep `panic = "unwind"` so `catch_unwind` at the FFI boundary works. Targets: `aarch64` with `-C target-cpu=apple-m1`; `x86_64` baseline `x86-64-v2` with runtime dispatch for AVX2 hot loops (`multiversion` crate) — never `target-cpu=native` in shipped builds.
-- **Measure, don't guess:** `criterion` benches per engine and per budget row above (`cargo bench -p schachtel-engines`); profile with `cargo flamegraph` (Linux) or Instruments (macOS). Real check: Live's CPU meter with the device on 4 tracks.
+- **Measure, don't guess:** `criterion` benches per engine and per budget row above (`cargo bench -p schachtel-core --bench budgets`); profile with `cargo flamegraph` (Linux) or Instruments (macOS). Real check: Live's CPU meter with the device on 4 tracks.
 
 # Licensing (PaulXStretch)
 - PaulXStretch's C++ source is **GPL-3.0**. The original Paulstretch algorithm (Paul Nasca's paulstretch_python) is public domain.
@@ -333,10 +336,12 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 
 # Status & open items
 **Order: plugin first.** M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track (Live edition) → M6.
-- [ ] M0: workspace, `schachtel-core` (Synth API, param registry, Patch), voice with 3 osc slots + sub + noise + mixer (sine in each slot), CLAP plugin + standalone skeleton (nih-plug), `schachtel-render`, CI on Linux incl. clap-validator
+- [x] M0: workspace, `schachtel-core` (Synth API, param registry, Patch), voice with 3 osc slots + sub + noise + mixer (sine in each slot), CLAP plugin + standalone skeleton (nih-plug), `schachtel-render`, CI on Linux incl. clap-validator
 - [ ] P-track (plugin & standalone): P1 VST3/AU via clap-wrapper (right after M1) → P2 standalone polish (audio/MIDI devices, internal clock) → P3 web editor in the plugin/app webview → P4 host extras (CLAP note expressions/poly-mod, Scala/MTS-ESP, latency) → P5 signing/notarization + host matrix test
 - [ ] L-track (Live edition, after M5): L0 `schachtel~` external (median) + generated `.maxpat` → L1 Live integration (MPE-enabled device, plugsync~, live.drop/buffer~, pattr Patch, Push banks, Live tuning) → L2 device strip + jweb editor + frozen device
-- [ ] M1: wavetable engine (mipmaps, frame morph, unison) in all 3 osc slots, each with its own table; sub osc shapes; noise colors; mixer live.* params
+- [x] M1: wavetable engine (mipmaps, frame morph, unison) in all 3 osc slots, each with its own table; sub osc shapes; noise colors; mixer live.* params
+  - Done (Linux container): 58 tests, clap-validator 36 passed / 0 failed / 8 skipped (features not built yet), budgets: 3.3 % (unison 1), 8.3 % (unison 4), 8.4 % (1 osc unison 16), idle ~0 % on the container CPU. dsp-reviewer findings fixed: stuck note (pedal + pending steal), blocking `initialize` on state restore, swallowed short/stolen notes (3 ms minimum gate), clicks on retrigger velocity / sustain changes / source on-off / unison count; control blocks follow a global 32-sample grid (render bit-identical for host buffers that are multiples of 32, ≤ 1.3e-6 otherwise). Not yet done: DAW listening test (user, Windows/Mac), macOS/Windows bundles.
+  - Open (deliberately deferred): mipmap level switches hard at a block boundary — crossfade + hysteresis in M1b/M1c when pitch is modulated; pitch bend is a per-control-block step (5 ms smoothed), per-sample ramp in M1c; very fast position sweeps (> 1 frame per 32 samples) stall then jump — fix before position becomes a mod target (M5a); no output limiter; FTZ/DAZ only inside nih-plug's wrapper (current DSP produces no denormals); one mipmap per octave; `osc*_type` not registered until a second engine exists (adding options would change host normalization).
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`
 - [ ] M3: granular engine (sample + wavetable source)
 - [ ] M4: spectral engine (STFT resynth, freeze, stretch, shift) + latency handling

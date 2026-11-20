@@ -18,11 +18,13 @@ use crate::engine::{Engine, ModFrame};
 #[derive(Clone, Copy, Debug)]
 struct WtVoice {
     phase: [f64; MAX_UNISON],
+    /// Unison count rendered last block (0 = none yet); a change crossfades old → new lanes.
+    count: u8,
 }
 
 impl Default for WtVoice {
     fn default() -> Self {
-        Self { phase: [0.0; MAX_UNISON] }
+        Self { phase: [0.0; MAX_UNISON], count: 0 }
     }
 }
 
@@ -48,6 +50,13 @@ impl Lanes {
             gr: [0.0; MAX_UNISON],
         };
         l.update(1, 0.0, 0.0, 0.0);
+        l
+    }
+
+    /// Lanes for the given settings (control rate; only used when the unison count changes).
+    fn with(unison: u8, detune: f32, width: f32, pan: f32) -> Self {
+        let mut l = Self::new();
+        l.update(unison, detune, width, pan);
         l
     }
 
@@ -263,6 +272,36 @@ fn render_lane_pm(
     *phase = p;
 }
 
+/// Per-block inputs shared by every unison lane.
+struct LaneParams<'a> {
+    fa: &'a Frame,
+    fb: &'a Frame,
+    base_inc: f64,
+    m0: f32,
+    dm: f32,
+    hermite: bool,
+    morph: bool,
+    pm: Option<&'a [f32]>,
+}
+
+/// Add all lanes of `lanes` into `tl`/`tr`. The kernel is chosen once per block.
+fn render_lanes(lanes: &Lanes, phases: &mut [f64; MAX_UNISON], p: &LaneParams, tl: &mut [f32], tr: &mut [f32]) {
+    let (fa, fb, m0, dm) = (p.fa, p.fb, p.m0, p.dm);
+    let n = lanes.count;
+    for (((ph, ratio), gl), gr) in phases[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
+    {
+        let inc = p.base_inc * *ratio as f64;
+        let (gl, gr) = (*gl, *gr);
+        match (p.pm, p.hermite, p.morph) {
+            (Some(pm), _, _) => render_lane_pm(fa, fb, ph, inc, m0, dm, gl, gr, pm, tl, tr),
+            (None, true, true) => render_lane_simd::<true, true>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
+            (None, true, false) => render_lane_simd::<true, false>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
+            (None, false, true) => render_lane_simd::<false, true>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
+            (None, false, false) => render_lane_simd::<false, false>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
+        }
+    }
+}
+
 impl Engine for WavetableEngine {
     fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
         self.sample_rate = sample_rate;
@@ -276,6 +315,7 @@ impl Engine for WavetableEngine {
         for p in v.phase.iter_mut().skip(1) {
             *p = rng.next_unipolar() as f64 * FRAME_SIZE as f64;
         }
+        v.count = 0;
     }
 
     fn note_off(&mut self, _voice: usize) {}
@@ -308,21 +348,39 @@ impl Engine for WavetableEngine {
         let mut tl = [0.0f32; CONTROL_BLOCK];
         let mut tr = [0.0f32; CONTROL_BLOCK];
         let (tl, tr) = (&mut tl[..n], &mut tr[..n]);
-        let base_inc = freq as f64 * FRAME_SIZE as f64 / sr as f64;
         let v = &mut self.voices[voice];
-        let hermite_mode = mf.interp == InterpMode::Hermite;
-
-        for u in 0..lanes.count {
-            let inc = base_inc * lanes.ratio[u] as f64;
-            let (gl, gr) = (lanes.gl[u], lanes.gr[u]);
-            let ph = &mut v.phase[u];
-            match (pm, hermite_mode, morph) {
-                (Some(pm), _, _) => render_lane_pm(fa, fb, ph, inc, m0, dm, gl, gr, &pm[..n.min(pm.len())], tl, tr),
-                (None, true, true) => render_lane_simd::<true, true>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
-                (None, true, false) => render_lane_simd::<true, false>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
-                (None, false, true) => render_lane_simd::<false, true>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
-                (None, false, false) => render_lane_simd::<false, false>(fa, fb, ph, inc, m0, dm, gl, gr, tl, tr),
+        let p = LaneParams {
+            fa,
+            fb,
+            base_inc: freq as f64 * FRAME_SIZE as f64 / sr as f64,
+            m0,
+            dm,
+            hermite: mf.interp == InterpMode::Hermite,
+            morph,
+            pm: pm.map(|x| &x[..n.min(x.len())]),
+        };
+        let old_count = v.count as usize;
+        v.count = lanes.count as u8;
+        if old_count != 0 && old_count != lanes.count {
+            // Unison count changed: render the old lane set and the new one from the same phases
+            // and crossfade over this block, so adding/removing lanes never clicks.
+            let old = Lanes::with(old_count as u8, mf.detune_cents, mf.width, mf.pan);
+            let saved = v.phase;
+            let mut ol = [0.0f32; CONTROL_BLOCK];
+            let mut or = [0.0f32; CONTROL_BLOCK];
+            let (ol, or) = (&mut ol[..n], &mut or[..n]);
+            render_lanes(&old, &mut v.phase, &p, ol, or);
+            v.phase = saved;
+            render_lanes(lanes, &mut v.phase, &p, tl, tr);
+            let step = 1.0 / n as f32;
+            let mut x = 0.0f32;
+            for ((l, r), (a, b)) in tl.iter_mut().zip(tr.iter_mut()).zip(ol.iter().zip(or.iter())) {
+                x += step;
+                *l = *a + (*l - *a) * x;
+                *r = *b + (*r - *b) * x;
             }
+        } else {
+            render_lanes(lanes, &mut v.phase, &p, tl, tr);
         }
 
         // Output level ramp.

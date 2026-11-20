@@ -306,3 +306,81 @@ fn pitch_bend_and_sustain_and_all_sound_off() {
     assert_eq!(s.active_voices(), 0);
     assert!(l[200..].iter().all(|&v| v == 0.0));
 }
+
+/// Max |Δ| right around `at` must not exceed the steady-state max |Δ| of `steady` by much.
+fn assert_no_step(x: &[f32], at: usize, steady: std::ops::Range<usize>, what: &str) {
+    let around = max_delta(&x[at - 64..at + 256]);
+    let reference = max_delta(&x[steady]);
+    eprintln!("{what}: max |Δ| around change {around:.5}, steady {reference:.5}");
+    assert!(around <= reference * 1.3 + 1e-4, "{what}: step {around} vs steady {reference}");
+}
+
+/// Render a held note and call `change` at sample `at` (a block boundary).
+fn render_with_change(setup: impl Fn(&mut Synth), change: impl Fn(&mut Synth), at: usize, total: usize) -> Vec<f32> {
+    let mut s = new_synth();
+    setup(&mut s);
+    let mut l = vec![0.0; total];
+    let mut r = vec![0.0; total];
+    s.queue_midi(0, [0x90, 45, 100]);
+    for start in (0..total).step_by(BLOCK) {
+        if start == at {
+            change(&mut s);
+        }
+        s.process(&mut l[start..start + BLOCK], &mut r[start..start + BLOCK]);
+    }
+    l
+}
+
+#[test]
+fn unison_count_change_is_click_free() {
+    let at = 128 * 100;
+    let l = render_with_change(
+        |s| {
+            s.set_param(Pid::Osc1Pos, 0.25);
+            s.set_param(Pid::Osc1Width, 0.0);
+        },
+        |s| s.set_param(Pid::Osc1Unison, 8.0),
+        at,
+        128 * 200,
+    );
+    assert_no_step(&l, at, at + 2000..at + 12000, "unison 1 → 8");
+}
+
+#[test]
+fn source_on_off_and_sustain_changes_are_click_free() {
+    let at = 128 * 100;
+    let total = 128 * 200;
+    let l = render_with_change(|_| {}, |s| s.set_param(Pid::Osc1On, 0.0), at, total);
+    assert_no_step(&l, at, 2000..at - 1000, "osc 1 off");
+    let l = render_with_change(|s| s.set_param(Pid::SubOn, 0.0), |s| s.set_param(Pid::SubOn, 1.0), at, total);
+    assert_no_step(&l, at, at + 2000..total, "sub on");
+    let l = render_with_change(|s| s.set_param(Pid::AmpDecay, 0.05), |s| s.set_param(Pid::AmpSustain, 0.1), at, total);
+    assert_no_step(&l, at, 4000..at - 1000, "sustain 0.8 → 0.1");
+}
+
+#[test]
+fn short_and_stolen_notes_still_sound() {
+    // Note-on and note-off on the same sample.
+    let mut s = new_synth();
+    let (l, _) = render(&mut s, &[(0, 0x90, 60, 100), (0, 0x80, 60, 0)], 9600);
+    assert!(peak(&l) > 0.01, "zero-length note was silent");
+
+    // 16 held voices; a 17th note is pressed and released within the 2 ms steal fade.
+    let mut s = new_synth();
+    let mut ev: Vec<Ev> = (0..16).map(|i| (0, 0x90, 30 + i as u8, 100)).collect();
+    ev.push((24_000, 0x90, 90, 127));
+    ev.push((24_010, 0x80, 90, 0));
+    let (with_short, _) = render(&mut s, &ev, 36_000);
+    let mut s = new_synth();
+    let (without, _) = render(&mut s, &ev[..16], 36_000);
+    // The short note (A6) adds energy right after the steal fade.
+    let diff: f32 = with_short[24_100..26_000].iter().zip(&without[24_100..26_000]).map(|(a, b)| (a - b).abs()).sum();
+    assert!(diff > 1.0, "stolen-then-released note never sounded ({diff})");
+}
+
+#[test]
+fn retrigger_with_new_velocity_is_click_free() {
+    let at = 128 * 100;
+    let l = render_with_change(|_| {}, |s| s.queue_midi(0, [0x90, 45, 20]), at, 128 * 200);
+    assert_no_step(&l, at, 2000..at - 1000, "retrigger 100 → 20");
+}
