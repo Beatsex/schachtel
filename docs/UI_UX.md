@@ -108,6 +108,8 @@ Chain of cards (chorus, delay, reverb, later more) with bypass, mix, and a mini 
 
 ## 4. Visual design system
 
+- **Direction (chosen):** *layout* in the spirit of Vital: oscillator rows with large wavetable displays, flat arc knobs, a modulation section docked at the bottom with source tabs and a big graph editor, and route-by-knob. *Look:* stark monochrome minimalism. Near-black and concrete greys, bone/sand/clay earth tones per oscillator, **one red accent reserved for modulation** (mod rings, playheads, armed state). Square corners, heavy all-caps wide-tracked type (Inter Tight 800), mono values (IBM Plex Mono), lots of negative space, no gradients or glow. Take inspiration only: no Vital assets/code (Vital is GPL-3.0) and no artist names, logos or album art.
+- **Palette tokens:** bg `#0a0a0a`, panel `#121211`, line `#1f1e1c`, text `#ebe5d8` / `#a39c8e` / `#8a8478`, Osc 1 sand `#d9c9a3`, Osc 2 clay `#b9875e`, Osc 3 stone `#a8a49a`, Sub `#c2b98a`, Noise `#a39c8e`, modulation red `#e3342f`.
 - **Theme:** follows Live's current theme (light/dark and accent) for the strip — use Live's theme color names in Max styles/objects; check how `v8ui` and `jweb` can read them and pass the palette to the web UI on load and on theme change.
 - **Tokens** (defined once, shared by `v8ui` and web UI via a generated JSON): background layers (3), text (primary/secondary/disabled), lines, **osc accents** (Osc 1/2/3, Sub, Noise — 5 hues, equal lightness), **mod source colors** (Env, LFO, Macro, MPE), state colors (active, warning, clip).
 - **Typography:** the strip uses Live's UI font and sizes; the editor uses one sans family, 3 sizes (11/13/16 px at 100 %), tabular numerals for values.
