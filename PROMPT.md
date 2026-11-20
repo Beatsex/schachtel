@@ -7,18 +7,18 @@ Paste this into Claude Code in this repo **on your Mac/PC** (with Max/Live insta
 ```
 Read CLAUDE.md first; it is the source of truth for stack, layout, Max for Live architecture, real-time rules, performance rules and the definition of done.
 
-Goal: build "schachtel", a polyphonic Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Each voice: 3 oscs + sub osc + noise, cross-modulated by FM/PM/AM and spectral modulation; each osc runs one of five engines: wavetable, granular, spectral, stretch (PaulStretch-style), sampler. CPU must be as low as possible — follow the "Performance" section from the first line of code, not as a later cleanup. Work milestone by milestone (see "Status & open items" in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
+Goal: build "schachtel", a polyphonic, MPE-capable Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Each voice: 3 oscs + sub osc + noise, cross-modulated by FM/PM/AM and spectral modulation; each osc runs one of five engines: wavetable, granular, spectral, stretch (PaulStretch-style), sampler. CPU must be as low as possible — follow the "Performance" section from the first line of code, not as a later cleanup. Work milestone by milestone (see "Status & open items" in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
 
 Before planning, read median's README and examples (an MSP/signal object example in particular) so the external structure, dsp64/perform setup, attributes and packaging follow how median actually works. Don't invent median APIs; if something isn't supported, say so and propose a workaround.
 
 ## M0 – Skeleton
 - Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-max). Release profile from "Performance" (lto fat, codegen-units 1, debug symbols, panic unwind).
-- schachtel~ external: 0 signal inlets, 2 signal outlets, messages `note <pitch> <vel>`, `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform. Early-out when no voice is active.
+- schachtel~ external: 0 signal inlets, 2 signal outlets, raw MIDI input (`midi <status> <d1> <d2>`; parsed in Rust, channel kept on every event so M1c can add MPE without restructuring), `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform. Early-out when no voice is active.
 - Voice structure from "Voice architecture": 3 osc slots as `enum OscEngine` (static dispatch, a plain table sine for now) + sub osc + noise → mixer (level, pan, on/off; disabled sources skipped). Control-rate (32 samples) modulation plumbing with linear ramps.
 - Engine trait (with the `pm: Option<&[f32]>` input) and voice allocator in schachtel-engines.
 - criterion bench harness with the budget rows from "Performance" (rows for engines that don't exist yet are added later).
 - scripts/build_mac.sh: aarch64 (target-cpu=apple-m1) + x86_64 (x86-64-v2), lipo into a universal binary, package as schachtel~.mxo into device/externals/. scripts/build_win.ps1 for .mxe64.
-- device/schachtel.maxpat: midiin → midiparse → (route/prepend note) → schachtel~ → plugout~ 1 2, plus a live.dial "Gain". Tell me exactly how to save it as device/schachtel.amxd from Live.
+- device/schachtel.maxpat: midiin → (bytes to `midi` lists) → schachtel~ → plugout~ 1 2, plus a live.dial "Gain". Tell me exactly how to save it as device/schachtel.amxd from Live.
 - GitHub Actions CI: fmt --check, clippy -D warnings, test for the DSP crates on Linux.
 
 ## M1 – Wavetable oscs + sub + noise
@@ -60,6 +60,19 @@ Report at the end: what works, real test and bench output, what you skipped and 
 ## Follow-up prompts (one per session)
 
 Every follow-up ends with: **plan first → code → test → bench (before/after numbers) → dsp-reviewer → commit → build.** From M2 on, each new engine is selectable in **every** osc slot (`Osc1 Type` … `Osc3 Type` live.menu); switching swaps a preallocated instance with a short crossfade, never allocating on the audio thread.
+
+**M1c – MPE**
+```
+Read CLAUDE.md, section "MPE". Implement:
+- Find out from the Max docs how an M4L instrument is made MPE-enabled so Live passes per-note channels through, set it in the device, and tell me what you changed. Don't assume — cite the doc.
+- Rust MIDI parser (schachtel-engines::midi, no median deps): Lower/Upper zones, RPN 6 MPE configuration, RPN 0 bend range per channel (member default ±48, master ±2), 14-bit bend, CC74, channel pressure, poly aftertouch, note-off velocity, CC 120/123.
+- Voice ↔ channel mapping; per-channel expression state stored before note-on and applied at note-on; one note per member channel (steal on reuse); bend keeps tracking during release.
+- Per-voice mod sources Pitch / Slide / Pressure / Strike / Lift, smoothed at control rate (one-pole for 7-bit, linear ramp for bend). Master-channel values combined with per-note values.
+- Non-MPE fallback (`MPE` off): global bend, CC1, channel + poly aftertouch feed the same sources.
+- Default routings until the M5 mod matrix exists: Pitch → pitch, Slide → Osc 1–3 wavetable position, Pressure → amp + FM amount, Strike → amp, Lift → release.
+- live.* params: `MPE`, `MPE Zone`, `Bend Range`, `Master Bend Range`, `Slide Amt`, `Pressure Amt`, `Pressure Curve`, …; small per-voice expression display via defer_low.
+Tests: every case in "4e. MPE tests" in CLAUDE.md, using byte-level MIDI fixtures. Bench: MPE active on 16 voices adds < 0.5 % vs. MPE off. In Live: an MPE clip with per-note bends/slide/pressure, and a hardware MPE controller if I have one (ask me).
+```
 
 **M1b – FM / PM / AM + sync**
 ```
@@ -117,4 +130,4 @@ Tests: vocode with identical carrier/modulator ≈ carrier; morph 0/1 = endpoint
 Read CLAUDE.md, section "Performance". Run every criterion bench and profile the worst rows (flamegraph on Linux / Instruments on macOS). For each budget row: current number, target, top 3 hotspots. Fix hotspots in order of gain per effort: skipped work, control-rate instead of audio-rate, removing per-sample branches/dispatch/bounds checks, SIMD, cheaper math, cache layout. One optimization per commit with before/after numbers; revert any that don't measurably help or that change the sound (render tests must still pass bit-identical or within stated tolerance). Finally: Live's CPU meter with 4 instances, 16 voices each — report the number.
 ```
 
-**M5 / M6** — mod matrix (envelopes, LFOs, velocity, mod wheel → any param incl. FM amounts and spectral targets), filter, FX; then the device UI (jsui/live.scope~ displays), Live device presets and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.
+**M5 / M6** — mod matrix (envelopes, LFOs, velocity, mod wheel and the MPE sources Pitch/Slide/Pressure/Strike/Lift → any param incl. FM amounts and spectral targets, with amount + curve per route), filter, FX; then the device UI (jsui/live.scope~ displays), Live device presets and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.

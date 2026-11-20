@@ -1,5 +1,5 @@
 # Project
-**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
+**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, fully playable with **MPE**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
 
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
@@ -83,7 +83,7 @@ All spectral modulation runs at **control rate** (per frame / per 32–64 sample
 # Max / Max for Live architecture
 - **One external, internal polyphony.** `schachtel~` owns all 16 voices and the voice allocator. Don't use `poly~` — voice stealing, glide and engine state stay in Rust.
 - **Outlets:** 2 signal outlets (L/R) → `plugout~ 1 2`. One message outlet for UI feedback (e.g. current wavetable frame, grain count) — throttled, sent via `defer_low`, never per sample.
-- **MIDI:** `midiin` → `midiparse` → messages into the external: `note <pitch> <vel>`, `bend <-1..1>`, `cc <num> <val>`, `allnotesoff`. Note messages are queued (`rtrb`) and applied at the start of the next perform block.
+- **MIDI:** `midiin` → **raw MIDI bytes** into the external (`midi <status> <d1> <d2>` lists, or one byte per message — pick what median handles cleanly). Parsing (including MPE, channels, 14-bit bend, RPNs) happens in Rust, not in `midiparse`/`mpeparse`, so per-channel/per-note data is never lost. Events are queued (`rtrb`) and applied at the start of the next perform block. Plus `allnotesoff` / `panic` messages. See "MPE".
 - **Parameters:** every user-facing parameter is a `live.dial` / `live.numbox` / `live.menu` / `live.tab` in the device, connected to an attribute or message on the external. Those `live.*` objects are what Live automates, maps to Push and saves with the set.
   - Parameter **Long Names are stable once released** — renaming breaks automation and saved sets.
   - Set Type, Range, Unit Style, Initial Value and "Parameter Visibility: Automated and Stored" on each.
@@ -117,6 +117,29 @@ Inside the `perform64` routine and everything it calls:
 - **Sampler:** key/velocity zones, root note, start/end, forward + ping-pong loops with crossfade, cubic Hermite interpolation, per-zone tune/gain.
 - **Voices:** 16 max, oldest-note stealing with a ~2 ms fade-out (no clicks).
 - Gain linear internally, dB only in the UI. Hz and seconds in the API.
+
+# MPE (MIDI Polyphonic Expression)
+Full MPE support, plus a non-MPE fallback for normal keyboards.
+
+- **Live side:** Live 11+ sends MPE to devices per note on its own MIDI channel (from MPE controllers and from MPE/note-expression data in clips). The M4L device must be **MPE-enabled** so Live passes per-note channels through — check the Max docs for the exact device/patcher setting in the user's Max version and set it; don't assume. Verify with an MPE clip that member-channel data arrives in the external.
+- **Parser (Rust, `schachtel-engines::midi`):** MPE **Lower Zone** (master ch 1, member ch 2–16) and **Upper Zone** (master ch 16, members 15 → down); zone config from the **MPE Configuration Message (RPN 6)** or the device's manual setting. 14-bit pitch bend. RPN 0 pitch-bend-range per channel: default **±48 semitones on member channels, ±2 on the master channel**, both settable in the UI.
+- **Per-note dimensions** (each a per-voice mod source):
+  | Dimension | MIDI | Range | Default routing |
+  |---|---|---|---|
+  | **Pitch** | member-channel pitch bend | ± bend range | note pitch (always on) |
+  | **Slide / Timbre** | CC 74 on member channel | 0–1 | Osc 1–3 wavetable position (+), spectral tilt |
+  | **Pressure** | channel pressure on member channel (or poly aftertouch in non-MPE) | 0–1 | amp + FM amount |
+  | **Strike** | note-on velocity | 0–1 | amp, filter |
+  | **Lift** | note-off velocity | 0–1 | release time |
+  Master-channel bend, CC and pressure apply to **all** voices (combined with per-note values).
+- **Voice ↔ channel mapping:** each voice remembers its channel + note. Member-channel messages go only to the voice(s) on that channel. Expression that arrives **before** the note-on on that channel (MPE controllers send initial bend/CC74/pressure first) is stored per channel and applied at note-on. A voice keeps reacting to pitch bend **during its release** (no pitch jump on release).
+- **Initial values:** Slide starts at the controller's last CC74 for the channel or 0.5 if none; Pressure at 0; Pitch at 0.
+- **Smoothing:** 7-bit CC74/pressure is steppy — smooth at control rate (one-pole, ~5–10 ms); pitch bend smoothed with linear ramps across the 32-sample control block so glides are zipper-free even under FM.
+- **Non-MPE mode** (`MPE` param off): all channels treated as one; pitch bend (±2 default, settable), mod wheel (CC 1), channel aftertouch and poly aftertouch drive global/per-voice equivalents of the same mod sources, so patches work with both.
+- **Stealing:** in MPE, a new note on a channel that still has a sounding voice steals that voice (one note per member channel). Polyphony stays 16.
+- **Mod matrix:** Pitch / Slide / Pressure / Strike / Lift are sources for **any** target — FM/PM amounts, spectral warps, stretch position/freeze, granular density, etc. Each route has amount and curve (linear / exp / S).
+- **CPU:** MPE values are control-rate per voice; nothing per sample except the pitch ramp already needed. Per-voice spectral-warp modulation uses the shared quantized warp cache (voices with the same quantized value share a table).
+- **Device UI:** `MPE` on/off, zone (Lower/Upper/Auto from RPN 6), bend range (member, master), per-dimension amount and curve, and a small per-voice expression display (defer_low, ~30 Hz).
 
 # Performance (CPU as low as possible)
 CPU is a feature. Every change to audio code must keep or improve the benchmark numbers; report before/after.
@@ -162,6 +185,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 4. Spectral null test: analysis → synthesis with no processing reconstructs input (after latency) to < -90 dB error.
 4a. FM/PM tests: amount 0 equals no-FM output bit-for-bit (fast path); sine→sine PM with index I produces Bessel sideband levels within tolerance; feedback 1.0 stays bounded; aliasing with oversampling below threshold.
 4b. Spectral-mod tests: vocode with identical carrier/modulator ≈ carrier; morph 0/1 equals the endpoints; warp cache crossfade has no discontinuity.
+4e. MPE tests: bend on a member channel moves only that voice; master bend moves all; expression sent before note-on is applied at note-on; RPN 0 / RPN 6 change bend range / zones; second note on the same channel steals; bend during release keeps tracking; non-MPE mode maps CC1/aftertouch correctly; 14-bit bend sweep is monotonic and click-free in the render.
 4c. Performance: every budget row in "Performance" has a criterion bench; a change that makes one >10 % slower needs a stated reason.
 4d. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
 5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
@@ -178,13 +202,14 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`
 - [ ] M3: granular engine (sample + wavetable source)
 - [ ] M4: spectral engine (STFT resynth, freeze, stretch, shift) + latency handling
+- [ ] M1c: MPE (raw MIDI parser, zones, RPN 0/6, per-note Pitch/Slide/Pressure/Strike/Lift, non-MPE fallback, default routings)
 - [ ] M1b: FM / PM / AM matrix (3×3 + sub/noise as modulators), self-feedback, hard sync, 2× oversampling for FM voices, Quality setting
 - [ ] M4c: Stretch engine (PaulStretch core, worker thread, freeze, per-note pitch) → then spectral chain stages
 - [ ] M4d: spectral modulation (wavetable spectral warps with cached tables, cross-osc vocode/morph/gate, spectral motion, mod-matrix targets)
 - [ ] Ongoing: performance budgets + benches (every milestone reports numbers)
 - [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
 - [ ] M6: device UI polish (wavetable/spectrum display via `jsui` or `live.scope~`), presets via Live's device presets, frozen release build
-- [ ] Later: MPE, Push 3 parameter banks, wavetable import from audio
+- [ ] Later: Push 3 parameter banks, wavetable import from audio
 
 # References
 - @README.md
