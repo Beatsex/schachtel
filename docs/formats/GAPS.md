@@ -8,7 +8,23 @@ The importer's "dropped" and "approximated" report entries link to a row here. B
 
 Status of each row is taken from real files (see `docs/formats/<format>.md`); rows marked *(unverified)* still need a sample file.
 
-## From Serum 2 (`docs/formats/serum2.md`, 1 sample so far)
+## From Serum 2 (`docs/formats/serum2.md`, 13 samples)
+Additional rows from the 13-file analysis:
+| Feature in source | schachtel | Milestone / note |
+|---|---|---|
+| **Warp modes beyond ours:** FM/RM from sub (`kFM_SUB`, `kRM_SUB`), AM from noise (`kAM_NOISE`), phase distortion (`kPD_OSC`), distortion-as-warp (`kDistHardClip`, `kDistDiode2`, `kDistTube`), `kSmear`, `kAddharmonics`, asymmetric bend (`kASYMPos`), `kDLM` | **PLANNED:** extend the warp list. FM/RM/AM from other sources reuse the FM matrix engine as a warp shortcut; distortion warps reuse the distortion waveshapers on the phase→table output | M5c / M5f |
+| Spectral osc warps (`kSpectralShift`, warp 1/2) | HAVE (spectral engine bin shift) / APPROX for unknown ones | M4 |
+| Filter types `MgL6` / `MgL12` (ladder-style 6/12 dB), `CombN`, `H12`, `B24`, `N12` | HAVE (ladder, comb, SVF types) — add 6 dB ladder slope | M5b |
+| **Filter as an FX module** (`FXFilter`, type 8) | **PLANNED:** "Filter" FX module (same filter code as the voice filters) | M5d |
+| Distortion modes `kDownsample`, `kZeroSquare` | **PLANNED:** add to the distortion module (soft/hard clip, diode, tube already planned) | M5d |
+| Osc `kParamScanRate` (sample/table scan speed, modulatable) | **PLANNED:** scan rate per osc (auto-advance position) | M5c |
+| Unison `kDetuneRandom`, phase memory per voice, initial phase as mod target | **PLANNED:** detune distribution modes (even/random), phase memory option, initial phase target | M5c |
+| Sampler: loop crossfade, tailed loop mode, linked loop length, FLAC files | HAVE (crossfade) / **PLANNED:** tailed loop mode, linked loop length; FLAC loading | M2 |
+| Embedded user wavetables (up to 256 × 2048 float) | HAVE (decode → WAV in Imported folder) | I3 |
+| Per-osc output routing filter/master (`kParamRoutingDest`) | HAVE (F1 / F2 / both / direct) | M5b |
+| Global mod targets: voice amp, master tuning | HAVE (as matrix targets) | M5a |
+
+Rows from the first sample:
 | Feature in source | schachtel | Milestone / note |
 |---|---|---|
 | 10 LFOs incl. Lorenz/Rössler chaos | **HAVE after change:** 10 LFO slots (UI shows 4, "+" adds more) | M5a |
