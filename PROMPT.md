@@ -134,7 +134,7 @@ Read CLAUDE.md, section "Performance". Run every criterion bench and profile the
 
 **U0 – Spike (do this before any real UI work)**
 ```
-Read CLAUDE.md and docs/UI_UX.md. Build a throwaway spike to settle the open tech decisions in §9:
+Read CLAUDE.md and docs/UI_UX.md. Build a throwaway spike to settle the open tech decisions in §10:
 1. A floating window opened from the M4L device (pcontrol/thispatcher) containing jweb with a minimal page; bridge.js translating Max messages ⇄ JSON via the window.max API.
 2. Round trip: a slider in the page → live.dial → schachtel~ → audible change → value back to the page with `set`. Measure latency. Check: automation recording in Live, Live undo, saving/reloading the set.
 3. One v8ui display in the strip fed by schachtel~ viz data (decimated spectrum, 128 points, 30 Hz via defer_low, only while visible).
