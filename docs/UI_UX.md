@@ -81,6 +81,14 @@ Engine switch: a type tab per osc; switching crossfades audio (engine side) and 
 - **Envelope/LFO editors:** drawable multi-segment shapes with curve handles, tempo sync, retrigger modes, live playhead per voice.
 - **Macros:** name, color, range per assignment; "Learn" mode — move knobs while a macro is armed to assign.
 
+### 3.4b Sound-design depth (CLAUDE.md "Sound-design feature set")
+- **Mod dock** (bottom of VOICE): tabs ENV 1–4, LFO 1–4, RANDOM, MACROS, MPE, each with a route count. LFO tabs show a toolbar: shape presets (Sine/Tri/Saw/Square/S&H/Random/Chaos/Custom), mode (Free/Trig/Env), rate + sync, grid, delay/rise, smooth; the graph is drawable with per-segment curve handles and a live playhead per voice.
+- **Osc rows:** two warp-mode buttons per wavetable osc; unison menu (1–16, stack).
+- **Filter panel:** F1/F2 tabs, type selector, serial/parallel; each osc row shows its filter routing.
+- **FX tab:** a 10-slot rack (reorder, on/off, mix) on the left, the selected module's editor on the right; Splitter shows two lanes.
+- **ARP tab:** arp settings + 16/32-step grid (click to toggle, drag for velocity), transpose row, probability, 2 mod lanes.
+- **MATRIX tab:** columns source · aux · target · amount · curve · scope · mute.
+
 ### 3.5 MPE
 - **Expression monitor:** up to 16 voice "bubbles" — x = pitch bend, y = slide, size = pressure, ring = strike/lift; fade out on release.
 - Per-dimension curve editor (input → output) with sensitivity presets ("light touch", "firm"), bend range, zone, and a **test mode** that shows incoming raw data per channel (great for setting up controllers).

@@ -37,7 +37,7 @@ Each of the 16 voices has **5 sound sources** mixed into the filter/FX chain:
 
 | Source | What it is | Key params |
 |---|---|---|
-| **Osc 1, 2, 3** | Each slot picks an engine: **Wavetable** (default) / Granular / Spectral / Stretch / Sampler | type, level, pan, octave (-3..+3), semi (±24), fine (±100 ct), engine params (wavetable: table, position, unison 1–8, detune, width, warp) |
+| **Osc 1, 2, 3** | Each slot picks an engine: **Wavetable** (default) / Granular / Spectral / Stretch / Sampler | type, level, pan, octave (-3..+3), semi (±24), fine (±100 ct), phase + random phase, keytrack on/off, filter routing (F1 / F2 / both / direct), engine params (wavetable: table, position, unison 1–16, detune, blend, width, stack, 2 warp slots) |
 | **Sub osc** | Simple band-limited osc tracking **Osc 1's pitch** | shape (sine / triangle / square / saw), octave (-1 / -2), level, pan |
 | **Noise** | Noise generator | color (white / pink / brown), tone (tilt filter), stereo (mono/decorrelated), level, pan |
 
@@ -74,6 +74,42 @@ All spectral modulation runs at **control rate** (per frame / per 32–64 sample
 2. **Cross-osc spectral modulation** (in the Spectral engine): use another osc as spectral modulator — **vocode** (carrier phases × modulator magnitudes, with band smoothing), **spectral morph** (interpolate magnitudes between two oscs), **spectral gate/AM** (modulator magnitude gates carrier bins).
 3. **Spectral motion:** per-bin slow random/LFO fields over magnitudes (shimmer, drift), bin-shift and tilt LFOs. Fields are generated at frame rate from a small number of control points, interpolated across bins.
 4. **Mod-matrix targets:** every spectral and stretch parameter (freeze, blur, shift, tilt, spread, octave mix, chain stages) is a mod-matrix target, applied once per STFT frame.
+
+# Sound-design feature set (Serum 2–class)
+Target depth comparable to flagship soft synths like Serum 2. **Feature ideas only** — our own design, names, UI and code; no copied assets, presets, wavetables or look.
+
+## Modulation sources
+- **4 LFOs** (each per-voice or global):
+  - Shapes: drawable multi-point editor (curve per segment, grid snap 1–32) + presets Sine, Triangle, Saw, Square, **S&H**, **Smooth random**, **Chaos** (Lorenz / Rössler attractor, computed at control rate).
+  - Modes: **Free**, **Trigger** (restart on note), **Envelope** (one-shot, holds last value).
+  - Rate: Hz or tempo-synced (1/64 … 8 bars, straight/dotted/triplet), phase offset, **delay** + **rise** (fade-in), smooth, unipolar/bipolar.
+- **4 envelopes**: Env 1 = amp (fixed), Env 2–4 free. DAHDSR with a curve per segment, velocity sensitivity, optional loop (AD loop) for rhythmic shapes.
+- **Voice sources:** velocity, note/keytrack, per-note random (new value at note-on), mod wheel, pitch bend, aftertouch, the 5 MPE dimensions, 8 macros.
+- **Step sequencer lanes** (from the Arp/Seq, below) as mod sources.
+
+## Mod matrix
+- **64 route slots**, only active ones evaluated. Per route: source, target, amount (bipolar), **aux source** (scales the amount — e.g. mod wheel controls LFO depth), **remap curve** (drawable), unipolar/bipolar, mute, per-voice/global.
+- Route amounts are themselves targets (modulate modulation).
+- Every continuous parameter of every engine, filter, FX slot, LFO (rate, shape morph), envelope (times) and the arp is a target.
+
+## Oscillator extras
+- **Warp modes** (wavetable engine, 2 slots per osc): Sync, Bend +/−/±, Mirror, PWM, Quantize (bit/sample reduction of the frame), Flip, **Remap** (drawable phase curve). FM/PM/AM from other oscs lives in the FM matrix. Warps that reshape phase run inside the phase→table lookup (no extra pass); band-limiting via mipmap choice from effective frequency.
+- **Unison** up to 16 voices per osc: detune curve (linear/exp), blend (center vs. sides level), stereo width, **stack** (octave / fifth stacks), random start phase.
+- **Voicing:** poly / mono / legato, glide (time, always / legato only, constant time vs. constant rate), voice count limit per patch (1–16).
+
+## Filters
+- **2 filters**, routing **serial / parallel**; each source picks F1, F2, both or direct.
+- Types: LP/HP/BP/Notch 12 & 24 dB, **ladder** (nonlinear, 4-pole), SVF, **comb** (+/−), **formant/vowel** morph, **phaser-style** allpass filter, plus drive and keytrack. Coefficients at control rate; zero-delay-feedback (TPT) structures for modulation stability.
+
+## FX rack
+- **10 slots, reorderable**, each on/off and with a mix control; all parameters modulatable. Modules: Distortion (tube, soft/hard clip, diode, fold, bitcrush), **Multiband compressor** (3-band, upward + downward), EQ (4-band parametric), Chorus, Flanger, Phaser, Delay (stereo / ping-pong / tape, tempo-synced), Reverb (algorithmic), **Convolve** (IR from a `buffer~`, partitioned FFT convolution, IR ≤ 4 s), **Frequency shifter**, Utility (gain, width, mono-bass).
+- **Splitter** slot: split the chain into two parallel lanes (low/high band, L/R or mid/side) and sum back.
+- Disabled slots cost nothing; reordering swaps preallocated modules (no allocation).
+
+## Arpeggiator & step sequencer
+- **Arp** (runs inside `schachtel~` on incoming notes, before voice allocation): modes Up, Down, Up-Down, As played, Random, Chord; rate (synced), octaves 1–4, gate, swing, latch, retrigger.
+- **Step sequencer**: 1–32 steps, per step on/off, velocity, transpose, gate, tie; per-step probability. Doubles as **2 mod lanes** (each step a value) usable as mod sources.
+- **Tempo & transport:** needs Live's tempo and beat position sample-accurately. Get them in the device from `plugsync~` / `transport` (verify the exact outputs in the Max docs) and feed them to the external (a signal inlet for beat position, or per-block messages). Arp, synced LFOs, delays and the sequencer all read the same clock.
 
 # Commands
 - Test DSP (any OS, incl. Linux container): `cargo test -p schachtel-dsp -p schachtel-engines`
@@ -164,6 +200,10 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 | same + PM matrix active (2 routes) | < 18 % |
 | 8 voices × 1 Spectral osc, FFT 2048 | < 15 % |
 | 16 voices × 1 Stretch osc, W = 2^16 (audio thread only; worker reported separately) | < 3 % audio, < 20 % worker |
+| 4 LFOs + 4 envs per voice, 16 voices, 16 active matrix routes (on top of row 1) | + < 1 % |
+| 1 osc unison 16, 16 voices | < 15 % |
+| FX rack: distortion, multiband comp, chorus, delay, reverb | < 6 % |
+| Convolve, 3 s stereo IR | < 4 % |
 | Idle (no notes) | ~0 % (early-out) |
 
 **Rules**
@@ -198,6 +238,8 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 4a. FM/PM tests: amount 0 equals no-FM output bit-for-bit (fast path); sine→sine PM with index I produces Bessel sideband levels within tolerance; feedback 1.0 stays bounded; aliasing with oversampling below threshold.
 4b. Spectral-mod tests: vocode with identical carrier/modulator ≈ carrier; morph 0/1 equals the endpoints; warp cache crossfade has no discontinuity.
 4e. MPE tests: bend on a member channel moves only that voice; master bend moves all; expression sent before note-on is applied at note-on; RPN 0 / RPN 6 change bend range / zones; second note on the same channel steals; bend during release keeps tracking; non-MPE mode maps CC1/aftertouch correctly; 14-bit bend sweep is monotonic and click-free in the render.
+4f. Modulation tests: LFO sync stays phase-locked to the beat clock over 64 bars; Envelope-mode LFO holds its last value; chaos LFO bounded and deterministic with a fixed seed; aux source 0 → route has no effect; remap curve identity = no change; 64 routes with 0 active cost < 0.1 %.
+4g. Filter/FX/Arp tests: filters stable under full-range audio-rate cutoff modulation (no NaN, bounded); serial vs. parallel routing sums correctly; FX reorder is click-free and allocation-free; convolution with a unit impulse = identity (after latency); arp output note order matches each mode for a fixed chord; swing/gate timing sample-accurate against the clock.
 4c. Performance: every budget row in "Performance" has a criterion bench; a change that makes one >10 % slower needs a stated reason.
 4d. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
 5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
@@ -219,7 +261,11 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M4c: Stretch engine (PaulStretch core, worker thread, freeze, per-note pitch) → then spectral chain stages
 - [ ] M4d: spectral modulation (wavetable spectral warps with cached tables, cross-osc vocode/morph/gate, spectral motion, mod-matrix targets)
 - [ ] Ongoing: performance budgets + benches (every milestone reports numbers)
-- [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
+- [ ] M5a: modulation system — 4 LFOs (drawable, chaos, S&H, modes, sync), 4 envs, 64-slot matrix with aux + remap curves, macros, transport/tempo from Live
+- [ ] M5b: 2 filters (types, serial/parallel, per-source routing)
+- [ ] M5c: warp modes, unison 16 + stack, mono/legato/glide
+- [ ] M5d: FX rack (10 reorderable slots, splitter, convolve)
+- [ ] M5e: arpeggiator + step sequencer (+ mod lanes)
 - [ ] UI track (see docs/UI_UX.md §7), can start in parallel after M1: U0 spike (jweb + bridge + v8ui) → U1 design → U2 strip → U3 editor shell → U4 engine editors → U5 modulation UX → U6 FM/spectral/MPE screens → U7 presets & polish
 - [ ] M6: factory presets, frozen release build
 - [ ] Later: Push 3 parameter banks, wavetable import from audio

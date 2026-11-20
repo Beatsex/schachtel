@@ -151,4 +151,38 @@ Read docs/UI_UX.md. Produce the design system and wireframes: tokens JSON (gener
 
 **U2 – U7** — one session each, scope and exit criteria from docs/UI_UX.md §7. Every UI session: read docs/UI_UX.md → plan → build against the mock bridge first → wire to the real device → Playwright + Live checks from §8 → measure the UI budget from §6 → commit.
 
-**M5 / M6** — mod matrix (envelopes, LFOs, velocity, mod wheel and the MPE sources Pitch/Slide/Pressure/Strike/Lift → any param incl. FM amounts and spectral targets, with amount + curve per route), filter, FX; then factory presets (20+, each demonstrating one feature) and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.
+## Sound-design depth (CLAUDE.md "Sound-design feature set")
+
+**M5a – Modulation system**
+```
+Read CLAUDE.md, sections "Sound-design feature set" (Modulation sources, Mod matrix) and "Performance". Implement:
+- Transport: find out from the Max docs what plugsync~ / transport output in M4L, feed Live's tempo + beat position into schachtel~ (signal inlet for beat position or per-block messages; say which and why). One shared clock for everything synced.
+- 4 LFOs: drawable multi-point shapes (points + per-segment curve, stored as pattr blob), presets Sine/Tri/Saw/Square/S&H/Smooth random/Chaos (Lorenz + Rössler at control rate, seeded), modes Free/Trigger/Envelope, Hz or synced rate (straight/dotted/triplet), phase, delay, rise, smooth, uni/bipolar, per-voice/global. Shapes rendered to a 256-point table on the main thread and swapped in; the audio thread only reads the table.
+- 4 envelopes (Env 1 = amp): DAHDSR, curve per segment, velocity amount, optional AD loop.
+- Voice sources: velocity, keytrack, note random, mod wheel, bend, aftertouch, MPE dims, 8 macros.
+- 64-slot matrix: source, target, amount, aux source, remap curve (256-point table), uni/bipolar, mute, scope. Only active routes evaluated, at the 32-sample control rate. Route amounts are targets.
+- live.* params for LFO/env knobs and macros; matrix routes + shapes as pattr blobs (CLAUDE.md "UI / UX").
+Tests: every case in "4f" in CLAUDE.md. Bench: the "4 LFOs + 4 envs … 16 active routes" row (< 1 % on top).
+```
+
+**M5b – Filters**
+```
+Read CLAUDE.md "Filters". Two filters (TPT/ZDF SVF, nonlinear ladder, comb ±, formant/vowel morph, allpass-phaser, notch) with drive + keytrack, serial/parallel routing, per-source routing (F1/F2/both/direct). Coefficients at control rate with ramping. Tests: stability under audio-rate full-range cutoff modulation, self-oscillation pitch tracks keytrack within 5 cents, routing sums correctly. Bench before/after.
+```
+
+**M5c – Warp, unison, voicing**
+```
+Read CLAUDE.md "Oscillator extras". Two warp slots per wavetable osc (Sync, Bend ±, Mirror, PWM, Quantize, Flip, Remap with drawable curve) inside the phase→table lookup, mipmap from effective frequency. Unison to 16 in SIMD lanes with detune curve, blend, width, octave/fifth stack, random phase. Poly/mono/legato, glide (always/legato, time vs. rate). Tests: warp amount 0 = bit-identical to no warp; aliasing test per warp at MIDI 96; glide reaches target pitch within its time. Bench: "unison 16" row.
+```
+
+**M5d – FX rack**
+```
+Read CLAUDE.md "FX rack". 10 reorderable slots (preallocated modules, reorder swaps pointers with a short crossfade), modules: distortion modes, 3-band multiband compressor (upward + downward), 4-band EQ, chorus, flanger, phaser, delay (stereo/ping-pong/tape, synced), algorithmic reverb, Convolve (IR from buffer~, uniform-partitioned FFT convolution; IR prepared on the worker thread, ≤ 4 s), frequency shifter (Hilbert), utility; plus a Splitter slot (low/high, L/R, M/S lanes). All params modulatable. Tests: "4g" in CLAUDE.md. Benches: FX rack row and Convolve row.
+```
+
+**M5e – Arp & step sequencer**
+```
+Read CLAUDE.md "Arpeggiator & step sequencer". Arp before voice allocation: Up/Down/Up-Down/As played/Random/Chord, synced rate, octaves 1–4, gate, swing, latch, retrigger. Sequencer 1–32 steps (on, velocity, transpose, gate, tie, probability) + 2 mod lanes as matrix sources. Both on the shared transport clock; MPE notes keep their per-note expression through the arp. Tests: "4g" in CLAUDE.md (note order per mode, sample-accurate timing, swing). In Live: arp locked to the grid over 64 bars at 3 tempos.
+```
+
+**M6** — factory presets (30+, each demonstrating one feature: engines, FM, spectral, stretch, MPE, LFO/arp grooves) and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.
