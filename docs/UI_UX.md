@@ -15,7 +15,8 @@ Goal: a sound-design UI on the level of today's best soft synths (in the class o
 
 ---
 
-## 2. Two surfaces
+## 2. Surfaces
+schachtel runs as a Max for Live device, as a plugin (CLAP/VST3/AU) and as a standalone app (CLAUDE.md "Hosts & formats"). **One editor (`ui/`) serves all three**; only the bridge adapter differs. The device strip (2.1) exists only in Live. In the plugin and standalone, the editor window opens directly and starts with a compact **performance header** (preset, macros, A/B, MPE, output) that mirrors the strip, so the strip's workflow exists everywhere. The standalone adds an audio/MIDI settings page.
 
 ### 2.1 Device strip (in Live's device chain, fixed height **169 px**, ~980 px wide)
 

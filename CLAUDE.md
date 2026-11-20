@@ -1,9 +1,17 @@
 # Project
-**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, fully playable with **MPE**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
+**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, fully playable with **MPE**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**.
+
+**schachtel ships in three front ends over one shared core** (see "Hosts & formats"):
+1. **Max for Live device** (`.amxd`) — deepest Live integration (device strip, Live tuning, Push, `live.*` automation).
+2. **Plugin** — **CLAP**, **VST3**, **AU (v2)** for every other DAW (Bitwig, Reaper, Logic, Cubase, FL Studio, Studio One, …) and for Live without Max for Live.
+3. **Standalone app** (macOS, Windows, Linux) with audio/MIDI device selection.
+Same sound, same presets (`.schachtel`), same editor UI everywhere. Goal: a clean, real-time-safe instrument that sounds good in any host.
 
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
 - Max external in Rust: [`median`](https://github.com/Cycling74/median) (Cycling '74's Rust wrappers for the Max SDK), crate type `cdylib`
+- Plugin + standalone: [`nih-plug`](https://github.com/robbert-vdh/nih-plug) (ISC) for CLAP + standalone; [`clap-wrapper`](https://github.com/free-audio/clap-wrapper) for VST3/AUv2; validation with `clap-validator`, `pluginval`, `auval`
+- Webview for the editor in plugin/standalone: `wry` (or a maintained nih-plug webview integration — evaluate in P3)
 - Max 8.6+/Max 9 bundled with Live 12 Suite (or Live Standard + M4L)
 - FFT: `realfft` / `rustfft` (plans and buffers created once, never on the audio thread)
 - Wavetable file loading: `hound` (WAV); samples come from Max `buffer~`
@@ -11,16 +19,23 @@
 - Tests/benches: `cargo test`, `criterion`, `approx`, `assert_no_alloc`
 
 # Targets & platforms
-- macOS: `.mxo` bundle, universal (`aarch64-apple-darwin` + `x86_64-apple-darwin`, merged with `lipo`)
-- Windows: `.mxe64` (the `cdylib` `.dll` renamed)
-- The cloud/Linux container **cannot build or load the external**. There: build and test the pure DSP crates only. The external is built and tested on the user's Mac/PC with Live.
+- **Max external:** macOS `.mxo` (universal `aarch64` + `x86_64` via `lipo`), Windows `.mxe64`.
+- **Plugins:** `.clap` (nih-plug, ISC) on macOS/Windows/Linux; **VST3** and **AUv2** produced from the CLAP with **clap-wrapper** (free-audio; MIT/Apache SDKs — VST3 SDK is MIT since v3.8, Oct 2025). Do **not** use nih-plug's own VST3 export unless its bindings are confirmed non-GPL at that time (it historically used GPLv3 `vst3-sys`, which would force schachtel to be GPL). AU needs macOS; AUv3 later if wanted.
+- **Standalone:** macOS app, Windows exe, Linux binary (nih-plug standalone or clap-wrapper's standalone — pick in P0 and say why).
+- **The Linux container** can build and test the DSP crates, `schachtel-render`, the web editor, and the **CLAP plugin incl. `clap-validator`**. It cannot build/load the Max external, VST3/AU bundles for Mac, or run Live — those are built and tested on the user's Mac/PC.
+- **Signing:** macOS builds (external, plugins, app) need codesigning + notarization for distribution; Windows optional signing. Script it in `scripts/`, secrets never in the repo.
 
 # Layout
 ```
 crates/
-  schachtel-dsp/      # pure DSP, no Max deps: oscillators, filters, envelopes, LFOs, windows, interpolation
+  schachtel-dsp/      # pure DSP, no host deps: oscillators, filters, envelopes, LFOs, windows, interpolation
   schachtel-engines/  # wavetable, granular, spectral, sampler engines + voice allocator
-  schachtel-max/      # median wrapper -> schachtel~ external: inlets/messages, attributes, buffer~ access
+  schachtel-core/     # host-agnostic synth: Synth struct (process/note/param API), PARAM REGISTRY (ids, names, ranges, units,
+                      #   smoothing, Push/short names), Patch + .schachtel preset format, transport/clock trait, sample-source trait
+  schachtel-max/      # median wrapper -> schachtel~ external (thin adapter over schachtel-core)
+  schachtel-plugin/   # nih-plug CLAP plugin + standalone (thin adapter over schachtel-core); clap-wrapper config for VST3/AU
+  schachtel-render/   # offline render CLI (tests, previews, loudness, sound matching)
+tools/gen-params/     # generates live.* specs for the .maxpat AND plugin param declarations from the registry
   schachtel-import/   # preset/wavetable importers (Vital, Serum, Phase Plant, WAV tables) -> Patch + ImportReport
 docs/formats/         # our own notes on third-party file formats (no copied code)
 device/
@@ -34,6 +49,23 @@ docs/UI_UX.md         # UI/UX plan — source of truth for everything UI
 scripts/              # build_mac.sh (universal .mxo), build_win.ps1 (.mxe64)
 tests/                # offline render tests + golden files
 ```
+# Hosts & formats (one core, three front ends)
+- **`schachtel-core` owns everything audible and every parameter.** Front ends are thin adapters: they translate host events (MIDI/MPE/CLAP note expressions, parameter changes, transport, sample loading) into core calls and nothing else. A feature implemented in a front end instead of the core is a bug.
+- **One parameter registry** (`schachtel-core::params`): stable string IDs, display names, ranges, units, default, smoothing time, automatable flag, Push/short name. `tools/gen-params` generates the M4L `live.*` objects and the plugin's parameter list from it. **IDs never change once released** (automation + presets in every host depend on them). Plugin parameter count: keep automatable set focused, as in M4L.
+- **Presets:** `.schachtel` = JSON `Patch` (params by ID + blobs: LFO shapes, routes, wavetables by path or embedded, sample paths) + metadata. Same file loads in M4L, plugin and standalone. M4L additionally keeps Live `.adv` presets working (the `.schachtel` blob lives in a `pattr`). Plugin host state = the same `Patch` serialized.
+- **Host differences, handled in the adapters:**
+  | Concern | Max for Live | Plugin (CLAP/VST3/AU) | Standalone |
+  |---|---|---|---|
+  | Parameters/automation | `live.*` objects | host parameters (CLAP param events with sample offsets; VST3/AU via clap-wrapper) | internal only (MIDI learn) |
+  | Tempo / beat position | `plugsync~`/`transport` → core clock | host transport info per block | internal clock (tempo field) + optional Ableton Link (EXPLORE) |
+  | MPE / expression | MIDI per channel | MIDI MPE; **CLAP polyphonic note expressions + polyphonic modulation** mapped to the same per-voice sources | MIDI MPE from device |
+  | Microtuning | Live 12 tuning via ±48 MPE bend | **Scala `.scl`/`.kbm` loading + MTS-ESP client** (moved to NEXT) | same as plugin |
+  | Samples / wavetables | `live.drop` → `buffer~` | file dialog / drag-and-drop onto the editor → core sample loader (WAV/AIFF/FLAC via symphonia) | same as plugin |
+  | Latency (spectral) | M4L mechanism (verify) | report to host (`set_latency_samples`) | n/a |
+  | Editor | device strip + `jweb` editor window | same web editor in a webview (e.g. `wry` / nih-plug webview integration) | same web editor in the app window |
+- **Real-time rules and Performance budgets apply identically** in all front ends; benches run on the core, so numbers are host-independent.
+- **The sampler/granular/stretch "source" is a trait** in core: M4L implements it over a locked `buffer~`, plugin/standalone over an owned `Arc<[f32]>` swapped via `arc-swap`.
+
 # Voice architecture
 Each of the 16 voices has **5 sound sources** mixed into the filter/FX chain:
 
@@ -159,12 +191,15 @@ Users can open presets from other synths and get the closest schachtel patch plu
 - Build external (macOS): `scripts/build_mac.sh` → `device/externals/schachtel~.mxo`
 - Build external (Windows): `scripts/build_win.ps1` → `device/externals/schachtel~.mxe64`
 - Follow median's README for the exact bundle/packaging steps; don't guess Info.plist or export symbols.
+- Plugin (any OS; Linux container OK for CLAP): `cargo xtask bundle schachtel-plugin --release` → `target/bundled/schachtel.clap`; validate with `clap-validator validate target/bundled/schachtel.clap`
+- VST3 / AU: `scripts/wrap_clap.sh` (clap-wrapper via CMake) → `.vst3`, `.component` (macOS for AU)
+- Standalone: `cargo run -p schachtel-plugin --release --bin schachtel-standalone`
 - Web editor (any OS, incl. Linux container): `cd ui && npm ci && npm run dev` (mock bridge in the browser), `npm test` (Vitest), `npm run e2e` (Playwright, `--trace off`), `npm run build` → `device/ui/editor.html`
 
 # UI / UX
 Full plan: @docs/UI_UX.md. Non-negotiables:
-- Two surfaces: the 169 px **device strip** (native `live.*` + `v8ui` visuals) and a floating **Editor** (`jweb` web UI, loaded only when open).
-- Every parameter is a `live.*` object = single source of truth (automation, undo, Push, presets). The editor changes parameters only through them; incoming values use `set` (no feedback loops). Non-numeric state lives in `pattr` blob parameters.
+- Surfaces: the 169 px **device strip** (M4L only; native `live.*` + `v8ui` visuals) and the **Editor** — one web UI (`ui/`) used in M4L (`jweb` window), in the plugin (webview) and in the standalone app. The editor talks to its host only through `ui/src/protocol.ts` with one bridge adapter per front end (Max, plugin, mock).
+- In M4L every parameter is a `live.*` object = single source of truth (automation, undo, Push, presets); the editor changes parameters only through them; incoming values use `set` (no feedback loops); non-numeric state lives in `pattr` blobs. In the plugin the host parameters are the source of truth (begin/perform/end-edit gestures for automation recording and undo).
 - UI never touches the audio thread. Viz data: decimated (≤ 256 points), ≤ 30 Hz, via `defer_low`, only for visible displays. Closed editor = 0 CPU.
 - Follow Live's theme; tokens shared between strip and editor; WCAG AA contrast; reduce-motion setting; keyboard-navigable editor.
 - Every `live.*` object gets an Info View annotation and a Push short name.
@@ -267,8 +302,8 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 
 # Code style
 - `cargo fmt` defaults; clippy clean with `-D warnings`.
-- `schachtel-dsp` and `schachtel-engines` contain **no** median/Max types — they must build and test on Linux without the Max SDK.
-- `schachtel-max` stays thin: parse messages/attributes, own the queues, call the engines.
+- `schachtel-dsp`, `schachtel-engines` and `schachtel-core` contain **no** median/Max or plugin-framework types — they must build and test on Linux without the Max SDK.
+- `schachtel-max` and `schachtel-plugin` stay thin adapters over `schachtel-core`.
 - Public DSP items get a one-line doc comment with units and ranges.
 - No `unsafe` outside `schachtel-max` FFI glue; every `unsafe` block has a `// SAFETY:` comment.
 
@@ -287,6 +322,8 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 4d. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
 5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
 6. External builds on macOS (and Windows if targeted) and loads in Max without errors in the Max Console.
+6b. Plugin: `clap-validator` passes on the CLAP; pluginval (VST3/AU) passes at strictness 5+; `auval -v aumu` passes on macOS; state save/reload round-trips the full Patch; parameter automation sample-accurate; a `.schachtel` preset saved in one front end loads identically (bit-identical render via `schachtel-render`) in the others.
+6c. Host matrix before release: Bitwig (CLAP), Reaper (CLAP/VST3), Logic (AU), Cubase (VST3), FL Studio (VST3), Live (VST3/AU **and** M4L), standalone on all three OSes.
 7. **Final check: load `schachtel.amxd` in Ableton Live and play it.** Not done until: no clicks on note on/off, no CPU spikes in Live's CPU meter, every `live.*` parameter automates, state reloads after saving and reopening the Live set, two instances on two tracks don't share buffers.
 - Before committing audio code, run the `dsp-reviewer` subagent on the diff.
 
@@ -294,6 +331,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 Explore → Plan → Code → Commit. One engine or feature per commit series. Commit messages in imperative mood (`Add granular grain scheduler`). Commit `schachtel.maxpat` alongside `.amxd` changes so patch diffs are readable.
 
 # Status & open items
+- [ ] P-track (plugin & standalone; P0 right after M0 so both front ends grow together): P0 `schachtel-core` + param registry + CLAP plugin skeleton + clap-validator in CI → P1 VST3/AU via clap-wrapper → P2 standalone (audio/MIDI devices) → P3 web editor in the plugin/app webview (same `ui/` code, second bridge adapter) → P4 host extras (CLAP note expressions/poly-mod, Scala/MTS-ESP, host transport) → P5 signing/notarization + host matrix test
 - [ ] M0: workspace, median `schachtel~` skeleton (voice with 3 osc slots + sub + noise + mixer, sine in each slot), note messages, minimal `.amxd`, build scripts, CI for DSP crates
 - [ ] M1: wavetable engine (mipmaps, frame morph, unison) in all 3 osc slots, each with its own table; sub osc shapes; noise colors; mixer live.* params
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`

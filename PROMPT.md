@@ -12,7 +12,7 @@ Goal: build "schachtel", a polyphonic, MPE-capable Max for Live instrument for A
 Before planning, read median's README and examples (an MSP/signal object example in particular) so the external structure, dsp64/perform setup, attributes and packaging follow how median actually works. Don't invent median APIs; if something isn't supported, say so and propose a workaround.
 
 ## M0 – Skeleton
-- Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-max). Release profile from "Performance" (lto fat, codegen-units 1, debug symbols, panic unwind).
+- Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-core, schachtel-max). schachtel-core holds the Synth API, the parameter registry and the Patch type from the start — schachtel-max is only an adapter over it (schachtel must also ship as a plugin and standalone app; see CLAUDE.md "Hosts & formats"). Release profile from "Performance" (lto fat, codegen-units 1, debug symbols, panic unwind).
 - schachtel~ external: 0 signal inlets, 2 signal outlets, raw MIDI input (`midi <status> <d1> <d2>`; parsed in Rust, channel kept on every event so M1c can add MPE without restructuring), `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform. Early-out when no voice is active.
 - Voice structure from "Voice architecture": 3 osc slots as `enum OscEngine` (static dispatch, a plain table sine for now) + sub osc + noise → mixer (level, pan, on/off; disabled sources skipped). Control-rate (32 samples) modulation plumbing with linear ramps.
 - Engine trait (with the `pm: Option<&[f32]>` input) and voice allocator in schachtel-engines.
@@ -150,6 +150,38 @@ Read docs/UI_UX.md. Produce the design system and wireframes: tokens JSON (gener
 ```
 
 **U2 – U7** — one session each, scope and exit criteria from docs/UI_UX.md §7. Every UI session: read docs/UI_UX.md → plan → build against the mock bridge first → wire to the real device → Playwright + Live checks from §8 → measure the UI budget from §6 → commit.
+
+## Plugin & standalone track (CLAUDE.md "Hosts & formats") — start P0 right after M0
+
+**P0 – Core + CLAP plugin skeleton** (runs in the Linux container too)
+```
+Read CLAUDE.md "Hosts & formats" and "Targets & platforms". Make sure every audible behaviour lives in schachtel-core. Add schachtel-plugin (nih-plug): CLAP + standalone targets, parameters generated from the core registry (tools/gen-params also regenerates the M4L live.* specs — one source of truth), MIDI + MPE input, host transport → core clock, state = serialized Patch. Do NOT enable nih-plug's VST3 export unless you verify its bindings are no longer GPL (say what you found). CI: build the CLAP on Linux and run clap-validator. Tests: a .schachtel preset renders bit-identically through the core, the plugin (offline process loop) and schachtel-render. Pick nih-plug standalone vs clap-wrapper standalone and justify.
+```
+
+**P1 – VST3 + AU via clap-wrapper**
+```
+Read CLAUDE.md "Targets & platforms". scripts/wrap_clap.sh: build VST3 and AUv2 from the CLAP with free-audio/clap-wrapper (CMake), check the licenses of every SDK it pulls (VST3 SDK MIT since 3.8, AudioUnitSDK Apache 2.0) and record them in docs/LICENSES.md. Run pluginval (strictness 5+) on VST3/AU and auval on macOS. Give me the exact install paths per OS.
+```
+
+**P2 – Standalone app**
+```
+Standalone for macOS/Windows/Linux: audio device + buffer size + sample rate selection, MIDI input device(s) incl. MPE, internal tempo/transport for the arp and synced LFOs, preset browser, settings persisted per user. Same core, same editor.
+```
+
+**P3 – Editor in plugin/standalone**
+```
+Read docs/UI_UX.md "Surfaces". Embed the ui/ web editor in a webview (evaluate wry vs. a maintained nih-plug webview integration; say which and why). Add a plugin bridge adapter to ui/src/protocol.ts (param gestures begin/perform/end, state, viz frames); keep the Max and mock adapters working. Resizable window with stored size; HiDPI; keyboard focus works in hosts (test Bitwig, Reaper, Logic, Live). Viz data rules from CLAUDE.md "UI / UX" apply unchanged.
+```
+
+**P4 – Host extras**
+```
+CLAP polyphonic note expressions and polyphonic modulation mapped to the core's per-voice sources; Scala .scl/.kbm loading and an MTS-ESP client (check its license first) for tuning outside Live; host latency reporting for the spectral engine. Tests for each mapping.
+```
+
+**P5 – Release builds**
+```
+Codesign + notarize all macOS artifacts (external, .clap, .vst3, .component, app), optional Windows signing, installers (pkg / zip), secrets only from the environment. Run the host matrix from CLAUDE.md "6c" with me and record results in docs/HOSTS.md.
+```
 
 ## Sound-design depth (CLAUDE.md "Sound-design feature set")
 
