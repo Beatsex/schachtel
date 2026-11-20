@@ -141,7 +141,7 @@ Read CLAUDE.md and docs/UI_UX.md. Build a throwaway spike to settle the open tec
 4. A pattr blob parameter storing a file path: survives set save/reload and .adv preset save/load.
 5. Measure main-thread / web-view CPU: editor closed, open idle, open with 30 fps viz. Same display in v8ui vs. jweb.
 6. Find out which Max version is bundled with my Live version, and whether v8ui is available.
-Report the numbers and a recommendation for each decision in docs/UI_UX.md §9. Don't build production UI yet. Ask me to decide, then record the decisions in docs/UI_UX.md.
+Report the numbers and a recommendation for each decision in docs/UI_UX.md §10. Don't build production UI yet. Ask me to decide, then record the decisions in docs/UI_UX.md.
 ```
 
 **U1 – Design**

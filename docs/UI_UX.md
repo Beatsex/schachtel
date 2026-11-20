@@ -170,7 +170,10 @@ Chain of cards (chorus, delay, reverb, later more) with bypass, mix, and a mini 
   4. Save a preset, A/B it against the previous one
   Fix every task that fails or exceeds its target, retest.
 
-## 9. Open decisions (owner: user)
+## 9. Clickable mockup
+Strip + Editor prototype (private, owner only): https://claude.ai/artifact/Hgwr1XmQQSK4FHzAMNaAZQ — use it as the visual reference for U1; it is a mockup, not production code.
+
+## 10. Open decisions (owner: user)
 1. **Editor tech:** `jweb` web UI (recommended — best visuals and dev speed, testable in a browser) vs. `v8ui`/`jsui` only (lighter, fewer moving parts, less capable). U0 measures both.
 2. **Minimum Max version:** Max 9 (needed for `v8ui`; check which Live 12 versions bundle it) or support Max 8 with `jsui` fallback.
 3. **Visual identity:** Live-native look everywhere vs. Live-native strip + its own branded editor.
