@@ -26,6 +26,9 @@ device/
   schachtel.maxpat    # same patch as plain JSON for readable diffs
   externals/          # built schachtel~.mxo / .mxe64 copied here so the device finds them
 assets/wavetables/    # factory tables (2048-sample frames)
+device/ui/            # v8ui/jsui strip visuals, bridge.js, built editor.html (single file)
+ui/                   # web editor source: TypeScript + Vite + Svelte 5, WebGL2; mock bridge for browser dev
+docs/UI_UX.md         # UI/UX plan — source of truth for everything UI
 scripts/              # build_mac.sh (universal .mxo), build_win.ps1 (.mxe64)
 tests/                # offline render tests + golden files
 ```
@@ -79,6 +82,15 @@ All spectral modulation runs at **control rate** (per frame / per 32–64 sample
 - Build external (macOS): `scripts/build_mac.sh` → `device/externals/schachtel~.mxo`
 - Build external (Windows): `scripts/build_win.ps1` → `device/externals/schachtel~.mxe64`
 - Follow median's README for the exact bundle/packaging steps; don't guess Info.plist or export symbols.
+- Web editor (any OS, incl. Linux container): `cd ui && npm ci && npm run dev` (mock bridge in the browser), `npm test` (Vitest), `npm run e2e` (Playwright, `--trace off`), `npm run build` → `device/ui/editor.html`
+
+# UI / UX
+Full plan: @docs/UI_UX.md. Non-negotiables:
+- Two surfaces: the 169 px **device strip** (native `live.*` + `v8ui` visuals) and a floating **Editor** (`jweb` web UI, loaded only when open).
+- Every parameter is a `live.*` object = single source of truth (automation, undo, Push, presets). The editor changes parameters only through them; incoming values use `set` (no feedback loops). Non-numeric state lives in `pattr` blob parameters.
+- UI never touches the audio thread. Viz data: decimated (≤ 256 points), ≤ 30 Hz, via `defer_low`, only for visible displays. Closed editor = 0 CPU.
+- Follow Live's theme; tokens shared between strip and editor; WCAG AA contrast; reduce-motion setting; keyboard-navigable editor.
+- Every `live.*` object gets an Info View annotation and a Push short name.
 
 # Max / Max for Live architecture
 - **One external, internal polyphony.** `schachtel~` owns all 16 voices and the voice allocator. Don't use `poly~` — voice stealing, glide and engine state stay in Rust.
@@ -208,7 +220,8 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M4d: spectral modulation (wavetable spectral warps with cached tables, cross-osc vocode/morph/gate, spectral motion, mod-matrix targets)
 - [ ] Ongoing: performance budgets + benches (every milestone reports numbers)
 - [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
-- [ ] M6: device UI polish (wavetable/spectrum display via `jsui` or `live.scope~`), presets via Live's device presets, frozen release build
+- [ ] UI track (see docs/UI_UX.md §7), can start in parallel after M1: U0 spike (jweb + bridge + v8ui) → U1 design → U2 strip → U3 editor shell → U4 engine editors → U5 modulation UX → U6 FM/spectral/MPE screens → U7 presets & polish
+- [ ] M6: factory presets, frozen release build
 - [ ] Later: Push 3 parameter banks, wavetable import from audio
 
 # References

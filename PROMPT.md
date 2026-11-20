@@ -130,4 +130,25 @@ Tests: vocode with identical carrier/modulator ≈ carrier; morph 0/1 = endpoint
 Read CLAUDE.md, section "Performance". Run every criterion bench and profile the worst rows (flamegraph on Linux / Instruments on macOS). For each budget row: current number, target, top 3 hotspots. Fix hotspots in order of gain per effort: skipped work, control-rate instead of audio-rate, removing per-sample branches/dispatch/bounds checks, SIMD, cheaper math, cache layout. One optimization per commit with before/after numbers; revert any that don't measurably help or that change the sound (render tests must still pass bit-identical or within stated tolerance). Finally: Live's CPU meter with 4 instances, 16 voices each — report the number.
 ```
 
-**M5 / M6** — mod matrix (envelopes, LFOs, velocity, mod wheel and the MPE sources Pitch/Slide/Pressure/Strike/Lift → any param incl. FM amounts and spectral targets, with amount + curve per route), filter, FX; then the device UI (jsui/live.scope~ displays), Live device presets and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.
+## UI / UX track (docs/UI_UX.md)
+
+**U0 – Spike (do this before any real UI work)**
+```
+Read CLAUDE.md and docs/UI_UX.md. Build a throwaway spike to settle the open tech decisions in §9:
+1. A floating window opened from the M4L device (pcontrol/thispatcher) containing jweb with a minimal page; bridge.js translating Max messages ⇄ JSON via the window.max API.
+2. Round trip: a slider in the page → live.dial → schachtel~ → audible change → value back to the page with `set`. Measure latency. Check: automation recording in Live, Live undo, saving/reloading the set.
+3. One v8ui display in the strip fed by schachtel~ viz data (decimated spectrum, 128 points, 30 Hz via defer_low, only while visible).
+4. A pattr blob parameter storing a file path: survives set save/reload and .adv preset save/load.
+5. Measure main-thread / web-view CPU: editor closed, open idle, open with 30 fps viz. Same display in v8ui vs. jweb.
+6. Find out which Max version is bundled with my Live version, and whether v8ui is available.
+Report the numbers and a recommendation for each decision in docs/UI_UX.md §9. Don't build production UI yet. Ask me to decide, then record the decisions in docs/UI_UX.md.
+```
+
+**U1 – Design**
+```
+Read docs/UI_UX.md. Produce the design system and wireframes: tokens JSON (generated for both v8ui and the web UI), a clickable HTML wireframe of the strip at 169 px and every editor tab, built in ui/ against the mock bridge. Validate contrast (WCAG AA) and the mod/osc palette for color-vision deficiencies with a script. Screenshot every screen at 100 % and 200 % with Playwright and show me. No real DSP wiring yet. Wait for my approval before U2.
+```
+
+**U2 – U7** — one session each, scope and exit criteria from docs/UI_UX.md §7. Every UI session: read docs/UI_UX.md → plan → build against the mock bridge first → wire to the real device → Playwright + Live checks from §8 → measure the UI budget from §6 → commit.
+
+**M5 / M6** — mod matrix (envelopes, LFOs, velocity, mod wheel and the MPE sources Pitch/Slide/Pressure/Strike/Lift → any param incl. FM amounts and spectral targets, with amount + curve per route), filter, FX; then factory presets (20+, each demonstrating one feature) and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.
