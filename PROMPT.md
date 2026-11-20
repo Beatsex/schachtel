@@ -7,7 +7,7 @@ Paste this into Claude Code in this repo **on your Mac/PC** (with Max/Live insta
 ```
 Read CLAUDE.md first; it is the source of truth for stack, layout, Max for Live architecture, real-time rules and the definition of done.
 
-Goal: build "schachtel", a polyphonic Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Four engines: wavetable, granular, spectral, sampler. Work milestone by milestone (M0 → M6 in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
+Goal: build "schachtel", a polyphonic Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Each voice: 3 oscs + sub osc + noise; each osc runs one of five engines: wavetable, granular, spectral, stretch (PaulStretch-style), sampler. Work milestone by milestone (M0 → M6 in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
 
 Before planning, read median's README and examples (an MSP/signal object example in particular) so the external structure, dsp64/perform setup, attributes and packaging follow how median actually works. Don't invent median APIs; if something isn't supported, say so and propose a workaround.
 
@@ -75,6 +75,22 @@ Read CLAUDE.md. Implement M4, the spectral engine: STFT (FFT 512–8192, default
 ```
 
 For M2–M4: the new engine becomes selectable in **every** osc slot (`Osc1 Type` … `Osc3 Type` live.menu). Switching type swaps a preallocated engine instance — no allocation on the audio thread — with a short crossfade to avoid clicks.
+
+**M4c – Stretch engine (PaulXStretch-style)**
+```
+Read CLAUDE.md, especially "Stretch" under DSP conventions and the "Licensing (PaulXStretch)" section. Clean-room only: work from the algorithm description and the public-domain paulstretch_python; do not open, copy or translate PaulXStretch's GPL source.
+
+Implement the Stretch engine as a selectable type in every osc slot, reading the buffer~ source:
+1. Core: window W (2^12–2^18, default 2^16), Hann window, FFT → magnitudes → random phases → IFFT → window → overlap-add, hop W/2. Params: Stretch (1–10000×, log), Window size, Position, Freeze, Loop start/end, Root note.
+2. Per-note pitch by resampling the magnitude array before phase randomization.
+3. Worker thread (spawned in new, joined in free) renders frames ahead into per-voice rtrb buffers; shared, cached analysis per read position; audio thread only reads + overlap-adds. Underrun → fade to silence and count it; never block the audio thread. Switching a slot to Stretch allocates on the worker thread and swaps in.
+4. Then the spectral chain, one stage per commit: Spread, Octave mix, Pitch shift, Frequency shift, Harmonics, Tonal↔Noise, Filter, Spectral compressor, Onset sensitivity.
+5. live.* params for each (Long Names like `Osc1 Stretch`, `Osc1 Freeze`, `Osc1 Window`), plus a message-outlet underrun counter shown in the device (defer_low).
+
+Tests: average spectrum of a stretched chord matches the source within tolerance; +12 semitones moves the peak by one octave; Freeze holds level stable; release-build bench with 16 voices at W = 2^16 has zero underruns and report worker CPU; assert_no_alloc on the audio-thread path. In Live: hold a chord for 60 s with Freeze on/off and automate Position — no clicks, no dropouts.
+
+Plan first (including how the worker thread is created and shut down inside a median external), then code, test, dsp-reviewer, commit, build.
+```
 
 **M4b – Sync & FM**
 ```

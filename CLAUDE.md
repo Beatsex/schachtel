@@ -1,5 +1,5 @@
 # Project
-**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**; every oscillator can run one of four engines: **wavetable**, **granular**, **spectral** (FFT resynthesis) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
+**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
 
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
@@ -34,7 +34,7 @@ Each of the 16 voices has **5 sound sources** mixed into the filter/FX chain:
 
 | Source | What it is | Key params |
 |---|---|---|
-| **Osc 1, 2, 3** | Each slot picks an engine: **Wavetable** (default) / Granular / Spectral / Sampler | type, level, pan, octave (-3..+3), semi (±24), fine (±100 ct), engine params (wavetable: table, position, unison 1–8, detune, width, warp) |
+| **Osc 1, 2, 3** | Each slot picks an engine: **Wavetable** (default) / Granular / Spectral / Stretch / Sampler | type, level, pan, octave (-3..+3), semi (±24), fine (±100 ct), engine params (wavetable: table, position, unison 1–8, detune, width, warp) |
 | **Sub osc** | Simple band-limited osc tracking **Osc 1's pitch** | shape (sine / triangle / square / saw), octave (-1 / -2), level, pan |
 | **Noise** | Noise generator | color (white / pink / brown), tone (tilt filter), stereo (mono/decorrelated), level, pan |
 
@@ -89,9 +89,22 @@ Inside the `perform64` routine and everything it calls:
 - **Wavetable:** frames of 2048 samples, up to 256 frames. Band-limited mipmaps per octave via FFT (zero harmonics above Nyquist) at load time. Frame morph = crossfade between adjacent frames; cubic Hermite interpolation.
 - **Granular:** fixed grain pool (128, preallocated). Params: position, spray, size, density, pitch, pitch-spread, pan-spread, window shape (Hann / Tukey / Gauss LUTs). Sample-accurate scheduler; grains read from the `buffer~` sample or a wavetable frame.
 - **Spectral:** STFT, default FFT 2048 / hop 512, Hann analysis + synthesis windows with correct overlap-add normalization. Phase vocoder with identity phase locking for time-stretch/pitch-shift; spectral freeze, blur, bin shift, spectral filter/tilt.
+- **Stretch (PaulStretch / PaulXStretch-style):** extreme time-stretch of the `buffer~` source into evolving pads/drones.
+  - **Algorithm:** take a Hann-windowed (or Kaiser-ish "Paul" window) frame of size `W` (2^12 … 2^18, default 2^16) at the current read position → FFT → keep magnitudes, **replace every phase with a random phase** → IFFT → window → overlap-add with hop `W/2` (or `W/4`). The read position advances by `hop / stretch` per output frame. Stretch 1× … 10 000×, plus **Freeze** (position stops advancing; new random phases keep it alive).
+  - **Pitch per note** is done in the spectrum: resample the magnitude array by the note's ratio (`2^((note-root)/12)`) before phase randomization. No resampling of the output, no formant smear beyond what the algorithm already does.
+  - **Spectral chain** (each stage on/off, order fixed in v1): Harmonics (keep N harmonics of a fundamental with a bandwidth), Pitch shift, Frequency shift, Octave mix (-2/-1/0/+1/+1.5/+2 levels), Spread (magnitude smoothing across bins), Tonal ↔ Noise (keep peaks vs. residual), Filter (low/high cut), Spectral compressor. Plus Onset sensitivity (shorten stretch on transients) and Loop start/end on the source.
+  - **Threading:** big FFTs must not run on the audio thread. A **worker thread** (spawned in the external's `new`, joined in `free`) renders frames ahead into per-voice `rtrb` ring buffers; the audio thread only reads/overlap-adds. Analysis (window + FFT + magnitudes at a given position) is **cached and shared** across voices reading the same position; each voice only does magnitude resample + random phases + IFFT. If a frame isn't ready (underrun), output silence with a short fade and count it — never block.
+  - Note-on latency ≈ one frame compute (target < 10 ms at W = 2^16); fade the voice in when its first frame arrives.
+  - **Memory:** preallocate buffers for the max window, but only for osc slots set to Stretch; switching a slot to Stretch allocates on the worker thread and swaps in.
+  - RNG for phases: per-voice xorshift, seeded per note, deterministic in tests.
 - **Sampler:** key/velocity zones, root note, start/end, forward + ping-pong loops with crossfade, cubic Hermite interpolation, per-zone tune/gain.
 - **Voices:** 16 max, oldest-note stealing with a ~2 ms fade-out (no clicks).
 - Gain linear internally, dB only in the UI. Hz and seconds in the API.
+
+# Licensing (PaulXStretch)
+- PaulXStretch's C++ source is **GPL-3.0**. The original Paulstretch algorithm (Paul Nasca's paulstretch_python) is public domain.
+- **Default: clean-room.** Implement Stretch from the algorithm description above and the public-domain Python reference. **Do not copy or translate code from the PaulXStretch repository** — doing so would make schachtel GPL-3.0. Feature ideas (the spectral chain) are fine to reimplement.
+- If the project is ever declared GPL-3.0, this rule can be lifted — only the user decides that.
 
 # Code style
 - `cargo fmt` defaults; clippy clean with `-D warnings`.
@@ -105,6 +118,7 @@ Inside the `perform64` routine and everything it calls:
 2. Offline render tests: each engine renders a fixed note sequence; assert no NaN/Inf, peak < 0 dBFS, compare to golden files with tolerance.
 3. Aliasing test: wavetable saw at MIDI 108 — aliased energy ≥ 60 dB below the fundamental.
 4. Spectral null test: analysis → synthesis with no processing reconstructs input (after latency) to < -90 dB error.
+4b. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
 5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
 6. External builds on macOS (and Windows if targeted) and loads in Max without errors in the Max Console.
 7. **Final check: load `schachtel.amxd` in Ableton Live and play it.** Not done until: no clicks on note on/off, no CPU spikes in Live's CPU meter, every `live.*` parameter automates, state reloads after saving and reopening the Live set, two instances on two tracks don't share buffers.
@@ -119,6 +133,7 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`
 - [ ] M3: granular engine (sample + wavetable source)
 - [ ] M4: spectral engine (STFT resynth, freeze, stretch, shift) + latency handling
+- [ ] M4c: Stretch engine (PaulStretch core, worker thread, freeze, per-note pitch) → then spectral chain stages
 - [ ] M4b: osc sync (2/3 → 1) and FM (2 → 1)
 - [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
 - [ ] M6: device UI polish (wavetable/spectrum display via `jsui` or `live.scope~`), presets via Live's device presets, frozen release build
@@ -128,4 +143,6 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - @README.md
 - @PROMPT.md (kickoff + milestone prompts)
 - median: https://github.com/Cycling74/median
+- Paulstretch algorithm (public domain reference): https://github.com/paulnasca/paulstretch_python
+- PaulXStretch (GPL-3.0 — features only, don't copy code): https://sourceforge.net/projects/paulxstretch/
 - Max for Live production guidelines: https://github.com/Ableton/maxdevtools/tree/main/m4l-production-guidelines
