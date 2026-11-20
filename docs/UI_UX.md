@@ -82,6 +82,7 @@ Engine switch: a type tab per osc; switching crossfades audio (engine side) and 
 - **Macros:** name, color, range per assignment; "Learn" mode — move knobs while a macro is armed to assign.
 
 ### 3.4b Sound-design depth (CLAUDE.md "Sound-design feature set")
+- **Slot counts:** 10 LFOs and 6 envelopes exist; the dock shows 4 + 4 and a "+" tab reveals the rest (also auto-revealed when an imported preset uses them). Import reports link "dropped" items to their GAPS.md row with a "planned" badge.
 - **Mod dock** (bottom of VOICE): tabs ENV 1–4, LFO 1–4, RANDOM, MACROS, MPE, each with a route count. LFO tabs show a toolbar: shape presets (Sine/Tri/Saw/Square/S&H/Random/Chaos/Custom), mode (Free/Trig/Env), rate + sync, grid, delay/rise, smooth; the graph is drawable with per-segment curve handles and a live playhead per voice.
 - **Osc rows:** two warp-mode buttons per wavetable osc; unison menu (1–16, stack).
 - **Filter panel:** F1/F2 tabs, type selector, serial/parallel; each osc row shows its filter routing.

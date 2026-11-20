@@ -81,11 +81,11 @@ All spectral modulation runs at **control rate** (per frame / per 32–64 sample
 Target depth comparable to flagship soft synths like Serum 2. **Feature ideas only** — our own design, names, UI and code; no copied assets, presets, wavetables or look.
 
 ## Modulation sources
-- **4 LFOs** (each per-voice or global):
+- **10 LFO slots** (4 shown by default, "+" adds more; each per-voice or global; inactive LFOs cost nothing):
   - Shapes: drawable multi-point editor (curve per segment, grid snap 1–32) + presets Sine, Triangle, Saw, Square, **S&H**, **Smooth random**, **Chaos** (Lorenz / Rössler attractor, computed at control rate).
   - Modes: **Free**, **Trigger** (restart on note), **Envelope** (one-shot, holds last value).
   - Rate: Hz or tempo-synced (1/64 … 8 bars, straight/dotted/triplet), phase offset, **delay** + **rise** (fade-in), smooth, unipolar/bipolar.
-- **4 envelopes**: Env 1 = amp (fixed), Env 2–4 free. DAHDSR with a curve per segment, velocity sensitivity, optional loop (AD loop) for rhythmic shapes.
+- **6 envelope slots** (4 shown by default): Env 1 = amp (fixed), the rest free. DAHDSR with a curve per segment, velocity sensitivity, optional loop (AD loop) for rhythmic shapes.
 - **Voice sources:** velocity, note/keytrack, per-note random (new value at note-on), mod wheel, pitch bend, aftertouch, the 5 MPE dimensions, 8 macros.
 - **Step sequencer lanes** (from the Arp/Seq, below) as mod sources.
 
@@ -141,8 +141,14 @@ Users can open presets from other synths and get the closest schachtel patch plu
 - Name the formats factually in the UI ("Import Vital preset"); no vendor logos or branding.
 - If any format turns out to be legally or technically off-limits, the feature ships without it — the user decides.
 
+## Superset goal (missing features get added)
+- **If an imported preset uses a feature schachtel doesn't have, that's a gap to close, not a permanent loss.** Every such feature gets a row in `docs/formats/GAPS.md` with a state: HAVE / PLANNED (with milestone) / APPROX (deliberate nearest match) / OUT (only the user decides OUT).
+- Until a PLANNED gap ships, the importer approximates or drops it and the report links to the GAPS row. When the feature ships, re-importing the same preset must map it (keep the original file path in the imported preset's metadata so "Re-import" works).
+- Batch imports write `gap-stats.json` (how many presets use each missing feature) → that count orders the PLANNED work.
+- New gap features follow every rule here (real-time, Performance budgets, tests). Adding them must not slow patches that don't use them (inactive = no CPU).
+
 ## Mapping notes
-- Counts differ (e.g. Vital has more LFOs/envelopes and more oscillator/filter types than schachtel): map 1:1 where possible, fold extra modulators into free slots only if they are unused otherwise, and report the rest as dropped.
+- Slot counts sized for lossless import of Serum 2 and Vital: **10 LFOs, 6 envelopes, 8 macros, 64 mod slots** (UI shows 4 LFOs / 4 envs by default; "+" reveals more; inactive slots cost nothing). Phase Plant can exceed these → report the overflow.
 - Unknown/unsupported fields never fail the import; only an unreadable container does (`ImportError`).
 - Versioning: detect the source format version and keep a per-version map; unknown newer versions import best-effort with a warning.
 
@@ -236,6 +242,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 | 8 voices × 1 Spectral osc, FFT 2048 | < 15 % |
 | 16 voices × 1 Stretch osc, W = 2^16 (audio thread only; worker reported separately) | < 3 % audio, < 20 % worker |
 | 4 LFOs + 4 envs per voice, 16 voices, 16 active matrix routes (on top of row 1) | + < 1 % |
+| all 10 LFOs + 6 envs active, 64 active routes | + < 3 % |
 | 1 osc unison 16, 16 voices | < 15 % |
 | FX rack: distortion, multiband comp, chorus, delay, reverb | < 6 % |
 | Convolve, 3 s stereo IR | < 4 % |
@@ -302,6 +309,7 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M5c: warp modes, unison 16 + stack, mono/legato/glide
 - [ ] M5d: FX rack (10 reorderable slots, splitter, convolve)
 - [ ] M5e: arpeggiator + step sequencer (+ mod lanes)
+- [ ] M5f: import-driven gap features from docs/formats/GAPS.md (so far: noise sample mode, 2 FX buses with sends, Hyper/Dimension FX, per-point LFO modulation, pitch quantizer, note/velocity curves, 12 arp/MIDI clip slots) — ordered by gap-stats.json
 - [ ] UI track (see docs/UI_UX.md §7), can start in parallel after M1: U0 spike (jweb + bridge + v8ui) → U1 design → U2 strip → U3 editor shell → U4 engine editors → U5 modulation UX → U6 FM/spectral/MPE screens → U7 presets & polish
 - [ ] Import track (after M5a so all targets exist): I0 format spike → I1 wavetable WAV import (Serum-style `clm`, Vital, plain) → I2 Vital presets → I3 Serum presets (if I0 says feasible) → I4 Phase Plant presets (if feasible) → I5 batch import UI + report
 - [ ] M6: factory presets, frozen release build

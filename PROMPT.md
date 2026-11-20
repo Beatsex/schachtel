@@ -216,6 +216,11 @@ Read CLAUDE.md "Preset import" and docs/formats/serum2.md. In schachtel-import (
 Tests per "4h" with synthetic containers built in the test (no Serum files in the repo); fuzz the container parser. Then A/B 10 of my presets.
 ```
 
+**M5f – Gap features (repeat whenever GAPS.md has PLANNED rows)**
+```
+Read CLAUDE.md "Superset goal" and docs/formats/GAPS.md. Take the PLANNED rows in the order of gap-stats.json (if none yet: noise sample mode, 2 FX buses with sends, Hyper/Dimension FX, per-point LFO modulation, pitch quantizer, note/velocity curves, clip slots). For each: plan → implement under the Real-time and Performance rules (unused = zero CPU, bench before/after) → extend the importer maps so it now maps instead of drops → test that re-importing a fixture maps it → set the row to HAVE. One feature per commit.
+```
+
 **I5 – Import UI**
 ```
 Read docs/UI_UX.md §3.7. BROWSE tab: "Import…" button + drop zone (files and folders, batch), per-file progress, ImportReport view (mapped / approximated / dropped, filterable), "Save as schachtel preset", and an "Imported" category with the source format as a tag. Nothing blocks the UI; parsing runs off the main thread.
