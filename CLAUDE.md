@@ -312,6 +312,7 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M5f: import-driven gap features from docs/formats/GAPS.md (so far: noise sample mode, 2 FX buses with sends, Hyper/Dimension FX, per-point LFO modulation, pitch quantizer, note/velocity curves, 12 arp/MIDI clip slots) — ordered by gap-stats.json
 - [ ] UI track (see docs/UI_UX.md §7), can start in parallel after M1: U0 spike (jweb + bridge + v8ui) → U1 design → U2 strip → U3 editor shell → U4 engine editors → U5 modulation UX → U6 FM/spectral/MPE screens → U7 presets & polish
 - [ ] Import track (after M5a so all targets exist): I0 format spike → I1 wavetable WAV import (Serum-style `clm`, Vital, plain) → I2 Vital presets → I3 Serum presets (if I0 says feasible) → I4 Phase Plant presets (if feasible) → I5 batch import UI + report
+- [ ] Innovation track (docs/INNOVATIONS.md): NOW items folded into milestones — Live 12 tuning test via ±48 MPE bend (M1c), ADAA on all waveshapers (M5c/M5d), `schachtel-render` offline CLI (with M1), loudness-normalized presets (M6/I5). NEXT: audio→wavetable, sound matching (CMA-ES), smart randomize from preset library, velvet-noise/FDN reverb + shimmer, HPSS in Stretch, formant-preserving pitch, find-similar presets, print arp to clip. EXPLORE: neural timbre engine (BRAVE/RAVE via ONNX), IIR-ADAA oscillator, MTS-ESP, Push 3 standalone.
 - [ ] M6: factory presets, frozen release build
 - [ ] Later: Push 3 parameter banks, wavetable import from audio
 

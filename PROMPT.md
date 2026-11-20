@@ -226,4 +226,16 @@ Read CLAUDE.md "Superset goal" and docs/formats/GAPS.md. Take the PLANNED rows i
 Read docs/UI_UX.md §3.7. BROWSE tab: "Import…" button + drop zone (files and folders, batch), per-file progress, ImportReport view (mapped / approximated / dropped, filterable), "Save as schachtel preset", and an "Imported" category with the source format as a tag. Nothing blocks the UI; parsing runs off the main thread.
 ```
 
+## Innovation track (docs/INNOVATIONS.md)
+
+**N1 – schachtel-render + loudness (do early, after M1)**
+```
+Read CLAUDE.md and docs/INNOVATIONS.md items 3 and 4. Add crate schachtel-render (bin): loads a patch (JSON, same Patch type as schachtel-import), renders a note list offline with the real engine crates, deterministic (fixed seeds), faster than real time; writes WAV. Add integrated-loudness measurement (EBU R128 via the `ebur128` crate) and a `--normalize` report. Use it for the golden render tests. Tests: same patch twice → bit-identical output; loudness of a -20 dBFS sine matches the expected LUFS within 0.1 LU.
+```
+
+**N2 – Sound matching spike**
+```
+Read docs/INNOVATIONS.md item 6. Spike only: CMA-ES (implement or use a crate — check license) over a 20–30 parameter subset (one wavetable osc position/detune, filter cutoff/res/env amount, amp ADSR), loss = multi-resolution STFT distance between target one-shot and schachtel-render output. Run on a worker thread. Report: match quality on 5 targets rendered by schachtel itself (should recover them) and 5 real recordings, time per match, and whether it's worth a milestone.
+```
+
 **M6** — factory presets (30+, each demonstrating one feature: engines, FM, spectral, stretch, MPE, LFO/arp grooves) and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.
