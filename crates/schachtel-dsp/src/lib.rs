@@ -1,0 +1,23 @@
+//! Pure DSP building blocks for schachtel: math helpers, interpolation, band-limited wavetables,
+//! sub-oscillator shapes, noise, envelopes, smoothers. No host or framework types.
+
+pub mod env;
+pub mod interp;
+pub mod math;
+pub mod noise;
+pub mod pan;
+pub mod rng;
+pub mod smooth;
+pub mod spectrum;
+pub mod subosc;
+pub mod wavetable;
+
+/// Control-rate block length in samples. Modulation, envelopes and parameter smoothing are
+/// evaluated once per control block and ramped linearly in between.
+pub const CONTROL_BLOCK: usize = 32;
+
+/// Maximum polyphony.
+pub const MAX_VOICES: usize = 16;
+
+/// Maximum unison voices per oscillator.
+pub const MAX_UNISON: usize = 16;

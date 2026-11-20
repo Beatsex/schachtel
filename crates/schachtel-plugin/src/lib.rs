@@ -1,0 +1,119 @@
+//! schachtel as a CLAP plugin and standalone app (nih-plug). A thin adapter: host parameters,
+//! MIDI and transport go into `schachtel-core`, nothing audible lives here.
+//!
+//! VST3 and AU are produced from the CLAP with clap-wrapper (P1); nih-plug's own VST3 export is
+//! not used because its bindings are GPLv3.
+
+use std::num::NonZeroU32;
+use std::sync::Arc;
+
+use nih_plug::prelude::*;
+use schachtel_core::{Transport, NUM_PARAMS};
+
+pub mod adapter;
+mod fmt;
+#[rustfmt::skip]
+mod params_gen;
+
+pub use params_gen::SchachtelParams;
+
+/// The plugin.
+pub struct Schachtel {
+    params: Arc<SchachtelParams>,
+    core: adapter::Core,
+}
+
+impl Default for Schachtel {
+    fn default() -> Self {
+        Self { params: Arc::new(SchachtelParams::default()), core: adapter::Core::new() }
+    }
+}
+
+impl Schachtel {
+    fn values(&self) -> [f32; NUM_PARAMS] {
+        let mut v = [0.0; NUM_PARAMS];
+        self.params.read_values(&mut v);
+        v
+    }
+}
+
+impl Plugin for Schachtel {
+    const NAME: &'static str = "schachtel";
+    const VENDOR: &'static str = "schachtel";
+    const URL: &'static str = "https://github.com/Beatsex/schachtel";
+    const EMAIL: &'static str = "";
+    const VERSION: &'static str = env!("CARGO_PKG_VERSION");
+
+    const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {
+        main_input_channels: None,
+        main_output_channels: NonZeroU32::new(2),
+        ..AudioIOLayout::const_default()
+    }];
+
+    const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
+    const SAMPLE_ACCURATE_AUTOMATION: bool = true;
+
+    type SysExMessage = ();
+    type BackgroundTask = ();
+
+    fn params(&self) -> Arc<dyn Params> {
+        self.params.clone()
+    }
+
+    fn initialize(
+        &mut self,
+        _layout: &AudioIOLayout,
+        buffer_config: &BufferConfig,
+        _context: &mut impl InitContext<Self>,
+    ) -> bool {
+        // Called on the main thread, also after the host restored a saved state.
+        let blobs = self.params.blobs.read().map(|b| b.clone()).unwrap_or_default();
+        for e in self.core.load_tables(&blobs) {
+            nih_log!("schachtel: {e}");
+        }
+        let values = self.values();
+        self.core.initialize(&values, buffer_config.sample_rate, buffer_config.max_buffer_size as usize);
+        true
+    }
+
+    fn reset(&mut self) {
+        self.core.synth.reset();
+    }
+
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        _aux: &mut AuxiliaryBuffers,
+        context: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
+        let values = self.values();
+        let t = context.transport();
+        let transport = Transport {
+            tempo_bpm: t.tempo.unwrap_or(120.0),
+            beat_position: t.pos_beats(),
+            playing: t.playing,
+            time_sig: (
+                t.time_sig_numerator.unwrap_or(4).clamp(1, 64) as u16,
+                t.time_sig_denominator.unwrap_or(4).clamp(1, 64) as u16,
+            ),
+        };
+        let channels = buffer.as_slice();
+        if let [l, r, ..] = channels {
+            let events = std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event);
+            self.core.process(&values, transport, events, l, r);
+        }
+        ProcessStatus::KeepAlive
+    }
+}
+
+impl ClapPlugin for Schachtel {
+    const CLAP_ID: &'static str = "com.github.beatsex.schachtel";
+    const CLAP_DESCRIPTION: Option<&'static str> =
+        Some("Polyphonic wavetable synthesizer: 3 oscillators, sub and noise per voice");
+    const CLAP_MANUAL_URL: Option<&'static str> = None;
+    const CLAP_SUPPORT_URL: Option<&'static str> = None;
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::Instrument, ClapFeature::Synthesizer, ClapFeature::Stereo];
+}
+
+nih_export_clap!(Schachtel);

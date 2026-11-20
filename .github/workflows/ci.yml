@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  # clap-validator is built from this exact commit (0.4.1+).
+  CLAP_VALIDATOR_REV: 5bc2ef3727dc67a58271c669867d04e5bd1c5a22
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System libraries (standalone: ALSA, JACK, X11, GL)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev libx11-xcb-dev libxcursor-dev \
+            libgl-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxrandr-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Bundle CLAP
+        run: cargo xtask bundle schachtel-plugin --release
+
+      - name: Build standalone
+        run: cargo build -p schachtel-plugin --release --bin schachtel-standalone
+
+      - name: Install clap-validator
+        run: cargo install --locked --git https://github.com/free-audio/clap-validator --rev "$CLAP_VALIDATOR_REV" clap-validator
+
+      - name: clap-validator
+        run: clap-validator validate target/bundled/schachtel.clap
+
+      - name: Benchmarks (smoke run, numbers are not comparable on shared runners)
+        run: cargo bench -p schachtel-core --bench budgets -- --warm-up-time 1 --measurement-time 2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schachtel-linux-x86_64
+          path: |
+            target/bundled/schachtel.clap
+            target/release/schachtel-standalone

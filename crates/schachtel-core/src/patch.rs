@@ -1,0 +1,189 @@
+//! `Patch` and the `.schachtel` preset format (JSON): parameters by stable ID plus non-numeric
+//! state (blobs). The same file loads in every front end.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::params::{Pid, NUM_PARAMS, PARAMS};
+
+/// Format tag written into every `.schachtel` file.
+pub const FORMAT: &str = "schachtel";
+/// Current patch format version.
+pub const VERSION: u32 = 1;
+
+/// Where an oscillator's wavetable comes from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TableRef {
+    /// A table generated in code (e.g. "Basic Shapes").
+    Builtin { name: String },
+    /// A WAV file on disk.
+    File { path: PathBuf },
+}
+
+impl Default for TableRef {
+    fn default() -> Self {
+        TableRef::Builtin { name: crate::tables::BUILTIN_BASIC.to_string() }
+    }
+}
+
+/// Non-numeric patch state.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchBlobs {
+    /// Wavetable source per osc slot.
+    #[serde(default)]
+    pub wavetables: [TableRef; 3],
+}
+
+/// Descriptive metadata.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchMeta {
+    /// Preset name.
+    #[serde(default)]
+    pub name: String,
+    /// Author.
+    #[serde(default)]
+    pub author: String,
+    /// Free text.
+    #[serde(default)]
+    pub comment: String,
+}
+
+/// A complete synth state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Patch {
+    /// Always "schachtel".
+    pub format: String,
+    /// Format version.
+    pub version: u32,
+    /// Metadata.
+    #[serde(default)]
+    pub meta: PatchMeta,
+    /// Plain parameter values by stable ID. Unknown IDs are ignored; missing ones use defaults.
+    pub params: BTreeMap<String, f32>,
+    /// Non-numeric state.
+    #[serde(default)]
+    pub blobs: PatchBlobs,
+}
+
+/// Errors reading a patch file.
+#[derive(Debug)]
+pub enum PatchError {
+    /// Not JSON / wrong structure.
+    Json(serde_json::Error),
+    /// Not a schachtel patch.
+    WrongFormat(String),
+    /// Written by a newer version.
+    TooNew(u32),
+}
+
+impl std::fmt::Display for PatchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PatchError::Json(e) => write!(f, "invalid patch JSON: {e}"),
+            PatchError::WrongFormat(s) => write!(f, "not a schachtel patch (format {s:?})"),
+            PatchError::TooNew(v) => write!(f, "patch version {v} is newer than this build ({VERSION})"),
+        }
+    }
+}
+
+impl std::error::Error for PatchError {}
+
+impl Default for Patch {
+    fn default() -> Self {
+        Self::from_values(&default_values(), PatchBlobs::default())
+    }
+}
+
+/// Registry defaults in [`Pid`] order.
+pub fn default_values() -> [f32; NUM_PARAMS] {
+    let mut v = [0.0; NUM_PARAMS];
+    for (o, p) in v.iter_mut().zip(PARAMS) {
+        *o = p.default_value();
+    }
+    v
+}
+
+impl Patch {
+    /// Build from plain values in [`Pid`] order.
+    pub fn from_values(values: &[f32], blobs: PatchBlobs) -> Self {
+        let params = PARAMS.iter().zip(values).map(|(p, v)| (p.id.to_string(), p.sanitize(*v))).collect();
+        Self { format: FORMAT.into(), version: VERSION, meta: PatchMeta::default(), params, blobs }
+    }
+
+    /// Plain value for `pid` (default if missing, sanitized).
+    pub fn value(&self, pid: Pid) -> f32 {
+        let spec = pid.spec();
+        self.params.get(spec.id).map(|v| spec.sanitize(*v)).unwrap_or_else(|| spec.default_value())
+    }
+
+    /// Set a plain value (sanitized).
+    pub fn set(&mut self, pid: Pid, v: f32) {
+        let spec = pid.spec();
+        self.params.insert(spec.id.to_string(), spec.sanitize(v));
+    }
+
+    /// All values in [`Pid`] order.
+    pub fn values(&self) -> [f32; NUM_PARAMS] {
+        let mut out = [0.0; NUM_PARAMS];
+        for (o, pid) in out.iter_mut().zip(Pid::ALL) {
+            *o = self.value(*pid);
+        }
+        out
+    }
+
+    /// Serialize to pretty JSON.
+    pub fn to_json(&self) -> String {
+        // Serializing plain data with string keys cannot fail.
+        serde_json::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// Parse `.schachtel` JSON.
+    pub fn from_json(s: &str) -> Result<Self, PatchError> {
+        let p: Patch = serde_json::from_str(s).map_err(PatchError::Json)?;
+        if p.format != FORMAT {
+            return Err(PatchError::WrongFormat(p.format));
+        }
+        if p.version > VERSION {
+            return Err(PatchError::TooNew(p.version));
+        }
+        Ok(p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_roundtrip() {
+        let mut p = Patch::default();
+        p.set(Pid::Osc2On, 1.0);
+        p.set(Pid::Osc2Pos, 0.42);
+        p.blobs.wavetables[1] = TableRef::File { path: "/tmp/table.wav".into() };
+        p.meta.name = "Test".into();
+        let back = Patch::from_json(&p.to_json()).unwrap();
+        assert_eq!(p, back);
+    }
+
+    #[test]
+    fn missing_and_unknown_params() {
+        let json = r#"{"format":"schachtel","version":1,"params":{"osc1_pos":0.5,"not_a_param":3.0,"osc1_unison":99}}"#;
+        let p = Patch::from_json(json).unwrap();
+        assert_eq!(p.value(Pid::Osc1Pos), 0.5);
+        assert_eq!(p.value(Pid::Osc1Unison), 16.0);
+        assert_eq!(p.value(Pid::Gain), Pid::Gain.spec().default_value());
+        assert_eq!(p.blobs, PatchBlobs::default());
+    }
+
+    #[test]
+    fn rejects_foreign_files() {
+        assert!(matches!(Patch::from_json("{}"), Err(PatchError::Json(_))));
+        let wrong = r#"{"format":"other","version":1,"params":{}}"#;
+        assert!(matches!(Patch::from_json(wrong), Err(PatchError::WrongFormat(_))));
+        let newer = r#"{"format":"schachtel","version":999,"params":{}}"#;
+        assert!(matches!(Patch::from_json(newer), Err(PatchError::TooNew(999))));
+    }
+}

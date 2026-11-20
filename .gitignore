@@ -3,3 +3,5 @@ tests/fixtures/private/
 *.fxp
 *.vital
 *.phaseplant
+/target
+*.wav.tmp

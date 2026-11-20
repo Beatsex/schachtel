@@ -1,0 +1,3 @@
+# Metadata for nih-plug's `cargo xtask bundle` command.
+[schachtel-plugin]
+name = "schachtel"
