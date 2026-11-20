@@ -185,4 +185,31 @@ Read CLAUDE.md "FX rack". 10 reorderable slots (preallocated modules, reorder sw
 Read CLAUDE.md "Arpeggiator & step sequencer". Arp before voice allocation: Up/Down/Up-Down/As played/Random/Chord, synced rate, octaves 1–4, gate, swing, latch, retrigger. Sequencer 1–32 steps (on, velocity, transpose, gate, tie, probability) + 2 mod lanes as matrix sources. Both on the shared transport clock; MPE notes keep their per-note expression through the arp. Tests: "4g" in CLAUDE.md (note order per mode, sample-accurate timing, swing). In Live: arp locked to the grid over 64 bars at 3 tempos.
 ```
 
+## Preset import track (CLAUDE.md "Preset import")
+
+**I0 – Format spike (research only, no product code)**
+```
+Read CLAUDE.md "Preset import", especially the legal rules. For Vital (.vital), Serum 1 (.fxp), Serum 2 preset files and Phase Plant (.phaseplant), find out — from public documentation and the bytes of files only, never by decompiling the plugins:
+1. Container: text/JSON, VST chunk, compression (zlib/zstd/…), encryption or signatures. If encrypted/signed: stop for that format and report.
+2. Versioning and how wavetables/samples are embedded.
+3. Whether parameters can be identified by black-box diffing: ask me to save pairs of presets that differ in one setting (I'll put them in tests/fixtures/private/, git-ignored) and diff them.
+4. Rough mapping fidelity to schachtel's architecture.
+Write docs/formats/<format>.md in your own words (no copied code; Vital is GPL — read its source only for field names/units). End with a table: format · feasible yes/no/partial · effort · fidelity · legal concerns. Ask me to decide which formats to build.
+```
+
+**I1 – Wavetable import**
+```
+Read CLAUDE.md "Preset import". In schachtel-import: WAV wavetable reader (8/16/24/32-bit int and float, any sample rate), frame size from a `clm ` chunk when present (Serum-style), else 2048 or a user choice; resample frames to 2048; up to 256 frames. Wire `wavetable <osc> <path>` to it. Tests: synthetic WAVs with and without `clm`, odd frame sizes, truncated files → error not panic. Fuzz the reader.
+```
+
+**I2 – Vital presets** (and I3 Serum / I4 Phase Plant only if I0 says feasible and I approve)
+```
+Read CLAUDE.md "Preset import" and docs/formats/vital.md. Implement the Vital importer: parse JSON, decode embedded wavetables to WAV in the Imported folder, map oscillators (wavetable position/unison/detune/warp-like modes → our warps), filters (types → nearest, cutoff/res units), envelopes, LFOs (shapes as points → our drawable LFO), mod matrix (sources/targets/amounts/curves), macros, FX — via maps/vital.toml with unit-tested conversions. Produce the ImportReport. Apply the patch through live.* params as one batch. Tests per "4h"; then ask me to A/B 10 of my own Vital presets against the imports and note the differences in docs/formats/vital.md.
+```
+
+**I5 – Import UI**
+```
+Read docs/UI_UX.md §3.7. BROWSE tab: "Import…" button + drop zone (files and folders, batch), per-file progress, ImportReport view (mapped / approximated / dropped, filterable), "Save as schachtel preset", and an "Imported" category with the source format as a tag. Nothing blocks the UI; parsing runs off the main thread.
+```
+
 **M6** — factory presets (30+, each demonstrating one feature: engines, FM, spectral, stretch, MPE, LFO/arp grooves) and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.

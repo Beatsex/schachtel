@@ -21,6 +21,8 @@ crates/
   schachtel-dsp/      # pure DSP, no Max deps: oscillators, filters, envelopes, LFOs, windows, interpolation
   schachtel-engines/  # wavetable, granular, spectral, sampler engines + voice allocator
   schachtel-max/      # median wrapper -> schachtel~ external: inlets/messages, attributes, buffer~ access
+  schachtel-import/   # preset/wavetable importers (Vital, Serum, Phase Plant, WAV tables) -> Patch + ImportReport
+docs/formats/         # our own notes on third-party file formats (no copied code)
 device/
   schachtel.amxd      # the Max for Live instrument device (edited in Max from Live)
   schachtel.maxpat    # same patch as plain JSON for readable diffs
@@ -110,6 +112,39 @@ Target depth comparable to flagship soft synths like Serum 2. **Feature ideas on
 - **Arp** (runs inside `schachtel~` on incoming notes, before voice allocation): modes Up, Down, Up-Down, As played, Random, Chord; rate (synced), octaves 1–4, gate, swing, latch, retrigger.
 - **Step sequencer**: 1–32 steps, per step on/off, velocity, transpose, gate, tie; per-step probability. Doubles as **2 mod lanes** (each step a value) usable as mod sources.
 - **Tempo & transport:** needs Live's tempo and beat position sample-accurately. Get them in the device from `plugsync~` / `transport` (verify the exact outputs in the Max docs) and feed them to the external (a signal inlet for beat position, or per-block messages). Arp, synced LFOs, delays and the sequencer all read the same clock.
+
+# Preset import (Vital, Serum, Phase Plant)
+Users can open presets from other synths and get the closest schachtel patch plus a report of what was mapped, approximated or dropped. Import is a **translation**, never a promise of identical sound: architectures differ.
+
+## Crate & flow
+- New crate **`crates/schachtel-import`** (pure Rust, no Max deps, builds/tests on Linux). `fn import(bytes, file_name) -> Result<(Patch, ImportReport), ImportError>`.
+- Runs **off the audio thread** (worker thread or main thread via `defer_low`), triggered by `import <path>` on `schachtel~` or a file dropped on the editor/`live.drop`.
+- The resulting `Patch` is applied **through the `live.*` parameters** (the external outputs `param <long name> <value>` lists; the device sets them) plus `pattr` blobs for non-numeric state, so automation, undo and Live presets stay consistent. Apply as one batch.
+- Embedded wavetables/samples are written as WAV files to a user folder (`~/Documents/schachtel/Imported/<preset>/`) and referenced by path; never into the Live set as huge blobs.
+- **Mapping tables** per format are declarative (`crates/schachtel-import/maps/<format>.toml`): source parameter → schachtel parameter + conversion (units, curves, ranges, enum maps). Every conversion has a unit test.
+- **ImportReport**: counts + per-item list (mapped / approximated with reason / dropped with reason), shown in the editor and saved next to the imported preset.
+
+## Formats (tiers — feasibility decided by the I0 spike)
+| Format | Container (to be verified in I0) | Expected fidelity |
+|---|---|---|
+| **Vital** `.vital` | JSON text, wavetables embedded as encoded sample data | High — similar architecture (3 wavetable oscs, sampler, 2 filters, envelopes, LFOs, matrix, macros, FX) |
+| **Wavetables** — Serum-style `.wav` (`clm ` chunk with frame size), Vital wavetable exports, plain WAV | WAV | Exact |
+| **Serum 1** `.fxp` | VST2 preset chunk with Serum's own opaque data | Unknown until I0; medium–high if decodable |
+| **Serum 2** preset files | Proprietary, new format | Unknown until I0 |
+| **Phase Plant** `.phaseplant` | Proprietary | Unknown until I0; low–medium (modular, unlimited generators/modulators → lossy) |
+
+## Rules (legal + ethics — non-negotiable)
+- **Interoperability only:** read the user's own preset files to convert them. Allowed methods: public documentation, the file bytes themselves, and **black-box differential analysis** (the user saves presets that differ in one setting; we diff the files).
+- **No decompiling or disassembling** Serum, Phase Plant or Vital binaries. **No circumventing encryption, signatures or DRM** — if a format is encrypted or signed, stop and report; that format is not supported.
+- **Vital is GPL-3.0:** its source may be read to understand the *file format's field names and units*; **do not copy or translate Vital code** into schachtel (same rule as PaulXStretch). Write a short format note in `docs/formats/vital.md` in our own words, then implement from that note.
+- **No third-party presets or wavetables in the repo**, tests or factory content (they are copyrighted by their authors/vendors). Test fixtures are synthetic files we generate, or minimal presets the user creates themselves and explicitly allows us to use locally (git-ignored, `tests/fixtures/private/`).
+- Name the formats factually in the UI ("Import Vital preset"); no vendor logos or branding.
+- If any format turns out to be legally or technically off-limits, the feature ships without it — the user decides.
+
+## Mapping notes
+- Counts differ (e.g. Vital has more LFOs/envelopes and more oscillator/filter types than schachtel): map 1:1 where possible, fold extra modulators into free slots only if they are unused otherwise, and report the rest as dropped.
+- Unknown/unsupported fields never fail the import; only an unreadable container does (`ImportError`).
+- Versioning: detect the source format version and keep a per-version map; unknown newer versions import best-effort with a warning.
 
 # Commands
 - Test DSP (any OS, incl. Linux container): `cargo test -p schachtel-dsp -p schachtel-engines`
@@ -240,6 +275,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 4e. MPE tests: bend on a member channel moves only that voice; master bend moves all; expression sent before note-on is applied at note-on; RPN 0 / RPN 6 change bend range / zones; second note on the same channel steals; bend during release keeps tracking; non-MPE mode maps CC1/aftertouch correctly; 14-bit bend sweep is monotonic and click-free in the render.
 4f. Modulation tests: LFO sync stays phase-locked to the beat clock over 64 bars; Envelope-mode LFO holds its last value; chaos LFO bounded and deterministic with a fixed seed; aux source 0 → route has no effect; remap curve identity = no change; 64 routes with 0 active cost < 0.1 %.
 4g. Filter/FX/Arp tests: filters stable under full-range audio-rate cutoff modulation (no NaN, bounded); serial vs. parallel routing sums correctly; FX reorder is click-free and allocation-free; convolution with a unit impulse = identity (after latency); arp output note order matches each mode for a fixed chord; swing/gate timing sample-accurate against the clock.
+4h. Import tests: each conversion in the mapping tables has a unit test (units, ranges, enum maps); synthetic fixture files round-trip through the parser; malformed/truncated files return `ImportError` without panicking (fuzz the parsers with `cargo fuzz` or proptest); unknown fields are reported, never fatal; importing never touches the audio thread (assert_no_alloc path untouched).
 4c. Performance: every budget row in "Performance" has a criterion bench; a change that makes one >10 % slower needs a stated reason.
 4d. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
 5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
@@ -267,6 +303,7 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M5d: FX rack (10 reorderable slots, splitter, convolve)
 - [ ] M5e: arpeggiator + step sequencer (+ mod lanes)
 - [ ] UI track (see docs/UI_UX.md §7), can start in parallel after M1: U0 spike (jweb + bridge + v8ui) → U1 design → U2 strip → U3 editor shell → U4 engine editors → U5 modulation UX → U6 FM/spectral/MPE screens → U7 presets & polish
+- [ ] Import track (after M5a so all targets exist): I0 format spike → I1 wavetable WAV import (Serum-style `clm`, Vital, plain) → I2 Vital presets → I3 Serum presets (if I0 says feasible) → I4 Phase Plant presets (if feasible) → I5 batch import UI + report
 - [ ] M6: factory presets, frozen release build
 - [ ] Later: Push 3 parameter banks, wavetable import from audio
 

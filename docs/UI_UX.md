@@ -100,6 +100,7 @@ Chain of cards (chorus, delay, reverb, later more) with bypass, mix, and a mini 
 - Browser: categories (Pad, Bass, Lead, Keys, Texture, FX, MPE), tags, favorites, search, author; preview on click (plays a short phrase through the device).
 - **A/B compare**, **undo/redo** (Live's undo for parameter changes; editor-local history for non-parameter edits), **Init**, **Randomize** with per-section locks and amount.
 - **Snapshots:** 4 snapshot slots per preset with a morph slider (performance feature, a macro target).
+- **Import:** "Import…" button and drop zone in BROWSE for Vital, Serum and Phase Plant presets and wavetable WAVs (formats as decided in the I0 spike — see CLAUDE.md "Preset import"); batch import of folders; an import report per file (mapped / approximated / dropped, with reasons); imported presets land in an "Imported" category tagged with their source format. Drop a wavetable WAV directly on an osc display to load it.
 - Presets are Live device presets (`.adv`) so they live in Live's browser; the editor's browser reads the same folder and adds tags/favorites in a sidecar JSON.
 
 ### 3.8 Onboarding & help
