@@ -1,5 +1,5 @@
 # Project
-**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
+**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`). Each voice has **3 oscillators + 1 sub osc + 1 noise**, cross-modulated by **FM / PM / AM** and **spectral modulation**, with CPU kept as low as possible; every oscillator can run one of five engines: **wavetable**, **granular**, **spectral** (FFT resynthesis), **stretch** (PaulStretch-style extreme time-stretch, modeled on PaulXStretch) or **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
 
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
@@ -39,21 +39,38 @@ Each of the 16 voices has **5 sound sources** mixed into the filter/FX chain:
 | **Noise** | Noise generator | color (white / pink / brown), tone (tilt filter), stereo (mono/decorrelated), level, pan |
 
 - All three oscs are independent: each has its **own wavetable** (or sample/buffer for sampler/granular/spectral) and its own params. Osc slots that share the same source file share the read-only data (`Arc`), never copies.
-- Osc 2/3 can **sync** to Osc 1 (hard sync, band-limited via PolyBLEP-style correction on the reset) and Osc 1 can be **FM/PM** target of Osc 2 (wavetable engine only, amount 0–1). Later milestone; reserve the params now.
-- Mixer: per-source level (linear internally, dB in UI), pan, on/off. A source that is off or at level 0 is **not processed** (saves CPU).
+- Osc 2/3 can **hard-sync** to Osc 1 (band-limited reset, PolyBLEP-style correction).
+- Oscs can modulate each other with **FM / PM / AM** (see "FM / PM / AM") and spectrally (see "Spectral modulation").
+- Mixer: per-source level (linear internally, dB in UI), pan, on/off. A source that is off or at level 0 is **not processed** — unless it is used as a modulator (then it runs but isn't mixed).
 - Sub osc and noise are cheap DSP in `schachtel-dsp`, not full engines.
-- **CPU budget:** 16 voices × 3 oscs. Spectral is the expensive engine — when 2+ osc slots use Spectral, cap spectral voices (default 8) and document it. Measure with `criterion`: target < 25 % of one core at 48 kHz/128 samples with 16 voices of 3 wavetable oscs, unison 4.
+- CPU rules and budgets: see "Performance".
 
-Every oscillator engine implements one trait (in `schachtel-engines`); each voice holds 3 slots of `Box<dyn Engine>` created at prepare time (switching engine type swaps a preallocated instance, never allocates on the audio thread):
+Every oscillator engine implements one trait (in `schachtel-engines`). Voices hold engines as an **`enum OscEngine { Wavetable(..), Granular(..), Spectral(..), Stretch(..), Sampler(..) }`**, not `Box<dyn Engine>` — static dispatch once per block lets the compiler inline and vectorize the inner loops. Each slot keeps a preallocated instance of each engine type it may switch to (or gets one from the worker thread); switching never allocates on the audio thread.
 ```rust
 pub trait Engine {
     fn prepare(&mut self, sample_rate: f32, max_block: usize); // allocate here, never in perform
     fn note_on(&mut self, voice: usize, note: u8, velocity: f32);
     fn note_off(&mut self, voice: usize);
-    fn process(&mut self, voice: usize, out: &mut [f32; 2], block: usize, mods: &ModFrame);
+    /// `pm`: per-sample phase/frequency modulation input in radians (None = no FM, fast path).
+    fn process(&mut self, voice: usize, out: &mut [f32; 2], block: usize, mods: &ModFrame, pm: Option<&[f32]>);
     fn reset(&mut self);
 }
 ```
+
+# FM / PM / AM
+- **Mod matrix 3 × 3 + feedback:** every osc (and the sub osc and noise) can modulate Osc 1/2/3. Each route has an amount (0–1, mapped to modulation index 0–~10) and is modulatable by the mod matrix (envelopes, velocity, LFOs).
+- **Modes per carrier:** `PM` (default — phase modulation, pitch stays stable, DX-style), `FM` (linear through-zero FM), `AM` (amplitude/ring: `carrier × (1 - d + d·mod)`; d = 1 → ring mod).
+- **Self-feedback** per osc (0–1) with one-sample delay and a one-pole lowpass on the feedback path (DX-style, tames noise).
+- **Carriers:** wavetable engine and sub osc (they have a phase). **Modulators:** any source — granular, spectral, stretch, sampler and noise outputs can modulate a wavetable carrier (audio-rate PM from a sample/pad = rich textures). Non-phase engines as carriers only accept AM.
+- **Processing order:** Osc 3 → 2 → 1 in a fixed order; routes "upwards" (e.g. 1 → 3) and feedback use the previous sample (one-sample delay). When any route is active the voice runs a **per-sample interleaved path**; when all amounts are 0 it runs the per-block fast path (no cost for FM when unused).
+- **Aliasing:** FM sidebands go past Nyquist. The carrier's mipmap level is chosen from the *instantaneous* frequency estimate, and voices with FM index above a threshold run **2× oversampled** (polyphase halfband IIR up/down) — only those voices, only while FM is active. Quality setting decides (see "Performance").
+
+# Spectral modulation
+All spectral modulation runs at **control rate** (per frame / per 32–64 samples), never per sample per bin.
+1. **Wavetable spectral warps** (in the wavetable engine, since every frame is already stored as harmonics): harmonic tilt / spectral filter, odd ↔ even balance, harmonic stretch (inharmonic partials), harmonic shift, harmonic phase randomize, spectral morph between frames (interpolating magnitudes instead of crossfading waveforms). The modified table is rebuilt from harmonics by IFFT on the **worker thread**, results are **cached by quantized parameter value** (e.g. 128 steps) and the audio thread crossfades between the two nearest cached tables. Global (non-per-voice) warp settings → one shared table for all voices.
+2. **Cross-osc spectral modulation** (in the Spectral engine): use another osc as spectral modulator — **vocode** (carrier phases × modulator magnitudes, with band smoothing), **spectral morph** (interpolate magnitudes between two oscs), **spectral gate/AM** (modulator magnitude gates carrier bins).
+3. **Spectral motion:** per-bin slow random/LFO fields over magnitudes (shimmer, drift), bin-shift and tilt LFOs. Fields are generated at frame rate from a small number of control points, interpolated across bins.
+4. **Mod-matrix targets:** every spectral and stretch parameter (freeze, blur, shift, tilt, spread, octave mix, chain stages) is a mod-matrix target, applied once per STFT frame.
 
 # Commands
 - Test DSP (any OS, incl. Linux container): `cargo test -p schachtel-dsp -p schachtel-engines`
@@ -101,6 +118,31 @@ Inside the `perform64` routine and everything it calls:
 - **Voices:** 16 max, oldest-note stealing with a ~2 ms fade-out (no clicks).
 - Gain linear internally, dB only in the UI. Hz and seconds in the API.
 
+# Performance (CPU as low as possible)
+CPU is a feature. Every change to audio code must keep or improve the benchmark numbers; report before/after.
+
+**Budgets** (release build, Apple M1 / recent x86, 48 kHz, 128-sample block, one core):
+| Patch | Target |
+|---|---|
+| 16 voices × 3 wavetable oscs, unison 1, sub + noise | < 5 % |
+| same, unison 4 | < 12 % |
+| same + PM matrix active (2 routes) | < 18 % |
+| 8 voices × 1 Spectral osc, FFT 2048 | < 15 % |
+| 16 voices × 1 Stretch osc, W = 2^16 (audio thread only; worker reported separately) | < 3 % audio, < 20 % worker |
+| Idle (no notes) | ~0 % (early-out) |
+
+**Rules**
+- **Do no work you don't hear:** idle voices are skipped (envelope finished → voice off), silent/disabled sources skipped, FM interleaved path only when a route is non-zero, oversampling only on voices that need it, mod matrix evaluates only active routes, early-out of `perform` when no voice is active (write zeros).
+- **Control rate vs audio rate:** modulation (envelopes, LFOs, matrix) at a 32-sample control rate with linear ramps in between. Only FM/PM and amplitude are audio-rate.
+- **Static dispatch:** `enum` engines, match once per block, never per sample. No trait objects, closures or `Option` checks inside sample loops.
+- **SIMD:** structure-of-arrays layout; process unison voices (and where possible polyphony voices) in SIMD lanes via the `wide` crate (stable Rust). Inner loops branch-free, bounds checks hoisted (iterate slices of known length, `chunks_exact`).
+- **Cheap math:** sine/wavetable via table lookup; pitch → frequency via fast `exp2` approximation at control rate; filter coefficients at control rate; no `powf`/`sin`/`exp` per sample. Wavetable frames carry guard samples so interpolation needs no wrap branch.
+- **FFT:** `realfft` (half the cost of a complex FFT), power-of-two sizes, plans and scratch buffers reused, analysis shared across voices whenever the source/position is the same, heavy FFTs on the worker thread (Stretch, wavetable warp rebuilds, table loading).
+- **Memory:** f32 everywhere in audio paths, contiguous buffers, no pointer chasing per sample, hot per-voice state in one cache-friendly struct.
+- **Quality setting** (`Quality`: Eco / Normal / High): Eco = linear interpolation, no FM oversampling, unison ≤ 4, spectral overlap 2×; Normal = Hermite, 2× FM oversampling above threshold, overlap 4×; High = Hermite, 2× oversampling always while FM active, overlap 4–8×. Default Normal.
+- **Build profile** (`Cargo.toml`): `[profile.release] opt-level = 3, lto = "fat", codegen-units = 1, debug = 1` (symbols for profiling). Keep `panic = "unwind"` so `catch_unwind` at the FFI boundary works. Targets: `aarch64` with `-C target-cpu=apple-m1`; `x86_64` baseline `x86-64-v2` with runtime dispatch for AVX2 hot loops (`multiversion` crate) — never `target-cpu=native` in shipped builds.
+- **Measure, don't guess:** `criterion` benches per engine and per budget row above (`cargo bench -p schachtel-engines`); profile with `cargo flamegraph` (Linux) or Instruments (macOS). Real check: Live's CPU meter with the device on 4 tracks.
+
 # Licensing (PaulXStretch)
 - PaulXStretch's C++ source is **GPL-3.0**. The original Paulstretch algorithm (Paul Nasca's paulstretch_python) is public domain.
 - **Default: clean-room.** Implement Stretch from the algorithm description above and the public-domain Python reference. **Do not copy or translate code from the PaulXStretch repository** — doing so would make schachtel GPL-3.0. Feature ideas (the spectral chain) are fine to reimplement.
@@ -118,7 +160,10 @@ Inside the `perform64` routine and everything it calls:
 2. Offline render tests: each engine renders a fixed note sequence; assert no NaN/Inf, peak < 0 dBFS, compare to golden files with tolerance.
 3. Aliasing test: wavetable saw at MIDI 108 — aliased energy ≥ 60 dB below the fundamental.
 4. Spectral null test: analysis → synthesis with no processing reconstructs input (after latency) to < -90 dB error.
-4b. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
+4a. FM/PM tests: amount 0 equals no-FM output bit-for-bit (fast path); sine→sine PM with index I produces Bessel sideband levels within tolerance; feedback 1.0 stays bounded; aliasing with oversampling below threshold.
+4b. Spectral-mod tests: vocode with identical carrier/modulator ≈ carrier; morph 0/1 equals the endpoints; warp cache crossfade has no discontinuity.
+4c. Performance: every budget row in "Performance" has a criterion bench; a change that makes one >10 % slower needs a stated reason.
+4d. Stretch tests: long-term average magnitude spectrum of a stretched sine/chord matches the source within tolerance; note +12 moves the spectral peak by one octave; Freeze output stays stable in level; no underruns at W = 2^16 with 16 voices in a release-build bench.
 5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
 6. External builds on macOS (and Windows if targeted) and loads in Max without errors in the Max Console.
 7. **Final check: load `schachtel.amxd` in Ableton Live and play it.** Not done until: no clicks on note on/off, no CPU spikes in Live's CPU meter, every `live.*` parameter automates, state reloads after saving and reopening the Live set, two instances on two tracks don't share buffers.
@@ -133,8 +178,10 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M2: sampler engine reading `buffer~` from `live.drop`
 - [ ] M3: granular engine (sample + wavetable source)
 - [ ] M4: spectral engine (STFT resynth, freeze, stretch, shift) + latency handling
+- [ ] M1b: FM / PM / AM matrix (3×3 + sub/noise as modulators), self-feedback, hard sync, 2× oversampling for FM voices, Quality setting
 - [ ] M4c: Stretch engine (PaulStretch core, worker thread, freeze, per-note pitch) → then spectral chain stages
-- [ ] M4b: osc sync (2/3 → 1) and FM (2 → 1)
+- [ ] M4d: spectral modulation (wavetable spectral warps with cached tables, cross-osc vocode/morph/gate, spectral motion, mod-matrix targets)
+- [ ] Ongoing: performance budgets + benches (every milestone reports numbers)
 - [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
 - [ ] M6: device UI polish (wavetable/spectrum display via `jsui` or `live.scope~`), presets via Live's device presets, frozen release build
 - [ ] Later: MPE, Push 3 parameter banks, wavetable import from audio

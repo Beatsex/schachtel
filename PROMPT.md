@@ -5,96 +5,116 @@ Paste this into Claude Code in this repo **on your Mac/PC** (with Max/Live insta
 ---
 
 ```
-Read CLAUDE.md first; it is the source of truth for stack, layout, Max for Live architecture, real-time rules and the definition of done.
+Read CLAUDE.md first; it is the source of truth for stack, layout, Max for Live architecture, real-time rules, performance rules and the definition of done.
 
-Goal: build "schachtel", a polyphonic Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Each voice: 3 oscs + sub osc + noise; each osc runs one of five engines: wavetable, granular, spectral, stretch (PaulStretch-style), sampler. Work milestone by milestone (M0 → M6 in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
+Goal: build "schachtel", a polyphonic Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Each voice: 3 oscs + sub osc + noise, cross-modulated by FM/PM/AM and spectral modulation; each osc runs one of five engines: wavetable, granular, spectral, stretch (PaulStretch-style), sampler. CPU must be as low as possible — follow the "Performance" section from the first line of code, not as a later cleanup. Work milestone by milestone (see "Status & open items" in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
 
 Before planning, read median's README and examples (an MSP/signal object example in particular) so the external structure, dsp64/perform setup, attributes and packaging follow how median actually works. Don't invent median APIs; if something isn't supported, say so and propose a workaround.
 
 ## M0 – Skeleton
-- Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-max).
-- schachtel~ external: 0 signal inlets, 2 signal outlets, messages `note <pitch> <vel>`, `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform.
-- Voice structure from "Voice architecture" in CLAUDE.md: 3 osc slots (each a preallocated Engine, a plain sine for now) + sub osc + noise → mixer (level, pan, on/off per source; sources that are off are skipped).
-- Define the Engine trait from CLAUDE.md and the voice allocator in schachtel-engines.
-- scripts/build_mac.sh: build aarch64 + x86_64, lipo into a universal binary, package as schachtel~.mxo into device/externals/. scripts/build_win.ps1 for .mxe64.
-- device/schachtel.maxpat: midiin → midiparse → (route/prepend note) → schachtel~ → plugout~ 1 2, plus a live.dial "Gain" bound to the gain attribute. Tell me exactly how to save it as device/schachtel.amxd from Live (Max Instrument → open in Max → paste/replace → save).
+- Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-max). Release profile from "Performance" (lto fat, codegen-units 1, debug symbols, panic unwind).
+- schachtel~ external: 0 signal inlets, 2 signal outlets, messages `note <pitch> <vel>`, `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform. Early-out when no voice is active.
+- Voice structure from "Voice architecture": 3 osc slots as `enum OscEngine` (static dispatch, a plain table sine for now) + sub osc + noise → mixer (level, pan, on/off; disabled sources skipped). Control-rate (32 samples) modulation plumbing with linear ramps.
+- Engine trait (with the `pm: Option<&[f32]>` input) and voice allocator in schachtel-engines.
+- criterion bench harness with the budget rows from "Performance" (rows for engines that don't exist yet are added later).
+- scripts/build_mac.sh: aarch64 (target-cpu=apple-m1) + x86_64 (x86-64-v2), lipo into a universal binary, package as schachtel~.mxo into device/externals/. scripts/build_win.ps1 for .mxe64.
+- device/schachtel.maxpat: midiin → midiparse → (route/prepend note) → schachtel~ → plugout~ 1 2, plus a live.dial "Gain". Tell me exactly how to save it as device/schachtel.amxd from Live.
 - GitHub Actions CI: fmt --check, clippy -D warnings, test for the DSP crates on Linux.
 
 ## M1 – Wavetable oscs + sub + noise
-- Wavetable engine in all 3 osc slots, each with its **own** table: `wavetable <osc 1-3> <path>` loads a WAV (2048-sample frames, up to 256) on a background thread and swaps it in with arc-swap. Slots loading the same file share one Arc. Built-in tables generated in code (sine → saw → square morph) so it works without files.
-- Band-limited mipmaps per octave via realfft at load time. Cubic Hermite interpolation, f64 phase.
-- Per-osc attributes: level, pan, octave, semi, fine, position (0–1), unison (1–8), detune, stereo width. Use an indexed form (e.g. `osc <n> <param> <value>` or attributes osc1_pos, osc2_pos, …) — pick what median supports cleanly and say why.
-- Sub osc: sine/triangle/square/saw (square/saw band-limited with PolyBLEP), -1/-2 octave from Osc 1's pitch, level, pan.
-- Noise: white (xorshift, no allocation), pink (Paul Kellet filter), brown (leaky integrator), tone tilt, stereo decorrelated option, level, pan.
-- Global: ADSR, gain. Everything smoothed in Rust.
-- Add a live.* object for every parameter to the patch with stable Long Names (`Osc1 Pos`, `Osc2 Level`, `Sub Shape`, `Noise Color`, …), ranges, units and "Automated and Stored". Lay the device out in sections: Osc 1 | Osc 2 | Osc 3 | Sub + Noise | Amp.
+- Wavetable engine in all 3 osc slots, each with its own table: `wavetable <osc 1-3> <path>` loads a WAV (2048-sample frames, up to 256) on a background thread, swapped in with arc-swap. Slots loading the same file share one Arc. Built-in tables generated in code (sine → saw → square morph).
+- Band-limited mipmaps per octave via realfft at load time; guard samples per frame (no wrap branch). Cubic Hermite (Quality Normal/High) or linear (Eco), f64 phase.
+- Unison in SIMD lanes (`wide` crate, structure-of-arrays).
+- Per-osc params: level, pan, octave, semi, fine, position, unison (1–8), detune, width. Indexed form (`osc <n> <param> <value>` or osc1_pos, …) — pick what median supports cleanly and say why.
+- Sub osc: sine/triangle/square/saw (PolyBLEP), -1/-2 oct from Osc 1, level, pan. Noise: white (xorshift), pink (Paul Kellet), brown (leaky integrator), tone tilt, stereo option, level, pan.
+- Global: ADSR, gain, Quality (Eco/Normal/High).
+- live.* object for every parameter with stable Long Names (`Osc1 Pos`, `Osc2 Level`, `Sub Shape`, `Noise Color`, `Quality`, …). Device sections: Osc 1 | Osc 2 | Osc 3 | Sub + Noise | Amp.
 
 ## Constraints
-- Every rule under "Real-time rules" in CLAUDE.md: no allocation, locks, file I/O or post() in perform. Prove it with an assert_no_alloc render test.
+- Every rule under "Real-time rules": no allocation, locks, file I/O or post() in perform. Prove it with an assert_no_alloc render test.
+- Every rule under "Performance": no per-sample dispatch, no transcendental math per sample, skip silent work.
 - schachtel-dsp and schachtel-engines must not depend on median.
 - No silent placeholder paths: the engine menu only offers engines that work.
 
 ## Tests
 - Offline render: C3–C6 chord, 1 s; no NaN/Inf, peak < 0 dBFS.
 - Aliasing: saw at MIDI 108, 48 kHz; aliased energy ≥ 60 dB below the fundamental.
-- Voice stealing: 20 notes into 16 voices; no discontinuity above threshold (no click).
-- Morph: position 0 vs 1 differ; position sweep is continuous between blocks.
-- Osc independence: different tables in osc 1/2/3 produce different spectra; muting one removes only its contribution.
-- Sub: pitch is exactly 1 or 2 octaves below Osc 1 (FFT peak).
-- Noise: pink/brown spectra slope ≈ -3 / -6 dB per octave (±1 dB); output bounded, no DC buildup in brown.
-- CPU bench: 16 voices × 3 wavetable oscs, unison 4, + sub + noise at 48 kHz/128 — report the real number against the < 25 % target.
+- Voice stealing: 20 notes into 16 voices; no click at the steal point.
+- Morph: position 0 vs 1 differ; position sweep continuous between blocks.
+- Osc independence; sub exactly -1/-2 oct; pink/brown slopes ≈ -3/-6 dB/oct, no DC buildup.
+- Benches: report real numbers for the wavetable budget rows (unison 1 < 5 %, unison 4 < 12 %) and idle ≈ 0 %. If a target is missed, profile (flamegraph/Instruments), say where the time goes and fix it before moving on.
 
 ## Process
 1. Explore the repo and median.
 2. Plan: files, crates, dependency versions, build order. Wait for my approval.
-3. Code M0 → build + test + clippy → commit.
-4. Code M1 → build + test + clippy → run the dsp-reviewer subagent on the diff → fix → commit.
+3. Code M0 → build + test + clippy + bench → commit.
+4. Code M1 → build + test + clippy + bench → dsp-reviewer subagent on the diff → fix → commit.
 5. Run the build script and give me the exact steps to load the device in Live.
 6. Update "Status & open items" in CLAUDE.md.
 
-Report at the end: what works, real test output, what you skipped and why, and what I should listen and look for in Live (Max Console errors, CPU meter, automation, saving/reloading the set).
+Report at the end: what works, real test and bench output, what you skipped and why, and what I should check in Live (Max Console, CPU meter with 4 instances, automation, save/reload).
 ```
 
 ---
 
 ## Follow-up prompts (one per session)
 
+Every follow-up ends with: **plan first → code → test → bench (before/after numbers) → dsp-reviewer → commit → build.** From M2 on, each new engine is selectable in **every** osc slot (`Osc1 Type` … `Osc3 Type` live.menu); switching swaps a preallocated instance with a short crossfade, never allocating on the audio thread.
+
+**M1b – FM / PM / AM + sync**
+```
+Read CLAUDE.md, sections "FM / PM / AM" and "Performance". Implement:
+- 3×3 modulation matrix: any osc, the sub osc and noise can modulate Osc 1/2/3. Per route: amount (0–1 → index 0–~10). Per carrier: mode PM (default) / FM (linear through-zero) / AM (incl. ring at depth 1).
+- Self-feedback per osc with one-sample delay and a one-pole lowpass in the feedback path.
+- Hard sync Osc 2/3 → Osc 1 with band-limited reset.
+- Fixed order 3 → 2 → 1; upward routes and feedback use the previous sample. Per-sample interleaved path only when a route is non-zero; otherwise the per-block fast path stays untouched.
+- Carriers: wavetable + sub. Non-wavetable modulators (granular/spectral/stretch/sampler/noise) feed their audio output as modulator; non-phase carriers accept only AM. Disable invalid UI controls.
+- Anti-aliasing: mipmap level from instantaneous frequency; 2× polyphase halfband oversampling only on voices whose index exceeds the threshold, per Quality setting.
+- live.* params: `FM 2>1`, `FM 3>1`, … `Osc1 FB`, `Osc1 FM Mode`, `Osc2 Sync`, … — put the matrix in its own device section.
+Tests: amount 0 bit-identical to no-FM; sine→sine PM sideband levels match Bessel functions within tolerance; feedback 1.0 bounded; aliasing below threshold with oversampling. Bench: budget row "PM matrix active (2 routes)" < 18 %.
+```
+
 **M2 – Sampler**
 ```
-Read CLAUDE.md. Implement M2, the sampler engine. Add live.drop → buffer~ ---schachtel_src to the device; schachtel~ references that buffer by name via median's buffer API, locks it for each perform block and handles buffer-modified notifications. Features: key/velocity zones, root note, start/end, forward + ping-pong loops with equal-power crossfade, cubic Hermite interpolation, per-zone tune/gain, live.* params for each. Tests (DSP crate, with a Vec as source): loop seam has no discontinuity, root-note pitch equals source pitch within 1 cent. In Live: two device instances must not share the buffer. Plan first, then code, test, dsp-reviewer, commit, build.
+Read CLAUDE.md. Implement M2, the sampler engine. Add live.drop → buffer~ ---schachtel_src to the device; schachtel~ references that buffer by name via median's buffer API, locks it for each perform block and handles buffer-modified notifications. Features: key/velocity zones, root note, start/end, forward + ping-pong loops with equal-power crossfade, Hermite interpolation, per-zone tune/gain, live.* params. Tests (DSP crate, Vec as source): loop seam has no discontinuity, root-note pitch within 1 cent. In Live: two device instances must not share the buffer.
 ```
 
 **M3 – Granular**
 ```
-Read CLAUDE.md. Implement M3, the granular engine: preallocated pool of 128 grains, sample-accurate scheduler, params position, spray, size (5–500 ms), density (1–200/s), pitch, pitch-spread, pan-spread, window (Hann/Tukey/Gauss LUTs). Source: the buffer~ sample or the current wavetable frame (live.tab). Send the active grain count to the message outlet via defer_low at ~30 Hz for a UI display. Tests: pool exhaustion never allocates or panics, density 0 → silence, roughly constant level across density. Plan first, then code, test, dsp-reviewer, commit, build.
+Read CLAUDE.md. Implement M3, the granular engine: preallocated pool of 128 grains, sample-accurate scheduler, params position, spray, size (5–500 ms), density (1–200/s), pitch, pitch-spread, pan-spread, window (Hann/Tukey/Gauss LUTs). Source: buffer~ sample or current wavetable frame. Grain loop in SIMD where possible; grains with zero gain are skipped. Active grain count → message outlet via defer_low at ~30 Hz. Tests: pool exhaustion never allocates or panics, density 0 → silence, roughly constant level across density.
 ```
 
 **M4 – Spectral**
 ```
-Read CLAUDE.md. Implement M4, the spectral engine: STFT (FFT 512–8192, default 2048/hop 512, Hann, correct OLA normalization), phase vocoder with identity phase locking. Features: time-stretch on the buffer~ source, pitch-shift, freeze, blur, bin shift, spectral tilt/filter. FFT size changes are prepared off the audio thread and swapped in. Check the Max docs for how an M4L device reports latency to Live in my Max version and implement it, or document the latency if it isn't possible. Tests: identity null < -90 dB, freeze holds a stable spectrum, +12 st moves the FFT peak by one octave. Plan first, then code, test, dsp-reviewer, commit, build.
+Read CLAUDE.md. Implement M4, the spectral engine: realfft STFT (512–8192, default 2048/hop 512, Hann, correct OLA normalization), phase vocoder with identity phase locking. Features: time-stretch on the buffer~ source, pitch-shift, freeze, blur, bin shift, tilt/filter. Share analysis across voices reading the same source/position; FFT size changes prepared off the audio thread. Check the Max docs for M4L device latency reporting in my Max version and implement it, or document the latency. Tests: identity null < -90 dB, freeze stable, +12 st moves the peak one octave. Bench: 8 voices × FFT 2048 < 15 %.
 ```
-
-For M2–M4: the new engine becomes selectable in **every** osc slot (`Osc1 Type` … `Osc3 Type` live.menu). Switching type swaps a preallocated engine instance — no allocation on the audio thread — with a short crossfade to avoid clicks.
 
 **M4c – Stretch engine (PaulXStretch-style)**
 ```
-Read CLAUDE.md, especially "Stretch" under DSP conventions and the "Licensing (PaulXStretch)" section. Clean-room only: work from the algorithm description and the public-domain paulstretch_python; do not open, copy or translate PaulXStretch's GPL source.
+Read CLAUDE.md, especially "Stretch" and "Licensing (PaulXStretch)". Clean-room only: work from the algorithm description and the public-domain paulstretch_python; do not open, copy or translate PaulXStretch's GPL source.
 
-Implement the Stretch engine as a selectable type in every osc slot, reading the buffer~ source:
-1. Core: window W (2^12–2^18, default 2^16), Hann window, FFT → magnitudes → random phases → IFFT → window → overlap-add, hop W/2. Params: Stretch (1–10000×, log), Window size, Position, Freeze, Loop start/end, Root note.
+1. Core: window W (2^12–2^18, default 2^16), Hann, FFT → magnitudes → random phases → IFFT → window → overlap-add, hop W/2. Params: Stretch (1–10000×, log), Window, Position, Freeze, Loop start/end, Root note.
 2. Per-note pitch by resampling the magnitude array before phase randomization.
-3. Worker thread (spawned in new, joined in free) renders frames ahead into per-voice rtrb buffers; shared, cached analysis per read position; audio thread only reads + overlap-adds. Underrun → fade to silence and count it; never block the audio thread. Switching a slot to Stretch allocates on the worker thread and swaps in.
-4. Then the spectral chain, one stage per commit: Spread, Octave mix, Pitch shift, Frequency shift, Harmonics, Tonal↔Noise, Filter, Spectral compressor, Onset sensitivity.
-5. live.* params for each (Long Names like `Osc1 Stretch`, `Osc1 Freeze`, `Osc1 Window`), plus a message-outlet underrun counter shown in the device (defer_low).
+3. Worker thread (spawned in new, joined in free) renders frames ahead into per-voice rtrb buffers; cached shared analysis per read position; audio thread only reads + overlap-adds. Underrun → fade to silence and count it; never block. Switching a slot to Stretch allocates on the worker thread.
+4. Spectral chain, one stage per commit: Spread, Octave mix, Pitch shift, Frequency shift, Harmonics, Tonal↔Noise, Filter, Spectral compressor, Onset sensitivity.
+5. live.* params (`Osc1 Stretch`, `Osc1 Freeze`, `Osc1 Window`, …) and an underrun counter in the device.
 
-Tests: average spectrum of a stretched chord matches the source within tolerance; +12 semitones moves the peak by one octave; Freeze holds level stable; release-build bench with 16 voices at W = 2^16 has zero underruns and report worker CPU; assert_no_alloc on the audio-thread path. In Live: hold a chord for 60 s with Freeze on/off and automate Position — no clicks, no dropouts.
-
-Plan first (including how the worker thread is created and shut down inside a median external), then code, test, dsp-reviewer, commit, build.
+Tests: average spectrum matches source; +12 st = one octave; Freeze level stable; 16 voices at W = 2^16: zero underruns, audio thread < 3 %, worker < 20 %; assert_no_alloc on the audio path. In Live: 60 s held chord, Freeze on/off, automated Position — no clicks or dropouts. Plan must cover worker-thread lifecycle inside a median external.
 ```
 
-**M4b – Sync & FM**
+**M4d – Spectral modulation**
 ```
-Read CLAUDE.md. Implement M4b: hard sync of Osc 2 and Osc 3 to Osc 1 (band-limited reset, PolyBLEP-style correction) and phase modulation Osc 2 → Osc 1 (amount 0–1), wavetable engine only; the controls are disabled in the UI when the slot isn't wavetable. Tests: sync at high ratio stays below the aliasing threshold, FM amount 0 equals no FM bit-for-bit. Plan first, then code, test, dsp-reviewer, commit, build.
+Read CLAUDE.md, section "Spectral modulation". Everything at control rate (per frame / 32–64 samples), never per sample per bin.
+1. Wavetable spectral warps: tilt/spectral filter, odd↔even, harmonic stretch, harmonic shift, phase randomize, spectral frame morph. Tables rebuilt from harmonics by IFFT on the worker thread, cached by quantized value (128 steps), audio thread crossfades the two nearest cached tables. Global settings share one table across voices.
+2. Cross-osc spectral modulation in the Spectral engine: choose a modulator osc; modes Vocode (carrier phase × modulator magnitude, band smoothing), Morph (magnitude interpolation), Gate (modulator gates carrier bins).
+3. Spectral motion: per-bin random/LFO magnitude fields from a few control points interpolated across bins; bin-shift and tilt LFOs.
+4. Expose every spectral and stretch parameter as a mod-matrix target, applied once per STFT frame.
+Tests: vocode with identical carrier/modulator ≈ carrier; morph 0/1 = endpoints; warp cache crossfade continuous; sweeping a warp param never blocks the audio thread (worker underrun falls back to the last table). Bench: warps on 16 voices add < 1 % (cached path).
 ```
 
-**M5 / M6** — mod matrix + FX, then the device UI (jsui/live.scope~ displays), Live device presets and a frozen release `.amxd`: same pattern, scope from CLAUDE.md.
+**Performance pass (run after each big milestone and before release)**
+```
+Read CLAUDE.md, section "Performance". Run every criterion bench and profile the worst rows (flamegraph on Linux / Instruments on macOS). For each budget row: current number, target, top 3 hotspots. Fix hotspots in order of gain per effort: skipped work, control-rate instead of audio-rate, removing per-sample branches/dispatch/bounds checks, SIMD, cheaper math, cache layout. One optimization per commit with before/after numbers; revert any that don't measurably help or that change the sound (render tests must still pass bit-identical or within stated tolerance). Finally: Live's CPU meter with 4 instances, 16 voices each — report the number.
+```
+
+**M5 / M6** — mod matrix (envelopes, LFOs, velocity, mod wheel → any param incl. FM amounts and spectral targets), filter, FX; then the device UI (jsui/live.scope~ displays), Live device presets and a frozen release `.amxd`. Same pattern, scope from CLAUDE.md.
