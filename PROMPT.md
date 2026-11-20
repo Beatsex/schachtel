@@ -1,47 +1,51 @@
 # Kickoff prompt for Claude Code
 
-Paste this into Claude Code in this repo. Start it in **plan mode** (Shift+Tab twice) so you approve the plan before any code is written; switch to accept-edits once the plan looks right.
+Paste this into Claude Code in this repo **on your Mac/PC** (with Max/Live installed) — the external can't be built in a Linux cloud container. Start in **plan mode** (Shift+Tab twice) and approve the plan before any code is written.
 
 ---
 
 ```
-Read CLAUDE.md first; it is the source of truth for stack, layout, real-time rules and the definition of done.
+Read CLAUDE.md first; it is the source of truth for stack, layout, Max for Live architecture, real-time rules and the definition of done.
 
-Goal: build "schachtel", a polyphonic Rust synthesizer (CLAP + VST3 + standalone, nih-plug) with four engines: wavetable, granular, spectral and sampler. Work milestone by milestone (M0 → M6 in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
+Goal: build "schachtel", a polyphonic Max for Live instrument for Ableton Live. DSP in Rust inside a Max external "schachtel~" built with median (github.com/Cycling74/median). Four engines: wavetable, granular, spectral, sampler. Work milestone by milestone (M0 → M6 in CLAUDE.md). Do only M0 and M1 in this session, then stop and report.
+
+Before planning, read median's README and examples (an MSP/signal object example in particular) so the external structure, dsp64/perform setup, attributes and packaging follow how median actually works. Don't invent median APIs; if something isn't supported, say so and propose a workaround.
 
 ## M0 – Skeleton
-- Cargo workspace with the crates listed in CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-plugin, schachtel-gui, xtask).
-- nih-plug plugin exporting CLAP + VST3 + standalone. 16-voice polyphony, MIDI note on/off, velocity, one sine voice per note with an ADSR so the full path from MIDI to audio works.
-- Parameters: master gain (dB, smoothed), engine select (enum: Wavetable/Granular/Spectral/Sampler; only Wavetable active for now), ADSR.
-- Define the `Engine` trait from CLAUDE.md and a voice allocator with oldest-note stealing and a 2 ms fade-out.
-- GitHub Actions CI: fmt --check, clippy -D warnings, test on Linux.
+- Cargo workspace with the crates from CLAUDE.md (schachtel-dsp, schachtel-engines, schachtel-max).
+- schachtel~ external: 0 signal inlets, 2 signal outlets, messages `note <pitch> <vel>`, `allnotesoff`, attribute `gain` (dB, smoothed). 16 voices, one sine + ADSR per voice, oldest-note stealing with 2 ms fade. Note messages go through an rtrb queue into perform.
+- Define the Engine trait from CLAUDE.md and the voice allocator in schachtel-engines.
+- scripts/build_mac.sh: build aarch64 + x86_64, lipo into a universal binary, package as schachtel~.mxo into device/externals/. scripts/build_win.ps1 for .mxe64.
+- device/schachtel.maxpat: midiin → midiparse → (route/prepend note) → schachtel~ → plugout~ 1 2, plus a live.dial "Gain" bound to the gain attribute. Tell me exactly how to save it as device/schachtel.amxd from Live (Max Instrument → open in Max → paste/replace → save).
+- GitHub Actions CI: fmt --check, clippy -D warnings, test for the DSP crates on Linux.
 
 ## M1 – Wavetable engine
-- Load a wavetable (WAV, 2048-sample frames, up to 256 frames) on a background thread; hand it to the audio thread via arc-swap. Ship one built-in table generated in code (sine → saw → square morph) so it works without files.
-- Build band-limited mipmaps per octave via realfft at load time.
-- Params: position (frame morph, 0–1), detune/unison (1–8 voices, spread, stereo width), fine tune, octave. All smoothed.
-- Cubic Hermite interpolation, f64 phase accumulator.
+- Built-in table generated in code (sine → saw → square morph) so it works without files; `wavetable <path>` message loads a WAV (2048-sample frames, up to 256) on a background thread and swaps it in with arc-swap.
+- Band-limited mipmaps per octave via realfft at load time.
+- Attributes: position (0–1), unison (1–8), detune, stereo width, fine, octave, ADSR. All smoothed in Rust.
+- Add a live.* object for each attribute to the patch with stable Long Names, ranges, units and "Automated and Stored".
+- Cubic Hermite interpolation, f64 phase.
 
 ## Constraints
-- Follow every rule under "Real-time rules" in CLAUDE.md. No allocation, locks, I/O or logging in process(). Prove it with a test build using nih-plug's `assert_process_allocs`.
-- DSP crates must not depend on nih-plug.
-- No placeholder or TODO code paths that silently output silence; if something isn't implemented, the engine select must not offer it as working.
+- Every rule under "Real-time rules" in CLAUDE.md: no allocation, locks, file I/O or post() in perform. Prove it with an assert_no_alloc render test.
+- schachtel-dsp and schachtel-engines must not depend on median.
+- No silent placeholder paths: the engine menu only offers engines that work.
 
-## Tests to write
-- Offline render: play C3–C6 chord for 1 s through the wavetable engine; assert no NaN/Inf and peak < 0 dBFS.
-- Aliasing: saw table at MIDI note 108 at 48 kHz; FFT the output and assert aliased energy is at least 60 dB below the fundamental.
-- Voice stealing: play 20 notes with 16 voices; assert no discontinuity larger than a threshold at the steal point (no click).
-- Morph: position 0 vs 1 renders differ; position sweep is continuous (no step > threshold between blocks).
+## Tests
+- Offline render: C3–C6 chord, 1 s; no NaN/Inf, peak < 0 dBFS.
+- Aliasing: saw at MIDI 108, 48 kHz; aliased energy ≥ 60 dB below the fundamental.
+- Voice stealing: 20 notes into 16 voices; no discontinuity above threshold (no click).
+- Morph: position 0 vs 1 differ; position sweep is continuous between blocks.
 
 ## Process
-1. Explore: check what exists in the repo.
-2. Plan: list files, crates, dependencies (with versions) and the order you'll build them. Wait for my approval.
-3. Code M0, run build + tests + clippy, commit.
-4. Code M1, run build + tests + clippy, run the dsp-reviewer subagent on the diff, fix what it finds, commit.
-5. Run `cargo xtask bundle schachtel-plugin --release` and tell me the bundle paths so I can test in my DAW.
+1. Explore the repo and median.
+2. Plan: files, crates, dependency versions, build order. Wait for my approval.
+3. Code M0 → build + test + clippy → commit.
+4. Code M1 → build + test + clippy → run the dsp-reviewer subagent on the diff → fix → commit.
+5. Run the build script and give me the exact steps to load the device in Live.
 6. Update "Status & open items" in CLAUDE.md.
 
-Report at the end: what works, test results (real output), what you skipped and why, and what I should listen for in the DAW.
+Report at the end: what works, real test output, what you skipped and why, and what I should listen and look for in Live (Max Console errors, CPU meter, automation, saving/reloading the set).
 ```
 
 ---
@@ -50,17 +54,17 @@ Report at the end: what works, test results (real output), what you skipped and 
 
 **M2 – Sampler**
 ```
-Read CLAUDE.md. Implement M2, the sampler engine: key/velocity zones, root note, start/end, forward + ping-pong loops with an equal-power loop crossfade, cubic Hermite interpolation, per-zone tune/gain. Samples load via symphonia on a background thread and swap in via arc-swap; the old buffer is dropped off the audio thread. Tests: loop seam has no discontinuity, pitch at root note equals source pitch (FFT peak within 1 cent), loading during playback doesn't allocate on the audio thread. Plan first, then code, test, dsp-reviewer, commit, bundle.
+Read CLAUDE.md. Implement M2, the sampler engine. Add live.drop → buffer~ ---schachtel_src to the device; schachtel~ references that buffer by name via median's buffer API, locks it for each perform block and handles buffer-modified notifications. Features: key/velocity zones, root note, start/end, forward + ping-pong loops with equal-power crossfade, cubic Hermite interpolation, per-zone tune/gain, live.* params for each. Tests (DSP crate, with a Vec as source): loop seam has no discontinuity, root-note pitch equals source pitch within 1 cent. In Live: two device instances must not share the buffer. Plan first, then code, test, dsp-reviewer, commit, build.
 ```
 
 **M3 – Granular**
 ```
-Read CLAUDE.md. Implement M3, the granular engine: preallocated grain pool (128), sample-accurate scheduler, params position, spray, size (5–500 ms), density (1–200 grains/s), pitch, pitch-spread, pan-spread, window shape from LUTs (Hann/Tukey/Gauss). Source: the loaded sample or the current wavetable frame. Tests: pool exhaustion never allocates or panics, density 0 → silence, output level roughly constant across density (normalize by overlap). Plan first, then code, test, dsp-reviewer, commit, bundle.
+Read CLAUDE.md. Implement M3, the granular engine: preallocated pool of 128 grains, sample-accurate scheduler, params position, spray, size (5–500 ms), density (1–200/s), pitch, pitch-spread, pan-spread, window (Hann/Tukey/Gauss LUTs). Source: the buffer~ sample or the current wavetable frame (live.tab). Send the active grain count to the message outlet via defer_low at ~30 Hz for a UI display. Tests: pool exhaustion never allocates or panics, density 0 → silence, roughly constant level across density. Plan first, then code, test, dsp-reviewer, commit, build.
 ```
 
 **M4 – Spectral**
 ```
-Read CLAUDE.md. Implement M4, the spectral engine: STFT (FFT 512–8192, default 2048/hop 512, Hann, correct OLA normalization), phase vocoder with identity phase locking. Features: time-stretch on the sample source, pitch-shift, spectral freeze, blur (magnitude smoothing across frames), bin shift, spectral tilt/filter. Report latency to the host and update it when FFT size changes. Tests: identity null test < -90 dB, freeze holds a stable spectrum, pitch-shift by +12 st moves the FFT peak by one octave. Plan first, then code, test, dsp-reviewer, commit, bundle.
+Read CLAUDE.md. Implement M4, the spectral engine: STFT (FFT 512–8192, default 2048/hop 512, Hann, correct OLA normalization), phase vocoder with identity phase locking. Features: time-stretch on the buffer~ source, pitch-shift, freeze, blur, bin shift, spectral tilt/filter. FFT size changes are prepared off the audio thread and swapped in. Check the Max docs for how an M4L device reports latency to Live in my Max version and implement it, or document the latency if it isn't possible. Tests: identity null < -90 dB, freeze holds a stable spectrum, +12 st moves the FFT peak by one octave. Plan first, then code, test, dsp-reviewer, commit, build.
 ```
 
-**M5 / M6** — mod matrix + FX, then the egui editor and presets: same pattern, scope from CLAUDE.md.
+**M5 / M6** — mod matrix + FX, then the device UI (jsui/live.scope~ displays), Live device presets and a frozen release `.amxd`: same pattern, scope from CLAUDE.md.

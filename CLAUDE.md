@@ -1,30 +1,38 @@
 # Project
-**schachtel** is a polyphonic software synthesizer written in Rust with four sound engines: **wavetable**, **granular**, **spectral** (FFT resynthesis) and **sampler**. It ships as a CLAP + VST3 plugin and a standalone app. Goal: a clean, real-time-safe instrument that sounds good and can be tested in a DAW.
+**schachtel** is a polyphonic **Max for Live instrument** for Ableton Live. The DSP is written in Rust and runs inside a Max external (`schachtel~`) with four sound engines: **wavetable**, **granular**, **spectral** (FFT resynthesis) and **sampler**. The Max for Live device (`.amxd`) provides the Live UI, MIDI input, automation and sample drag-and-drop. Goal: a clean, real-time-safe instrument that sounds good and works in Live.
 
 # Stack
 - Rust (stable, edition 2021), Cargo workspace
-- Plugin framework: `nih-plug` (CLAP, VST3, standalone via `nih_plug_xtask`)
-- GUI: `nih_plug_egui`
-- FFT: `realfft` / `rustfft` (plans and buffers created once, outside the audio thread)
-- Sample loading: `symphonia` (WAV/FLAC/AIFF/MP3), `hound` for test fixtures
-- Lock-free handoff to the audio thread: `rtrb` (ring buffer) and `arc-swap` / `triple_buffer`
-- Tests/benches: built-in `cargo test`, `criterion`, `approx`
+- Max external in Rust: [`median`](https://github.com/Cycling74/median) (Cycling '74's Rust wrappers for the Max SDK), crate type `cdylib`
+- Max 8.6+/Max 9 bundled with Live 12 Suite (or Live Standard + M4L)
+- FFT: `realfft` / `rustfft` (plans and buffers created once, never on the audio thread)
+- Wavetable file loading: `hound` (WAV); samples come from Max `buffer~`
+- Lock-free handoff to the audio thread: `rtrb` (ring buffer), `arc-swap`
+- Tests/benches: `cargo test`, `criterion`, `approx`, `assert_no_alloc`
+
+# Targets & platforms
+- macOS: `.mxo` bundle, universal (`aarch64-apple-darwin` + `x86_64-apple-darwin`, merged with `lipo`)
+- Windows: `.mxe64` (the `cdylib` `.dll` renamed)
+- The cloud/Linux container **cannot build or load the external**. There: build and test the pure DSP crates only. The external is built and tested on the user's Mac/PC with Live.
 
 # Layout
 ```
 crates/
-  schachtel-dsp/      # pure DSP, no plugin deps: oscillators, filters, envelopes, LFOs, windows, interpolation
+  schachtel-dsp/      # pure DSP, no Max deps: oscillators, filters, envelopes, LFOs, windows, interpolation
   schachtel-engines/  # wavetable, granular, spectral, sampler engines + voice allocator
-  schachtel-plugin/   # nih-plug wrapper: params, MIDI, voice routing, state save/load
-  schachtel-gui/      # egui editor (talks to plugin only via params + lock-free queues)
-xtask/                # nih_plug_xtask bundler
+  schachtel-max/      # median wrapper -> schachtel~ external: inlets/messages, attributes, buffer~ access
+device/
+  schachtel.amxd      # the Max for Live instrument device (edited in Max from Live)
+  schachtel.maxpat    # same patch as plain JSON for readable diffs
+  externals/          # built schachtel~.mxo / .mxe64 copied here so the device finds them
 assets/wavetables/    # factory tables (2048-sample frames)
+scripts/              # build_mac.sh (universal .mxo), build_win.ps1 (.mxe64)
 tests/                # offline render tests + golden files
 ```
 Every engine implements one trait (in `schachtel-engines`):
 ```rust
 pub trait Engine {
-    fn prepare(&mut self, sample_rate: f32, max_block: usize); // allocate here, never in process
+    fn prepare(&mut self, sample_rate: f32, max_block: usize); // allocate here, never in perform
     fn note_on(&mut self, voice: usize, note: u8, velocity: f32);
     fn note_off(&mut self, voice: usize);
     fn process(&mut self, voice: usize, out: &mut [f32; 2], block: usize, mods: &ModFrame);
@@ -33,62 +41,75 @@ pub trait Engine {
 ```
 
 # Commands
-- Build: `cargo build --workspace`
-- Test: `cargo test --workspace`
+- Test DSP (any OS, incl. Linux container): `cargo test -p schachtel-dsp -p schachtel-engines`
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check`
 - Bench: `cargo bench -p schachtel-engines`
-- Bundle plugin: `cargo xtask bundle schachtel-plugin --release` → `target/bundled/`
-- Run standalone: `cargo run -p schachtel-plugin --release --bin schachtel-standalone`
-- Allocation check: build tests/standalone with nih-plug feature `assert_process_allocs` in debug
+- Build external (macOS): `scripts/build_mac.sh` → `device/externals/schachtel~.mxo`
+- Build external (Windows): `scripts/build_win.ps1` → `device/externals/schachtel~.mxe64`
+- Follow median's README for the exact bundle/packaging steps; don't guess Info.plist or export symbols.
+
+# Max / Max for Live architecture
+- **One external, internal polyphony.** `schachtel~` owns all 16 voices and the voice allocator. Don't use `poly~` — voice stealing, glide and engine state stay in Rust.
+- **Outlets:** 2 signal outlets (L/R) → `plugout~ 1 2`. One message outlet for UI feedback (e.g. current wavetable frame, grain count) — throttled, sent via `defer_low`, never per sample.
+- **MIDI:** `midiin` → `midiparse` → messages into the external: `note <pitch> <vel>`, `bend <-1..1>`, `cc <num> <val>`, `allnotesoff`. Note messages are queued (`rtrb`) and applied at the start of the next perform block.
+- **Parameters:** every user-facing parameter is a `live.dial` / `live.numbox` / `live.menu` / `live.tab` in the device, connected to an attribute or message on the external. Those `live.*` objects are what Live automates, maps to Push and saves with the set.
+  - Parameter **Long Names are stable once released** — renaming breaks automation and saved sets.
+  - Set Type, Range, Unit Style, Initial Value and "Parameter Visibility: Automated and Stored" on each.
+  - The external smooths every audible parameter itself (5–20 ms). Max's message rate is not audio rate.
+- **Samples:** `live.drop` → `buffer~ ---schachtel_src` (the `---` prefix makes the name unique per device instance). The external references the buffer by name via median's buffer API and reads it in perform with the buffer locked for the block; re-scan when Max sends buffer-modified notifications.
+- **Wavetables:** a file path message (`wavetable <path>`) loads on a background thread; mipmaps are built there; the result is swapped in with `arc-swap`. The old table is dropped off the audio thread.
+- **Latency:** the spectral engine adds FFT latency. Report it to Live via M4L's device latency mechanism if available in the user's Max version (verify in Max docs, don't assume); otherwise document the latency in the device info text.
+- **Distribution:** freeze the device (Max editor → Freeze) so the `.mxo`/`.mxe64` and factory wavetables are embedded in the `.amxd`.
 
 # Real-time rules (non-negotiable)
-Inside `process()` and anything it calls:
-- **No allocation** (`Vec::push` past capacity, `Box::new`, `String`, `format!`, `collect`), **no locks** (`Mutex`, `RwLock`), **no I/O**, **no logging**, **no panics** on valid input (no `unwrap` on fallible paths, no unchecked indexing that can go out of bounds).
-- Allocate everything in `prepare()` / `initialize()` sized for `max_block`, max voices, max grains, max FFT size.
-- Samples and wavetables load on a background thread (nih-plug `task_executor`), then are swapped in via `arc-swap` / `rtrb`. The old buffer is dropped **off** the audio thread.
-- Smooth every audible parameter (nih-plug `Smoother`), ~5–20 ms. No zipper noise.
-- Flush denormals (FTZ/DAZ) at the top of `process()`.
-- Output must never contain NaN/Inf; clamp/sanitize at the engine boundary in debug builds with `debug_assert!`.
+Inside the `perform64` routine and everything it calls:
+- **No allocation** (`Vec::push` past capacity, `Box::new`, `String`, `format!`, `collect`), **no locks** (other than Max's own buffer lock for the block), **no file I/O**, **no `post`/logging**, **no panics** (a panic unwinding into Max crashes Live — wrap the external entry points in `catch_unwind` as a last resort, and don't rely on it).
+- Allocate everything in `dsp64` (when Max tells us sample rate and max vector size) sized for max block, max voices, max grains, max FFT size. Handle sample-rate/vector-size changes by re-preparing there, not in perform.
+- Never call Max API functions that aren't thread-safe from the audio thread; send UI updates with `defer_low`/`schedule`.
+- Flush denormals (FTZ/DAZ) at the top of perform.
+- Output must never contain NaN/Inf; `debug_assert!` at the engine boundary.
 
 # DSP conventions
-- Internal sample type `f32`; phase accumulators in `f64` where drift matters (wavetable, sampler position).
-- **Wavetable:** frames of 2048 samples, up to 256 frames. Build band-limited mipmaps per octave via FFT (zero harmonics above Nyquist) at load time. Frame morph = linear crossfade between adjacent frames; read with cubic Hermite interpolation.
-- **Granular:** fixed grain pool (default 128 grains/voice-group, preallocated). Params: position, spray, size, density, pitch, pitch-spread, pan-spread, window shape (Hann / Tukey / Gauss from precomputed LUTs). Grain scheduler is sample-accurate; grains read from a sample or a wavetable frame.
-- **Spectral:** STFT, default FFT 2048 / hop 512 (4× overlap), Hann analysis + synthesis windows with correct overlap-add normalization. Phase vocoder with identity phase locking for time-stretch/pitch-shift; spectral freeze, blur, bin shift, spectral filter/tilt. Report latency with `context.set_latency_samples()` whenever FFT size changes.
-- **Sampler:** key/velocity zones, root note, start/end, forward + ping-pong loops with crossfade, cubic Hermite interpolation, per-zone tuning/gain. In-RAM samples first; disk streaming is a later milestone.
-- **Voices:** fixed max polyphony (default 16), oldest-note voice stealing with a short (~2 ms) fade-out to avoid clicks. Support nih-plug polyphonic modulation IDs.
-- Gain in linear internally, dB only in the UI. Frequencies in Hz, times in seconds in the API.
+- Internal sample type `f32` (Max signals are `f64`; convert at the external boundary). Phase accumulators in `f64` where drift matters (wavetable, sampler position).
+- **Wavetable:** frames of 2048 samples, up to 256 frames. Band-limited mipmaps per octave via FFT (zero harmonics above Nyquist) at load time. Frame morph = crossfade between adjacent frames; cubic Hermite interpolation.
+- **Granular:** fixed grain pool (128, preallocated). Params: position, spray, size, density, pitch, pitch-spread, pan-spread, window shape (Hann / Tukey / Gauss LUTs). Sample-accurate scheduler; grains read from the `buffer~` sample or a wavetable frame.
+- **Spectral:** STFT, default FFT 2048 / hop 512, Hann analysis + synthesis windows with correct overlap-add normalization. Phase vocoder with identity phase locking for time-stretch/pitch-shift; spectral freeze, blur, bin shift, spectral filter/tilt.
+- **Sampler:** key/velocity zones, root note, start/end, forward + ping-pong loops with crossfade, cubic Hermite interpolation, per-zone tune/gain.
+- **Voices:** 16 max, oldest-note stealing with a ~2 ms fade-out (no clicks).
+- Gain linear internally, dB only in the UI. Hz and seconds in the API.
 
 # Code style
 - `cargo fmt` defaults; clippy clean with `-D warnings`.
-- DSP crates contain **no** nih-plug types — they must be testable without a host.
-- Public DSP items get a one-line doc comment that states units and ranges.
-- No `unsafe` unless measured as necessary; every `unsafe` block has a `// SAFETY:` comment.
-- Parameter IDs are stable strings once released — never rename them (breaks saved projects).
+- `schachtel-dsp` and `schachtel-engines` contain **no** median/Max types — they must build and test on Linux without the Max SDK.
+- `schachtel-max` stays thin: parse messages/attributes, own the queues, call the engines.
+- Public DSP items get a one-line doc comment with units and ranges.
+- No `unsafe` outside `schachtel-max` FFI glue; every `unsafe` block has a `// SAFETY:` comment.
 
 # Testing & definition of done
-1. `cargo test --workspace` and clippy pass.
-2. Offline render tests: each engine renders a fixed MIDI sequence to a buffer; assert no NaN/Inf, peak < 0 dBFS, and compare against golden files with tolerance.
-3. Aliasing test: wavetable saw at C8 — energy above Nyquist-folded region below threshold (FFT of render).
-4. Spectral null test: analysis→synthesis with no processing reconstructs the input (after latency) to < -90 dB error.
-5. Allocation test: `assert_process_allocs` build plays notes without panicking.
-6. **Final check: load the bundled CLAP/VST3 in a DAW (Bitwig/Reaper/Ableton) and play it.** A feature is not done until it works there — no clicks on note on/off, no CPU spikes, automation works, state reloads.
+1. DSP tests + clippy pass (runs in the Linux container).
+2. Offline render tests: each engine renders a fixed note sequence; assert no NaN/Inf, peak < 0 dBFS, compare to golden files with tolerance.
+3. Aliasing test: wavetable saw at MIDI 108 — aliased energy ≥ 60 dB below the fundamental.
+4. Spectral null test: analysis → synthesis with no processing reconstructs input (after latency) to < -90 dB error.
+5. Allocation test: render through `assert_no_alloc` — no allocation in the process path.
+6. External builds on macOS (and Windows if targeted) and loads in Max without errors in the Max Console.
+7. **Final check: load `schachtel.amxd` in Ableton Live and play it.** Not done until: no clicks on note on/off, no CPU spikes in Live's CPU meter, every `live.*` parameter automates, state reloads after saving and reopening the Live set, two instances on two tracks don't share buffers.
 - Before committing audio code, run the `dsp-reviewer` subagent on the diff.
 
 # Workflow
-Explore → Plan → Code → Commit. One engine or feature per branch/commit series. Commit messages in imperative mood (`Add granular grain scheduler`).
+Explore → Plan → Code → Commit. One engine or feature per commit series. Commit messages in imperative mood (`Add granular grain scheduler`). Commit `schachtel.maxpat` alongside `.amxd` changes so patch diffs are readable.
 
 # Status & open items
-- [ ] M0: workspace, nih-plug skeleton, sine voice, MIDI, CI (fmt, clippy, test)
-- [ ] M1: wavetable engine with mipmaps + frame morph
-- [ ] M2: sampler engine (zones, loops)
-- [ ] M3: granular engine (from sample + wavetable source)
-- [ ] M4: spectral engine (STFT resynth, freeze, stretch, shift)
-- [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → any param), filter, FX (chorus, delay, reverb)
-- [ ] M6: egui editor with wavetable/spectrum display, preset system
-- [ ] Later: disk streaming, MPE, oversampling, wavetable import from audio
+- [ ] M0: workspace, median `schachtel~` skeleton (sine voices, note messages), minimal `.amxd` (midiin → external → plugout~, gain dial), build scripts, CI for DSP crates
+- [ ] M1: wavetable engine with mipmaps + frame morph, live.* params
+- [ ] M2: sampler engine reading `buffer~` from `live.drop`
+- [ ] M3: granular engine (sample + wavetable source)
+- [ ] M4: spectral engine (STFT resynth, freeze, stretch, shift) + latency handling
+- [ ] M5: mod matrix (2 env, 2 LFO, velocity, mod wheel → params), filter, FX
+- [ ] M6: device UI polish (wavetable/spectrum display via `jsui` or `live.scope~`), presets via Live's device presets, frozen release build
+- [ ] Later: MPE, Push 3 parameter banks, wavetable import from audio
 
 # References
 - @README.md
-- @PROMPT.md (kickoff prompt for building the project)
-- nih-plug: https://github.com/robbert-vdh/nih-plug
+- @PROMPT.md (kickoff + milestone prompts)
+- median: https://github.com/Cycling74/median
+- Max for Live production guidelines: https://github.com/Ableton/maxdevtools/tree/main/m4l-production-guidelines
