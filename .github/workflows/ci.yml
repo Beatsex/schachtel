@@ -90,8 +90,11 @@ jobs:
           Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive -Force pluginval.zip -DestinationPath pluginval
           $vst3 = Join-Path ([Environment]::GetFolderPath("CommonProgramFiles")) "VST3\schachtel.vst3"
-          ./pluginval/pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$vst3"
-          if ($LASTEXITCODE -ne 0) { throw "pluginval failed" }
+          # pluginval.exe is a GUI-subsystem program: called directly, PowerShell does not wait for it and
+          # $LASTEXITCODE is never set. Start-Process -Wait waits and gives the real exit code.
+          $p = Start-Process -FilePath ./pluginval/pluginval.exe -NoNewWindow -Wait -PassThru `
+            -ArgumentList "--strictness-level 5 --skip-gui-tests --validate `"$vst3`""
+          if ($p.ExitCode -ne 0) { throw "pluginval failed (exit code $($p.ExitCode))" }
 
       # Artifact storage is a small account-wide quota: keep uploads short-lived, and a full quota must
       # not turn a green build red.
