@@ -61,14 +61,6 @@ jobs:
       - name: Benchmarks (smoke run, numbers are not comparable on shared runners)
         run: cargo bench -p schachtel-core --bench budgets -- --warm-up-time 1 --measurement-time 2
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: schachtel-linux-x86_64
-          path: |
-            target/bundled/schachtel.clap
-            target/bundled/schachtel.vst3
-            target/release/schachtel-standalone
-
   windows:
     runs-on: windows-2022
     steps:
@@ -101,9 +93,14 @@ jobs:
           ./pluginval/pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$vst3"
           if ($LASTEXITCODE -ne 0) { throw "pluginval failed" }
 
-      - uses: actions/upload-artifact@v4
+      # Artifact storage is a small account-wide quota: keep uploads short-lived, and a full quota must
+      # not turn a green build red.
+      - name: Upload schachtel-windows-x86_64
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: schachtel-windows-x86_64
+          retention-days: 7
           path: |
             target/bundled/schachtel.clap
             target/bundled/schachtel.vst3
@@ -127,9 +124,14 @@ jobs:
           killall -9 AudioComponentRegistrar || true
           auval -v aumu Scht Btsx
 
-      - uses: actions/upload-artifact@v4
+      # Artifact storage is a small account-wide quota: keep uploads short-lived, and a full quota must
+      # not turn a green build red.
+      - name: Upload schachtel-macos-arm64-unsigned
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: schachtel-macos-arm64-unsigned
+          retention-days: 7
           path: |
             target/bundled/schachtel.clap
             target/bundled/schachtel.vst3

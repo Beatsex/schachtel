@@ -9,6 +9,10 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 if (MSVC)
     add_compile_options(/std:c++17 /Zc:__cplusplus)
 endif()
+# Static MSVC runtime for every target. clap-wrapper sets this only inside its own directory, so its
+# libraries were /MT while our schachtel_vst3 target stayed /MD → LNK2038/LNK2005 on Windows. Static also
+# means the plugin needs no VC++ redistributable on the user's machine.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # clap-wrapper fetches the CLAP SDK (1.2.10, MIT) and the VST3 SDK (3.8.0, MIT) itself.
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES TRUE CACHE BOOL "" FORCE)
