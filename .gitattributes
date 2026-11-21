@@ -1,0 +1,4 @@
+# Source and generated code always use LF (the gen-params check compares text).
+* text=auto eol=lf
+*.wav binary
+*.ps1 text eol=crlf

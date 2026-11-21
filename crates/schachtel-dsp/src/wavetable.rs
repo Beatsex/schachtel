@@ -83,7 +83,7 @@ impl Wavetable {
         let fwd = planner.plan_fft_forward(FRAME_SIZE);
         let mut scratch = vec![0.0f32; FRAME_SIZE];
         let mut spectra = Vec::with_capacity(n_frames);
-        for frame in samples.chunks_exact(FRAME_SIZE) {
+        for frame in samples.as_chunks::<FRAME_SIZE>().0 {
             scratch.copy_from_slice(frame);
             let mut spec = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
             let _ = fwd.process(&mut scratch, &mut spec);
