@@ -339,6 +339,10 @@ pub const QUALITY_OPTIONS: &[&str] = &["Eco", "Normal", "High"];
 pub const SUB_SHAPE_OPTIONS: &[&str] = &["Sine", "Triangle", "Square", "Saw"];
 /// Options of `sub_oct`.
 pub const SUB_OCT_OPTIONS: &[&str] = &["-1 oct", "-2 oct"];
+/// Options of `mpe_zone`.
+pub const MPE_ZONE_OPTIONS: &[&str] = &["Auto", "Lower", "Upper"];
+/// Options of `pressure_curve`.
+pub const CURVE_OPTIONS: &[&str] = &["Linear", "Exp", "S-Curve"];
 /// Options of `noise_color`.
 pub const NOISE_COLOR_OPTIONS: &[&str] = &["White", "Pink", "Brown"];
 
@@ -373,7 +377,24 @@ registry! {
     AmpRelease => float("amp_release", "Amp Release", "Release", Unit::Seconds, (0.001, 20.0, 0.2, TIME_SKEW), 0.0,
         "Amp envelope release time (-60 dB)."),
     BendRange => int("bend_range", "Bend Range", "Bend", Unit::Semitones, (0, 48, 2),
-        "Pitch-bend range in semitones (non-MPE)."),
+        "Pitch-bend range in semitones: normal keyboards, and the MPE master channel."),
+    AmpVel => float("amp_vel", "Velocity Amt", "Vel", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "How much note velocity (strike) sets the level."),
+
+    Mpe => boolean("mpe", "MPE", "MPE", false,
+        "MPE mode: every note on its own channel with its own bend, slide and pressure."),
+    MpeZone => choice("mpe_zone", "MPE Zone", "MPE Zone", MPE_ZONE_OPTIONS, 0,
+        "Auto follows the controller's MPE configuration message (RPN 6); default lower zone."),
+    MpeBendRange => int("mpe_bend_range", "MPE Bend Range", "MPE Bnd", Unit::Semitones, (0, 96, 48),
+        "Pitch-bend range of MPE member channels (RPN 0 from the controller overrides it)."),
+    SlideAmt => float("slide_amt", "Slide Amt", "Slide", Unit::Bipolar, (-1.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Slide (MPE CC74, or mod wheel) → wavetable position of Osc 1–3."),
+    PressureAmt => float("pressure_amt", "Pressure Amt", "Press", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Pressure (MPE pressure, or aftertouch) → level boost, up to +6 dB."),
+    PressureCurve => choice("pressure_curve", "Pressure Curve", "Prs Crv", CURVE_OPTIONS, 0,
+        "Response curve of pressure."),
+    LiftAmt => float("lift_amt", "Lift Amt", "Lift", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Release velocity (lift) → release time: a fast lift shortens it, a slow lift lengthens it."),
 
     Osc1On => boolean("osc1_on", "Osc 1 On", "O1 On", true, "Osc 1 on/off. Off = not processed."),
     Osc1Level => float("osc1_level", "Osc 1 Level", "O1 Lvl", Unit::Gain, LEVEL, SMOOTH, "Osc 1 level."),
@@ -537,6 +558,14 @@ mod tests {
             "amp_sustain",
             "amp_release",
             "bend_range",
+            "amp_vel",
+            "mpe",
+            "mpe_zone",
+            "mpe_bend_range",
+            "slide_amt",
+            "pressure_amt",
+            "pressure_curve",
+            "lift_amt",
             "osc1_on",
             "osc1_level",
             "osc1_pan",

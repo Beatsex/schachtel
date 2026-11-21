@@ -52,24 +52,40 @@ impl AdsrCoefs {
 pub struct Adsr {
     stage: Stage,
     value: f32,
+    /// Per-note release multiplier (e.g. from release velocity); 0 = use the shared coefficient.
+    release_k: f32,
 }
 
 impl Default for Adsr {
     fn default() -> Self {
-        Self { stage: Stage::Idle, value: 0.0 }
+        Self { stage: Stage::Idle, value: 0.0, release_k: 0.0 }
     }
+}
+
+/// Per-sample release multiplier for a release time in seconds (for [`Adsr::note_off_with`]).
+pub fn release_coef(release_s: f32, sample_rate: f32) -> f32 {
+    (-LN_1000 / (release_s.max(0.0005) * sample_rate.max(1.0)).max(1.0)).exp()
 }
 
 impl Adsr {
     /// Start (or restart from the current level, click-free) the attack.
     pub fn note_on(&mut self) {
         self.stage = Stage::Attack;
+        self.release_k = 0.0;
     }
 
     /// Enter release from wherever the envelope is.
     pub fn note_off(&mut self) {
         if self.stage != Stage::Idle {
             self.stage = Stage::Release;
+        }
+    }
+
+    /// Enter release with this note's own per-sample release multiplier (see [`release_coef`]).
+    pub fn note_off_with(&mut self, release_k: f32) {
+        if self.stage != Stage::Idle {
+            self.stage = Stage::Release;
+            self.release_k = release_k;
         }
     }
 
@@ -114,7 +130,8 @@ impl Adsr {
                 self.value = c.sustain + (self.value - c.sustain) * c.decay_k.powi(n as i32);
             }
             Stage::Release => {
-                self.value *= c.release_k.powi(n as i32);
+                let k = if self.release_k > 0.0 { self.release_k } else { c.release_k };
+                self.value *= k.powi(n as i32);
                 if self.value < END_LEVEL {
                     self.value = 0.0;
                     self.stage = Stage::Idle;

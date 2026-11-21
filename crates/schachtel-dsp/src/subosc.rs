@@ -68,10 +68,11 @@ impl SubOsc {
         self.phase = 0.0;
     }
 
-    /// Render `out.len()` samples (overwrite) at `inc` cycles/sample (< 0.5). `sine` is a
-    /// band-limited single-cycle frame.
-    pub fn render(&mut self, shape: SubShape, inc: f64, sine: &Frame, out: &mut [f32]) {
-        let dt = inc as f32;
+    /// Render `out.len()` samples (overwrite) starting at `inc` cycles/sample (< 0.5), the
+    /// increment changing by `dinc` per sample (pitch glide). `sine` is a band-limited
+    /// single-cycle frame.
+    pub fn render(&mut self, shape: SubShape, inc: f64, dinc: f64, sine: &Frame, out: &mut [f32]) {
+        let mut inc = inc;
         let mut p = self.phase;
         match shape {
             SubShape::Sine => {
@@ -82,37 +83,41 @@ impl SubOsc {
                     let i = xi & (FRAME_SIZE - 1);
                     *o = hermite(sine[i], sine[i + 1], sine[i + 2], sine[i + 3], t);
                     p += inc;
+                    inc += dinc;
                     p -= p.floor();
                 }
             }
             SubShape::Saw => {
                 for o in out.iter_mut() {
-                    let t = p as f32;
+                    let (t, dt) = (p as f32, inc as f32);
                     *o = 2.0 * t - 1.0 - poly_blep(t, dt);
                     p += inc;
+                    inc += dinc;
                     p -= p.floor();
                 }
             }
             SubShape::Square => {
                 for o in out.iter_mut() {
-                    let t = p as f32;
+                    let (t, dt) = (p as f32, inc as f32);
                     let t2 = (p + 0.5).fract() as f32;
                     // Decide the half-cycle in f64: rounding p to f32 near 0.5 must not flip it.
                     let naive = if p < 0.5 { 1.0 } else { -1.0 };
                     *o = naive + poly_blep(t, dt) - poly_blep(t2, dt);
                     p += inc;
+                    inc += dinc;
                     p -= p.floor();
                 }
             }
             SubShape::Triangle => {
                 // Rising -1→1 on [0, 0.5), falling on [0.5, 1). Slope ±4 per cycle.
-                let k = 8.0 * dt;
                 for o in out.iter_mut() {
-                    let t = p as f32;
+                    let (t, dt) = (p as f32, inc as f32);
+                    let k = 8.0 * dt;
                     let t2 = (p + 0.5).fract() as f32;
                     let naive = if p < 0.5 { 4.0 * t - 1.0 } else { 3.0 - 4.0 * t };
                     *o = naive + k * poly_blamp(t, dt) - k * poly_blamp(t2, dt);
                     p += inc;
+                    inc += dinc;
                     p -= p.floor();
                 }
             }
@@ -131,7 +136,7 @@ mod tests {
         let sine = sine_table();
         let mut o = SubOsc::default();
         let mut buf = vec![0.0f32; 1 << 15];
-        o.render(shape, freq / 48_000.0, sine.frame(0, 0), &mut buf);
+        o.render(shape, freq / 48_000.0, 0.0, sine.frame(0, 0), &mut buf);
         alias_ratio_db(&buf, freq, 48_000.0)
     }
 
@@ -151,7 +156,7 @@ mod tests {
         let sine = sine_table();
         let mut o = SubOsc::default();
         let mut buf = vec![0.0f32; 48_000];
-        o.render(SubShape::Triangle, 110.0 / 48_000.0, sine.frame(0, 0), &mut buf);
+        o.render(SubShape::Triangle, 110.0 / 48_000.0, 0.0, sine.frame(0, 0), &mut buf);
         assert!(buf.iter().all(|v| v.abs() <= 1.01));
         let mean = buf.iter().sum::<f32>() / buf.len() as f32;
         assert!(mean.abs() < 0.01);

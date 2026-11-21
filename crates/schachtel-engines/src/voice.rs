@@ -135,6 +135,29 @@ impl VoiceAllocator {
         NoteOnResult::Steal(i)
     }
 
+    /// Note-on in MPE mode: one note per channel. A different note still sounding on `channel`
+    /// (held or releasing) gives up the channel: it fades out (~2 ms) while the new note starts on
+    /// a free voice, or, with no voice free, it is the voice that gets stolen.
+    pub fn note_on_exclusive(&mut self, channel: u8, note: u8, velocity: f32) -> NoteOnResult {
+        let owner = self.voices.iter().position(|v| {
+            matches!(v.state, VoiceState::Held | VoiceState::Released) && v.channel == channel && v.note != note
+        });
+        let Some(i) = owner else { return self.note_on(channel, note, velocity) };
+        let any_free = self.voices.iter().any(|v| v.state == VoiceState::Free);
+        let age = self.next_age();
+        let v = &mut self.voices[i];
+        v.state = VoiceState::Stealing;
+        v.sustained = false;
+        if any_free {
+            v.pending = None;
+            self.note_on(channel, note, velocity)
+        } else {
+            v.age = age;
+            v.pending = Some(PendingNote { channel, note, velocity, released: false, sustained: false });
+            NoteOnResult::Steal(i)
+        }
+    }
+
     /// Key up. Returns the voice to release (if any). With `sustain` held the voice keeps playing.
     pub fn note_off(&mut self, channel: u8, note: u8, sustain: bool) -> Option<usize> {
         for (i, v) in self.voices.iter_mut().enumerate() {
@@ -270,6 +293,27 @@ mod tests {
         let mut released = vec![];
         a.sustain_off(|v| released.push(v));
         assert_eq!(released, vec![0]);
+    }
+
+    #[test]
+    fn mpe_one_note_per_channel() {
+        let mut a = VoiceAllocator::default();
+        assert_eq!(a.note_on_exclusive(1, 60, 1.0), NoteOnResult::Start(0));
+        assert_eq!(a.note_on_exclusive(2, 62, 1.0), NoteOnResult::Start(1));
+        // New note on channel 1: the old one fades out, the new one starts on a free voice.
+        assert_eq!(a.note_on_exclusive(1, 64, 1.0), NoteOnResult::Start(2));
+        assert_eq!(a.voice(0).state, VoiceState::Stealing);
+        assert_eq!(a.finish_steal(0), None);
+        a.free(0); // the synth frees a killed voice once its fade is done
+                   // Same note again on the same channel: retrigger.
+        assert_eq!(a.note_on_exclusive(1, 64, 0.5), NoteOnResult::Retrigger(2));
+        // All voices busy: the channel's own voice is the one stolen.
+        for ch in 3..16 {
+            a.note_on_exclusive(ch, 40 + ch, 1.0);
+        }
+        a.note_on(0, 30, 1.0);
+        assert!(a.voices().iter().all(|v| v.state != VoiceState::Free));
+        assert_eq!(a.note_on_exclusive(2, 70, 1.0), NoteOnResult::Steal(1));
     }
 
     #[test]

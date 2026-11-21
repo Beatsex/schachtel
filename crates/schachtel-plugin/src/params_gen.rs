@@ -33,9 +33,33 @@ pub struct SchachtelParams {
     /// Amp envelope release time (-60 dB).
     #[id = "amp_release"]
     pub amp_release: FloatParam,
-    /// Pitch-bend range in semitones (non-MPE).
+    /// Pitch-bend range in semitones: normal keyboards, and the MPE master channel.
     #[id = "bend_range"]
     pub bend_range: IntParam,
+    /// How much note velocity (strike) sets the level.
+    #[id = "amp_vel"]
+    pub amp_vel: FloatParam,
+    /// MPE mode: every note on its own channel with its own bend, slide and pressure.
+    #[id = "mpe"]
+    pub mpe: BoolParam,
+    /// Auto follows the controller's MPE configuration message (RPN 6); default lower zone.
+    #[id = "mpe_zone"]
+    pub mpe_zone: IntParam,
+    /// Pitch-bend range of MPE member channels (RPN 0 from the controller overrides it).
+    #[id = "mpe_bend_range"]
+    pub mpe_bend_range: IntParam,
+    /// Slide (MPE CC74, or mod wheel) → wavetable position of Osc 1–3.
+    #[id = "slide_amt"]
+    pub slide_amt: FloatParam,
+    /// Pressure (MPE pressure, or aftertouch) → level boost, up to +6 dB.
+    #[id = "pressure_amt"]
+    pub pressure_amt: FloatParam,
+    /// Response curve of pressure.
+    #[id = "pressure_curve"]
+    pub pressure_curve: IntParam,
+    /// Release velocity (lift) → release time: a fast lift shortens it, a slow lift lengthens it.
+    #[id = "lift_amt"]
+    pub lift_amt: FloatParam,
     /// Osc 1 on/off. Off = not processed.
     #[id = "osc1_on"]
     pub osc1_on: BoolParam,
@@ -186,117 +210,139 @@ impl Default for SchachtelParams {
             bend_range: IntParam::new("Bend Range", 2, IntRange::Linear { min: 0, max: 48 })
                 .with_value_to_string(v2s_int(6))
                 .with_string_to_value(s2v_int(6)),
-            osc1_on: BoolParam::new("Osc 1 On", true),
-            osc1_level: FloatParam::new("Osc 1 Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(8))
-                .with_string_to_value(s2v(8)),
-            osc1_pan: FloatParam::new("Osc 1 Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(9))
-                .with_string_to_value(s2v(9)),
-            osc1_oct: IntParam::new("Osc 1 Octave", 0, IntRange::Linear { min: -3, max: 3 })
+            amp_vel: FloatParam::new("Velocity Amt", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(7))
+                .with_string_to_value(s2v(7)),
+            mpe: BoolParam::new("MPE", false),
+            mpe_zone: IntParam::new("MPE Zone", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(9))
+                .with_string_to_value(s2v_int(9)),
+            mpe_bend_range: IntParam::new("MPE Bend Range", 48, IntRange::Linear { min: 0, max: 96 })
                 .with_value_to_string(v2s_int(10))
                 .with_string_to_value(s2v_int(10)),
-            osc1_semi: IntParam::new("Osc 1 Semi", 0, IntRange::Linear { min: -24, max: 24 })
-                .with_value_to_string(v2s_int(11))
-                .with_string_to_value(s2v_int(11)),
-            osc1_fine: FloatParam::new("Osc 1 Fine", 0.0_f32, FloatRange::Linear { min: -100.0_f32, max: 100.0_f32 })
+            slide_amt: FloatParam::new("Slide Amt", 0.25_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(11))
+                .with_string_to_value(s2v(11)),
+            pressure_amt: FloatParam::new("Pressure Amt", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(12))
                 .with_string_to_value(s2v(12)),
-            osc1_pos: FloatParam::new("Osc 1 Position", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(13))
-                .with_string_to_value(s2v(13)),
-            osc1_unison: IntParam::new("Osc 1 Unison", 1, IntRange::Linear { min: 1, max: 16 })
-                .with_value_to_string(v2s_int(14))
-                .with_string_to_value(s2v_int(14)),
-            osc1_detune: FloatParam::new("Osc 1 Detune", 10.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 100.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(15))
-                .with_string_to_value(s2v(15)),
-            osc1_width: FloatParam::new("Osc 1 Width", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            pressure_curve: IntParam::new("Pressure Curve", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(13))
+                .with_string_to_value(s2v_int(13)),
+            lift_amt: FloatParam::new("Lift Amt", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(14))
+                .with_string_to_value(s2v(14)),
+            osc1_on: BoolParam::new("Osc 1 On", true),
+            osc1_level: FloatParam::new("Osc 1 Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(16))
                 .with_string_to_value(s2v(16)),
-            osc2_on: BoolParam::new("Osc 2 On", false),
-            osc2_level: FloatParam::new("Osc 2 Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(18))
-                .with_string_to_value(s2v(18)),
-            osc2_pan: FloatParam::new("Osc 2 Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(19))
-                .with_string_to_value(s2v(19)),
-            osc2_oct: IntParam::new("Osc 2 Octave", 0, IntRange::Linear { min: -3, max: 3 })
-                .with_value_to_string(v2s_int(20))
-                .with_string_to_value(s2v_int(20)),
-            osc2_semi: IntParam::new("Osc 2 Semi", 0, IntRange::Linear { min: -24, max: 24 })
-                .with_value_to_string(v2s_int(21))
-                .with_string_to_value(s2v_int(21)),
-            osc2_fine: FloatParam::new("Osc 2 Fine", 0.0_f32, FloatRange::Linear { min: -100.0_f32, max: 100.0_f32 })
-                .with_value_to_string(v2s(22))
-                .with_string_to_value(s2v(22)),
-            osc2_pos: FloatParam::new("Osc 2 Position", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc1_pan: FloatParam::new("Osc 1 Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(17))
+                .with_string_to_value(s2v(17)),
+            osc1_oct: IntParam::new("Osc 1 Octave", 0, IntRange::Linear { min: -3, max: 3 })
+                .with_value_to_string(v2s_int(18))
+                .with_string_to_value(s2v_int(18)),
+            osc1_semi: IntParam::new("Osc 1 Semi", 0, IntRange::Linear { min: -24, max: 24 })
+                .with_value_to_string(v2s_int(19))
+                .with_string_to_value(s2v_int(19)),
+            osc1_fine: FloatParam::new("Osc 1 Fine", 0.0_f32, FloatRange::Linear { min: -100.0_f32, max: 100.0_f32 })
+                .with_value_to_string(v2s(20))
+                .with_string_to_value(s2v(20)),
+            osc1_pos: FloatParam::new("Osc 1 Position", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(21))
+                .with_string_to_value(s2v(21)),
+            osc1_unison: IntParam::new("Osc 1 Unison", 1, IntRange::Linear { min: 1, max: 16 })
+                .with_value_to_string(v2s_int(22))
+                .with_string_to_value(s2v_int(22)),
+            osc1_detune: FloatParam::new("Osc 1 Detune", 10.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 100.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(23))
                 .with_string_to_value(s2v(23)),
-            osc2_unison: IntParam::new("Osc 2 Unison", 1, IntRange::Linear { min: 1, max: 16 })
-                .with_value_to_string(v2s_int(24))
-                .with_string_to_value(s2v_int(24)),
-            osc2_detune: FloatParam::new("Osc 2 Detune", 10.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 100.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(25))
-                .with_string_to_value(s2v(25)),
-            osc2_width: FloatParam::new("Osc 2 Width", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc1_width: FloatParam::new("Osc 1 Width", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(24))
+                .with_string_to_value(s2v(24)),
+            osc2_on: BoolParam::new("Osc 2 On", false),
+            osc2_level: FloatParam::new("Osc 2 Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(26))
                 .with_string_to_value(s2v(26)),
-            osc3_on: BoolParam::new("Osc 3 On", false),
-            osc3_level: FloatParam::new("Osc 3 Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(28))
-                .with_string_to_value(s2v(28)),
-            osc3_pan: FloatParam::new("Osc 3 Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(29))
-                .with_string_to_value(s2v(29)),
-            osc3_oct: IntParam::new("Osc 3 Octave", 0, IntRange::Linear { min: -3, max: 3 })
-                .with_value_to_string(v2s_int(30))
-                .with_string_to_value(s2v_int(30)),
-            osc3_semi: IntParam::new("Osc 3 Semi", 0, IntRange::Linear { min: -24, max: 24 })
-                .with_value_to_string(v2s_int(31))
-                .with_string_to_value(s2v_int(31)),
-            osc3_fine: FloatParam::new("Osc 3 Fine", 0.0_f32, FloatRange::Linear { min: -100.0_f32, max: 100.0_f32 })
-                .with_value_to_string(v2s(32))
-                .with_string_to_value(s2v(32)),
-            osc3_pos: FloatParam::new("Osc 3 Position", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_pan: FloatParam::new("Osc 2 Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(27))
+                .with_string_to_value(s2v(27)),
+            osc2_oct: IntParam::new("Osc 2 Octave", 0, IntRange::Linear { min: -3, max: 3 })
+                .with_value_to_string(v2s_int(28))
+                .with_string_to_value(s2v_int(28)),
+            osc2_semi: IntParam::new("Osc 2 Semi", 0, IntRange::Linear { min: -24, max: 24 })
+                .with_value_to_string(v2s_int(29))
+                .with_string_to_value(s2v_int(29)),
+            osc2_fine: FloatParam::new("Osc 2 Fine", 0.0_f32, FloatRange::Linear { min: -100.0_f32, max: 100.0_f32 })
+                .with_value_to_string(v2s(30))
+                .with_string_to_value(s2v(30)),
+            osc2_pos: FloatParam::new("Osc 2 Position", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(31))
+                .with_string_to_value(s2v(31)),
+            osc2_unison: IntParam::new("Osc 2 Unison", 1, IntRange::Linear { min: 1, max: 16 })
+                .with_value_to_string(v2s_int(32))
+                .with_string_to_value(s2v_int(32)),
+            osc2_detune: FloatParam::new("Osc 2 Detune", 10.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 100.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(33))
                 .with_string_to_value(s2v(33)),
-            osc3_unison: IntParam::new("Osc 3 Unison", 1, IntRange::Linear { min: 1, max: 16 })
-                .with_value_to_string(v2s_int(34))
-                .with_string_to_value(s2v_int(34)),
-            osc3_detune: FloatParam::new("Osc 3 Detune", 10.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 100.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(35))
-                .with_string_to_value(s2v(35)),
-            osc3_width: FloatParam::new("Osc 3 Width", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_width: FloatParam::new("Osc 2 Width", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(34))
+                .with_string_to_value(s2v(34)),
+            osc3_on: BoolParam::new("Osc 3 On", false),
+            osc3_level: FloatParam::new("Osc 3 Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(36))
                 .with_string_to_value(s2v(36)),
-            sub_on: BoolParam::new("Sub On", false),
-            sub_shape: IntParam::new("Sub Shape", 0, IntRange::Linear { min: 0, max: 3 })
+            osc3_pan: FloatParam::new("Osc 3 Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(37))
+                .with_string_to_value(s2v(37)),
+            osc3_oct: IntParam::new("Osc 3 Octave", 0, IntRange::Linear { min: -3, max: 3 })
                 .with_value_to_string(v2s_int(38))
                 .with_string_to_value(s2v_int(38)),
-            sub_oct: IntParam::new("Sub Octave", 0, IntRange::Linear { min: 0, max: 1 })
+            osc3_semi: IntParam::new("Osc 3 Semi", 0, IntRange::Linear { min: -24, max: 24 })
                 .with_value_to_string(v2s_int(39))
                 .with_string_to_value(s2v_int(39)),
-            sub_level: FloatParam::new("Sub Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+            osc3_fine: FloatParam::new("Osc 3 Fine", 0.0_f32, FloatRange::Linear { min: -100.0_f32, max: 100.0_f32 })
                 .with_value_to_string(v2s(40))
                 .with_string_to_value(s2v(40)),
-            sub_pan: FloatParam::new("Sub Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            osc3_pos: FloatParam::new("Osc 3 Position", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(41))
                 .with_string_to_value(s2v(41)),
-            noise_on: BoolParam::new("Noise On", false),
-            noise_color: IntParam::new("Noise Color", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(43))
-                .with_string_to_value(s2v_int(43)),
-            noise_tone: FloatParam::new("Noise Tone", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            osc3_unison: IntParam::new("Osc 3 Unison", 1, IntRange::Linear { min: 1, max: 16 })
+                .with_value_to_string(v2s_int(42))
+                .with_string_to_value(s2v_int(42)),
+            osc3_detune: FloatParam::new("Osc 3 Detune", 10.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 100.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(43))
+                .with_string_to_value(s2v(43)),
+            osc3_width: FloatParam::new("Osc 3 Width", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(44))
                 .with_string_to_value(s2v(44)),
+            sub_on: BoolParam::new("Sub On", false),
+            sub_shape: IntParam::new("Sub Shape", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(46))
+                .with_string_to_value(s2v_int(46)),
+            sub_oct: IntParam::new("Sub Octave", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(47))
+                .with_string_to_value(s2v_int(47)),
+            sub_level: FloatParam::new("Sub Level", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(48))
+                .with_string_to_value(s2v(48)),
+            sub_pan: FloatParam::new("Sub Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(49))
+                .with_string_to_value(s2v(49)),
+            noise_on: BoolParam::new("Noise On", false),
+            noise_color: IntParam::new("Noise Color", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(51))
+                .with_string_to_value(s2v_int(51)),
+            noise_tone: FloatParam::new("Noise Tone", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(52))
+                .with_string_to_value(s2v(52)),
             noise_stereo: BoolParam::new("Noise Stereo", true),
             noise_level: FloatParam::new("Noise Level", 0.25_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(46))
-                .with_string_to_value(s2v(46)),
+                .with_value_to_string(v2s(54))
+                .with_string_to_value(s2v(54)),
             noise_pan: FloatParam::new("Noise Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(47))
-                .with_string_to_value(s2v(47)),
+                .with_value_to_string(v2s(55))
+                .with_string_to_value(s2v(55)),
         }
     }
 }
@@ -311,46 +357,54 @@ impl SchachtelParams {
         out[4] = self.amp_sustain.value();
         out[5] = self.amp_release.value();
         out[6] = self.bend_range.value() as f32;
-        out[7] = if self.osc1_on.value() { 1.0 } else { 0.0 };
-        out[8] = self.osc1_level.value();
-        out[9] = self.osc1_pan.value();
-        out[10] = self.osc1_oct.value() as f32;
-        out[11] = self.osc1_semi.value() as f32;
-        out[12] = self.osc1_fine.value();
-        out[13] = self.osc1_pos.value();
-        out[14] = self.osc1_unison.value() as f32;
-        out[15] = self.osc1_detune.value();
-        out[16] = self.osc1_width.value();
-        out[17] = if self.osc2_on.value() { 1.0 } else { 0.0 };
-        out[18] = self.osc2_level.value();
-        out[19] = self.osc2_pan.value();
-        out[20] = self.osc2_oct.value() as f32;
-        out[21] = self.osc2_semi.value() as f32;
-        out[22] = self.osc2_fine.value();
-        out[23] = self.osc2_pos.value();
-        out[24] = self.osc2_unison.value() as f32;
-        out[25] = self.osc2_detune.value();
-        out[26] = self.osc2_width.value();
-        out[27] = if self.osc3_on.value() { 1.0 } else { 0.0 };
-        out[28] = self.osc3_level.value();
-        out[29] = self.osc3_pan.value();
-        out[30] = self.osc3_oct.value() as f32;
-        out[31] = self.osc3_semi.value() as f32;
-        out[32] = self.osc3_fine.value();
-        out[33] = self.osc3_pos.value();
-        out[34] = self.osc3_unison.value() as f32;
-        out[35] = self.osc3_detune.value();
-        out[36] = self.osc3_width.value();
-        out[37] = if self.sub_on.value() { 1.0 } else { 0.0 };
-        out[38] = self.sub_shape.value() as f32;
-        out[39] = self.sub_oct.value() as f32;
-        out[40] = self.sub_level.value();
-        out[41] = self.sub_pan.value();
-        out[42] = if self.noise_on.value() { 1.0 } else { 0.0 };
-        out[43] = self.noise_color.value() as f32;
-        out[44] = self.noise_tone.value();
-        out[45] = if self.noise_stereo.value() { 1.0 } else { 0.0 };
-        out[46] = self.noise_level.value();
-        out[47] = self.noise_pan.value();
+        out[7] = self.amp_vel.value();
+        out[8] = if self.mpe.value() { 1.0 } else { 0.0 };
+        out[9] = self.mpe_zone.value() as f32;
+        out[10] = self.mpe_bend_range.value() as f32;
+        out[11] = self.slide_amt.value();
+        out[12] = self.pressure_amt.value();
+        out[13] = self.pressure_curve.value() as f32;
+        out[14] = self.lift_amt.value();
+        out[15] = if self.osc1_on.value() { 1.0 } else { 0.0 };
+        out[16] = self.osc1_level.value();
+        out[17] = self.osc1_pan.value();
+        out[18] = self.osc1_oct.value() as f32;
+        out[19] = self.osc1_semi.value() as f32;
+        out[20] = self.osc1_fine.value();
+        out[21] = self.osc1_pos.value();
+        out[22] = self.osc1_unison.value() as f32;
+        out[23] = self.osc1_detune.value();
+        out[24] = self.osc1_width.value();
+        out[25] = if self.osc2_on.value() { 1.0 } else { 0.0 };
+        out[26] = self.osc2_level.value();
+        out[27] = self.osc2_pan.value();
+        out[28] = self.osc2_oct.value() as f32;
+        out[29] = self.osc2_semi.value() as f32;
+        out[30] = self.osc2_fine.value();
+        out[31] = self.osc2_pos.value();
+        out[32] = self.osc2_unison.value() as f32;
+        out[33] = self.osc2_detune.value();
+        out[34] = self.osc2_width.value();
+        out[35] = if self.osc3_on.value() { 1.0 } else { 0.0 };
+        out[36] = self.osc3_level.value();
+        out[37] = self.osc3_pan.value();
+        out[38] = self.osc3_oct.value() as f32;
+        out[39] = self.osc3_semi.value() as f32;
+        out[40] = self.osc3_fine.value();
+        out[41] = self.osc3_pos.value();
+        out[42] = self.osc3_unison.value() as f32;
+        out[43] = self.osc3_detune.value();
+        out[44] = self.osc3_width.value();
+        out[45] = if self.sub_on.value() { 1.0 } else { 0.0 };
+        out[46] = self.sub_shape.value() as f32;
+        out[47] = self.sub_oct.value() as f32;
+        out[48] = self.sub_level.value();
+        out[49] = self.sub_pan.value();
+        out[50] = if self.noise_on.value() { 1.0 } else { 0.0 };
+        out[51] = self.noise_color.value() as f32;
+        out[52] = self.noise_tone.value();
+        out[53] = if self.noise_stereo.value() { 1.0 } else { 0.0 };
+        out[54] = self.noise_level.value();
+        out[55] = self.noise_pan.value();
     }
 }

@@ -6,9 +6,9 @@
 
 use std::sync::Arc;
 
-use schachtel_dsp::env::{Adsr, AdsrCoefs, Stage};
+use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::interp::InterpMode;
-use schachtel_dsp::math::note_to_hz;
+use schachtel_dsp::math::{fast_exp2, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::rng::hash_seed;
@@ -19,6 +19,7 @@ use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{Engine, ModFrame, NoteOnResult, OscEngine, VoiceAllocator, VoiceState, WavetableEngine};
 
+use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::params::{Pid, NUM_PARAMS, OSC_PIDS, PARAMS};
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, TableLoader, Worker};
@@ -28,8 +29,10 @@ use crate::transport::Transport;
 pub const EVENT_CAPACITY: usize = 1024;
 /// Steal fade length in seconds.
 const STEAL_FADE_S: f32 = 0.002;
-/// Pitch-bend smoothing in seconds.
-const BEND_SMOOTH_S: f32 = 0.005;
+/// One-pole smoothing time of slide and pressure (7-bit controllers are steppy).
+const EXPR_SMOOTH_S: f32 = 0.008;
+/// Neutral release velocity (lift): no change of the release time.
+const LIFT_NEUTRAL: f32 = 0.5;
 /// Shortest note: a release arriving earlier is deferred so very short / same-sample notes sound.
 const MIN_GATE_S: f32 = 0.003;
 /// Fade time of the source on/off switches.
@@ -93,6 +96,14 @@ struct VoiceDsp {
     gate_left: u32,
     /// A note-off arrived during the minimum gate.
     release_deferred: bool,
+    /// Pitch offset (semitones) applied at the end of the last block; bends ramp from it.
+    pitch: f32,
+    /// Smoothed slide 0..1.
+    slide: f32,
+    /// Smoothed pressure 0..1.
+    pressure: f32,
+    /// Release velocity of the note-off, 0..1.
+    lift: f32,
 }
 
 impl Default for VoiceDsp {
@@ -106,6 +117,10 @@ impl Default for VoiceDsp {
             velocity: LinearSmoother::new(0.0),
             gate_left: 0,
             release_deferred: false,
+            pitch: 0.0,
+            slide: 0.5,
+            pressure: 0.0,
+            lift: LIFT_NEUTRAL,
         }
     }
 }
@@ -137,7 +152,9 @@ pub struct Synth {
     dsp: [VoiceDsp; MAX_VOICES],
     events: EventQueue,
     transport: Transport,
-    bend: LinearSmoother,
+    expr: Expression,
+    /// Per-sample decay of the slide/pressure one-pole smoother.
+    expr_decay: f32,
     sustain: bool,
     note_counter: u32,
     tilt_coef: f32,
@@ -180,7 +197,8 @@ impl Synth {
             dsp: [VoiceDsp::default(); MAX_VOICES],
             events: EventQueue::new(),
             transport: Transport::default(),
-            bend: LinearSmoother::new(0.0),
+            expr: Expression::default(),
+            expr_decay: 0.0,
             sustain: false,
             note_counter: 0,
             tilt_coef: Tilt::coef(48_000.0),
@@ -205,6 +223,7 @@ impl Synth {
         self.tilt_coef = Tilt::coef(self.sample_rate);
         self.fade_step = 1.0 / (STEAL_FADE_S * self.sample_rate).max(1.0);
         self.min_gate = (MIN_GATE_S * self.sample_rate) as u32;
+        self.expr_decay = (-1.0 / (EXPR_SMOOTH_S * self.sample_rate)).exp();
         self.adsr_dirty = true;
         self.reset();
     }
@@ -221,7 +240,8 @@ impl Synth {
         for (s, v) in self.smooth.iter_mut().zip(self.values) {
             s.reset(v);
         }
-        self.bend.reset(self.bend.target());
+        self.expr.reset();
+        self.configure_expression();
         let on = self.source_on_flags();
         for (s, f) in self.src_on.iter_mut().zip(on) {
             s.reset(f);
@@ -349,13 +369,13 @@ impl Synth {
         if self.adsr_dirty {
             self.update_adsr();
         }
+        self.configure_expression();
 
         // Idle early-out: nothing sounding and nothing to start.
         if self.events.len == 0 && !self.voices.any_active() {
             for s in self.smooth.iter_mut() {
                 s.reset(s.target());
             }
-            self.bend.reset(self.bend.target());
             let on = self.source_on_flags();
             for (s, f) in self.src_on.iter_mut().zip(on) {
                 s.reset(f);
@@ -390,6 +410,36 @@ impl Synth {
         self.events.len = 0;
     }
 
+    /// Expression settings from the parameters (cheap no-op when unchanged).
+    fn configure_expression(&mut self) {
+        let v = &self.values;
+        self.expr.configure(
+            v[Pid::Mpe as usize] >= 0.5,
+            ZoneMode::from_index(v[Pid::MpeZone as usize] as u32),
+            v[Pid::MpeBendRange as usize],
+            v[Pid::BendRange as usize],
+        );
+    }
+
+    /// Current expression of every sounding voice (for UI displays; `None` = voice free).
+    pub fn voice_expressions(&self) -> [Option<VoiceExpr>; MAX_VOICES] {
+        let mut out = [None; MAX_VOICES];
+        for (i, (o, d)) in out.iter_mut().zip(self.dsp.iter()).enumerate() {
+            if self.voices.voice(i).state != VoiceState::Free {
+                *o = Some(VoiceExpr { pitch: d.pitch, slide: d.slide, pressure: d.pressure });
+            }
+        }
+        out
+    }
+
+    fn release_ctx(&self) -> ReleaseCtx {
+        ReleaseCtx {
+            release_s: self.values[Pid::AmpRelease as usize],
+            lift_amt: self.values[Pid::LiftAmt as usize],
+            sample_rate: self.sample_rate,
+        }
+    }
+
     fn update_adsr(&mut self) {
         self.adsr = AdsrCoefs::new(
             self.values[Pid::AmpAttack as usize],
@@ -406,7 +456,12 @@ impl Synth {
         match msg {
             MidiMessage::NoteOn { channel, note, velocity } => {
                 let vel = velocity as f32 / 127.0;
-                match self.voices.note_on(channel, note, vel) {
+                let result = if self.expr.is_per_note_channel(channel) {
+                    self.voices.note_on_exclusive(channel, note, vel)
+                } else {
+                    self.voices.note_on(channel, note, vel)
+                };
+                match result {
                     NoteOnResult::Start(v) => self.start_voice(v, note, vel),
                     NoteOnResult::Retrigger(v) => {
                         let d = &mut self.dsp[v];
@@ -420,8 +475,10 @@ impl Synth {
                     NoteOnResult::Steal(_) => {}
                 }
             }
-            MidiMessage::NoteOff { channel, note, .. } => {
+            MidiMessage::NoteOff { channel, note, velocity } => {
                 if let Some(v) = self.voices.note_off(channel, note, self.sustain) {
+                    // Release velocity 0 means "not sent" (common in hosts): treat as neutral.
+                    self.dsp[v].lift = if velocity == 0 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
                     self.release_voice(v);
                 }
             }
@@ -429,34 +486,39 @@ impl Synth {
                 midi::CC_SUSTAIN => {
                     let on = value >= 64;
                     if self.sustain && !on {
+                        let rel = self.release_ctx();
                         let dsp = &mut self.dsp;
                         let slots = &mut self.slots;
-                        self.voices.sustain_off(|v| release(&mut dsp[v], slots, v));
+                        self.voices.sustain_off(|v| release(&mut dsp[v], slots, v, rel));
                     }
                     self.sustain = on;
                 }
                 midi::CC_ALL_NOTES_OFF => {
+                    let rel = self.release_ctx();
                     let dsp = &mut self.dsp;
                     let slots = &mut self.slots;
-                    self.voices.release_all(|v| release(&mut dsp[v], slots, v));
+                    self.voices.release_all(|v| release(&mut dsp[v], slots, v, rel));
                     self.sustain = false;
                 }
                 midi::CC_ALL_SOUND_OFF => self.kill_all(),
-                _ => {}
+                _ => self.expr.handle(msg),
             },
-            MidiMessage::PitchBend { value, .. } => {
-                let range = self.values[Pid::BendRange as usize];
-                let semis = (value as f32 - 8192.0) / 8192.0 * range;
-                self.bend.set_target(semis, (BEND_SMOOTH_S * self.sample_rate) as u32);
-            }
-            _ => {}
+            // Bend, pressure, poly pressure: per channel (MPE) or global (fallback).
+            _ => self.expr.handle(msg),
         }
     }
 
     fn start_voice(&mut self, v: usize, note: u8, velocity: f32) {
         self.note_counter = self.note_counter.wrapping_add(1);
         let seed = hash_seed(self.note_counter, note as u32);
+        let channel = self.voices.voice(v).channel;
+        let ex = self.expr.voice(channel, note);
         let d = &mut self.dsp[v];
+        // Expression that arrived before the note-on applies from the first sample.
+        d.pitch = ex.pitch;
+        d.slide = ex.slide;
+        d.pressure = ex.pressure;
+        d.lift = LIFT_NEUTRAL;
         d.env.reset();
         d.env.note_on();
         d.fade = 1.0;
@@ -474,7 +536,8 @@ impl Synth {
     }
 
     fn release_voice(&mut self, v: usize) {
-        release(&mut self.dsp[v], &mut self.slots, v);
+        let rel = self.release_ctx();
+        release(&mut self.dsp[v], &mut self.slots, v, rel);
     }
 
     /// All sound off: every voice fades out over ~2 ms and is freed.
@@ -496,7 +559,13 @@ impl Synth {
         }
         let val = |p: Pid| ramps[p as usize].1;
         let ramp = |p: Pid| [ramps[p as usize].0, ramps[p as usize].1];
-        let (_, bend) = self.bend.advance(n);
+        // Slide/pressure one-pole for this block length; expression routing amounts.
+        let kx = 1.0 - self.expr_decay.powi(len as i32);
+        let slide_amt = ramp(Pid::SlideAmt);
+        let pressure_amt = ramp(Pid::PressureAmt);
+        let pressure_curve = val(Pid::PressureCurve) as u32;
+        let amp_vel = val(Pid::AmpVel);
+        let vel_gain = |v: f32| 1.0 - amp_vel + amp_vel * v;
 
         let on_targets = self.source_on_flags();
         let src_ramp_len = (SOURCE_FADE_S * sr) as u32;
@@ -558,8 +627,23 @@ impl Synth {
                 (1.0, 1.0)
             };
             let (vel0, vel1) = d.velocity.advance(n);
-            let a0 = e0 * f0 * vel0;
-            let a1 = e1 * f1 * vel1;
+
+            // Expression: pitch ramps linearly across the block; slide/pressure one-pole.
+            let ex = self.expr.voice(info.channel, info.note);
+            let (p0, p1) = (d.pitch, ex.pitch);
+            d.pitch = p1;
+            let s0 = d.slide;
+            d.slide += (ex.slide - d.slide) * kx;
+            let q0 = d.pressure;
+            d.pressure += (ex.pressure - d.pressure) * kx;
+            let (s1, q1) = (d.slide, d.pressure);
+            // Pressure → level boost up to +6 dB; strike (velocity) → level.
+            let press0 = 1.0 + pressure_amt[0] * curve(pressure_curve, q0);
+            let press1 = 1.0 + pressure_amt[1] * curve(pressure_curve, q1);
+            let a0 = e0 * f0 * vel_gain(vel0) * press0;
+            let a1 = e1 * f1 * vel_gain(vel1) * press1;
+            // Slide → wavetable position offset (bipolar around 0.5).
+            let pos_off = [slide_amt[0] * (s0 - 0.5) * 2.0, slide_amt[1] * (s1 - 0.5) * 2.0];
             d.gate_left = d.gate_left.saturating_sub(n);
             let deferred_release = d.gate_left == 0 && d.release_deferred;
 
@@ -567,17 +651,17 @@ impl Synth {
                 let (vl, vr) = (&mut vl[..len], &mut vr[..len]);
                 vl.fill(0.0);
                 vr.fill(0.0);
-                let pitch = info.note as f32 + bend;
+                let note = info.note as f32;
 
                 for (s, sb) in slot.iter().enumerate() {
                     if !sb.on {
                         continue;
                     }
                     let mf = ModFrame {
-                        freq_hz: note_to_hz(pitch + sb.offset_semis),
+                        freq_hz: [note_to_hz(note + p0 + sb.offset_semis), note_to_hz(note + p1 + sb.offset_semis)],
                         level: sb.level,
                         pan: sb.pan,
-                        position: sb.pos,
+                        position: [(sb.pos[0] + pos_off[0]).clamp(0.0, 1.0), (sb.pos[1] + pos_off[1]).clamp(0.0, 1.0)],
                         unison: sb.unison,
                         detune_cents: sb.detune,
                         width: sb.width,
@@ -587,10 +671,11 @@ impl Synth {
                 }
 
                 if sub_on {
-                    let f1hz = note_to_hz(pitch + slot[0].offset_semis);
-                    let inc = (f1hz / sub_div) as f64 / sr as f64;
+                    let to_inc = 1.0 / (sub_div * sr) as f64;
+                    let inc0 = (note_to_hz(note + p0 + slot[0].offset_semis) as f64 * to_inc).min(0.45);
+                    let inc1 = (note_to_hz(note + p1 + slot[0].offset_semis) as f64 * to_inc).min(0.45);
                     let t = &mut tmp[..len];
-                    d.sub.render(sub_shape, inc.min(0.45), self.sine.frame(0, 0), t);
+                    d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, self.sine.frame(0, 0), t);
                     add_panned(t, vl, vr, sub_level, sub_gl, sub_gr);
                 }
 
@@ -683,14 +768,38 @@ fn add_stereo(sl: &[f32], sr: &[f32], l: &mut [f32], r: &mut [f32], level: [f32;
     }
 }
 
-/// Release a voice, or defer the release until its minimum gate has passed.
-fn release(d: &mut VoiceDsp, slots: &mut [OscEngine; 3], v: usize) {
+/// What a release needs to turn the note's lift (release velocity) into a release time.
+#[derive(Copy, Clone)]
+struct ReleaseCtx {
+    release_s: f32,
+    lift_amt: f32,
+    sample_rate: f32,
+}
+
+/// Release a voice, or defer the release until its minimum gate has passed. Lift scales the
+/// release time by up to 4× shorter (fast lift) or longer (slow lift) at full amount.
+fn release(d: &mut VoiceDsp, slots: &mut [OscEngine; 3], v: usize, rel: ReleaseCtx) {
     if d.gate_left > 0 {
         d.release_deferred = true;
         return;
     }
-    d.env.note_off();
+    if rel.lift_amt == 0.0 || d.lift == LIFT_NEUTRAL {
+        d.env.note_off();
+    } else {
+        let scale = fast_exp2(rel.lift_amt * (LIFT_NEUTRAL - d.lift) * 4.0);
+        d.env.note_off_with(release_coef(rel.release_s * scale, rel.sample_rate));
+    }
     for s in slots.iter_mut() {
         s.note_off(v);
+    }
+}
+
+/// Response curve: 0 = linear, 1 = exponential (x²), 2 = S-curve (smoothstep).
+#[inline]
+fn curve(kind: u32, x: f32) -> f32 {
+    match kind {
+        1 => x * x,
+        2 => x * x * (3.0 - 2.0 * x),
+        _ => x,
     }
 }

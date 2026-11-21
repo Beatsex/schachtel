@@ -6,8 +6,9 @@ use schachtel_dsp::interp::InterpMode;
 /// Control-rate inputs for one voice of one oscillator for one control block (≤ 32 samples).
 #[derive(Clone, Copy, Debug)]
 pub struct ModFrame {
-    /// Oscillator base frequency in Hz (note + octave/semi/fine + bend).
-    pub freq_hz: f32,
+    /// Oscillator base frequency in Hz (note + octave/semi/fine + bend) at the start and end of
+    /// the block; the phase increment ramps linearly in between (zipper-free bends).
+    pub freq_hz: [f32; 2],
     /// Linear output gain at the start and end of the block (ramped per sample).
     pub level: [f32; 2],
     /// Pan -1 (left) .. 1 (right).

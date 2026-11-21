@@ -17,6 +17,18 @@ struct Row {
     budget_pct: f64,
     setup: fn(&mut Synth),
     notes: usize,
+    /// MPE: notes on channels 2–16 (one per channel) and fresh expression every block.
+    mpe: bool,
+}
+
+/// Bend, slide and pressure on every member channel (what an MPE controller sends while playing).
+fn queue_expression(s: &mut Synth, block: u32) {
+    for ch in 1..16u8 {
+        let v = 8192 + ((block * 37 + ch as u32 * 101) % 2048) as u16;
+        s.queue_midi(0, [0xE0 | ch, (v & 0x7F) as u8, (v >> 7) as u8]);
+        s.queue_midi(0, [0xB0 | ch, 74, ((block + ch as u32) % 128) as u8]);
+        s.queue_midi(0, [0xD0 | ch, ((block * 3 + ch as u32) % 128) as u8, 0]);
+    }
 }
 
 fn all_sources(s: &mut Synth, unison: f32) {
@@ -36,8 +48,30 @@ fn all_sources(s: &mut Synth, unison: f32) {
 }
 
 const ROWS: &[Row] = &[
-    Row { name: "16v x 3 wt osc, unison 1, sub + noise", budget_pct: 5.0, setup: |s| all_sources(s, 1.0), notes: 16 },
-    Row { name: "16v x 3 wt osc, unison 4, sub + noise", budget_pct: 12.0, setup: |s| all_sources(s, 4.0), notes: 16 },
+    Row {
+        name: "16v x 3 wt osc, unison 1, sub + noise",
+        budget_pct: 5.0,
+        setup: |s| all_sources(s, 1.0),
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, MPE: 15 ch bend/slide/pressure",
+        budget_pct: 5.5,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Mpe, 1.0);
+        },
+        notes: 15,
+        mpe: true,
+    },
+    Row {
+        name: "16v x 3 wt osc, unison 4, sub + noise",
+        budget_pct: 12.0,
+        setup: |s| all_sources(s, 4.0),
+        notes: 16,
+        mpe: false,
+    },
     Row {
         name: "16v x 1 wt osc, unison 16",
         budget_pct: 15.0,
@@ -46,8 +80,9 @@ const ROWS: &[Row] = &[
             s.set_param(Pid::Osc1Pos, 0.37);
         },
         notes: 16,
+        mpe: false,
     },
-    Row { name: "idle (no notes)", budget_pct: 0.1, setup: |_| {}, notes: 0 },
+    Row { name: "idle (no notes)", budget_pct: 0.1, setup: |_| {}, notes: 0, mpe: false },
 ];
 
 fn make(row: &Row) -> (Synth, Vec<f32>, Vec<f32>) {
@@ -55,7 +90,8 @@ fn make(row: &Row) -> (Synth, Vec<f32>, Vec<f32>) {
     s.prepare(SR, BLOCK);
     (row.setup)(&mut s);
     for i in 0..row.notes {
-        s.queue_midi(0, [0x90, 36 + i as u8 * 3, 100]);
+        let ch = if row.mpe { 1 + i as u8 } else { 0 };
+        s.queue_midi(0, [0x90 | ch, 36 + i as u8 * 3, 100]);
     }
     let mut l = vec![0.0; BLOCK];
     let mut r = vec![0.0; BLOCK];
@@ -71,7 +107,16 @@ fn benches(c: &mut Criterion) {
     let mut g = c.benchmark_group("budget");
     for row in ROWS {
         let (mut s, mut l, mut r) = make(row);
-        g.bench_function(row.name, |b| b.iter(|| s.process(&mut l, &mut r)));
+        let mut block = 0u32;
+        g.bench_function(row.name.trim(), |b| {
+            b.iter(|| {
+                if row.mpe {
+                    block += 1;
+                    queue_expression(&mut s, block);
+                }
+                s.process(&mut l, &mut r)
+            })
+        });
     }
     g.finish();
 }
@@ -88,7 +133,10 @@ fn summary() {
         let mut best = f64::MAX;
         for _ in 0..5 {
             let t = Instant::now();
-            for _ in 0..iters {
+            for i in 0..iters {
+                if row.mpe {
+                    queue_expression(&mut s, i as u32);
+                }
                 s.process(&mut l, &mut r);
                 std::hint::black_box(&l);
             }
