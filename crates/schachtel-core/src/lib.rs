@@ -1,0 +1,16 @@
+//! Host-agnostic schachtel synthesizer. Owns everything audible and every parameter; front ends
+//! (CLAP/standalone, later Max for Live) are thin adapters over [`Synth`].
+
+pub mod expression;
+pub mod params;
+pub mod patch;
+pub mod synth;
+pub mod tables;
+pub mod transport;
+
+pub use expression::{VoiceExpr, ZoneMode};
+pub use params::{ParamKind, ParamSpec, Pid, Unit, NUM_PARAMS, PARAMS};
+pub use patch::{Patch, PatchBlobs, TableRef};
+pub use synth::Synth;
+pub use tables::TableLoader;
+pub use transport::{Clock, InternalClock, Transport};

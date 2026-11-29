@@ -1,0 +1,665 @@
+//! The parameter registry: the single list of every user-facing parameter with stable string IDs,
+//! names, ranges, units, defaults and smoothing. `tools/gen-params` generates host parameter
+//! declarations from it. **IDs never change once released.**
+
+/// Display/parse unit of a parameter. Values are stored in SI-ish plain units (linear gain,
+/// seconds, cents, semitones).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Unit {
+    /// Unitless.
+    None,
+    /// Linear gain, displayed in dB.
+    Gain,
+    /// Seconds, displayed as ms below 1 s.
+    Seconds,
+    /// Cents.
+    Cents,
+    /// Semitones.
+    Semitones,
+    /// Octaves.
+    Octaves,
+    /// 0..1 displayed as percent.
+    Percent,
+    /// -1..1 displayed as L/C/R.
+    Pan,
+    /// -1..1 displayed with a sign.
+    Bipolar,
+}
+
+/// Value type and range.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum ParamKind {
+    /// Continuous. `skew`: normalized = ((v - min) / (max - min))^skew (1 = linear).
+    Float { min: f32, max: f32, default: f32, skew: f32 },
+    /// Integer steps.
+    Int { min: i32, max: i32, default: i32 },
+    /// On/off.
+    Bool { default: bool },
+    /// Choice; the plain value is the option index.
+    Enum { options: &'static [&'static str], default: u32 },
+}
+
+/// One registry entry.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct ParamSpec {
+    /// Stable ID used by automation, presets and every host. Never changes once released.
+    pub id: &'static str,
+    /// Display name (host generic UI, Live long name).
+    pub name: &'static str,
+    /// Short name (≤ 8 chars) for Push / small displays.
+    pub short: &'static str,
+    /// Value type and range.
+    pub kind: ParamKind,
+    /// Display unit.
+    pub unit: Unit,
+    /// Smoothing ramp in ms for audible continuous params (0 = applied at the next block).
+    pub smoothing_ms: f32,
+    /// Host-automatable.
+    pub automatable: bool,
+    /// One-line description (Info View, tooltips).
+    pub info: &'static str,
+}
+
+impl ParamSpec {
+    /// Default plain value.
+    pub fn default_value(&self) -> f32 {
+        match self.kind {
+            ParamKind::Float { default, .. } => default,
+            ParamKind::Int { default, .. } => default as f32,
+            ParamKind::Bool { default } => default as u8 as f32,
+            ParamKind::Enum { default, .. } => default as f32,
+        }
+    }
+
+    /// Plain range `(min, max)`.
+    pub fn range(&self) -> (f32, f32) {
+        match self.kind {
+            ParamKind::Float { min, max, .. } => (min, max),
+            ParamKind::Int { min, max, .. } => (min as f32, max as f32),
+            ParamKind::Bool { .. } => (0.0, 1.0),
+            ParamKind::Enum { options, .. } => (0.0, (options.len().max(1) - 1) as f32),
+        }
+    }
+
+    /// Clamp (and round, for stepped kinds) a plain value into range. NaN maps to the default.
+    pub fn sanitize(&self, v: f32) -> f32 {
+        if !v.is_finite() {
+            return self.default_value();
+        }
+        let (lo, hi) = self.range();
+        let v = v.clamp(lo, hi);
+        match self.kind {
+            ParamKind::Float { .. } => v,
+            _ => v.round(),
+        }
+    }
+
+    /// Plain → normalized 0..1 (same mapping as the plugin host parameters).
+    pub fn to_normalized(&self, v: f32) -> f32 {
+        let (lo, hi) = self.range();
+        if hi <= lo {
+            return 0.0;
+        }
+        let x = ((self.sanitize(v) - lo) / (hi - lo)).clamp(0.0, 1.0);
+        match self.kind {
+            ParamKind::Float { skew, .. } if skew != 1.0 => x.powf(skew),
+            _ => x,
+        }
+    }
+
+    /// Normalized 0..1 → plain.
+    pub fn from_normalized(&self, n: f32) -> f32 {
+        let (lo, hi) = self.range();
+        let n = n.clamp(0.0, 1.0);
+        let x = match self.kind {
+            ParamKind::Float { skew, .. } if skew != 1.0 => n.powf(1.0 / skew),
+            _ => n,
+        };
+        self.sanitize(lo + x * (hi - lo))
+    }
+
+    /// Human-readable value with unit. Never prints a negative zero ("-0.0"), so text → value →
+    /// text round-trips are stable.
+    pub fn format(&self, v: f32) -> String {
+        let s = self.format_raw(v);
+        match s.strip_prefix('-') {
+            Some(rest) if rest.chars().all(|c| !c.is_ascii_digit() || c == '0') && rest.starts_with('0') => {
+                rest.to_string()
+            }
+            _ => s,
+        }
+    }
+
+    fn format_raw(&self, v: f32) -> String {
+        match self.kind {
+            ParamKind::Bool { .. } => return if v >= 0.5 { "On".into() } else { "Off".into() },
+            ParamKind::Enum { options, .. } => {
+                let i = (v.round().max(0.0) as usize).min(options.len().saturating_sub(1));
+                return options.get(i).copied().unwrap_or("").to_string();
+            }
+            _ => {}
+        }
+        match self.unit {
+            Unit::Gain => {
+                if v <= 1.0e-5 {
+                    "-inf dB".into()
+                } else {
+                    format!("{:.1} dB", 20.0 * v.log10())
+                }
+            }
+            Unit::Seconds => {
+                if v < 1.0 {
+                    format!("{:.1} ms", v * 1000.0)
+                } else {
+                    format!("{v:.2} s")
+                }
+            }
+            Unit::Cents => {
+                let s = format!("{v:+.1} ct");
+                if s == "-0.0 ct" {
+                    "+0.0 ct".into()
+                } else {
+                    s
+                }
+            }
+            Unit::Semitones => format!("{:+} st", v.round() as i32),
+            Unit::Octaves => format!("{:+} oct", v.round() as i32),
+            Unit::Percent => format!("{:.0} %", v * 100.0),
+            Unit::Pan => {
+                let p = (v * 100.0).round() as i32;
+                match p {
+                    0 => "C".into(),
+                    p if p < 0 => format!("L{}", -p),
+                    p => format!("R{p}"),
+                }
+            }
+            Unit::Bipolar => {
+                let s = format!("{v:+.2}");
+                if s == "-0.00" {
+                    "+0.00".into()
+                } else {
+                    s
+                }
+            }
+            Unit::None => match self.kind {
+                ParamKind::Int { .. } => format!("{}", v.round() as i32),
+                _ => format!("{v:.2}"),
+            },
+        }
+    }
+
+    /// Parse user text (as produced by [`format`](Self::format), units optional) to a plain value.
+    pub fn parse(&self, s: &str) -> Option<f32> {
+        let t = s.trim();
+        let lower = t.to_ascii_lowercase();
+        match self.kind {
+            ParamKind::Bool { .. } => {
+                return match lower.as_str() {
+                    "on" | "1" | "true" | "yes" => Some(1.0),
+                    "off" | "0" | "false" | "no" => Some(0.0),
+                    _ => None,
+                }
+            }
+            ParamKind::Enum { options, .. } => {
+                if let Some(i) = options.iter().position(|o| o.eq_ignore_ascii_case(t)) {
+                    return Some(i as f32);
+                }
+                return lower.parse::<usize>().ok().filter(|&i| i < options.len()).map(|i| i as f32);
+            }
+            _ => {}
+        }
+        let num = |x: &str| {
+            let x: String = x.chars().filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e')).collect();
+            x.parse::<f32>().ok()
+        };
+        let v = match self.unit {
+            Unit::Gain => {
+                if lower.contains("inf") {
+                    0.0
+                } else {
+                    10f32.powf(num(&lower.replace("db", ""))? / 20.0)
+                }
+            }
+            Unit::Seconds => {
+                if lower.ends_with("ms") {
+                    num(&lower.replace("ms", ""))? / 1000.0
+                } else {
+                    num(&lower.replace('s', ""))?
+                }
+            }
+            Unit::Percent => num(&lower.replace('%', ""))? / 100.0,
+            Unit::Pan => {
+                if lower == "c" {
+                    0.0
+                } else if let Some(r) = lower.strip_prefix('l') {
+                    -num(r)? / 100.0
+                } else if let Some(r) = lower.strip_prefix('r') {
+                    num(r)? / 100.0
+                } else {
+                    num(&lower)?
+                }
+            }
+            _ => num(&lower.replace("ct", "").replace("st", "").replace("oct", ""))?,
+        };
+        Some(self.sanitize(v))
+    }
+}
+
+// ---- spec helpers -------------------------------------------------------------------------
+
+const fn float(
+    id: &'static str,
+    name: &'static str,
+    short: &'static str,
+    unit: Unit,
+    (min, max, default, skew): (f32, f32, f32, f32),
+    smoothing_ms: f32,
+    info: &'static str,
+) -> ParamSpec {
+    ParamSpec {
+        id,
+        name,
+        short,
+        kind: ParamKind::Float { min, max, default, skew },
+        unit,
+        smoothing_ms,
+        automatable: true,
+        info,
+    }
+}
+
+const fn int(
+    id: &'static str,
+    name: &'static str,
+    short: &'static str,
+    unit: Unit,
+    (min, max, default): (i32, i32, i32),
+    info: &'static str,
+) -> ParamSpec {
+    ParamSpec {
+        id,
+        name,
+        short,
+        kind: ParamKind::Int { min, max, default },
+        unit,
+        smoothing_ms: 0.0,
+        automatable: true,
+        info,
+    }
+}
+
+const fn boolean(
+    id: &'static str,
+    name: &'static str,
+    short: &'static str,
+    default: bool,
+    info: &'static str,
+) -> ParamSpec {
+    ParamSpec {
+        id,
+        name,
+        short,
+        kind: ParamKind::Bool { default },
+        unit: Unit::None,
+        smoothing_ms: 0.0,
+        automatable: true,
+        info,
+    }
+}
+
+const fn choice(
+    id: &'static str,
+    name: &'static str,
+    short: &'static str,
+    options: &'static [&'static str],
+    default: u32,
+    info: &'static str,
+) -> ParamSpec {
+    ParamSpec {
+        id,
+        name,
+        short,
+        kind: ParamKind::Enum { options, default },
+        unit: Unit::None,
+        smoothing_ms: 0.0,
+        automatable: true,
+        info,
+    }
+}
+
+const SMOOTH: f32 = 10.0;
+/// Level 0..1, skewed so -12 dB sits at the middle of the host range.
+const LEVEL: (f32, f32, f32, f32) = (0.0, 1.0, 0.5, 0.5);
+const PAN: (f32, f32, f32, f32) = (-1.0, 1.0, 0.0, 1.0);
+const TIME_SKEW: f32 = 0.25;
+
+/// Options of `quality`.
+pub const QUALITY_OPTIONS: &[&str] = &["Eco", "Normal", "High"];
+/// Options of `sub_shape`.
+pub const SUB_SHAPE_OPTIONS: &[&str] = &["Sine", "Triangle", "Square", "Saw"];
+/// Options of `sub_oct`.
+pub const SUB_OCT_OPTIONS: &[&str] = &["-1 oct", "-2 oct"];
+/// Options of `mpe_zone`.
+pub const MPE_ZONE_OPTIONS: &[&str] = &["Auto", "Lower", "Upper"];
+/// Options of `pressure_curve`.
+pub const CURVE_OPTIONS: &[&str] = &["Linear", "Exp", "S-Curve"];
+/// Options of `noise_color`.
+pub const NOISE_COLOR_OPTIONS: &[&str] = &["White", "Pink", "Brown"];
+
+macro_rules! registry {
+    ($( $var:ident => $spec:expr ),* $(,)?) => {
+        /// Parameter index into [`PARAMS`]; the order is internal, the string ID is what's stable.
+        #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+        #[repr(u16)]
+        pub enum Pid { $($var),* }
+
+        /// The registry, in [`Pid`] order.
+        pub const PARAMS: &[ParamSpec] = &[ $($spec),* ];
+
+        impl Pid {
+            /// All parameters in registry order.
+            pub const ALL: &'static [Pid] = &[ $(Pid::$var),* ];
+        }
+    };
+}
+
+registry! {
+    Gain => float("gain", "Master Gain", "Gain", Unit::Gain, (0.0, 2.0, 0.5, 1.0 / 3.0), SMOOTH,
+        "Output level after all voices."),
+    Quality => choice("quality", "Quality", "Quality", QUALITY_OPTIONS, 1,
+        "Eco: linear interpolation, unison ≤ 4. Normal/High: Hermite interpolation."),
+    AmpAttack => float("amp_attack", "Amp Attack", "Attack", Unit::Seconds, (0.0005, 10.0, 0.005, TIME_SKEW), 0.0,
+        "Amp envelope attack time (linear rise)."),
+    AmpDecay => float("amp_decay", "Amp Decay", "Decay", Unit::Seconds, (0.001, 20.0, 0.3, TIME_SKEW), 0.0,
+        "Amp envelope decay time (-60 dB) to the sustain level."),
+    AmpSustain => float("amp_sustain", "Amp Sustain", "Sustain", Unit::Percent, (0.0, 1.0, 0.8, 1.0), 0.0,
+        "Amp envelope sustain level."),
+    AmpRelease => float("amp_release", "Amp Release", "Release", Unit::Seconds, (0.001, 20.0, 0.2, TIME_SKEW), 0.0,
+        "Amp envelope release time (-60 dB)."),
+    BendRange => int("bend_range", "Bend Range", "Bend", Unit::Semitones, (0, 48, 2),
+        "Pitch-bend range in semitones: normal keyboards, and the MPE master channel."),
+    AmpVel => float("amp_vel", "Velocity Amt", "Vel", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "How much note velocity (strike) sets the level."),
+
+    Mpe => boolean("mpe", "MPE", "MPE", false,
+        "MPE mode: every note on its own channel with its own bend, slide and pressure."),
+    MpeZone => choice("mpe_zone", "MPE Zone", "MPE Zone", MPE_ZONE_OPTIONS, 0,
+        "Auto follows the controller's MPE configuration message (RPN 6); default lower zone."),
+    MpeBendRange => int("mpe_bend_range", "MPE Bend Range", "MPE Bnd", Unit::Semitones, (0, 96, 48),
+        "Pitch-bend range of MPE member channels (RPN 0 from the controller overrides it)."),
+    SlideAmt => float("slide_amt", "Slide Amt", "Slide", Unit::Bipolar, (-1.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Slide (MPE CC74, or mod wheel) → wavetable position of Osc 1–3."),
+    PressureAmt => float("pressure_amt", "Pressure Amt", "Press", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Pressure (MPE pressure, or aftertouch) → level boost, up to +6 dB."),
+    PressureCurve => choice("pressure_curve", "Pressure Curve", "Prs Crv", CURVE_OPTIONS, 0,
+        "Response curve of pressure."),
+    LiftAmt => float("lift_amt", "Lift Amt", "Lift", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Release velocity (lift) → release time: a fast lift shortens it, a slow lift lengthens it."),
+
+    Osc1On => boolean("osc1_on", "Osc 1 On", "O1 On", true, "Osc 1 on/off. Off = not processed."),
+    Osc1Level => float("osc1_level", "Osc 1 Level", "O1 Lvl", Unit::Gain, LEVEL, SMOOTH, "Osc 1 level."),
+    Osc1Pan => float("osc1_pan", "Osc 1 Pan", "O1 Pan", Unit::Pan, PAN, SMOOTH, "Osc 1 pan."),
+    Osc1Oct => int("osc1_oct", "Osc 1 Octave", "O1 Oct", Unit::Octaves, (-3, 3, 0), "Osc 1 octave offset."),
+    Osc1Semi => int("osc1_semi", "Osc 1 Semi", "O1 Semi", Unit::Semitones, (-24, 24, 0), "Osc 1 semitone offset."),
+    Osc1Fine => float("osc1_fine", "Osc 1 Fine", "O1 Fine", Unit::Cents, (-100.0, 100.0, 0.0, 1.0), SMOOTH, "Osc 1 fine tune."),
+    Osc1Pos => float("osc1_pos", "Osc 1 Position", "O1 Pos", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Osc 1 wavetable position (frame morph)."),
+    Osc1Unison => int("osc1_unison", "Osc 1 Unison", "O1 Uni", Unit::None, (1, 16, 1), "Osc 1 unison voices."),
+    Osc1Detune => float("osc1_detune", "Osc 1 Detune", "O1 Det", Unit::Cents, (0.0, 100.0, 10.0, 0.5), SMOOTH,
+        "Osc 1 unison detune (outer voices ±)."),
+    Osc1Width => float("osc1_width", "Osc 1 Width", "O1 Wid", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Osc 1 unison stereo width."),
+
+    Osc2On => boolean("osc2_on", "Osc 2 On", "O2 On", false, "Osc 2 on/off. Off = not processed."),
+    Osc2Level => float("osc2_level", "Osc 2 Level", "O2 Lvl", Unit::Gain, LEVEL, SMOOTH, "Osc 2 level."),
+    Osc2Pan => float("osc2_pan", "Osc 2 Pan", "O2 Pan", Unit::Pan, PAN, SMOOTH, "Osc 2 pan."),
+    Osc2Oct => int("osc2_oct", "Osc 2 Octave", "O2 Oct", Unit::Octaves, (-3, 3, 0), "Osc 2 octave offset."),
+    Osc2Semi => int("osc2_semi", "Osc 2 Semi", "O2 Semi", Unit::Semitones, (-24, 24, 0), "Osc 2 semitone offset."),
+    Osc2Fine => float("osc2_fine", "Osc 2 Fine", "O2 Fine", Unit::Cents, (-100.0, 100.0, 0.0, 1.0), SMOOTH, "Osc 2 fine tune."),
+    Osc2Pos => float("osc2_pos", "Osc 2 Position", "O2 Pos", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Osc 2 wavetable position (frame morph)."),
+    Osc2Unison => int("osc2_unison", "Osc 2 Unison", "O2 Uni", Unit::None, (1, 16, 1), "Osc 2 unison voices."),
+    Osc2Detune => float("osc2_detune", "Osc 2 Detune", "O2 Det", Unit::Cents, (0.0, 100.0, 10.0, 0.5), SMOOTH,
+        "Osc 2 unison detune (outer voices ±)."),
+    Osc2Width => float("osc2_width", "Osc 2 Width", "O2 Wid", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Osc 2 unison stereo width."),
+
+    Osc3On => boolean("osc3_on", "Osc 3 On", "O3 On", false, "Osc 3 on/off. Off = not processed."),
+    Osc3Level => float("osc3_level", "Osc 3 Level", "O3 Lvl", Unit::Gain, LEVEL, SMOOTH, "Osc 3 level."),
+    Osc3Pan => float("osc3_pan", "Osc 3 Pan", "O3 Pan", Unit::Pan, PAN, SMOOTH, "Osc 3 pan."),
+    Osc3Oct => int("osc3_oct", "Osc 3 Octave", "O3 Oct", Unit::Octaves, (-3, 3, 0), "Osc 3 octave offset."),
+    Osc3Semi => int("osc3_semi", "Osc 3 Semi", "O3 Semi", Unit::Semitones, (-24, 24, 0), "Osc 3 semitone offset."),
+    Osc3Fine => float("osc3_fine", "Osc 3 Fine", "O3 Fine", Unit::Cents, (-100.0, 100.0, 0.0, 1.0), SMOOTH, "Osc 3 fine tune."),
+    Osc3Pos => float("osc3_pos", "Osc 3 Position", "O3 Pos", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Osc 3 wavetable position (frame morph)."),
+    Osc3Unison => int("osc3_unison", "Osc 3 Unison", "O3 Uni", Unit::None, (1, 16, 1), "Osc 3 unison voices."),
+    Osc3Detune => float("osc3_detune", "Osc 3 Detune", "O3 Det", Unit::Cents, (0.0, 100.0, 10.0, 0.5), SMOOTH,
+        "Osc 3 unison detune (outer voices ±)."),
+    Osc3Width => float("osc3_width", "Osc 3 Width", "O3 Wid", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Osc 3 unison stereo width."),
+
+    SubOn => boolean("sub_on", "Sub On", "Sub On", false, "Sub oscillator on/off (tracks Osc 1 pitch)."),
+    SubShape => choice("sub_shape", "Sub Shape", "Sub Shp", SUB_SHAPE_OPTIONS, 0, "Sub oscillator waveform."),
+    SubOct => choice("sub_oct", "Sub Octave", "Sub Oct", SUB_OCT_OPTIONS, 0, "Sub octave below Osc 1."),
+    SubLevel => float("sub_level", "Sub Level", "Sub Lvl", Unit::Gain, LEVEL, SMOOTH, "Sub oscillator level."),
+    SubPan => float("sub_pan", "Sub Pan", "Sub Pan", Unit::Pan, PAN, SMOOTH, "Sub oscillator pan."),
+
+    NoiseOn => boolean("noise_on", "Noise On", "Nse On", false, "Noise on/off."),
+    NoiseColor => choice("noise_color", "Noise Color", "Nse Col", NOISE_COLOR_OPTIONS, 0, "Noise color."),
+    NoiseTone => float("noise_tone", "Noise Tone", "Nse Tone", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Noise tilt: dark (-) to bright (+)."),
+    NoiseStereo => boolean("noise_stereo", "Noise Stereo", "Nse St", true, "Decorrelated stereo noise (off = mono)."),
+    NoiseLevel => float("noise_level", "Noise Level", "Nse Lvl", Unit::Gain, (0.0, 1.0, 0.25, 0.5), SMOOTH, "Noise level."),
+    NoisePan => float("noise_pan", "Noise Pan", "Nse Pan", Unit::Pan, PAN, SMOOTH, "Noise pan."),
+}
+
+/// Number of registry parameters.
+pub const NUM_PARAMS: usize = PARAMS.len();
+
+impl Pid {
+    /// Registry entry.
+    pub fn spec(self) -> &'static ParamSpec {
+        &PARAMS[self as usize]
+    }
+
+    /// Look up by stable string ID.
+    pub fn from_id(id: &str) -> Option<Pid> {
+        PARAMS.iter().position(|p| p.id == id).map(|i| Pid::ALL[i])
+    }
+}
+
+/// Parameter IDs of one oscillator slot.
+#[derive(Copy, Clone, Debug)]
+pub struct OscPids {
+    pub on: Pid,
+    pub level: Pid,
+    pub pan: Pid,
+    pub oct: Pid,
+    pub semi: Pid,
+    pub fine: Pid,
+    pub pos: Pid,
+    pub unison: Pid,
+    pub detune: Pid,
+    pub width: Pid,
+}
+
+/// Parameter IDs per osc slot.
+pub const OSC_PIDS: [OscPids; 3] = [
+    OscPids {
+        on: Pid::Osc1On,
+        level: Pid::Osc1Level,
+        pan: Pid::Osc1Pan,
+        oct: Pid::Osc1Oct,
+        semi: Pid::Osc1Semi,
+        fine: Pid::Osc1Fine,
+        pos: Pid::Osc1Pos,
+        unison: Pid::Osc1Unison,
+        detune: Pid::Osc1Detune,
+        width: Pid::Osc1Width,
+    },
+    OscPids {
+        on: Pid::Osc2On,
+        level: Pid::Osc2Level,
+        pan: Pid::Osc2Pan,
+        oct: Pid::Osc2Oct,
+        semi: Pid::Osc2Semi,
+        fine: Pid::Osc2Fine,
+        pos: Pid::Osc2Pos,
+        unison: Pid::Osc2Unison,
+        detune: Pid::Osc2Detune,
+        width: Pid::Osc2Width,
+    },
+    OscPids {
+        on: Pid::Osc3On,
+        level: Pid::Osc3Level,
+        pan: Pid::Osc3Pan,
+        oct: Pid::Osc3Oct,
+        semi: Pid::Osc3Semi,
+        fine: Pid::Osc3Fine,
+        pos: Pid::Osc3Pos,
+        unison: Pid::Osc3Unison,
+        detune: Pid::Osc3Detune,
+        width: Pid::Osc3Width,
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn ids_unique_and_well_formed() {
+        let mut ids = HashSet::new();
+        let mut names = HashSet::new();
+        for p in PARAMS {
+            assert!(ids.insert(p.id), "duplicate id {}", p.id);
+            assert!(names.insert(p.name), "duplicate name {}", p.name);
+            assert!(p.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'), "{}", p.id);
+            assert!(p.short.chars().count() <= 8, "short name too long: {}", p.short);
+            let d = p.default_value();
+            assert_eq!(p.sanitize(d), d, "default out of range: {}", p.id);
+        }
+        assert_eq!(Pid::ALL.len(), NUM_PARAMS);
+        for (i, pid) in Pid::ALL.iter().enumerate() {
+            assert_eq!(*pid as usize, i);
+            assert_eq!(Pid::from_id(pid.spec().id), Some(*pid));
+        }
+    }
+
+    /// Released IDs must never change. Extend this list; never edit or remove entries.
+    #[test]
+    fn stable_ids() {
+        let expected = [
+            "gain",
+            "quality",
+            "amp_attack",
+            "amp_decay",
+            "amp_sustain",
+            "amp_release",
+            "bend_range",
+            "amp_vel",
+            "mpe",
+            "mpe_zone",
+            "mpe_bend_range",
+            "slide_amt",
+            "pressure_amt",
+            "pressure_curve",
+            "lift_amt",
+            "osc1_on",
+            "osc1_level",
+            "osc1_pan",
+            "osc1_oct",
+            "osc1_semi",
+            "osc1_fine",
+            "osc1_pos",
+            "osc1_unison",
+            "osc1_detune",
+            "osc1_width",
+            "osc2_on",
+            "osc2_level",
+            "osc2_pan",
+            "osc2_oct",
+            "osc2_semi",
+            "osc2_fine",
+            "osc2_pos",
+            "osc2_unison",
+            "osc2_detune",
+            "osc2_width",
+            "osc3_on",
+            "osc3_level",
+            "osc3_pan",
+            "osc3_oct",
+            "osc3_semi",
+            "osc3_fine",
+            "osc3_pos",
+            "osc3_unison",
+            "osc3_detune",
+            "osc3_width",
+            "sub_on",
+            "sub_shape",
+            "sub_oct",
+            "sub_level",
+            "sub_pan",
+            "noise_on",
+            "noise_color",
+            "noise_tone",
+            "noise_stereo",
+            "noise_level",
+            "noise_pan",
+        ];
+        for id in expected {
+            assert!(Pid::from_id(id).is_some(), "missing released id {id}");
+        }
+    }
+
+    #[test]
+    fn normalized_roundtrip() {
+        for p in PARAMS {
+            for i in 0..=20 {
+                let n = i as f32 / 20.0;
+                let v = p.from_normalized(n);
+                let back = p.from_normalized(p.to_normalized(v));
+                assert!((back - v).abs() <= 1e-4 * (1.0 + v.abs()), "{} {v} {back}", p.id);
+            }
+        }
+    }
+
+    #[test]
+    fn no_negative_zero_text() {
+        assert_eq!(Pid::Gain.spec().format(0.999_999_94), "0.0 dB");
+        assert_eq!(Pid::Osc1Fine.spec().format(-0.01), "+0.0 ct");
+        assert_eq!(Pid::NoiseTone.spec().format(-0.001), "+0.00");
+        assert_eq!(Pid::Gain.spec().format(0.5), "-6.0 dB");
+    }
+
+    /// value → text → value → text must be stable (hosts and clap-validator check this).
+    #[test]
+    fn text_roundtrip_is_stable() {
+        for p in PARAMS {
+            for i in 0..=200 {
+                let v = p.from_normalized(i as f32 / 200.0);
+                let t1 = p.format(v);
+                let t2 = p.format(p.parse(&t1).unwrap());
+                assert_eq!(t1, t2, "{}", p.id);
+            }
+        }
+    }
+
+    #[test]
+    fn format_parse_roundtrip() {
+        for p in PARAMS {
+            for i in 0..=10 {
+                let v = p.from_normalized(i as f32 / 10.0);
+                let s = p.format(v);
+                let back = p.parse(&s).unwrap_or_else(|| panic!("{}: cannot parse {s:?}", p.id));
+                let tol = match p.unit {
+                    Unit::Gain => 0.01 * v.max(1e-3) + 1e-5,
+                    Unit::Seconds => 0.01 * v + 1e-4,
+                    _ => 0.01 * (p.range().1 - p.range().0),
+                };
+                assert!((back - v).abs() <= tol, "{}: {v} -> {s} -> {back}", p.id);
+            }
+        }
+    }
+}

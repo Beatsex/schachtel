@@ -1,0 +1,532 @@
+//! Wavetable oscillator engine: band-limited mipmaps, frame morph, unison, f64 phase.
+
+use std::sync::Arc;
+
+#[cfg(test)]
+use schachtel_dsp::interp::linear;
+use schachtel_dsp::interp::{hermite, InterpMode};
+use schachtel_dsp::math::fast_exp2;
+use schachtel_dsp::pan::pan_gains;
+use schachtel_dsp::rng::XorShift32;
+use schachtel_dsp::wavetable::{max_harmonic, Frame, Wavetable, FRAME_SIZE};
+use schachtel_dsp::{CONTROL_BLOCK, MAX_UNISON, MAX_VOICES};
+use wide::f32x8;
+
+use crate::engine::{Engine, ModFrame};
+
+/// Per-voice oscillator state: one phase per unison lane, in table samples [0, FRAME_SIZE).
+#[derive(Clone, Copy, Debug)]
+struct WtVoice {
+    phase: [f64; MAX_UNISON],
+    /// Unison count rendered last block (0 = none yet); a change crossfades old → new lanes.
+    count: u8,
+    /// Mipmap level rendered last block ([`NO_LEVEL`] = none yet); a change crossfades.
+    level: u8,
+}
+
+/// No mipmap level rendered yet.
+const NO_LEVEL: u8 = u8::MAX;
+/// Switch to a richer mipmap only when the top harmonic sits this far below Nyquist (hysteresis,
+/// so vibrato around an octave boundary doesn't toggle levels every block).
+const RICHER_MARGIN: f32 = 0.97;
+
+impl Default for WtVoice {
+    fn default() -> Self {
+        Self { phase: [0.0; MAX_UNISON], count: 0, level: NO_LEVEL }
+    }
+}
+
+/// Mipmap level for fundamental `f` with hysteresis against the previous level.
+fn choose_level(f: f32, sample_rate: f32, prev: u8) -> usize {
+    let l = Wavetable::level_for(f, sample_rate);
+    if prev != NO_LEVEL && l < prev as usize {
+        // Going richer (pitch fell): only if clearly below Nyquist; the previous, poorer level
+        // never aliases here.
+        if max_harmonic(l) as f32 * f > RICHER_MARGIN * 0.5 * sample_rate {
+            return prev as usize;
+        }
+    }
+    l
+}
+
+/// Per-lane detune ratios and pan gains, rebuilt only when unison settings change.
+#[derive(Clone, Copy, Debug)]
+struct Lanes {
+    key: (u8, f32, f32, f32),
+    count: usize,
+    ratio: [f32; MAX_UNISON],
+    max_ratio: f32,
+    gl: [f32; MAX_UNISON],
+    gr: [f32; MAX_UNISON],
+}
+
+impl Lanes {
+    fn new() -> Self {
+        let mut l = Self {
+            key: (0, f32::NAN, f32::NAN, f32::NAN),
+            count: 1,
+            ratio: [1.0; MAX_UNISON],
+            max_ratio: 1.0,
+            gl: [0.0; MAX_UNISON],
+            gr: [0.0; MAX_UNISON],
+        };
+        l.update(1, 0.0, 0.0, 0.0);
+        l
+    }
+
+    /// Lanes for the given settings (control rate; only used when the unison count changes).
+    fn with(unison: u8, detune: f32, width: f32, pan: f32) -> Self {
+        let mut l = Self::new();
+        l.update(unison, detune, width, pan);
+        l
+    }
+
+    /// Control rate: recompute lanes if `(unison, detune, width, pan)` changed.
+    fn update(&mut self, unison: u8, detune: f32, width: f32, pan: f32) {
+        let key = (unison, detune, width, pan);
+        if key == self.key {
+            return;
+        }
+        self.key = key;
+        let n = (unison as usize).clamp(1, MAX_UNISON);
+        self.count = n;
+        let norm = 1.0 / (n as f32).sqrt();
+        self.max_ratio = 1.0;
+        for u in 0..n {
+            let spread = if n == 1 { 0.0 } else { 2.0 * u as f32 / (n - 1) as f32 - 1.0 };
+            self.ratio[u] = fast_exp2(spread * detune / 1200.0);
+            self.max_ratio = self.max_ratio.max(self.ratio[u]);
+            let (l, r) = pan_gains(pan + spread * width);
+            self.gl[u] = l * norm;
+            self.gr[u] = r * norm;
+        }
+    }
+}
+
+/// Band-limited wavetable oscillator for one osc slot (all voices).
+pub struct WavetableEngine {
+    table: Arc<Wavetable>,
+    sample_rate: f32,
+    voices: [WtVoice; MAX_VOICES],
+    lanes: Lanes,
+}
+
+impl WavetableEngine {
+    /// New engine reading `table`.
+    pub fn new(table: Arc<Wavetable>) -> Self {
+        Self { table, sample_rate: 48_000.0, voices: [WtVoice::default(); MAX_VOICES], lanes: Lanes::new() }
+    }
+
+    /// Current table.
+    pub fn table(&self) -> &Arc<Wavetable> {
+        &self.table
+    }
+
+    /// Swap in a new table; returns the old one so the caller can drop it off the audio thread.
+    pub fn swap_table(&mut self, table: Arc<Wavetable>) -> Arc<Wavetable> {
+        std::mem::replace(&mut self.table, table)
+    }
+}
+
+/// Scalar reference for [`render_lane_simd`] (kept to test the SIMD path against).
+/// Renders one unison lane into the stereo temp buffers; `phase` in table samples.
+#[cfg(test)]
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn render_lane<const HERMITE: bool, const MORPH: bool>(
+    fa: &Frame,
+    fb: &Frame,
+    phase: &mut f64,
+    inc: f64,
+    dinc: f64,
+    m0: f32,
+    dm: f32,
+    gl: f32,
+    gr: f32,
+    tl: &mut [f32],
+    tr: &mut [f32],
+) {
+    const N: f64 = FRAME_SIZE as f64;
+    let mut p = *phase;
+    let mut inc = inc;
+    let mut m = m0;
+    for (l, r) in tl.iter_mut().zip(tr.iter_mut()) {
+        let xi = p as usize;
+        let t = (p - xi as f64) as f32;
+        let i = xi & (FRAME_SIZE - 1);
+        let a =
+            if HERMITE { hermite(fa[i], fa[i + 1], fa[i + 2], fa[i + 3], t) } else { linear(fa[i + 1], fa[i + 2], t) };
+        let s = if MORPH {
+            let b = if HERMITE {
+                hermite(fb[i], fb[i + 1], fb[i + 2], fb[i + 3], t)
+            } else {
+                linear(fb[i + 1], fb[i + 2], t)
+            };
+            let s = a + (b - a) * m;
+            m += dm;
+            s
+        } else {
+            a
+        };
+        *l += s * gl;
+        *r += s * gr;
+        p += inc;
+        inc += dinc;
+        p -= (p * (1.0 / N)).floor() * N;
+    }
+    *phase = p;
+}
+
+/// SIMD variant of [`render_lane`]: 8 consecutive samples per step in `f32x8` lanes. Phases are
+/// computed in f64 in closed form (`p + j·inc + dinc·j(j-1)/2`, the increment ramps linearly by
+/// `dinc` per sample for pitch glides), taps gathered scalar, interpolation/morph/pan in SIMD.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn render_lane_simd<const HERMITE: bool, const MORPH: bool>(
+    fa: &Frame,
+    fb: &Frame,
+    phase: &mut f64,
+    inc: f64,
+    dinc: f64,
+    m0: f32,
+    dm: f32,
+    gl: f32,
+    gr: f32,
+    tl: &mut [f32],
+    tr: &mut [f32],
+) {
+    const N: f64 = FRAME_SIZE as f64;
+    const INV_N: f64 = 1.0 / FRAME_SIZE as f64;
+    const STEPS: f32x8 = f32x8::new([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]);
+    let n = tl.len().min(tr.len());
+    let p = *phase;
+    let (vgl, vgr) = (f32x8::splat(gl), f32x8::splat(gr));
+    let vdm = f32x8::splat(dm);
+    let mut start = 0;
+    while start < n {
+        let cnt = (n - start).min(8);
+        let mut t = [0.0f32; 8];
+        let (mut a0, mut a1, mut a2, mut a3) = ([0.0f32; 8], [0.0f32; 8], [0.0f32; 8], [0.0f32; 8]);
+        let (mut b0, mut b1, mut b2, mut b3) = ([0.0f32; 8], [0.0f32; 8], [0.0f32; 8], [0.0f32; 8]);
+        for k in 0..8 {
+            let j = (start + k) as f64;
+            let pk = p + j * inc + dinc * (j * (j - 1.0) * 0.5);
+            let pk = pk - (pk * INV_N).floor() * N;
+            let xi = pk as usize;
+            t[k] = (pk - xi as f64) as f32;
+            let i = xi & (FRAME_SIZE - 1);
+            if HERMITE {
+                a0[k] = fa[i];
+                a3[k] = fa[i + 3];
+            }
+            a1[k] = fa[i + 1];
+            a2[k] = fa[i + 2];
+            if MORPH {
+                if HERMITE {
+                    b0[k] = fb[i];
+                    b3[k] = fb[i + 3];
+                }
+                b1[k] = fb[i + 1];
+                b2[k] = fb[i + 2];
+            }
+        }
+        let vt = f32x8::from(t);
+        let interp = |x0: [f32; 8], x1: [f32; 8], x2: [f32; 8], x3: [f32; 8]| {
+            let (xm1, x0, x1, x2) = (f32x8::from(x0), f32x8::from(x1), f32x8::from(x2), f32x8::from(x3));
+            if HERMITE {
+                let half = f32x8::splat(0.5);
+                let c1 = half * (x1 - xm1);
+                let c2 = xm1 - f32x8::splat(2.5) * x0 + f32x8::splat(2.0) * x1 - half * x2;
+                let c3 = half * (x2 - xm1) + f32x8::splat(1.5) * (x0 - x1);
+                ((c3 * vt + c2) * vt + c1) * vt + x0
+            } else {
+                x0 + (x1 - x0) * vt
+            }
+        };
+        let a = interp(a0, a1, a2, a3);
+        let s = if MORPH {
+            let b = interp(b0, b1, b2, b3);
+            let m = f32x8::splat(m0) + vdm * (STEPS + f32x8::splat(start as f32));
+            a + (b - a) * m
+        } else {
+            a
+        };
+        let (sl, sr) = ((s * vgl).to_array(), (s * vgr).to_array());
+        for k in 0..cnt {
+            tl[start + k] += sl[k];
+            tr[start + k] += sr[k];
+        }
+        start += cnt;
+    }
+    let nn = n as f64;
+    let pe = p + nn * inc + dinc * (nn * (nn - 1.0) * 0.5);
+    *phase = pe - (pe * INV_N).floor() * N;
+}
+
+/// Phase-modulated lane (scalar, Hermite, always morphing). `pm` in radians per sample.
+#[allow(clippy::too_many_arguments)]
+fn render_lane_pm(
+    fa: &Frame,
+    fb: &Frame,
+    phase: &mut f64,
+    inc: f64,
+    dinc: f64,
+    m0: f32,
+    dm: f32,
+    gl: f32,
+    gr: f32,
+    pm: &[f32],
+    tl: &mut [f32],
+    tr: &mut [f32],
+) {
+    const N: f64 = FRAME_SIZE as f64;
+    const RAD_TO_SAMPLES: f64 = FRAME_SIZE as f64 / std::f64::consts::TAU;
+    let mut p = *phase;
+    let mut inc = inc;
+    let mut m = m0;
+    for ((l, r), &pmv) in tl.iter_mut().zip(tr.iter_mut()).zip(pm) {
+        let pe = p + pmv as f64 * RAD_TO_SAMPLES;
+        let pe = pe - (pe / N).floor() * N;
+        let xi = pe as usize;
+        let t = (pe - xi as f64) as f32;
+        let i = xi & (FRAME_SIZE - 1);
+        let a = hermite(fa[i], fa[i + 1], fa[i + 2], fa[i + 3], t);
+        let b = hermite(fb[i], fb[i + 1], fb[i + 2], fb[i + 3], t);
+        let s = a + (b - a) * m;
+        m += dm;
+        *l += s * gl;
+        *r += s * gr;
+        p += inc;
+        inc += dinc;
+        p -= (p * (1.0 / N)).floor() * N;
+    }
+    *phase = p;
+}
+
+/// Per-block inputs shared by every unison lane.
+struct LaneParams<'a> {
+    fa: &'a Frame,
+    fb: &'a Frame,
+    base_inc: f64,
+    /// Per-sample change of `base_inc` (linear pitch ramp across the block).
+    dbase: f64,
+    m0: f32,
+    dm: f32,
+    hermite: bool,
+    morph: bool,
+    pm: Option<&'a [f32]>,
+}
+
+/// Add all lanes of `lanes` into `tl`/`tr`. The kernel is chosen once per block.
+fn render_lanes(lanes: &Lanes, phases: &mut [f64; MAX_UNISON], p: &LaneParams, tl: &mut [f32], tr: &mut [f32]) {
+    let (fa, fb, m0, dm) = (p.fa, p.fb, p.m0, p.dm);
+    let n = lanes.count;
+    for (((ph, ratio), gl), gr) in phases[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
+    {
+        let inc = p.base_inc * *ratio as f64;
+        let di = p.dbase * *ratio as f64;
+        let (gl, gr) = (*gl, *gr);
+        match (p.pm, p.hermite, p.morph) {
+            (Some(pm), _, _) => render_lane_pm(fa, fb, ph, inc, di, m0, dm, gl, gr, pm, tl, tr),
+            (None, true, true) => render_lane_simd::<true, true>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
+            (None, true, false) => render_lane_simd::<true, false>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
+            (None, false, true) => render_lane_simd::<false, true>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
+            (None, false, false) => render_lane_simd::<false, false>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
+        }
+    }
+}
+
+impl Engine for WavetableEngine {
+    fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
+        self.sample_rate = sample_rate;
+    }
+
+    fn note_on(&mut self, voice: usize, _note: u8, _velocity: f32, seed: u32) {
+        let Some(v) = self.voices.get_mut(voice) else { return };
+        // Lane 0 starts at phase 0 (defined attack); other lanes get random phases.
+        let mut rng = XorShift32::new(seed);
+        v.phase[0] = 0.0;
+        for p in v.phase.iter_mut().skip(1) {
+            *p = rng.next_unipolar() as f64 * FRAME_SIZE as f64;
+        }
+        v.count = 0;
+        v.level = NO_LEVEL;
+    }
+
+    fn note_off(&mut self, _voice: usize) {}
+
+    fn process(&mut self, voice: usize, out: [&mut [f32]; 2], mf: &ModFrame, pm: Option<&[f32]>) {
+        let [out_l, out_r] = out;
+        let n = out_l.len().min(out_r.len()).min(CONTROL_BLOCK);
+        if n == 0 || voice >= MAX_VOICES {
+            return;
+        }
+        self.lanes.update(mf.unison, mf.detune_cents, mf.width, mf.pan);
+        let lanes = &self.lanes;
+        let table = &*self.table;
+        let sr = self.sample_rate;
+        let f0 = mf.freq_hz[0].clamp(0.0, 0.45 * sr);
+        let f1 = mf.freq_hz[1].clamp(0.0, 0.45 * sr);
+
+        // Frame pair and morph ramp (relative to the pair chosen at block start).
+        let nf = table.num_frames();
+        let last = (nf - 1) as f32;
+        let fpos0 = mf.position[0].clamp(0.0, 1.0) * last;
+        let i0 = (fpos0 as usize).min(nf.saturating_sub(2));
+        let m0 = (fpos0 - i0 as f32).clamp(0.0, 1.0);
+        let m1 = (mf.position[1].clamp(0.0, 1.0) * last - i0 as f32).clamp(0.0, 1.0);
+        let v = &mut self.voices[voice];
+        let level = choose_level(f0.max(f1) * lanes.max_ratio, sr, v.level);
+        let fa = table.frame(level, i0);
+        let fb = table.frame(level, i0 + 1);
+        let dm = (m1 - m0) / n as f32;
+        let morph = nf > 1 && !(m0 == 0.0 && m1 == 0.0);
+
+        let mut tl = [0.0f32; CONTROL_BLOCK];
+        let mut tr = [0.0f32; CONTROL_BLOCK];
+        let (tl, tr) = (&mut tl[..n], &mut tr[..n]);
+        let to_inc = FRAME_SIZE as f64 / sr as f64;
+        let base_inc = f0 as f64 * to_inc;
+        let p = LaneParams {
+            fa,
+            fb,
+            base_inc,
+            dbase: (f1 as f64 * to_inc - base_inc) / n as f64,
+            m0,
+            dm,
+            hermite: mf.interp == InterpMode::Hermite,
+            morph,
+            pm: pm.map(|x| &x[..n.min(x.len())]),
+        };
+        let old_count = v.count as usize;
+        let old_level = v.level;
+        v.count = lanes.count as u8;
+        v.level = level as u8;
+        let count_changed = old_count != 0 && old_count != lanes.count;
+        let level_changed = old_level != NO_LEVEL && old_level as usize != level;
+        if count_changed || level_changed {
+            // Unison count or mipmap level changed: render the old setup and the new one from the
+            // same phases and crossfade over this block, so neither adding/removing lanes nor a
+            // band-limit switch during a pitch glide ever clicks.
+            let old_n = if count_changed { old_count as u8 } else { lanes.count as u8 };
+            let old = Lanes::with(old_n, mf.detune_cents, mf.width, mf.pan);
+            let ol_level = if level_changed { old_level as usize } else { level };
+            let po = LaneParams { fa: table.frame(ol_level, i0), fb: table.frame(ol_level, i0 + 1), ..p };
+            let saved = v.phase;
+            let mut ol = [0.0f32; CONTROL_BLOCK];
+            let mut or = [0.0f32; CONTROL_BLOCK];
+            let (ol, or) = (&mut ol[..n], &mut or[..n]);
+            render_lanes(&old, &mut v.phase, &po, ol, or);
+            v.phase = saved;
+            render_lanes(lanes, &mut v.phase, &p, tl, tr);
+            let step = 1.0 / n as f32;
+            let mut x = 0.0f32;
+            for ((l, r), (a, b)) in tl.iter_mut().zip(tr.iter_mut()).zip(ol.iter().zip(or.iter())) {
+                x += step;
+                *l = *a + (*l - *a) * x;
+                *r = *b + (*r - *b) * x;
+            }
+        } else {
+            render_lanes(lanes, &mut v.phase, &p, tl, tr);
+        }
+
+        // Output level ramp.
+        let g0 = mf.level[0];
+        let dg = (mf.level[1] - g0) / n as f32;
+        let mut g = g0;
+        for ((ol, or), (l, r)) in out_l[..n].iter_mut().zip(out_r[..n].iter_mut()).zip(tl.iter().zip(tr.iter())) {
+            *ol += l * g;
+            *or += r * g;
+            g += dg;
+        }
+    }
+
+    fn reset(&mut self) {
+        self.voices = [WtVoice::default(); MAX_VOICES];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use schachtel_dsp::wavetable::basic_shapes;
+
+    fn mf(freq: f32, pos: [f32; 2]) -> ModFrame {
+        ModFrame {
+            freq_hz: [freq, freq],
+            level: [1.0, 1.0],
+            pan: 0.0,
+            position: pos,
+            unison: 1,
+            detune_cents: 0.0,
+            width: 0.0,
+            interp: InterpMode::Hermite,
+        }
+    }
+
+    fn render(e: &mut WavetableEngine, m: &ModFrame, blocks: usize, pm: bool) -> Vec<f32> {
+        let mut outl = vec![];
+        let zeros = [0.0f32; CONTROL_BLOCK];
+        for _ in 0..blocks {
+            let mut l = [0.0f32; CONTROL_BLOCK];
+            let mut r = [0.0f32; CONTROL_BLOCK];
+            e.process(0, [&mut l, &mut r], m, if pm { Some(&zeros) } else { None });
+            outl.extend_from_slice(&l);
+        }
+        outl
+    }
+
+    #[test]
+    fn sine_frame_is_sine_at_pitch() {
+        let table = Arc::new(basic_shapes());
+        // Table-wide normalization makes the sine frame's amplitude slightly below 1.
+        let amp = table.frame(0, 0)[1 + FRAME_SIZE / 4];
+        let mut e = WavetableEngine::new(table);
+        e.prepare(48_000.0, 128);
+        e.note_on(0, 69, 1.0, 1);
+        let out = render(&mut e, &mf(440.0, [0.0, 0.0]), 100, false);
+        let gl = pan_gains(0.0).0 * amp;
+        for (i, v) in out.iter().enumerate() {
+            let s = (2.0 * std::f64::consts::PI * 440.0 * i as f64 / 48_000.0).sin() as f32 * gl;
+            assert!((v - s).abs() < 1e-3, "i={i} {v} vs {s}");
+        }
+    }
+
+    #[test]
+    fn simd_lane_matches_scalar_lane() {
+        let t = basic_shapes();
+        let (fa, fb) = (t.frame(2, 20), t.frame(2, 21));
+        for (inc, len) in [(17.3, 32usize), (901.7, 32), (0.37, 13), (250.0, 5)] {
+            let (mut p1, mut p2) = (100.25f64, 100.25f64);
+            let (mut l1, mut r1, mut l2, mut r2) = ([0.0f32; 32], [0.0f32; 32], [0.0f32; 32], [0.0f32; 32]);
+            for block in 0..50 {
+                // Alternate constant pitch and a pitch ramp (dinc ≠ 0).
+                let dinc = if block % 2 == 0 { 0.0 } else { inc * 1e-3 };
+                let inc_b = inc * (1.0 + 1e-3 * (block / 2) as f64 * len as f64);
+                let (a, b) = (&mut l1[..len], &mut r1[..len]);
+                render_lane::<true, true>(fa, fb, &mut p1, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
+                let (a, b) = (&mut l2[..len], &mut r2[..len]);
+                render_lane_simd::<true, true>(fa, fb, &mut p2, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
+            }
+            assert!((p1 - p2).abs() < 1e-6, "phase drift {p1} {p2}");
+            for i in 0..len {
+                assert!((l1[i] - l2[i]).abs() < 1e-3 && (r1[i] - r2[i]).abs() < 1e-3, "inc {inc} i {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn zero_pm_matches_fast_path() {
+        let t = Arc::new(basic_shapes());
+        let mut a = WavetableEngine::new(t.clone());
+        let mut b = WavetableEngine::new(t);
+        a.note_on(0, 60, 1.0, 1);
+        b.note_on(0, 60, 1.0, 1);
+        let m = mf(261.6, [0.3, 0.3]);
+        let x = render(&mut a, &m, 50, false);
+        let y = render(&mut b, &m, 50, true);
+        for (p, q) in x.iter().zip(&y) {
+            assert!((p - q).abs() < 1e-5);
+        }
+    }
+}

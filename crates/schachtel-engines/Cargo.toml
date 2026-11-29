@@ -1,0 +1,14 @@
+[package]
+name = "schachtel-engines"
+description = "Oscillator engines, voice allocator and MIDI parser for schachtel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+schachtel-dsp.workspace = true
+wide.workspace = true
+
+[dev-dependencies]
+approx.workspace = true

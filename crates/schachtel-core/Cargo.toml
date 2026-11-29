@@ -1,0 +1,25 @@
+[package]
+name = "schachtel-core"
+description = "Host-agnostic schachtel synth: Synth API, parameter registry, Patch / .schachtel presets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+schachtel-dsp.workspace = true
+schachtel-engines.workspace = true
+realfft.workspace = true
+rtrb.workspace = true
+hound.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+assert_no_alloc.workspace = true
+approx.workspace = true
+
+[[bench]]
+name = "budgets"
+harness = false

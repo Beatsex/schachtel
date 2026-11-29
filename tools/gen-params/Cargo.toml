@@ -1,0 +1,10 @@
+[package]
+name = "gen-params"
+description = "Generates host parameter declarations from the schachtel-core registry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+schachtel-core.workspace = true

@@ -1,0 +1,76 @@
+//! Real-time rule check: the whole process path (note on/off, stealing, CC, bend, parameter
+//! changes, table installation, every source on with unison) must not allocate.
+//! `assert_no_alloc` aborts the test binary on any allocation on this thread.
+
+use assert_no_alloc::{assert_no_alloc, AllocDisabler};
+use schachtel_core::{Pid, Synth, TableRef};
+
+#[cfg(debug_assertions)]
+#[global_allocator]
+static A: AllocDisabler = AllocDisabler;
+
+#[test]
+fn process_path_does_not_allocate() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 256);
+    for (p, v) in [
+        (Pid::Osc2On, 1.0),
+        (Pid::Osc3On, 1.0),
+        (Pid::Osc1Unison, 7.0),
+        (Pid::Osc2Unison, 16.0),
+        (Pid::SubOn, 1.0),
+        (Pid::NoiseOn, 1.0),
+        (Pid::NoiseColor, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    // A table load finishes on the worker thread; installing it happens inside process().
+    let dir = std::env::temp_dir().join(format!("schachtel-noalloc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("t.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..2048 {
+        w.write_sample(((i as f32 / 2048.0 * std::f32::consts::TAU).sin() * 20_000.0) as i16).unwrap();
+    }
+    w.finalize().unwrap();
+    s.table_loader().load_blocking(2, TableRef::File { path }).unwrap();
+
+    let mut l = vec![0.0f32; 256];
+    let mut r = vec![0.0f32; 256];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..400u32 {
+            if block % 10 == 0 {
+                // 20 notes over time → stealing.
+                let note = 30 + (block / 10) as u8 % 40;
+                s.queue_midi(block % 200, [0x90, note, 100]);
+            }
+            if block % 15 == 0 {
+                s.queue_midi(3, [0x80, 30 + (block / 15) as u8 % 40, 0]);
+            }
+            if block == 100 {
+                s.queue_midi(0, [0xB0, 64, 127]);
+                s.queue_midi(0, [0xE0, 0, 0x60]);
+            }
+            if block == 200 {
+                s.queue_midi(0, [0xB0, 64, 0]);
+                s.queue_midi(5, [0xB0, 123, 0]);
+            }
+            if block == 300 {
+                s.queue_midi(0, [0xB0, 120, 0]);
+            }
+            s.set_param(Pid::Osc1Pos, (block as f32 * 0.01).fract());
+            s.set_param(Pid::Quality, (block / 50 % 3) as f32);
+            s.process(&mut l, &mut r);
+            peak = peak.max(l.iter().fold(0.0, |m, v| m.max(v.abs())));
+        }
+    });
+    assert!(peak > 0.0);
+    assert_eq!(s.table(2).name(), "t");
+}

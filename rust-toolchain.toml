@@ -1,0 +1,4 @@
+# Pinned so local builds and CI lint/test with the same compiler and clippy.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
