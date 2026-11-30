@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Browser preview of the editor against the mock host: open this file directly (file://) or via
+     any static server. The plugin builds the same page as one string (crates/schachtel-plugin/src/page.rs). -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>schachtel editor (mock)</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="bundle.css">
+<link rel="stylesheet" href="editor.css">
+<style>html, body { width: 1100px; height: 700px; position: relative; }</style>
+</head>
+<body>
+<div id="body-slot"></div>
+<script>
+  // Same markup the plugin inlines; loaded synchronously so editor.js finds it.
+  var x = new XMLHttpRequest();
+  x.open('GET', 'body.html', false);
+  try { x.send(); document.getElementById('body-slot').outerHTML = x.responseText; } catch (e) { document.body.textContent = 'Serve ui/editor over http to preview (file:// blocks body.html).'; }
+</script>
+<script src="mock-params.js"></script>
+<script src="mock.js"></script>
+<script src="bundle.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

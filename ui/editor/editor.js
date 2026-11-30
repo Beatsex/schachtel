@@ -1,0 +1,231 @@
+// schachtel editor: binds the design system's controls (bundle.js) to host parameters.
+// The page talks to its host only through two calls (the bridge):
+//   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} (normalized,
+//                gestures so hosts record automation and undo) · {t:"text", id, text} (typed value) ·
+//                {t:"theme", name}
+//   host → page  window.schachtel.receive(msg): {t:"params", list, theme} · {t:"param", id, v, text} ·
+//                {t:"viz", pts} · {t:"meters", voices, cpu}
+// The plugin (editor.rs) and the browser mock (mock.js) implement the host side.
+(function () {
+  'use strict';
+  var params = {};      // id → {id, name, short, info, v, def, steps, text, labels}
+  var controls = {};    // id → [element]
+  var active = null;    // id under an open gesture
+  var send = function (m) { if (window.ipc) window.ipc.postMessage(JSON.stringify(m)); };
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+
+  function step(p, v) {
+    if (!p.steps) return v;
+    return Math.round(v * p.steps) / p.steps;
+  }
+  function display(p) { return p.text; }
+
+  // ---- gestures -------------------------------------------------------------------------------
+  function begin(id) { if (active !== id) { if (active) end(active); active = id; send({ t: 'begin', id: id }); } }
+  function end(id) { if (active === id) { send({ t: 'end', id: id }); active = null; } }
+  function set(id, v) { var p = params[id]; if (!p) return; p.v = v; send({ t: 'set', id: id, v: v }); }
+  function oneShot(id, v) { begin(id); set(id, v); end(id); }
+
+  // ---- knobs ----------------------------------------------------------------------------------
+  function bindKnob(el, p) {
+    el.dataset.default = p.def;
+    el.title = p.info || p.name;
+    var dragging = false;
+    el.addEventListener('pointerdown', function (e) { if (e.target.closest('.val-edit')) return; dragging = true; begin(p.id); });
+    var stop = function () { if (dragging) { dragging = false; end(p.id); } };
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+    el.addEventListener('lostpointercapture', stop);
+    el.addEventListener('input', function () {
+      var v = +el.dataset.value;
+      if (dragging) set(p.id, v); else oneShot(p.id, v);
+    });
+    // Double-click the value to type one; double-click elsewhere resets (bundle.js).
+    // bundle.js captures the pointer on the knob, so the click is retargeted to the knob itself:
+    // find the value by position instead of by target.
+    el.addEventListener('dblclick', function (e) {
+      var val = $('.val', el), r = val.getBoundingClientRect();
+      if (e.clientY < r.top - 2 || e.clientY > r.bottom + 2) return;
+      e.stopPropagation();
+      editValue(el, val, p);
+    }, true);
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.target.closest('.val-edit')) { e.preventDefault(); editValue(el, $('.val', el), p); }
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); oneShot(p.id, p.def); render(p.id); }
+    });
+  }
+
+  function editValue(el, val, p) {
+    if ($('.val-edit', el)) return;
+    var inp = document.createElement('input');
+    inp.className = 'val-edit';
+    inp.value = p.text;
+    inp.setAttribute('aria-label', p.name + ' value');
+    val.hidden = true;
+    val.after(inp);
+    inp.focus(); inp.select();
+    var closed = false;
+    var done = function (commit) {
+      // remove() fires blur synchronously, which would close it a second time.
+      if (closed) return;
+      closed = true;
+      if (commit && inp.value.trim() !== '') send({ t: 'text', id: p.id, text: inp.value.trim() });
+      inp.remove(); val.hidden = false; el.focus();
+    };
+    inp.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Enter') done(true);
+      if (e.key === 'Escape') done(false);
+    });
+    inp.addEventListener('blur', function () { done(true); });
+    inp.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  }
+
+  // ---- toggles --------------------------------------------------------------------------------
+  function bindToggle(el, p) {
+    el.title = p.info || p.name;
+    el.addEventListener('click', function () { oneShot(p.id, p.v >= 0.5 ? 0 : 1); render(p.id); });
+  }
+
+  // ---- segmented choices ----------------------------------------------------------------------
+  function bindSeg(el, p) {
+    var labels = p.labels || [];
+    el.setAttribute('role', 'radiogroup');
+    if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', p.name);
+    el.title = p.info || p.name;
+    el.innerHTML = '';
+    labels.forEach(function (l, i) {
+      var b = document.createElement('button');
+      b.textContent = l;
+      b.setAttribute('aria-pressed', String(Math.round(p.v * p.steps) === i));
+      el.appendChild(b);
+    });
+    Schachtel.segmented(el);
+    el.addEventListener('change', function (e) {
+      if (!e.detail) return;
+      oneShot(p.id, e.detail.index / p.steps);
+    });
+  }
+
+  // ---- host → page ----------------------------------------------------------------------------
+  function render(id) {
+    var p = params[id];
+    (controls[id] || []).forEach(function (el) {
+      if (el.hasAttribute('data-knob')) {
+        if (active !== id) el.dataset.value = p.v;
+        el.dataset.display = display(p);
+        Schachtel.knob(el);
+      } else if (el.classList.contains('tog')) {
+        var on = p.v >= 0.5;
+        el.setAttribute('aria-pressed', String(on));
+        el.textContent = on ? (el.dataset.onText || 'On') : (el.dataset.offText || 'Off');
+      } else if (el.hasAttribute('data-seg')) {
+        var i = Math.round(p.v * p.steps);
+        var btns = $$('button', el);
+        if (btns[i] && btns[i].getAttribute('aria-pressed') !== 'true') {
+          btns.forEach(function (b, j) { b.setAttribute('aria-pressed', String(j === i)); });
+          var th = $('.seg-thumb', el);
+          if (th) { th.style.width = btns[i].offsetWidth + 'px'; th.style.transform = 'translateX(' + btns[i].offsetLeft + 'px)'; }
+        }
+      }
+    });
+    $$('[data-on="' + id + '"]').forEach(function (panel) { panel.classList.toggle('off', p.v < 0.5); });
+    if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
+  }
+
+  function drawEnv() {
+    var v = function (id) { return params[id] ? params[id].v : 0; };
+    // Normalized times are already skewed (perceptual), so they map straight to widths.
+    var a = 8 + v('amp_attack') * 72, d = 8 + v('amp_decay') * 72, r = 8 + v('amp_release') * 72;
+    var s = v('amp_sustain'), hold = 320 - a - d - r, y = function (l) { return (70 - l * 64).toFixed(1); };
+    var x1 = a, x2 = x1 + d, x3 = x2 + Math.max(hold, 20), x4 = Math.min(320, x3 + r);
+    $('#env-path').setAttribute('d', 'M0 70 L' + x1.toFixed(1) + ' 6 L' + x2.toFixed(1) + ' ' + y(s) + ' L' + x3.toFixed(1) + ' ' + y(s) + ' L' + x4.toFixed(1) + ' 70');
+  }
+
+  function drawScope(pts) {
+    var n = pts.length, d = '';
+    for (var i = 0; i < n; i++) {
+      var x = (i / (n - 1)) * 120, y = 16 - Math.max(-1, Math.min(1, pts[i])) * 14;
+      d += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+    $('#scope-path').setAttribute('d', d);
+  }
+
+  function setTheme(name, tell) {
+    name = name === 'vellum' ? 'vellum' : 'dark';
+    document.documentElement.dataset.theme = name;
+    var seg = $('#theme-seg');
+    $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeName === name)); });
+    if (tell) send({ t: 'theme', name: name });
+  }
+
+  var built = false;
+  function build(list) {
+    list.forEach(function (p) { params[p.id] = p; });
+    if (built) { list.forEach(function (p) { render(p.id); }); return; }
+    built = true;
+    $$('[data-param]').forEach(function (el) {
+      var p = params[el.dataset.param];
+      if (!p) { el.hidden = true; return; }
+      (controls[p.id] = controls[p.id] || []).push(el);
+      if (el.hasAttribute('data-knob')) { el.dataset.value = p.v; el.dataset.display = p.text; Schachtel.knob(el); bindKnob(el, p); }
+      else if (el.classList.contains('tog')) bindToggle(el, p);
+      else if (el.hasAttribute('data-seg')) bindSeg(el, p);
+    });
+    Object.keys(params).forEach(render);
+    drawEnv();
+  }
+
+  window.schachtel = {
+    receive: function (m) {
+      switch (m.t) {
+        case 'params': if (m.theme) setTheme(m.theme, false); build(m.list); break;
+        case 'param': {
+          var p = params[m.id];
+          if (!p) return;
+          if (active !== m.id) p.v = m.v;
+          p.text = m.text;
+          render(m.id);
+          break;
+        }
+        case 'viz': drawScope(m.pts); break;
+        case 'meters': {
+          $('#m-voices b').textContent = m.voices;
+          var cpu = $('#m-cpu');
+          $('b', cpu).textContent = m.cpu.toFixed(1);
+          cpu.classList.toggle('warn', m.cpu >= 70);
+          break;
+        }
+      }
+    },
+    // For tests and the mock: current state of one parameter.
+    param: function (id) { return params[id]; },
+  };
+
+  // ---- page chrome ----------------------------------------------------------------------------
+  function initChrome() {
+    Schachtel.init(document.querySelector('.top'));
+    Schachtel.init(document.querySelector('#settings'));
+    $('#tabs').addEventListener('change', function (e) {
+      var page = e.detail.button.dataset.page;
+      $$('.page').forEach(function (s) { s.hidden = s.dataset.page !== page; });
+    });
+    var btn = $('#settings-btn'), box = $('#settings');
+    btn.addEventListener('click', function () {
+      box.hidden = !box.hidden;
+      btn.setAttribute('aria-expanded', String(!box.hidden));
+      if (!box.hidden) Schachtel.init(box);
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (!box.hidden && !box.contains(e.target) && !btn.contains(e.target)) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    });
+    $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
+    // Hosts swallow some keys; keep Space/arrows inside the editor from scrolling anything.
+    window.addEventListener('keydown', function (e) { if (e.key === ' ' && e.target === document.body) e.preventDefault(); });
+  }
+
+  initChrome();
+  setTheme('dark', false);
+  send({ t: 'hello' });
+})();

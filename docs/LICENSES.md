@@ -14,6 +14,8 @@
 | rtrb | lock-free ring buffer | MIT / Apache-2.0 | |
 | hound | WAV I/O | Apache-2.0 | |
 | serde, serde_json | patch/state JSON | MIT / Apache-2.0 | |
+| wry 0.58 (+ its WebView2 / WKWebView bindings) | editor webview (macOS, Windows) | MIT / Apache-2.0 | |
+| Geist, Geist Mono (Vercel), Instrument Serif | editor fonts, embedded in the page (`ui/editor/fonts.css`) | SIL OFL 1.1 | License texts in `ui/editor/fonts/`; latin subset from the @fontsource packages (`scripts/gen_fonts_css.sh`). OFL allows embedding in software; the fonts are not sold on their own. |
 | criterion, approx, assert_no_alloc | dev only (benches/tests) | MIT / Apache-2.0, Apache-2.0, BSD-2-Clause | not shipped |
 
 Validation tools (not shipped): clap-validator (MIT), pluginval (GPLv3, run as an external program only).

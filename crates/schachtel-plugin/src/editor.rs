@@ -1,12 +1,13 @@
-//! Web editor in the plugin window (U0 spike): a wry webview inside a baseview child window,
-//! macOS and Windows only (wry can't embed into a host window on Linux without GTK; the host's
-//! generic parameter view is used there).
+//! Web editor in the plugin window: the ui/editor page (see `page.rs`) in a wry webview inside a
+//! baseview child window, macOS and Windows only (wry can't embed into a host window on Linux
+//! without GTK; the host's generic parameter view is used there).
 //!
 //! The page talks to the plugin only through JSON messages:
 //! - page → plugin (`window.ipc.postMessage`): `{t:"hello"}`, `{t:"begin"|"set"|"end", id, v}`
-//!   (host parameter gestures, normalized values), `{t:"ping", n, at}`;
-//! - plugin → page (`window.schachtel.receive`): `{t:"params", list}`, `{t:"param", id, v, text}`,
-//!   `{t:"viz", pts}`, `{t:"pong", n, at}`.
+//!   (host parameter gestures, normalized values), `{t:"text", id, text}` (a typed value, set as
+//!   one gesture), `{t:"theme", name}`, `{t:"ping", n, at}`;
+//! - plugin → page (`window.schachtel.receive`): `{t:"params", list, theme}`,
+//!   `{t:"param", id, v, text}`, `{t:"viz", pts}`, `{t:"meters", voices, cpu}`, `{t:"pong", n, at}`.
 //!
 //! The editor never touches the audio thread: host parameter changes are flagged with atomics
 //! (that callback may come from any thread), the viz tap is lock-free, and everything is sent to
@@ -26,12 +27,11 @@ use nih_plug::prelude::*;
 use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
 
+use crate::page::{self, PAGE};
 use crate::viz::{VizTap, VIZ_POINTS};
 
 /// Logical editor size.
-const SIZE: (u32, u32) = (640, 420);
-/// The spike page, built into the plugin.
-const PAGE: &str = include_str!("../../../ui/spike/index.html");
+const SIZE: (u32, u32) = (1100, 700);
 
 /// State shared between the editor object (any thread) and the open window (GUI thread).
 struct Shared {
@@ -44,6 +44,10 @@ struct Shared {
     all_dirty: AtomicBool,
     /// Scale factor from the host (Windows; macOS scales natively), as f32 bits.
     scale: AtomicU32,
+    /// Registry index of each host parameter (same order as `ids`).
+    registry: Vec<Option<usize>>,
+    /// Vellum theme chosen (kept while the plugin instance lives).
+    vellum: AtomicBool,
 }
 
 /// The plugin's [`Editor`].
@@ -59,8 +63,16 @@ impl WebEditor {
         let ids: Vec<String> = params.param_map().into_iter().map(|(id, _, _)| id).collect();
         let index = ids.iter().enumerate().map(|(i, id)| (id.clone(), i)).collect();
         let dirty = ids.iter().map(|_| AtomicBool::new(false)).collect();
-        let shared =
-            Shared { ids, index, dirty, all_dirty: AtomicBool::new(false), scale: AtomicU32::new(1.0f32.to_bits()) };
+        let registry = ids.iter().map(|id| page::index_of(id)).collect();
+        let shared = Shared {
+            ids,
+            index,
+            dirty,
+            all_dirty: AtomicBool::new(false),
+            scale: AtomicU32::new(1.0f32.to_bits()),
+            registry,
+            vellum: AtomicBool::new(false),
+        };
         Self { params, viz, shared: Arc::new(shared) }
     }
 }
@@ -77,7 +89,7 @@ unsafe impl Send for EditorHandle {}
 
 impl Drop for EditorHandle {
     fn drop(&mut self) {
-        self.viz.enabled.store(false, Ordering::Relaxed);
+        self.viz.close();
         self.window.close();
     }
 }
@@ -159,6 +171,11 @@ impl WindowHandler for Handler {
             let pts: Vec<f32> = pts.iter().map(|x| (x * 1000.0).round() / 1000.0).collect();
             self.send(&json!({"t": "viz", "pts": pts}));
         }
+        // Voice and CPU readouts at ~10 Hz.
+        if self.frame.is_multiple_of(6) {
+            let (voices, cpu) = self.viz.meters();
+            self.send(&json!({"t": "meters", "voices": voices, "cpu": (cpu * 10.0).round() / 10.0}));
+        }
     }
 
     fn on_event(&mut self, _window: &mut Window, _event: Event) -> EventStatus {
@@ -182,7 +199,7 @@ impl Editor for WebEditor {
             },
             gl_config: None,
         };
-        viz.enabled.store(true, Ordering::Relaxed);
+        viz.open();
         let viz_w = viz.clone();
         let window = Window::open_parented(&parent, options, move |window: &mut Window| {
             let outbox: Rc<RefCell<VecDeque<Value>>> = Rc::default();
@@ -195,17 +212,40 @@ impl Editor for WebEditor {
                         Some("hello") => {
                             let list: Vec<Value> = ptrs
                                 .iter()
-                                .zip(&shared.ids)
-                                .map(|(p, id)| {
+                                .zip(&shared.registry)
+                                .filter_map(|(p, r)| {
                                     // SAFETY: pointers into the plugin's Params, alive while the editor is.
-                                    let (name, v, text) = unsafe {
+                                    let (v, text) = unsafe {
                                         let v = p.unmodulated_normalized_value();
-                                        (p.name().to_string(), v, p.normalized_value_to_string(v, true))
+                                        (v, p.normalized_value_to_string(v, true))
                                     };
-                                    json!({"id": id, "name": name, "v": v, "text": text})
+                                    r.map(|i| page::param_meta(i, v, &text))
                                 })
                                 .collect();
-                            outbox.borrow_mut().push_back(json!({"t": "params", "list": list}));
+                            let theme = if shared.vellum.load(Ordering::Relaxed) { "vellum" } else { "dark" };
+                            outbox.borrow_mut().push_back(json!({"t": "params", "list": list, "theme": theme}));
+                        }
+                        Some("theme") => shared.vellum.store(msg["name"] == "vellum", Ordering::Relaxed),
+                        // A typed value: parsed by the registry, applied as one host gesture.
+                        Some("text") => {
+                            let id = msg["id"].as_str().and_then(|id| shared.index.get(id));
+                            let i = id.and_then(|&i| shared.registry[i].map(|r| (i, r)));
+                            let v = i.and_then(|(_, r)| page::parse_text(r, msg["text"].as_str().unwrap_or("")));
+                            match (i, v) {
+                                (Some((i, _)), Some(v)) => {
+                                    let p = ptrs[i];
+                                    // SAFETY: `p` points into the plugin's Params, alive while the
+                                    // editor is; the context belongs to this plugin instance.
+                                    unsafe {
+                                        context.raw_begin_set_parameter(p);
+                                        context.raw_set_parameter_normalized(p, v);
+                                        context.raw_end_set_parameter(p);
+                                    }
+                                }
+                                // Unparsable text: resend the current value so the page shows it again.
+                                (Some((i, _)), None) => shared.dirty[i].store(true, Ordering::Release),
+                                _ => {}
+                            }
                         }
                         Some("ping") => {
                             outbox.borrow_mut().push_back(json!({"t": "pong", "n": msg["n"], "at": msg["at"]}))
@@ -237,7 +277,7 @@ impl Editor for WebEditor {
                 wry::WebViewBuilder::new()
                     .with_html(PAGE)
                     .with_ipc_handler(ipc)
-                    .with_background_color((30, 30, 30, 255))
+                    .with_background_color((10, 10, 10, 255))
                     .with_devtools(cfg!(debug_assertions))
                     .with_bounds(wry::Rect {
                         position: wry::dpi::LogicalPosition::new(0, 0).into(),

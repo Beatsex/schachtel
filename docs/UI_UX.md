@@ -196,8 +196,25 @@ Strip + Editor prototype (private, owner only): https://claude.ai/artifact/Hgwr1
 - **Editor tech (plugin + standalone): own thin integration of `wry` (Tauri's webview library, Apache-2.0/MIT, ≥ 0.57.3 for the Windows fix for DLLs the host unloads and reloads) inside a `baseview` child window** — not the `nih-plug-webview` crates (original unmaintained since Jan 2025, fork with an old wry and a single maintainer). Code: `crates/schachtel-plugin/src/editor.rs` (~250 lines).
 - **Platforms: macOS + Windows first.** wry needs GTK to embed on Linux; there the plugin shows the host's generic parameter view for now. The Linux standalone app can get the editor in its own window later.
 
-### 10b. U0 plugin spike (built, waiting for the DAW test)
-What exists: the CLAP (and VST3/AU via clap-wrapper) opens a 640 × 420 webview with `ui/spike/index.html`: five sliders (Master Gain, Osc 1 Position, Osc 1 Unison, FM Osc2 > Osc1, Amp Release), an output scope and a round-trip meter.
+- **Design system:** the user's "schachtel" design system (Dark + Vellum themes, liquid-glass material, knob/slider/segmented controls; private claude.ai artifact) is the visual source. Its `tokens.css`, `bundle.css` and `bundle.js` are copied unchanged into `ui/editor/`; when the design system changes, copy them again.
+- **No build step for the editor (for now):** the design system's controls are plain JS without dependencies, so the editor is plain HTML/CSS/JS (`ui/editor/`) that the plugin inlines as one string at compile time (`crates/schachtel-plugin/src/page.rs`). This replaces the earlier plan of TypeScript + Vite + Svelte in `ui/`; revisit when the editor grows (mod matrix, LFO drawing) — the bridge messages stay the same either way.
+
+### 10c. P3 editor, first version (built, waiting for the DAW test)
+The plugin window (1100 × 700) shows the real editor, built on the design system: header (wordmark, page tabs, VOICES / CPU readouts, output scope, settings with the theme switch), three pages and the amp-envelope bar.
+- **Oscillators:** Osc 1–3 (on/off, level, pan, octave, semi, fine; wavetable position, unison, detune, width), Sub (shape, octave, level, pan), Noise (color, stereo, tone, level, pan).
+- **FM:** the 5 × 3 modulation matrix (rows Osc 1–3, Sub, Noise modulate columns Osc 1–3; the diagonal is feedback), PM/FM/AM mode per carrier, hard sync for Osc 2/3.
+- **Global:** gain, quality, bend range; MPE on/off, zone, member bend range; expression amounts (slide, pressure + curve, lift).
+- **Every parameter has a control** (a test fails if one is missing or a control names an unknown ID). Only features that work are shown: no filter, FX or LFO tabs until those exist.
+- **Controls:** drag vertically (Shift = fine), arrow keys 1 % (Shift 5 %), PageUp/Down 10 %, double-click resets, double-click the value (or Enter) to type one (`-6 dB`, `250 ms`, `R20`; parsed by the registry), Delete resets. Every edit is a host gesture (begin/set/end), so automation recording and host undo work; host changes flow back into the page.
+- **Themes:** Dark (default) and Vellum, switched in Settings; the choice lasts while the plugin instance lives (not yet saved with the project).
+- **Meters:** voices and audio-thread load of this instance (time spent in `process` ÷ block duration, smoothed), measured only while the editor is open.
+- **Fonts** are embedded (Geist, Geist Mono, Instrument Serif; OFL), so the page loads nothing from the network.
+- **Browser preview:** serve `ui/editor/` (e.g. `python3 -m http.server -d ui/editor`) and open `dev.html` — a mock host (`mock.js`, parameter list generated from the registry) stands in for the plugin. `node ui/editor/e2e.mjs [shots-dir]` runs the Playwright checks (gestures, toggles, segmented choices, typed values, host → page updates, theme switch, no console errors) and can save screenshots.
+
+**Test checklist (user):** the U0 list below applies unchanged (open/close, automation, undo, save/reload, two instances, keyboard/Esc in Live, CPU editor open vs. closed, WebView2 on Windows), plus: knobs feel right (speed, Shift fine), typing a value works and isn't swallowed by host shortcuts, the Vellum theme reads well, nothing is cut off at your display scaling.
+
+### 10b. U0 plugin spike (superseded by 10c; checklist still applies)
+What existed: the CLAP (and VST3/AU via clap-wrapper) opened a 640 × 420 webview with a spike page (removed with 10c): five sliders (Master Gain, Osc 1 Position, Osc 1 Unison, FM Osc2 > Osc1, Amp Release), an output scope and a round-trip meter.
 - **Parameters:** slider → `begin/set/end` gesture → host (automation recording, host undo) → audio; host changes (automation, undo, preset) come back through atomic dirty flags and are sent on the GUI thread's next frame (~60 Hz).
 - **Viz:** the audio thread writes 128 points into atomics only while the editor is open; the page gets them at ≤ 30 Hz. Closed editor: one relaxed atomic load per block.
 - **Latency meter:** the page pings the plugin every 0.5 s and shows the median/max round trip UI → plugin → UI (bounded by one GUI frame, ~16 ms).

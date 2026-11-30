@@ -1,0 +1,195 @@
+<div class="sg-stage app" id="app">
+  <span class="sg-blob is-graphite blob-a" aria-hidden="true"></span>
+  <span class="sg-blob is-concrete blob-b" aria-hidden="true"></span>
+
+  <header class="top">
+    <span class="wordmark">schachtel</span>
+    <div class="sg-seg is-flat tabs" id="tabs" data-seg role="tablist" aria-label="Editor pages">
+      <button aria-pressed="true" data-page="osc">Oscillators</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="global">Global</button>
+    </div>
+    <span class="grow"></span>
+    <span class="meter" id="m-voices" title="Sounding voices of 16">VOICES <b>0</b> / 16</span>
+    <span class="meter" id="m-cpu" title="Audio thread load of this instance">CPU <b>0.0</b> %</span>
+    <svg class="scope" viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label="Output waveform"><path id="scope-path" d="M0 16 L120 16"/></svg>
+    <button class="ib" id="settings-btn" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="2.2"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M2.8 11.2l1.4-1.4M9.8 4.2l1.4-1.4"/></svg></button>
+  </header>
+
+  <div class="sg-glass is-strong settings" id="settings" hidden role="dialog" aria-label="Settings">
+    <div class="title">Settings</div>
+    <div class="field-row"><span class="section">Theme</span>
+      <div class="sg-seg is-flat" id="theme-seg" data-seg aria-label="Theme"><button aria-pressed="true" data-theme-name="dark">Dark</button><button aria-pressed="false" data-theme-name="vellum">Vellum</button></div>
+    </div>
+  </div>
+
+  <main>
+    <!-- OSCILLATORS -->
+    <section class="page" data-page="osc">
+      <div class="row3">
+        <section class="panel" style="--sg-accent: var(--osc-1)" data-on="osc1_on" aria-label="Oscillator 1">
+          <h3>Osc 1<span class="grow"></span><button class="tog" data-param="osc1_on">On</button></h3>
+          <div class="knobs">
+            <div data-knob tabindex="0" data-param="osc1_level" data-label="Level"></div>
+            <div data-knob tabindex="0" data-param="osc1_pan" data-label="Pan"></div>
+            <div data-knob tabindex="0" data-param="osc1_oct" data-label="Octave"></div>
+            <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
+            <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+          </div>
+          <div class="sub-h">Wavetable</div>
+          <div class="knobs">
+            <div data-knob tabindex="0" data-param="osc1_pos" data-label="Pos"></div>
+            <div data-knob tabindex="0" data-param="osc1_unison" data-label="Unison"></div>
+            <div data-knob tabindex="0" data-param="osc1_detune" data-label="Detune"></div>
+            <div data-knob tabindex="0" data-param="osc1_width" data-label="Width"></div>
+          </div>
+        </section>
+        <section class="panel" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Oscillator 2">
+          <h3>Osc 2<span class="grow"></span><button class="tog" data-param="osc2_on">On</button></h3>
+          <div class="knobs">
+            <div data-knob tabindex="0" data-param="osc2_level" data-label="Level"></div>
+            <div data-knob tabindex="0" data-param="osc2_pan" data-label="Pan"></div>
+            <div data-knob tabindex="0" data-param="osc2_oct" data-label="Octave"></div>
+            <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
+            <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+          </div>
+          <div class="sub-h">Wavetable</div>
+          <div class="knobs">
+            <div data-knob tabindex="0" data-param="osc2_pos" data-label="Pos"></div>
+            <div data-knob tabindex="0" data-param="osc2_unison" data-label="Unison"></div>
+            <div data-knob tabindex="0" data-param="osc2_detune" data-label="Detune"></div>
+            <div data-knob tabindex="0" data-param="osc2_width" data-label="Width"></div>
+          </div>
+        </section>
+        <section class="panel" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Oscillator 3">
+          <h3>Osc 3<span class="grow"></span><button class="tog" data-param="osc3_on">On</button></h3>
+          <div class="knobs">
+            <div data-knob tabindex="0" data-param="osc3_level" data-label="Level"></div>
+            <div data-knob tabindex="0" data-param="osc3_pan" data-label="Pan"></div>
+            <div data-knob tabindex="0" data-param="osc3_oct" data-label="Octave"></div>
+            <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
+            <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+          </div>
+          <div class="sub-h">Wavetable</div>
+          <div class="knobs">
+            <div data-knob tabindex="0" data-param="osc3_pos" data-label="Pos"></div>
+            <div data-knob tabindex="0" data-param="osc3_unison" data-label="Unison"></div>
+            <div data-knob tabindex="0" data-param="osc3_detune" data-label="Detune"></div>
+            <div data-knob tabindex="0" data-param="osc3_width" data-label="Width"></div>
+          </div>
+        </section>
+      </div>
+      <div class="row2">
+        <section class="panel" style="--sg-accent: var(--sub)" data-on="sub_on" aria-label="Sub oscillator">
+          <h3>Sub<span class="grow"></span><button class="tog" data-param="sub_on">On</button></h3>
+          <div class="inline">
+            <label class="field"><span>Shape</span><div class="sg-seg is-flat" data-seg data-param="sub_shape"></div></label>
+            <label class="field"><span>Octave</span><div class="sg-seg is-flat" data-seg data-param="sub_oct"></div></label>
+            <div data-knob tabindex="0" data-param="sub_level" data-label="Level"></div>
+            <div data-knob tabindex="0" data-param="sub_pan" data-label="Pan"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="noise_on" aria-label="Noise">
+          <h3>Noise<span class="grow"></span><button class="tog" data-param="noise_stereo" data-on-text="Stereo" data-off-text="Mono">Stereo</button><button class="tog" data-param="noise_on">On</button></h3>
+          <div class="inline">
+            <label class="field"><span>Color</span><div class="sg-seg is-flat" data-seg data-param="noise_color"></div></label>
+            <div data-knob tabindex="0" data-param="noise_tone" data-label="Tone"></div>
+            <div data-knob tabindex="0" data-param="noise_level" data-label="Level"></div>
+            <div data-knob tabindex="0" data-param="noise_pan" data-label="Pan"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- FM -->
+    <section class="page" data-page="fm" hidden>
+      <section class="panel fm" aria-label="FM, PM and AM matrix">
+        <h3>Modulation matrix<span class="grow"></span><span class="hint body">Row modulates column · diagonal = feedback</span></h3>
+        <div class="matrix">
+          <span></span>
+          <span class="col-h" style="--sg-accent: var(--osc-1)">To Osc 1</span>
+          <span class="col-h" style="--sg-accent: var(--osc-2)">To Osc 2</span>
+          <span class="col-h" style="--sg-accent: var(--osc-3)">To Osc 3</span>
+
+          <span class="row-h">Osc 1</span>
+          <div class="cell fb" style="--sg-accent: var(--osc-1)"><div data-knob tabindex="0" data-param="fm_osc1_osc1" data-label="FB"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-2)"><div data-knob tabindex="0" data-param="fm_osc1_osc2" data-label="1 › 2"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-3)"><div data-knob tabindex="0" data-param="fm_osc1_osc3" data-label="1 › 3"></div></div>
+
+          <span class="row-h">Osc 2</span>
+          <div class="cell" style="--sg-accent: var(--osc-1)"><div data-knob tabindex="0" data-param="fm_osc2_osc1" data-label="2 › 1"></div></div>
+          <div class="cell fb" style="--sg-accent: var(--osc-2)"><div data-knob tabindex="0" data-param="fm_osc2_osc2" data-label="FB"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-3)"><div data-knob tabindex="0" data-param="fm_osc2_osc3" data-label="2 › 3"></div></div>
+
+          <span class="row-h">Osc 3</span>
+          <div class="cell" style="--sg-accent: var(--osc-1)"><div data-knob tabindex="0" data-param="fm_osc3_osc1" data-label="3 › 1"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-2)"><div data-knob tabindex="0" data-param="fm_osc3_osc2" data-label="3 › 2"></div></div>
+          <div class="cell fb" style="--sg-accent: var(--osc-3)"><div data-knob tabindex="0" data-param="fm_osc3_osc3" data-label="FB"></div></div>
+
+          <span class="row-h">Sub</span>
+          <div class="cell" style="--sg-accent: var(--osc-1)"><div data-knob tabindex="0" data-param="fm_sub_osc1" data-label="Sub › 1"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-2)"><div data-knob tabindex="0" data-param="fm_sub_osc2" data-label="Sub › 2"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-3)"><div data-knob tabindex="0" data-param="fm_sub_osc3" data-label="Sub › 3"></div></div>
+
+          <span class="row-h">Noise</span>
+          <div class="cell" style="--sg-accent: var(--osc-1)"><div data-knob tabindex="0" data-param="fm_noise_osc1" data-label="Nse › 1"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-2)"><div data-knob tabindex="0" data-param="fm_noise_osc2" data-label="Nse › 2"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-3)"><div data-knob tabindex="0" data-param="fm_noise_osc3" data-label="Nse › 3"></div></div>
+
+          <span class="row-h">Mode</span>
+          <div class="cell" style="--sg-accent: var(--osc-1)"><div class="sg-seg is-flat" data-seg data-param="osc1_fm_mode" aria-label="Osc 1 FM mode"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-2)"><div class="sg-seg is-flat" data-seg data-param="osc2_fm_mode" aria-label="Osc 2 FM mode"></div></div>
+          <div class="cell" style="--sg-accent: var(--osc-3)"><div class="sg-seg is-flat" data-seg data-param="osc3_fm_mode" aria-label="Osc 3 FM mode"></div></div>
+
+          <span class="row-h">Sync</span>
+          <span class="cell note body">Master</span>
+          <div class="cell" style="--sg-accent: var(--osc-2)"><button class="tog" data-param="osc2_sync" data-on-text="Sync" data-off-text="Sync">Sync</button></div>
+          <div class="cell" style="--sg-accent: var(--osc-3)"><button class="tog" data-param="osc3_sync" data-on-text="Sync" data-off-text="Sync">Sync</button></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- GLOBAL -->
+    <section class="page" data-page="global" hidden>
+      <div class="row-global">
+        <section class="panel" aria-label="Output">
+          <h3>Output</h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="gain" data-label="Gain"></div>
+            <label class="field"><span>Quality</span><div class="sg-seg is-flat" data-seg data-param="quality"></div></label>
+            <div data-knob tabindex="0" data-param="bend_range" data-label="Bend"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="mpe" aria-label="MPE">
+          <h3>MPE<span class="grow"></span><button class="tog" data-param="mpe">On</button></h3>
+          <div class="inline">
+            <label class="field"><span>Zone</span><div class="sg-seg is-flat" data-seg data-param="mpe_zone"></div></label>
+            <div data-knob tabindex="0" data-param="mpe_bend_range" data-label="MPE Bend"></div>
+          </div>
+        </section>
+        <section class="panel wide" aria-label="Expression">
+          <h3>Expression</h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="slide_amt" data-label="Slide"></div>
+            <div data-knob tabindex="0" data-param="pressure_amt" data-label="Pressure"></div>
+            <label class="field"><span>Pressure curve</span><div class="sg-seg is-flat" data-seg data-param="pressure_curve"></div></label>
+            <div data-knob tabindex="0" data-param="lift_amt" data-label="Lift"></div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <section class="modbar" aria-label="Amp envelope">
+    <div class="mtabs" role="tablist" aria-orientation="vertical"><button aria-pressed="true">Amp env</button></div>
+    <div class="mbody">
+      <svg class="curve" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="Amp envelope"><path id="env-path" d="M0 70 L320 70"/></svg>
+      <div class="knobs" style="--sg-accent: var(--osc-1)">
+        <div data-knob tabindex="0" data-param="amp_attack" data-label="Attack"></div>
+        <div data-knob tabindex="0" data-param="amp_decay" data-label="Decay"></div>
+        <div data-knob tabindex="0" data-param="amp_sustain" data-label="Sustain"></div>
+        <div data-knob tabindex="0" data-param="amp_release" data-label="Release"></div>
+        <div data-knob tabindex="0" data-param="amp_vel" data-label="Vel"></div>
+      </div>
+    </div>
+  </section>
+  <div class="sr-only" id="status" aria-live="polite"></div>
+</div>

@@ -1,0 +1,91 @@
+/* schachtel editor layout. Controls and glass come from bundle.css, values from tokens.css.
+   Panel, header, toggle, select and mod-bar rules follow the design system's Layout cards. */
+html, body { margin: 0; height: 100%; background: var(--ground-000); overflow: hidden; }
+body { color: var(--ink); font: 400 12px/16px var(--font-sans); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.app { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.blob-a { width: 520px; height: 520px; left: -260px; top: -300px; opacity: .55; filter: blur(60px); }
+.blob-b { width: 480px; height: 480px; right: -220px; bottom: -280px; opacity: .45; filter: blur(60px); }
+[data-theme="vellum"] .blob-a, [data-theme="vellum"] .blob-b { opacity: .9; filter: blur(40px); }
+main { flex: 1; min-height: 0; overflow: auto; }
+
+/* Header */
+.top { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; }
+.top .grow, h3 .grow { flex: 1; }
+.scope { width: 120px; height: 32px; border-radius: 8px; background: var(--ground-100); display: block; }
+.scope path { fill: none; stroke: var(--osc-1); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.meter { font: 500 12px/16px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.meter b { font-weight: 500; color: var(--ink); }
+.meter.warn b { color: var(--warn); }
+.meter.warn::before { content: "▲ "; color: var(--warn); }
+.ib { min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; transition: background 80ms ease-out; }
+.ib:hover, .ib[aria-expanded="true"] { background: var(--ground-200); color: var(--ink); }
+.ib svg { display: block; width: 14px; height: 14px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ib:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 10px; }
+
+.app > .settings { position: absolute; right: var(--space-4); top: 56px; z-index: 5; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: var(--space-3); min-width: 220px; }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+
+/* Pages */
+.page { display: flex; flex-direction: column; gap: var(--space-3); height: 100%; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); align-items: start; }
+.row2 { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; }
+.row2 .inline { flex-wrap: nowrap; }
+.row3 .knobs { flex-wrap: nowrap; justify-content: space-between; }
+.row3 .sg-knob { width: 62px; }
+.row-global { display: grid; grid-template-columns: auto auto 1fr; gap: var(--space-3); align-items: start; }
+
+/* Panels */
+.panel { padding: var(--space-3); border-radius: var(--radius-md); background: var(--ground-100); }
+.panel h3 { margin: 0 0 var(--space-2); display: flex; align-items: center; gap: var(--space-2); min-height: 24px; font: 600 12px/16px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--sg-accent, var(--ink-2)); }
+.panel h3 .hint { text-transform: none; letter-spacing: 0; color: var(--ink-3); font-weight: 400; }
+.knobs { display: flex; flex-wrap: wrap; gap: var(--space-1) 0; }
+.inline { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); }
+.sub-h { margin: var(--space-2) 0 var(--space-1); font: 500 10px/14px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.field { display: inline-flex; flex-direction: column; gap: 4px; }
+.field > span { font: 500 10px/14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.panel.off .knobs, .panel.off .sub-h, .panel.off .inline, .panel.off .field { opacity: .45; }
+
+/* Knobs in panels: a little narrower than the 76px card so five fit an oscillator panel. */
+.sg-knob { position: relative; width: 66px; }
+.sg-knob .lbl { font-size: 10px; letter-spacing: .04em; white-space: nowrap; max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+.sg-knob .val { cursor: text; white-space: nowrap; }
+.sg-knob .val-edit { width: 64px; font: 500 11px/14px var(--font-mono); text-align: center; color: var(--ink); background: var(--ground-200); border: 1px solid var(--ink-3); border-radius: 4px; padding: 0 2px; }
+
+/* Toggle pill (panel headings) */
+.tog { height: 24px; padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 0; font: 600 11px/24px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; background: var(--ground-200); color: var(--ink-3); cursor: pointer; }
+.tog[aria-pressed="true"] { background: var(--sg-accent, var(--ink)); color: var(--accent-ink); }
+.tog:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sg-seg button { min-width: 36px; }
+.panel .sg-seg button { padding: 0 6px; letter-spacing: .06em; }
+
+/* FM matrix */
+.fm .matrix { display: grid; grid-template-columns: 72px repeat(3, minmax(150px, 1fr)); gap: 2px var(--space-3); align-items: center; }
+.fm .col-h { font: 600 12px/16px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--sg-accent); text-align: center; padding-bottom: var(--space-1); }
+.fm .row-h { font: 500 10px/14px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.fm .cell { display: flex; justify-content: center; align-items: center; min-height: 32px; }
+/* Row and column headings name the route, so matrix knobs show only their value. */
+.fm .sg-knob .lbl { display: none; }
+.fm .sg-knob { width: 72px; }
+.fm .cell.fb { background: var(--ground-200); border-radius: var(--radius-sm); }
+.fm .cell.note { color: var(--ink-3); }
+
+/* Mod bar */
+.modbar { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--ground-100); }
+.modbar .mtabs { display: flex; flex-direction: column; gap: 2px; }
+.modbar .mtabs button { text-align: left; min-width: 104px; height: 26px; padding: 0 var(--space-2); border: 0; border-radius: 8px; background: transparent; color: var(--ink-3); font: 600 11px/26px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; }
+.modbar .mtabs button[aria-pressed="true"] { background: var(--ground-200); color: var(--ink); }
+.modbar .mbody { display: grid; grid-template-columns: minmax(160px, 320px) 1fr; gap: var(--space-3); align-items: center; }
+.curve { display: block; width: 100%; height: 72px; border-radius: 8px; background: var(--ground-000); margin: 0; }
+.curve path { fill: none; stroke: var(--osc-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* Vellum: structure is drawn with 1.5px ink rules, pressed states invert to an ink block. */
+[data-theme="vellum"] .panel, [data-theme="vellum"] .modbar, [data-theme="vellum"] .scope { box-shadow: 0 0 0 1.5px var(--line); }
+[data-theme="vellum"] .curve { background: var(--ground-200); }
+[data-theme="vellum"] .tog[aria-pressed="true"] { background: var(--ink); color: var(--accent-ink); }
+[data-theme="vellum"] .panel h3 { font-family: var(--font-mono); }
+
+@media (prefers-reduced-motion: reduce) { .ib { transition: none; } }

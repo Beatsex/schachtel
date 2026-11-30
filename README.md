@@ -46,10 +46,11 @@ Ready-built Windows/macOS/Linux files: GitHub → Actions → latest CI run → 
 **Ableton Live:** Settings → Plug-Ins → "Use VST3 Plug-In System Folders" on → Rescan. Then Browser →
 Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track.
 
-**Editor (first prototype, macOS + Windows):** opening the plugin window shows a small web editor
-with five sliders, an output scope and a latency meter — a test of the technique, not the real UI.
-Please run the checklist in `docs/UI_UX.md` §10b and report what works. On Linux the host's generic
-parameter view is used.
+**Editor (macOS + Windows):** the plugin window shows the schachtel editor — oscillators, sub, noise,
+the FM matrix, global/MPE settings and the amp envelope, in a Dark or Vellum theme (Settings, top
+right). Double-click a value to type one. Please run the checklist in `docs/UI_UX.md` §10c and report
+what works. On Linux the host's generic parameter view is used. Preview the editor in a browser:
+`python3 -m http.server -d ui/editor` → http://localhost:8000/dev.html.
 
 Standalone (no editor window yet; pick devices with flags, see `--help`):
 
