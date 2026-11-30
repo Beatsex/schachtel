@@ -394,3 +394,29 @@ fn hard_sync_is_band_limited() {
     let alias = schachtel_dsp::spectrum::alias_ratio_db(&x, f0, SR as f64);
     assert!(alias < -35.0, "alias {alias} dB");
 }
+
+#[test]
+fn hard_sync_toggling_and_heavy_use_stay_clean() {
+    // Osc 2 synced (unison 3, PM from noise on it, its level automated, bend glide), sync
+    // toggled on and off mid-note: no step larger than the synced waveform's own, no NaN.
+    let mut s = synth();
+    s.set_param(Pid::Osc1On, 0.0);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Sync, 1.0);
+    s.set_param(Pid::Osc2Semi, 7.3);
+    s.set_param(Pid::Osc2Unison, 3.0);
+    s.set_param(Pid::FmNoiseTo2, 0.02);
+    s.prepare(SR, BLOCK);
+    note_on(&mut s);
+    let steady = render(&mut s, 9600);
+    let typical = steady[4800..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    for (i, on) in [0.0, 1.0, 0.0, 1.0].into_iter().enumerate() {
+        s.set_param(Pid::Osc2Sync, on);
+        // Pitch glide up and back (bend), crossing mipmap levels, while toggling.
+        let v = if i % 2 == 0 { 0x3FFF } else { 0x2000 };
+        s.queue_midi(0, [0xE0, (v & 0x7F) as u8, (v >> 7) as u8]);
+        let x = render(&mut s, 2400);
+        let worst = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(worst < typical * 1.6, "sync {on}: step {worst} vs typical {typical}");
+    }
+}

@@ -105,6 +105,19 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same + hard sync Osc 2/3 (no FM)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Osc2Sync, 1.0);
+            s.set_param(Pid::Osc3Sync, 1.0);
+            s.set_param(Pid::Osc2Semi, 7.0);
+            s.set_param(Pid::Osc3Semi, 12.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 wt osc, unison 16",
         budget_pct: 15.0,
         setup: |s| {

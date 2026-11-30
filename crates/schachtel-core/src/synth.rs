@@ -657,7 +657,14 @@ impl Synth {
             sb.offset_semis = val(ids.oct) * 12.0 + val(ids.semi) + val(ids.fine) * 0.01;
         }
         // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
-        let sync = [false, val(Pid::Osc2Sync) >= 0.5 && slot[1].on, val(Pid::Osc3Sync) >= 0.5 && slot[2].on];
+        // An osc that only modulates (not heard) stays synced too, so its timbre doesn't change
+        // when its level reaches 0.
+        let used = |s: usize| FM_ROUTES.iter().any(|r| r.src == s && self.values[r.pid as usize] != 0.0);
+        let sync = [
+            false,
+            val(Pid::Osc2Sync) >= 0.5 && (slot[1].on || used(1)),
+            val(Pid::Osc3Sync) >= 0.5 && (slot[2].on || used(2)),
+        ];
         let sub_level = gated(ramp(Pid::SubLevel), on[SRC_SUB]);
         let sub_on = sub_level[0] > 0.0 || sub_level[1] > 0.0;
         let sub_shape = SubShape::from_index(val(Pid::SubShape) as u32);
@@ -763,9 +770,10 @@ impl Synth {
                 }
 
                 // Hard-sync master: Osc 1's fundamental (pitch ramp across the block).
+                // Clamped below Nyquist: extreme transposition + bend never wraps more than once.
                 let master = [
-                    note_to_hz(note + p0 + slot[0].offset_semis) as f64 / sr as f64,
-                    note_to_hz(note + p1 + slot[0].offset_semis) as f64 / sr as f64,
+                    (note_to_hz(note + p0 + slot[0].offset_semis) as f64 / sr as f64).min(0.45),
+                    (note_to_hz(note + p1 + slot[0].offset_semis) as f64 / sr as f64).min(0.45),
                 ];
 
                 // Fundamental of every modulator, for the band limit of the carriers (noise: none,
@@ -1190,7 +1198,7 @@ fn render_interleaved(
         let inc = ctx.master[0] + dmaster * j as f64;
         let next = d.sync_phase + inc;
         let wrap = if next >= 1.0 {
-            d.sync_phase = next - 1.0;
+            d.sync_phase = next - next.floor();
             ((1.0 - (next - inc)) / inc).clamp(0.0, 1.0) as f32
         } else {
             d.sync_phase = next;
@@ -1227,22 +1235,21 @@ fn render_interleaved(
             }
             last_off[s] = pm;
             let [mut l, mut r, mut m] = eng[s].step(st, pm as f32);
-            if sync[s] {
-                // Band-limited hard sync: 2-point PolyBLEP around the reset. The correction of
-                // the sample after the reset is applied when that sample renders.
-                let p = d.sync_pend[s];
-                l += p[0];
-                r += p[1];
-                m += p[2];
-                d.sync_pend[s] = [0.0; 3];
-                if wrap >= 0.0 {
-                    let jump = eng[s].sync_reset(st, wrap, pm as f32);
-                    let (before, after) = (0.5 * (1.0 - wrap) * (1.0 - wrap), -0.5 * wrap * wrap);
-                    l += jump[0] * before;
-                    r += jump[1] * before;
-                    m += jump[2] * before;
-                    d.sync_pend[s] = jump.map(|x| x * after);
-                }
+            // Band-limited hard sync: 2-point PolyBLEP around the reset. The correction of the
+            // sample after the reset is applied when that sample renders (also if sync was just
+            // switched off, so it never lingers).
+            let p = d.sync_pend[s];
+            l += p[0];
+            r += p[1];
+            m += p[2];
+            d.sync_pend[s] = [0.0; 3];
+            if sync[s] && wrap >= 0.0 {
+                let jump = eng[s].sync_reset(st, wrap, pm as f32);
+                let (before, after) = (0.5 * (1.0 - wrap) * (1.0 - wrap), -0.5 * wrap * wrap);
+                l += jump[0] * before;
+                r += jump[1] * before;
+                m += jump[2] * before;
+                d.sync_pend[s] = jump.map(|x| x * after);
             }
             if am[s] {
                 l *= gain;
