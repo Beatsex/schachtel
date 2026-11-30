@@ -31,6 +31,8 @@ pub const EVENT_CAPACITY: usize = 1024;
 const STEAL_FADE_S: f32 = 0.002;
 /// One-pole smoothing time of slide and pressure (7-bit controllers are steppy).
 const EXPR_SMOOTH_S: f32 = 0.008;
+/// MIDI "reset all controllers".
+const CC_RESET_ALL_CONTROLLERS: u8 = 121;
 /// Neutral release velocity (lift): no change of the release time.
 const LIFT_NEUTRAL: f32 = 0.5;
 /// Shortest note: a release arriving earlier is deferred so very short / same-sample notes sound.
@@ -477,21 +479,28 @@ impl Synth {
             }
             MidiMessage::NoteOff { channel, note, velocity } => {
                 if let Some(v) = self.voices.note_off(channel, note, self.sustain) {
-                    // Release velocity 0 means "not sent" (common in hosts): treat as neutral.
-                    self.dsp[v].lift = if velocity == 0 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
+                    // Release velocity 0 ("not sent", common in hosts) and 64 (the MIDI default, also
+                    // what a note-on with velocity 0 becomes) are neutral.
+                    self.dsp[v].lift =
+                        if velocity == 0 || velocity == 64 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
                     self.release_voice(v);
+                }
+                // Unless a newer note already owns the channel (its note-on came first).
+                let newer = self
+                    .voices
+                    .voices()
+                    .iter()
+                    .any(|v| v.state == VoiceState::Held && !v.sustained && v.channel == channel && v.note != note);
+                if !newer || !self.expr.is_per_note_channel(channel) {
+                    self.expr.note_off(channel, note);
                 }
             }
             MidiMessage::ControlChange { controller, value, .. } => match controller {
-                midi::CC_SUSTAIN => {
-                    let on = value >= 64;
-                    if self.sustain && !on {
-                        let rel = self.release_ctx();
-                        let dsp = &mut self.dsp;
-                        let slots = &mut self.slots;
-                        self.voices.sustain_off(|v| release(&mut dsp[v], slots, v, rel));
-                    }
-                    self.sustain = on;
+                midi::CC_SUSTAIN => self.set_sustain(value >= 64),
+                // Reset all controllers also lifts the sustain pedal.
+                CC_RESET_ALL_CONTROLLERS => {
+                    self.set_sustain(false);
+                    self.expr.handle(msg);
                 }
                 midi::CC_ALL_NOTES_OFF => {
                     let rel = self.release_ctx();
@@ -506,6 +515,16 @@ impl Synth {
             // Bend, pressure, poly pressure: per channel (MPE) or global (fallback).
             _ => self.expr.handle(msg),
         }
+    }
+
+    fn set_sustain(&mut self, on: bool) {
+        if self.sustain && !on {
+            let rel = self.release_ctx();
+            let dsp = &mut self.dsp;
+            let slots = &mut self.slots;
+            self.voices.sustain_off(|v| release(&mut dsp[v], slots, v, rel));
+        }
+        self.sustain = on;
     }
 
     fn start_voice(&mut self, v: usize, note: u8, velocity: f32) {
@@ -628,8 +647,14 @@ impl Synth {
             };
             let (vel0, vel1) = d.velocity.advance(n);
 
-            // Expression: pitch ramps linearly across the block; slide/pressure one-pole.
-            let ex = self.expr.voice(info.channel, info.note);
+            // Expression: pitch ramps linearly across the block; slide/pressure one-pole. A voice
+            // being stolen keeps its last values: its channel may already carry the next note's
+            // initial bend/slide/pressure, which must not sweep the fading note.
+            let ex = if stealing {
+                VoiceExpr { pitch: d.pitch, slide: d.slide, pressure: d.pressure }
+            } else {
+                self.expr.voice(info.channel, info.note)
+            };
             let (p0, p1) = (d.pitch, ex.pitch);
             d.pitch = p1;
             let s0 = d.slide;

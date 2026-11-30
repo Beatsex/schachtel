@@ -40,10 +40,11 @@ impl Default for WtVoice {
 fn choose_level(f: f32, sample_rate: f32, prev: u8) -> usize {
     let l = Wavetable::level_for(f, sample_rate);
     if prev != NO_LEVEL && l < prev as usize {
-        // Going richer (pitch fell): only if clearly below Nyquist; the previous, poorer level
-        // never aliases here.
+        // Going richer (pitch fell): only if clearly below Nyquist. Otherwise take the next poorer
+        // level, which never aliases here, but no poorer than the previous one: after a fall of
+        // several octaves in one block, staying on `prev` would keep a far too dark mipmap.
         if max_harmonic(l) as f32 * f > RICHER_MARGIN * 0.5 * sample_rate {
-            return prev as usize;
+            return (l + 1).min(prev as usize);
         }
     }
     l
@@ -179,10 +180,11 @@ fn render_lane<const HERMITE: bool, const MORPH: bool>(
 
 /// SIMD variant of [`render_lane`]: 8 consecutive samples per step in `f32x8` lanes. Phases are
 /// computed in f64 in closed form (`p + j·inc + dinc·j(j-1)/2`, the increment ramps linearly by
-/// `dinc` per sample for pitch glides), taps gathered scalar, interpolation/morph/pan in SIMD.
+/// `dinc` per sample for pitch glides; `RAMP = false` requires `dinc == 0`), taps gathered scalar,
+/// interpolation/morph/pan in SIMD.
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-fn render_lane_simd<const HERMITE: bool, const MORPH: bool>(
+fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
     fa: &Frame,
     fb: &Frame,
     phase: &mut f64,
@@ -210,7 +212,8 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool>(
         let (mut b0, mut b1, mut b2, mut b3) = ([0.0f32; 8], [0.0f32; 8], [0.0f32; 8], [0.0f32; 8]);
         for k in 0..8 {
             let j = (start + k) as f64;
-            let pk = p + j * inc + dinc * (j * (j - 1.0) * 0.5);
+            // The pitch-ramp term costs two multiplies per sample and lane: only when bending.
+            let pk = if RAMP { p + j * inc + dinc * (j * (j - 1.0) * 0.5) } else { p + j * inc };
             let pk = pk - (pk * INV_N).floor() * N;
             let xi = pk as usize;
             t[k] = (pk - xi as f64) as f32;
@@ -326,12 +329,21 @@ fn render_lanes(lanes: &Lanes, phases: &mut [f64; MAX_UNISON], p: &LaneParams, t
         let inc = p.base_inc * *ratio as f64;
         let di = p.dbase * *ratio as f64;
         let (gl, gr) = (*gl, *gr);
+        macro_rules! simd {
+            ($h:literal, $m:literal) => {
+                if p.dbase == 0.0 {
+                    render_lane_simd::<$h, $m, false>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr)
+                } else {
+                    render_lane_simd::<$h, $m, true>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr)
+                }
+            };
+        }
         match (p.pm, p.hermite, p.morph) {
             (Some(pm), _, _) => render_lane_pm(fa, fb, ph, inc, di, m0, dm, gl, gr, pm, tl, tr),
-            (None, true, true) => render_lane_simd::<true, true>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
-            (None, true, false) => render_lane_simd::<true, false>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
-            (None, false, true) => render_lane_simd::<false, true>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
-            (None, false, false) => render_lane_simd::<false, false>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr),
+            (None, true, true) => simd!(true, true),
+            (None, true, false) => simd!(true, false),
+            (None, false, true) => simd!(false, true),
+            (None, false, false) => simd!(false, false),
         }
     }
 }
@@ -368,19 +380,26 @@ impl Engine for WavetableEngine {
         let f0 = mf.freq_hz[0].clamp(0.0, 0.45 * sr);
         let f1 = mf.freq_hz[1].clamp(0.0, 0.45 * sr);
 
-        // Frame pair and morph ramp (relative to the pair chosen at block start).
+        // Frame pairs at block start (i0) and end (i1), each with its morph ramp. Within one pair
+        // the morph ramps exactly; when the position leaves the pair during the block (fast sweeps,
+        // slide), the block crossfades from the start pair to the end pair below, so the position
+        // is exact at both block edges and never stalls or jumps.
         let nf = table.num_frames();
         let last = (nf - 1) as f32;
         let fpos0 = mf.position[0].clamp(0.0, 1.0) * last;
+        let fpos1 = mf.position[1].clamp(0.0, 1.0) * last;
         let i0 = (fpos0 as usize).min(nf.saturating_sub(2));
-        let m0 = (fpos0 - i0 as f32).clamp(0.0, 1.0);
-        let m1 = (mf.position[1].clamp(0.0, 1.0) * last - i0 as f32).clamp(0.0, 1.0);
+        let i1 = (fpos1 as usize).min(nf.saturating_sub(2));
+        let morph_ramp = |i: usize| {
+            let m0 = (fpos0 - i as f32).clamp(0.0, 1.0);
+            let m1 = (fpos1 - i as f32).clamp(0.0, 1.0);
+            (m0, (m1 - m0) / n as f32, nf > 1 && !(m0 == 0.0 && m1 == 0.0))
+        };
+        let (m0, dm, morph) = morph_ramp(i1);
         let v = &mut self.voices[voice];
         let level = choose_level(f0.max(f1) * lanes.max_ratio, sr, v.level);
-        let fa = table.frame(level, i0);
-        let fb = table.frame(level, i0 + 1);
-        let dm = (m1 - m0) / n as f32;
-        let morph = nf > 1 && !(m0 == 0.0 && m1 == 0.0);
+        let fa = table.frame(level, i1);
+        let fb = table.frame(level, i1 + 1);
 
         let mut tl = [0.0f32; CONTROL_BLOCK];
         let mut tr = [0.0f32; CONTROL_BLOCK];
@@ -404,14 +423,24 @@ impl Engine for WavetableEngine {
         v.level = level as u8;
         let count_changed = old_count != 0 && old_count != lanes.count;
         let level_changed = old_level != NO_LEVEL && old_level as usize != level;
-        if count_changed || level_changed {
-            // Unison count or mipmap level changed: render the old setup and the new one from the
-            // same phases and crossfade over this block, so neither adding/removing lanes nor a
-            // band-limit switch during a pitch glide ever clicks.
-            let old_n = if count_changed { old_count as u8 } else { lanes.count as u8 };
-            let old = Lanes::with(old_n, mf.detune_cents, mf.width, mf.pan);
+        let pair_changed = i0 != i1;
+        if count_changed || level_changed || pair_changed {
+            // Unison count, mipmap level or frame pair changed: render the old setup (block-start
+            // pair) and the new one from the same phases and crossfade over this block, so neither
+            // adding/removing lanes, a band-limit switch during a pitch glide nor a fast position
+            // sweep ever clicks.
+            let old =
+                if count_changed { Lanes::with(old_count as u8, mf.detune_cents, mf.width, mf.pan) } else { *lanes };
             let ol_level = if level_changed { old_level as usize } else { level };
-            let po = LaneParams { fa: table.frame(ol_level, i0), fb: table.frame(ol_level, i0 + 1), ..p };
+            let (om0, odm, omorph) = morph_ramp(i0);
+            let po = LaneParams {
+                fa: table.frame(ol_level, i0),
+                fb: table.frame(ol_level, i0 + 1),
+                m0: om0,
+                dm: odm,
+                morph: omorph,
+                ..p
+            };
             let saved = v.phase;
             let mut ol = [0.0f32; CONTROL_BLOCK];
             let mut or = [0.0f32; CONTROL_BLOCK];
@@ -506,13 +535,70 @@ mod tests {
                 let (a, b) = (&mut l1[..len], &mut r1[..len]);
                 render_lane::<true, true>(fa, fb, &mut p1, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
                 let (a, b) = (&mut l2[..len], &mut r2[..len]);
-                render_lane_simd::<true, true>(fa, fb, &mut p2, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
+                render_lane_simd::<true, true, true>(fa, fb, &mut p2, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
             }
             assert!((p1 - p2).abs() < 1e-6, "phase drift {p1} {p2}");
             for i in 0..len {
                 assert!((l1[i] - l2[i]).abs() < 1e-3 && (r1[i] - r2[i]).abs() < 1e-3, "inc {inc} i {i}");
             }
         }
+    }
+
+    #[test]
+    fn mipmap_hysteresis_never_stays_far_too_dark() {
+        let sr = 48_000.0;
+        // Pitch fell from level 8 (≈ 5 kHz) to ≈ 46 Hz in one block, inside the hysteresis band of
+        // level 0 (top harmonic between 0.97·Nyquist and Nyquist): take level 1, not stay on 8.
+        let f = 0.985 * 0.5 * sr / max_harmonic(0) as f32;
+        assert_eq!(Wavetable::level_for(f, sr), 0);
+        assert_eq!(choose_level(f, sr, 8), 1);
+        // Small vibrato across the boundary still keeps the poorer level.
+        assert_eq!(choose_level(f, sr, 1), 1);
+        // Clearly below the band: go richer.
+        assert_eq!(choose_level(0.9 * f, sr, 8), 0);
+    }
+
+    #[test]
+    fn ramp_kernel_with_zero_ramp_matches_constant_kernel() {
+        let t = basic_shapes();
+        let (fa, fb) = (t.frame(1, 10), t.frame(1, 11));
+        let (mut p1, mut p2) = (3.5f64, 3.5f64);
+        let (mut l1, mut r1, mut l2, mut r2) = ([0.0f32; 32], [0.0f32; 32], [0.0f32; 32], [0.0f32; 32]);
+        for _ in 0..20 {
+            render_lane_simd::<true, true, false>(fa, fb, &mut p1, 37.1, 0.0, 0.1, 0.02, 0.6, 0.4, &mut l1, &mut r1);
+            render_lane_simd::<true, true, true>(fa, fb, &mut p2, 37.1, 0.0, 0.1, 0.02, 0.6, 0.4, &mut l2, &mut r2);
+        }
+        assert_eq!(p1, p2);
+        assert_eq!((l1, r1), (l2, r2));
+    }
+
+    #[test]
+    fn fast_position_sweep_follows_the_position_without_jumps() {
+        // Sweep the whole 64-frame table in 8 blocks (≈ 8 frames per block). Reference: the same
+        // sweep rendered one sample at a time at the exact position of each sample.
+        let table = Arc::new(basic_shapes());
+        let (mut a, mut b) = (WavetableEngine::new(table.clone()), WavetableEngine::new(table));
+        a.note_on(0, 40, 1.0, 1);
+        b.note_on(0, 40, 1.0, 1);
+        let f = 110.0;
+        let total = 8 * CONTROL_BLOCK;
+        let pos = |i: usize| i as f32 / total as f32;
+        let (mut blk, mut refx) = (vec![], vec![]);
+        for k in 0..8 {
+            let s0 = k * CONTROL_BLOCK;
+            let mut l = [0.0f32; CONTROL_BLOCK];
+            let mut r = [0.0f32; CONTROL_BLOCK];
+            a.process(0, [&mut l, &mut r], &mf(f, [pos(s0), pos(s0 + CONTROL_BLOCK)]), None);
+            blk.extend_from_slice(&l);
+            for i in s0..s0 + CONTROL_BLOCK {
+                let (mut l1, mut r1) = ([0.0f32; 1], [0.0f32; 1]);
+                b.process(0, [&mut l1, &mut r1], &mf(f, [pos(i), pos(i)]), None);
+                refx.push(l1[0]);
+            }
+        }
+        let err = blk.iter().zip(&refx).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        let peak = refx.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!(err < 0.02 * peak, "max error {err} vs peak {peak}");
     }
 
     #[test]
