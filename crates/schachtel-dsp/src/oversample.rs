@@ -1,6 +1,6 @@
 //! 2× decimation for oversampled voices: a polyphase halfband IIR made of two chains of
 //! first-order allpass sections, `H(z) = ½·(A0(z²) + z⁻¹·A1(z²))`. Passband flat to 0.21·fs,
-//! stopband ≥ 99 dB from 0.29·fs (fs = the oversampled rate); at 48 kHz output that is flat to
+//! stopband ≥ 95 dB from 0.29·fs (99 dB designed, f32 coefficients) (fs = the oversampled rate); at 48 kHz output that is flat to
 //! 20 kHz with aliases from up to 27.8 kHz suppressed. Group delay ≈ 1.8 output samples.
 
 /// Allpass coefficients, transition band 0.04·fs, 8 sections (even → path 0, odd → path 1).
@@ -44,6 +44,16 @@ impl Decimator2x {
         *self = Self::default();
     }
 
+    /// Start as if the input had been `v` forever (steady state: every section holds `v`), so a
+    /// voice that starts decimating mid-note doesn't fade in from zero and ring.
+    pub fn prime(&mut self, v: f32) {
+        for c in [&mut self.path0, &mut self.path1] {
+            c.x = [v; 4];
+            c.y = [v; 4];
+        }
+        self.odd = v;
+    }
+
     /// Decimate `input` (2·n samples at the oversampled rate) and add the n results to `out`.
     pub fn process_add(&mut self, input: &[f32], out: &mut [f32]) {
         const A0: [f32; 4] = [COEFS[0], COEFS[2], COEFS[4], COEFS[6]];
@@ -54,8 +64,11 @@ impl Decimator2x {
             self.odd = pair[1];
             *o += 0.5 * (a + b);
         }
-        self.path0.y = self.path0.y.map(crate::math::flush_tiny);
-        self.path1.y = self.path1.y.map(crate::math::flush_tiny);
+        for c in [&mut self.path0, &mut self.path1] {
+            c.x = c.x.map(crate::math::flush_tiny);
+            c.y = c.y.map(crate::math::flush_tiny);
+        }
+        self.odd = crate::math::flush_tiny(self.odd);
     }
 }
 

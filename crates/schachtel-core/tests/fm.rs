@@ -452,17 +452,23 @@ fn oversampling_suppresses_fm_aliasing() {
 #[test]
 fn entering_oversampling_mid_note_does_not_click() {
     // A nearly pure sine (tiny PM) on E6; Quality switches Eco → High mid-note, so the voice
-    // starts oversampling while its waveform stays the same. Without the one-block crossfade the
-    // decimator's ~2-sample delay would show as a step about twice the sine's own.
-    let mut s = synth();
-    s.set_param(Pid::Fm2To1, 0.02);
-    s.set_param(Pid::Quality, 0.0);
-    s.prepare(SR, BLOCK);
-    s.queue_midi(0, [0x90, 88, 100]);
-    let steady = render(&mut s, 9600);
-    let typical = steady[4800..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
-    s.set_param(Pid::Quality, 2.0);
-    let x = render(&mut s, 960);
-    let worst = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
-    assert!(worst < typical * 1.1, "step {worst} vs {typical}");
+    // starts oversampling while its waveform stays the same. Without the crossfade the
+    // decimator's ~2-sample delay would show as a step about twice the sine's own. Also when a
+    // MIDI event splits the control block right after the switch (a 1-sample block).
+    for split in [None, Some(1u32), Some(3)] {
+        let mut s = synth();
+        s.set_param(Pid::Fm2To1, 0.02);
+        s.set_param(Pid::Quality, 0.0);
+        s.prepare(SR, BLOCK);
+        s.queue_midi(0, [0x90, 88, 100]);
+        let steady = render(&mut s, 9600);
+        let typical = steady[4800..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        s.set_param(Pid::Quality, 2.0);
+        if let Some(at) = split {
+            s.queue_midi(at, [0xB0, 7, 100]); // volume CC: ignored, only splits the block
+        }
+        let x = render(&mut s, 960);
+        let worst = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(worst < typical * 1.1, "split {split:?}: step {worst} vs {typical}");
+    }
 }

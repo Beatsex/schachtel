@@ -208,8 +208,9 @@ pub struct Synth {
     sustain: bool,
     note_counter: u32,
     tilt_coef: f32,
-    /// One-pole coefficient of the self-feedback lowpass.
+    /// One-pole coefficient of the self-feedback lowpass (at 1× and at 2× the sample rate).
     fb_coef: f32,
+    fb_coef_2x: f32,
     fade_step: f32,
     min_gate: u32,
     /// Smoothed on/off gain per source (osc 1–3, sub, noise) so switching never clicks.
@@ -255,6 +256,7 @@ impl Synth {
             note_counter: 0,
             tilt_coef: Tilt::coef(48_000.0),
             fb_coef: 0.0,
+            fb_coef_2x: 0.0,
             fade_step: 1.0 / (STEAL_FADE_S * 48_000.0),
             min_gate: (MIN_GATE_S * 48_000.0) as u32,
             src_on: [LinearSmoother::new(0.0); 5],
@@ -275,6 +277,7 @@ impl Synth {
         }
         self.tilt_coef = Tilt::coef(self.sample_rate);
         self.fb_coef = 1.0 - (-TAU * FB_LOWPASS_HZ / self.sample_rate).exp();
+        self.fb_coef_2x = 1.0 - (-TAU * FB_LOWPASS_HZ / (2.0 * self.sample_rate)).exp();
         self.fade_step = 1.0 / (STEAL_FADE_S * self.sample_rate).max(1.0);
         self.min_gate = (MIN_GATE_S * self.sample_rate) as u32;
         self.expr_decay = (-1.0 / (EXPR_SMOOTH_S * self.sample_rate)).exp();
@@ -797,10 +800,14 @@ impl Synth {
                     sr,
                     sub_div,
                     fb_coef: self.fb_coef,
+                    fb_coef_2x: self.fb_coef_2x,
                     freq_scale: 1.0,
                     force_step: false,
                 };
-                let os = d.os || needs_oversampling(&fm, &slot, note, p0.max(p1), sub_div, sr, quality);
+                // Entering 2× mid-note needs a crossfade long enough to hide the decimator's
+                // delay: in a short block (split by a MIDI event) wait for the next one.
+                let want = d.os || needs_oversampling(&fm, &slot, note, p0.max(p1), sub_div, sr, quality);
+                let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
                 if os && !d.os && d.rendered {
                     // Entering 2× mid-note: render this block both ways from the same state and
                     // crossfade, so the decimator's delay doesn't click.
@@ -813,7 +820,7 @@ impl Synth {
                         e.wavetable_mut().set_voice_state(v, st);
                     }
                     let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, &mut bl[..len], &mut br[..len]);
+                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, &mut bl[..len], &mut br[..len], true);
                     let step = 1.0 / len as f32;
                     for (i, (l, r)) in vl.iter_mut().zip(vr.iter_mut()).enumerate() {
                         let x = (i + 1) as f32 * step;
@@ -821,9 +828,11 @@ impl Synth {
                         *r += ar[i] + (br[i] - ar[i]) * x;
                     }
                 } else if os {
-                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr);
+                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false);
                 } else {
                     render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr);
+                    // Sub / noise history for upsampling them should the voice enter 2×.
+                    d.os_ext = [mods[SRC_SUB][len - 1], mods[SRC_NOISE][len - 1]];
                 }
                 d.os = os;
                 d.rendered = true;
@@ -1074,8 +1083,9 @@ struct OscCtx<'a> {
     interp: InterpMode,
     sr: f32,
     sub_div: f32,
-    /// Self-feedback lowpass coefficient at the rate this block renders at.
+    /// Self-feedback lowpass coefficient at the rate this block renders at, and at 2×.
     fb_coef: f32,
+    fb_coef_2x: f32,
     /// 1, or 0.5 when rendering at twice the sample rate (all frequencies halved).
     freq_scale: f32,
     /// Render on the per-sample path even without upward routes / feedback / sync.
@@ -1096,6 +1106,8 @@ fn render_oscs(
     vr: &mut [f32],
 ) {
     let (fm, slot, sr, scale) = (c.fm, c.slot, c.sr, c.freq_scale);
+    // The block path doesn't scale carrier frequencies: 2× always renders per sample.
+    debug_assert!(c.force_step || scale == 1.0);
     // Hard-sync master: Osc 1's fundamental (pitch ramp across the block).
     // Clamped below Nyquist: extreme transposition + bend never wraps more than once.
     let master = [
@@ -1251,7 +1263,8 @@ fn render_oscs(
 }
 
 /// Render osc 1–3 of voice `v` at twice the sample rate (two halves of `len` oversampled
-/// samples on the per-sample path) and decimate into `vl`/`vr` (added).
+/// samples on the per-sample path) and decimate into `vl`/`vr` (added). `enter`: first 2×
+/// block of a voice that was already sounding (decimators start primed).
 #[allow(clippy::too_many_arguments)]
 fn render_oscs_2x(
     c: &OscCtx,
@@ -1262,10 +1275,16 @@ fn render_oscs_2x(
     len: usize,
     vl: &mut [f32],
     vr: &mut [f32],
+    enter: bool,
 ) {
-    // Sub and noise as modulators, upsampled (linear interpolation).
+    // Sub and noise as modulators, upsampled (linear interpolation; the odd samples land on
+    // the 1× samples, so they lag the direct path by half a 1× sample — harmless).
     let mut up = [[0.0f32; 2 * CONTROL_BLOCK]; 2];
     for (k, src) in [SRC_SUB, SRC_NOISE].into_iter().enumerate() {
+        if !c.fm.used[src] {
+            d.os_ext[k] = mods[src][len - 1];
+            continue;
+        }
         let mut prev = d.os_ext[k];
         for (pair, x) in up[k][..2 * len].chunks_exact_mut(2).zip(&mods[src][..len]) {
             pair[0] = 0.5 * (prev + x);
@@ -1285,7 +1304,7 @@ fn render_oscs_2x(
             pos_off: half(c.pos_off, h),
             freq_scale: 0.5 * c.freq_scale,
             force_step: true,
-            fb_coef: 1.0 - (-TAU * FB_LOWPASS_HZ * 0.5 * c.freq_scale / c.sr).exp(),
+            fb_coef: c.fb_coef_2x,
             ..*c
         };
         let mut m = [[0.0f32; CONTROL_BLOCK]; 5];
@@ -1294,6 +1313,10 @@ fn render_oscs_2x(
         m[SRC_NOISE][..len].copy_from_slice(&up[1][r.clone()]);
         let [ol, or] = &mut out;
         render_oscs(&hc, slots, v, d, &mut m, len, &mut ol[r.clone()], &mut or[r]);
+    }
+    if enter {
+        d.dec[0].prime(out[0][0]);
+        d.dec[1].prime(out[1][0]);
     }
     d.dec[0].process_add(&out[0][..2 * len], vl);
     d.dec[1].process_add(&out[1][..2 * len], vr);
