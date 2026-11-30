@@ -84,6 +84,18 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same + PM matrix, High (2x on all)",
+        budget_pct: 40.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fm3To1, 0.3);
+            s.set_param(Pid::Fm2To1, 0.3);
+            s.set_param(Pid::Quality, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same, per-sample path (3>1 + O1 FB)",
         budget_pct: 18.0,
         setup: |s| {

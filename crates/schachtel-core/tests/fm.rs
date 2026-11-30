@@ -420,3 +420,49 @@ fn hard_sync_toggling_and_heavy_use_stay_clean() {
         assert!(worst < typical * 1.6, "sync {on}: step {worst} vs typical {typical}");
     }
 }
+
+/// Alias ratio (dB) of Osc 1 (sine, note `note`) phase-modulated by Osc 2 at ratio 1 (silent)
+/// with `amount`, at `quality` (0 Eco, 1 Normal, 2 High).
+fn pm_alias_db(note: u8, amount: f32, quality: f32) -> f32 {
+    let mut s = synth();
+    s.set_param(Pid::Quality, quality);
+    s.set_param(Pid::Fm2To1, amount);
+    s.prepare(SR, BLOCK);
+    s.queue_midi(0, [0x90, note, 100]);
+    let x = render(&mut s, 9600 + (1 << 16));
+    let f0 = 440.0 * 2f64.powf((note as f64 - 69.0) / 12.0);
+    schachtel_dsp::spectrum::alias_ratio_db(&x[9600..], f0, SR as f64)
+}
+
+#[test]
+fn oversampling_suppresses_fm_aliasing() {
+    // PM index 5 on E7 (Carson bandwidth 0.39 fs): without oversampling (Eco) the sidebands fold
+    // back at about -56 dB; Normal and High oversample this voice.
+    let (eco, normal, high) = (pm_alias_db(100, 0.5, 0.0), pm_alias_db(100, 0.5, 1.0), pm_alias_db(100, 0.5, 2.0));
+    assert!(eco > -60.0, "test case should alias without oversampling: {eco}");
+    assert!(normal < -80.0 && high < -80.0, "eco {eco}, normal {normal}, high {high}");
+    // Below the Normal threshold (0.33 fs) there is no oversampling and no audible aliasing
+    // (Eco differs only by its linear interpolation).
+    for (note, amt) in [(48u8, 0.1f32), (96, 0.4), (84, 1.0)] {
+        let (e, n) = (pm_alias_db(note, amt, 0.0), pm_alias_db(note, amt, 1.0));
+        assert!(e < -80.0 && n < -80.0 && (e - n).abs() < 1.0, "note {note} amount {amt}: eco {e}, normal {n}");
+    }
+}
+
+#[test]
+fn entering_oversampling_mid_note_does_not_click() {
+    // A nearly pure sine (tiny PM) on E6; Quality switches Eco → High mid-note, so the voice
+    // starts oversampling while its waveform stays the same. Without the one-block crossfade the
+    // decimator's ~2-sample delay would show as a step about twice the sine's own.
+    let mut s = synth();
+    s.set_param(Pid::Fm2To1, 0.02);
+    s.set_param(Pid::Quality, 0.0);
+    s.prepare(SR, BLOCK);
+    s.queue_midi(0, [0x90, 88, 100]);
+    let steady = render(&mut s, 9600);
+    let typical = steady[4800..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    s.set_param(Pid::Quality, 2.0);
+    let x = render(&mut s, 960);
+    let worst = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    assert!(worst < typical * 1.1, "step {worst} vs {typical}");
+}

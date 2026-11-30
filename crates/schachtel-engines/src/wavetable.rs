@@ -15,8 +15,9 @@ use wide::f32x8;
 use crate::engine::{Engine, ModFrame};
 
 /// Per-voice oscillator state: one phase per unison lane, in table samples [0, FRAME_SIZE).
+/// Opaque outside this module (see [`WavetableEngine::voice_state`]).
 #[derive(Clone, Copy, Debug)]
-struct WtVoice {
+pub struct WtVoice {
     phase: [f64; MAX_UNISON],
     /// Unison count rendered last block (0 = none yet); a change crossfades old → new lanes.
     count: u8,
@@ -558,6 +559,17 @@ impl WavetableEngine {
         }
         let g = st.g0 + st.dg * jf;
         [l * g, r * g, m]
+    }
+
+    /// Snapshot of `voice`'s state, to render a block twice (e.g. a crossfade between two
+    /// rendering paths) and restore it in between.
+    pub fn voice_state(&self, voice: usize) -> WtVoice {
+        self.voices[voice.min(MAX_VOICES - 1)]
+    }
+
+    /// Restore a snapshot taken with [`voice_state`](Self::voice_state).
+    pub fn set_voice_state(&mut self, voice: usize, state: WtVoice) {
+        self.voices[voice.min(MAX_VOICES - 1)] = state;
     }
 
     /// Finish a stepped block: the voice keeps the phases of the new setup.

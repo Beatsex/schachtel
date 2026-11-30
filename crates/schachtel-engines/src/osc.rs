@@ -18,6 +18,13 @@ impl OscEngine {
             OscEngine::Wavetable(e) => e,
         }
     }
+
+    /// Read-only access to the wavetable engine (see [`wavetable_mut`](Self::wavetable_mut)).
+    pub fn wavetable_ref(&self) -> &WavetableEngine {
+        match self {
+            OscEngine::Wavetable(e) => e,
+        }
+    }
 }
 
 impl Engine for OscEngine {

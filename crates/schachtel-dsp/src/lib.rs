@@ -5,6 +5,7 @@ pub mod env;
 pub mod interp;
 pub mod math;
 pub mod noise;
+pub mod oversample;
 pub mod pan;
 pub mod rng;
 pub mod smooth;
