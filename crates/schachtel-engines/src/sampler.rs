@@ -1,0 +1,525 @@
+//! Sampler engine: plays a [`SampleData`] pitched by the note relative to a root note, from a start
+//! point, with an optional forward loop (equal-power crossfade at the seam) or ping-pong loop.
+//! Cubic Hermite (Normal/High) or linear (Eco) interpolation, f64 read position.
+//!
+//! Not band-limited: playing far above the root aliases like most samplers (sample mipmaps are a
+//! later option). Not an FM/PM carrier (it has no phase); its output can modulate other oscs.
+
+use std::sync::Arc;
+
+use schachtel_dsp::interp::{hermite, linear, InterpMode};
+use schachtel_dsp::pan::pan_gains;
+use schachtel_dsp::sample::SampleData;
+use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
+
+use crate::engine::{Engine, ModFrame};
+
+/// How a voice continues at the loop end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LoopMode {
+    /// Play to the end of the sample, then fall silent.
+    #[default]
+    Off,
+    /// Jump back to the loop start (crossfaded).
+    Forward,
+    /// Bounce between loop start and end.
+    PingPong,
+}
+
+/// Per-slot playback settings (control rate; changes apply from the next block).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SampleSettings {
+    /// MIDI note at which the sample plays at its original pitch (fractional = cents).
+    pub root: f32,
+    /// Start point, 0..1 of the sample length.
+    pub start: f32,
+    /// Loop behaviour.
+    pub loop_mode: LoopMode,
+    /// Loop start, 0..1 of the sample length.
+    pub loop_start: f32,
+    /// Loop end, 0..1 of the sample length (kept at least [`MIN_LOOP`] frames after the start).
+    pub loop_end: f32,
+    /// Forward-loop crossfade, 0..0.5 of the loop length (limited by the audio before the loop).
+    pub crossfade: f32,
+}
+
+impl Default for SampleSettings {
+    fn default() -> Self {
+        Self { root: 60.0, start: 0.0, loop_mode: LoopMode::Off, loop_start: 0.0, loop_end: 1.0, crossfade: 0.0 }
+    }
+}
+
+/// Shortest loop in frames (shorter loops would buzz at audio rate and make the crossfade moot).
+pub const MIN_LOOP: f64 = 16.0;
+/// Frames faded out at the end of an unlooped sample (no click if it doesn't end at zero).
+const END_FADE: f64 = 64.0;
+
+/// Loop/region geometry in frames, derived once per block from the settings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Region {
+    start: f64,
+    end: f64,
+    mode: LoopMode,
+    ls: f64,
+    le: f64,
+    xf: f64,
+}
+
+impl Region {
+    fn new(s: &SampleSettings, len: usize) -> Self {
+        let end = len as f64;
+        let frac = |x: f32| (x.clamp(0.0, 1.0) as f64) * end;
+        let mut mode = s.loop_mode;
+        let ls = frac(s.loop_start).min(end - MIN_LOOP).max(0.0);
+        let le = frac(s.loop_end).max(ls + MIN_LOOP).min(end);
+        if le - ls < MIN_LOOP {
+            mode = LoopMode::Off; // sample shorter than a loop
+        }
+        let xf = match mode {
+            LoopMode::Forward => (s.crossfade.clamp(0.0, 0.5) as f64 * (le - ls)).min(ls).floor(),
+            _ => 0.0,
+        };
+        let mut start = frac(s.start).min(end - 1.0).max(0.0);
+        if mode != LoopMode::Off && start >= le {
+            start = ls;
+        }
+        Self { start, end, mode, ls, le, xf }
+    }
+}
+
+/// One voice's playback state.
+#[derive(Clone, Copy, Debug, Default)]
+struct SVoice {
+    /// Read position in sample frames.
+    pos: f64,
+    /// Ping-pong direction: true = backwards.
+    back: bool,
+    /// Still producing sound.
+    active: bool,
+}
+
+/// Quarter sine for t in 0..1 (equal-power crossfade gains), max error ~1e-4, no `sin` per sample.
+#[inline(always)]
+fn qsin(t: f32) -> f32 {
+    let t2 = t * t;
+    t * (std::f32::consts::FRAC_PI_2 + t2 * (-0.645_964_1 + t2 * (0.079_692_6 - 0.004_681_8 * t2)))
+}
+
+#[inline(always)]
+fn read<const HERMITE: bool>(buf: &[f32], p: f64) -> f32 {
+    let i = p as usize;
+    let t = (p - i as f64) as f32;
+    if HERMITE {
+        hermite(buf[i], buf[i + 1], buf[i + 2], buf[i + 3], t)
+    } else {
+        linear(buf[i + 1], buf[i + 2], t)
+    }
+}
+
+/// Sampler for one osc slot (all voices).
+pub struct SamplerEngine {
+    sample: Arc<SampleData>,
+    settings: SampleSettings,
+    sample_rate: f32,
+    voices: [SVoice; MAX_VOICES],
+}
+
+impl SamplerEngine {
+    /// New engine playing `sample`.
+    pub fn new(sample: Arc<SampleData>) -> Self {
+        Self {
+            sample,
+            settings: SampleSettings::default(),
+            sample_rate: 48_000.0,
+            voices: [SVoice::default(); MAX_VOICES],
+        }
+    }
+
+    /// Current sample.
+    pub fn sample(&self) -> &Arc<SampleData> {
+        &self.sample
+    }
+
+    /// Swap in a new sample; returns the old one so the caller can drop it off the audio thread.
+    /// Sounding voices stop (their positions belong to the old sample).
+    pub fn swap_sample(&mut self, sample: Arc<SampleData>) -> Arc<SampleData> {
+        for v in &mut self.voices {
+            v.active = false;
+        }
+        std::mem::replace(&mut self.sample, sample)
+    }
+
+    /// Playback settings for the following blocks.
+    pub fn set_settings(&mut self, s: SampleSettings) {
+        self.settings = s;
+    }
+
+    /// Current settings.
+    pub fn settings(&self) -> &SampleSettings {
+        &self.settings
+    }
+
+    /// Whether `voice` still produces sound (false after an unlooped sample ran out).
+    pub fn is_active(&self, voice: usize) -> bool {
+        self.voices.get(voice).is_some_and(|v| v.active)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render<const HERMITE: bool, const STEREO: bool>(
+        sample: &SampleData,
+        r: &Region,
+        v: &mut SVoice,
+        inc0: f64,
+        dinc: f64,
+        sl: &mut [f32],
+        sr: &mut [f32],
+    ) {
+        let (bl, br) = (sample.guarded(0), sample.guarded(1));
+        let mut inc = inc0;
+        let fade_from = r.end - END_FADE;
+        for (ol, or) in sl.iter_mut().zip(sr.iter_mut()) {
+            if !v.active {
+                *ol = 0.0;
+                *or = 0.0;
+                continue;
+            }
+            let p = v.pos;
+            let mut l = read::<HERMITE>(bl, p);
+            let mut rr = if STEREO { read::<HERMITE>(br, p) } else { l };
+            match r.mode {
+                LoopMode::Forward if r.xf > 0.0 && p >= r.le - r.xf => {
+                    // Equal-power crossfade from the loop tail into the audio before the loop start,
+                    // which continues seamlessly at the loop start after the jump.
+                    let t = ((p - (r.le - r.xf)) / r.xf) as f32;
+                    let (ga, gb) = (qsin(1.0 - t), qsin(t));
+                    let q = p - (r.le - r.ls);
+                    let l2 = read::<HERMITE>(bl, q);
+                    let r2 = if STEREO { read::<HERMITE>(br, q) } else { l2 };
+                    l = l * ga + l2 * gb;
+                    rr = rr * ga + r2 * gb;
+                }
+                LoopMode::Off if p >= fade_from => {
+                    let g = (((r.end - p) / END_FADE) as f32).clamp(0.0, 1.0);
+                    l *= g;
+                    rr *= g;
+                }
+                _ => {}
+            }
+            *ol = l;
+            *or = rr;
+            // Advance and handle the region edges.
+            let mut np = if v.back { p - inc } else { p + inc };
+            inc += dinc;
+            match r.mode {
+                LoopMode::Off => {
+                    if np >= r.end {
+                        v.active = false;
+                    }
+                }
+                LoopMode::Forward => {
+                    if np >= r.le {
+                        np -= r.le - r.ls;
+                        if np >= r.le {
+                            np = r.ls; // increment longer than the loop
+                        }
+                    }
+                }
+                LoopMode::PingPong => {
+                    if !v.back && np >= r.le {
+                        np = (2.0 * r.le - np).max(r.ls);
+                        v.back = true;
+                    } else if v.back && np <= r.ls && p >= r.ls {
+                        np = (2.0 * r.ls - np).min(r.le);
+                        v.back = false;
+                    }
+                }
+            }
+            v.pos = np.clamp(0.0, r.end);
+        }
+    }
+}
+
+impl Engine for SamplerEngine {
+    fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
+        self.sample_rate = sample_rate.max(1.0);
+    }
+
+    fn note_on(&mut self, voice: usize, _note: u8, _velocity: f32, _seed: u32) {
+        let r = Region::new(&self.settings, self.sample.len());
+        if let Some(v) = self.voices.get_mut(voice) {
+            *v = SVoice { pos: r.start, back: false, active: true };
+        }
+    }
+
+    fn note_off(&mut self, _voice: usize) {}
+
+    fn process(
+        &mut self,
+        voice: usize,
+        out: [&mut [f32]; 2],
+        mf: &ModFrame,
+        _pm: Option<&[f32]>,
+        mono: Option<&mut [f32]>,
+    ) {
+        let [out_l, out_r] = out;
+        let n = out_l.len().min(out_r.len()).min(CONTROL_BLOCK);
+        if n == 0 || voice >= MAX_VOICES {
+            return;
+        }
+        let sample = &*self.sample;
+        let v = &mut self.voices[voice];
+        if !v.active {
+            if let Some(m) = mono {
+                let k = n.min(m.len());
+                m[..k].fill(0.0);
+            }
+            return;
+        }
+        let r = Region::new(&self.settings, sample.len());
+        // Frames per output sample: note frequency over root frequency, times the rate ratio.
+        // Control rate only (powf once per block).
+        let root_hz = 440.0 * 2f64.powf((self.settings.root as f64 - 69.0) / 12.0);
+        let k = sample.rate() as f64 / self.sample_rate as f64 / root_hz;
+        let inc0 = (mf.freq_hz[0].max(0.0) as f64 * k).min(64.0);
+        let inc1 = (mf.freq_hz[1].max(0.0) as f64 * k).min(64.0);
+        let dinc = (inc1 - inc0) / n as f64;
+        let mut sl = [0.0f32; CONTROL_BLOCK];
+        let mut sr = [0.0f32; CONTROL_BLOCK];
+        let (sl, sr) = (&mut sl[..n], &mut sr[..n]);
+        let stereo = sample.channels() == 2;
+        match (mf.interp, stereo) {
+            (InterpMode::Hermite, false) => Self::render::<true, false>(sample, &r, v, inc0, dinc, sl, sr),
+            (InterpMode::Hermite, true) => Self::render::<true, true>(sample, &r, v, inc0, dinc, sl, sr),
+            (InterpMode::Linear, false) => Self::render::<false, false>(sample, &r, v, inc0, dinc, sl, sr),
+            (InterpMode::Linear, true) => Self::render::<false, true>(sample, &r, v, inc0, dinc, sl, sr),
+        }
+        if let Some(m) = mono {
+            for ((m, l), r) in m.iter_mut().zip(sl.iter()).zip(sr.iter()) {
+                *m = 0.5 * (l + r);
+            }
+        }
+        // Level ramp and pan. A stereo sample keeps its image: pan acts as a balance that leaves
+        // the centre at unity; a mono sample is panned equal-power like the other sources.
+        let (gl, gr) = pan_gains(mf.pan);
+        let (gl, gr) = if stereo { (gl * std::f32::consts::SQRT_2, gr * std::f32::consts::SQRT_2) } else { (gl, gr) };
+        let (gl, gr) = if stereo { (gl.min(1.0), gr.min(1.0)) } else { (gl, gr) };
+        let (l0, l1) = (mf.level[0], mf.level[1]);
+        let dl = (l1 - l0) / n as f32;
+        let mut g = l0;
+        for i in 0..n {
+            out_l[i] += sl[i] * g * gl;
+            out_r[i] += sr[i] * g * gr;
+            g += dl;
+        }
+    }
+
+    fn shift_phase(&mut self, _voice: usize, _radians: f64) {}
+
+    fn reset(&mut self) {
+        self.voices = [SVoice::default(); MAX_VOICES];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: f32 = 48_000.0;
+
+    fn mf(freq: f32) -> ModFrame {
+        ModFrame {
+            freq_hz: [freq; 2],
+            level: [1.0; 2],
+            pan: 0.0,
+            position: [0.0; 2],
+            unison: 1,
+            detune_cents: 0.0,
+            width: 0.0,
+            interp: InterpMode::Hermite,
+            fm_hz: 0.0,
+        }
+    }
+
+    fn midi_hz(n: f32) -> f32 {
+        440.0 * 2f32.powf((n - 69.0) / 12.0)
+    }
+
+    /// Sine at `hz` sampled at `rate` for `secs`.
+    fn sine(hz: f32, rate: f32, secs: f32) -> Arc<SampleData> {
+        let n = (rate * secs) as usize;
+        let v: Vec<f32> = (0..n).map(|i| (2.0 * std::f32::consts::PI * hz * i as f32 / rate).sin()).collect();
+        Arc::new(SampleData::from_channels(&[&v], rate).unwrap())
+    }
+
+    fn render(e: &mut SamplerEngine, freq: f32, frames: usize) -> Vec<f32> {
+        let mut out = Vec::with_capacity(frames);
+        let m = mf(freq);
+        while out.len() < frames {
+            let mut l = [0.0f32; CONTROL_BLOCK];
+            let mut r = [0.0f32; CONTROL_BLOCK];
+            e.process(0, [&mut l, &mut r], &m, None, None);
+            out.extend(l.iter().zip(&r).map(|(a, b)| (a + b) * std::f32::consts::FRAC_1_SQRT_2));
+        }
+        out.truncate(frames);
+        out
+    }
+
+    /// Frequency from upward zero crossings (linear interpolation between samples).
+    fn measured_hz(x: &[f32], rate: f32) -> f32 {
+        let mut first = None;
+        let mut last = 0.0;
+        let mut count = 0;
+        for i in 1..x.len() {
+            if x[i - 1] < 0.0 && x[i] >= 0.0 {
+                let t = (i - 1) as f32 + x[i - 1] / (x[i - 1] - x[i]);
+                if first.is_none() {
+                    first = Some(t);
+                } else {
+                    count += 1;
+                }
+                last = t;
+            }
+        }
+        count as f32 * rate / (last - first.unwrap())
+    }
+
+    fn cents(a: f32, b: f32) -> f32 {
+        1200.0 * (a / b).log2()
+    }
+
+    /// The root note plays the sample at its pitch (also across sample rates); +12 = one octave.
+    #[test]
+    fn root_note_pitch_within_one_cent() {
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            let mut e = SamplerEngine::new(sine(261.625_58, rate, 2.0));
+            e.prepare(SR, CONTROL_BLOCK);
+            e.set_settings(SampleSettings { root: 60.0, ..Default::default() });
+            e.note_on(0, 60, 1.0, 0);
+            let y = render(&mut e, midi_hz(60.0), 24_000);
+            assert!(cents(measured_hz(&y, SR), 261.625_58).abs() < 1.0, "rate {rate}");
+            e.note_on(0, 72, 1.0, 0);
+            let y = render(&mut e, midi_hz(72.0), 24_000);
+            assert!(cents(measured_hz(&y, SR), 523.251_1).abs() < 1.0, "rate {rate} +12");
+        }
+    }
+
+    /// An unlooped sample ends: fades over the last frames, then the voice is silent and inactive.
+    #[test]
+    fn unlooped_sample_ends_without_click() {
+        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&vec![0.5; 4_800]], SR).unwrap()));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.note_on(0, 60, 1.0, 0);
+        let y = render(&mut e, midi_hz(60.0), 6_000);
+        assert!(!e.is_active(0));
+        // Rounding in the increment may stretch the 4 800 frames by a fraction of a sample.
+        assert!(y[4_802..].iter().all(|x| *x == 0.0));
+        let max_step = y.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(max_step < 0.02, "step {max_step}");
+    }
+
+    /// A forward loop over a non-integer number of sine cycles is seamless with a crossfade:
+    /// no sample-to-sample jump larger than the sine's own slope.
+    #[test]
+    fn forward_loop_seam_is_continuous() {
+        let hz = 440.0;
+        let s = sine(hz, SR, 1.0);
+        let len = s.len() as f32;
+        let mut e = SamplerEngine::new(s);
+        e.prepare(SR, CONTROL_BLOCK);
+        // Loop of 0.2537 s: not a whole number of cycles, so an uncrossfaded seam would jump.
+        let settings = SampleSettings {
+            root: 69.0,
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.3,
+            loop_end: 0.3 + 0.2537,
+            crossfade: 0.1,
+            ..Default::default()
+        };
+        e.set_settings(settings);
+        e.note_on(0, 69, 1.0, 0);
+        let y = render(&mut e, hz, 96_000); // 2 s: several passes through the loop
+        let slope = 2.0 * std::f32::consts::PI * hz / SR * std::f32::consts::FRAC_1_SQRT_2 * 2.0f32.sqrt();
+        let max_step = y.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(max_step < slope * 1.15, "step {max_step} vs slope {slope}");
+        assert!(e.is_active(0));
+        // Without crossfade the same loop clicks (the test can tell).
+        e.set_settings(SampleSettings { crossfade: 0.0, ..settings });
+        e.note_on(0, 69, 1.0, 0);
+        let y = render(&mut e, hz, 96_000);
+        let max_step = y.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(max_step > slope * 2.0, "uncrossfaded loop should jump: {max_step}");
+        let _ = len;
+    }
+
+    /// Ping-pong stays inside the loop, reverses direction and keeps sounding.
+    #[test]
+    fn ping_pong_stays_in_loop() {
+        let ramp: Vec<f32> = (0..10_000).map(|i| i as f32 / 10_000.0).collect();
+        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&ramp], SR).unwrap()));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.set_settings(SampleSettings {
+            root: 60.0,
+            loop_mode: LoopMode::PingPong,
+            loop_start: 0.4,
+            loop_end: 0.6,
+            ..Default::default()
+        });
+        e.note_on(0, 72, 1.0, 0); // twice the speed: many bounces
+        let y = render(&mut e, midi_hz(72.0), 48_000);
+        let g = 1.0; // render() folds the equal-power pan back to the sample value
+        let tail = &y[12_000..];
+        let (lo, hi) = tail.iter().fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(*x / g), b.max(*x / g)));
+        assert!(lo > 0.399 && hi < 0.601, "range {lo}..{hi}");
+        assert!(hi - lo > 0.19, "covers the loop: {lo}..{hi}");
+        let ups = tail.windows(2).filter(|w| w[1] > w[0]).count();
+        let downs = tail.windows(2).filter(|w| w[1] < w[0]).count();
+        assert!(ups > 1_000 && downs > 1_000);
+    }
+
+    /// Start point, stereo, NaN-free output and the mono modulator tap.
+    #[test]
+    fn start_point_stereo_and_mono_tap() {
+        let l: Vec<f32> = vec![0.25; 1_000];
+        let r: Vec<f32> = vec![-0.25; 1_000];
+        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&l, &r], SR).unwrap()));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.set_settings(SampleSettings { start: 0.5, ..Default::default() });
+        e.note_on(0, 60, 1.0, 0);
+        let (mut ol, mut or, mut mono) = ([0.0f32; 32], [0.0f32; 32], [9.0f32; 32]);
+        e.process(0, [&mut ol, &mut or], &mf(midi_hz(60.0)), None, Some(&mut mono));
+        assert!(ol[0] > 0.24 && or[0] < -0.24, "stereo kept at centre: {} {}", ol[0], or[0]);
+        assert!(mono.iter().all(|m| m.abs() < 1e-6), "L + R cancel in the mono tap");
+        // 20 frames from the end: the voice runs out within the block.
+        e.set_settings(SampleSettings { start: 0.98, ..Default::default() });
+        e.note_on(0, 60, 1.0, 0);
+        let mut b = [[0.0f32; 32]; 2];
+        let [x, z] = &mut b;
+        e.process(0, [x, z], &mf(midi_hz(60.0)), None, None);
+        assert!(!e.is_active(0));
+        assert!(ol.iter().chain(or.iter()).all(|x| x.is_finite()));
+    }
+
+    #[test]
+    fn region_is_sane_for_odd_settings() {
+        let r = Region::new(
+            &SampleSettings {
+                loop_mode: LoopMode::Forward,
+                loop_start: 0.9,
+                loop_end: 0.1,
+                crossfade: 0.5,
+                start: 1.0,
+                root: 60.0,
+            },
+            1_000,
+        );
+        assert!(r.le - r.ls >= MIN_LOOP && r.le <= 1_000.0 && r.xf <= r.ls && r.start == r.ls);
+        let tiny = Region::new(&SampleSettings { loop_mode: LoopMode::PingPong, ..Default::default() }, 8);
+        assert_eq!(tiny.mode, LoopMode::Off);
+        assert!((qsin(1.0) - 1.0).abs() < 2e-4 && qsin(0.0) == 0.0);
+        for i in 0..=100 {
+            let t = i as f32 / 100.0;
+            let p = qsin(t).powi(2) + qsin(1.0 - t).powi(2);
+            assert!((p - 1.0).abs() < 1e-3, "equal power at {t}: {p}");
+        }
+    }
+}
