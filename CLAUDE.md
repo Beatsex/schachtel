@@ -44,6 +44,7 @@ device/
   schachtel.maxpat    # same patch as plain JSON for readable diffs
   externals/          # built schachtel~.mxo / .mxe64 copied here so the device finds them
 assets/wavetables/    # factory tables (2048-sample frames)
+assets/presets/       # factory presets (.schachtel); a render test checks every file
 device/ui/            # v8ui/jsui strip visuals, bridge.js, built editor.html (single file)
 ui/                   # web editor source: TypeScript + Vite + Svelte 5, WebGL2; mock bridge for browser dev
 docs/UI_UX.md         # UI/UX plan — source of truth for everything UI

@@ -1,0 +1,26 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Growl FM",
+    "author": "schachtel factory",
+    "comment": "Lineares Through-Zero-FM: Osc 2 im Verhaeltnis 3:4 moduliert einen Saw-Traeger. Bissig, mit Unterton."
+  },
+  "params": {
+    "gain": 0.55,
+    "osc1_pos": 0.45,
+    "osc1_level": 0.5,
+    "osc1_fm_mode": 1.0,
+    "osc2_oct": -1.0,
+    "osc2_semi": 7.0,
+    "osc2_pos": 0.0,
+    "fm_osc2_osc1": 0.12,
+    "sub_on": 1.0,
+    "sub_shape": 2.0,
+    "sub_level": 0.2,
+    "amp_attack": 0.005,
+    "amp_decay": 0.8,
+    "amp_sustain": 0.7,
+    "amp_release": 0.25
+  }
+}

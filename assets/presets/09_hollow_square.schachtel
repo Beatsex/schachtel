@@ -1,0 +1,25 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Hollow Square",
+    "author": "schachtel factory",
+    "comment": "Hohler Square-Lead mit leiser Oktave und schmalem Unison."
+  },
+  "params": {
+    "gain": 0.5,
+    "osc1_pos": 1.0,
+    "osc1_unison": 3.0,
+    "osc1_detune": 6.0,
+    "osc1_width": 0.4,
+    "osc1_level": 0.45,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.95,
+    "osc2_oct": 1.0,
+    "osc2_level": 0.15,
+    "amp_attack": 0.004,
+    "amp_decay": 0.5,
+    "amp_sustain": 0.85,
+    "amp_release": 0.3
+  }
+}

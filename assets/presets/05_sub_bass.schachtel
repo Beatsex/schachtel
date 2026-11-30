@@ -1,0 +1,22 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Sub Bass",
+    "author": "schachtel factory",
+    "comment": "Kurzer, druckvoller Bass: Sinus-Sub eine Oktave tiefer plus leicht gesaettigter Grundton."
+  },
+  "params": {
+    "gain": 0.53,
+    "osc1_pos": 0.28,
+    "osc1_level": 0.4,
+    "sub_on": 1.0,
+    "sub_shape": 0.0,
+    "sub_level": 0.7,
+    "amp_attack": 0.002,
+    "amp_decay": 0.4,
+    "amp_sustain": 0.7,
+    "amp_release": 0.08,
+    "amp_vel": 0.6
+  }
+}

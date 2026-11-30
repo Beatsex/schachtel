@@ -1,0 +1,26 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Tine Keys",
+    "author": "schachtel factory",
+    "comment": "E-Piano-artig: 1:1-PM fuer den Koerper, leise 14er-Ratio fuer das Glitzern. Velocity-dynamisch."
+  },
+  "params": {
+    "gain": 0.45,
+    "osc1_pos": 0.0,
+    "osc1_level": 0.6,
+    "osc2_level": 0.0,
+    "fm_osc2_osc1": 0.09,
+    "osc3_oct": 3.0,
+    "osc3_semi": 10.0,
+    "fm_osc3_osc1": 0.02,
+    "sub_on": 1.0,
+    "sub_level": 0.12,
+    "amp_attack": 0.002,
+    "amp_decay": 2.2,
+    "amp_sustain": 0.25,
+    "amp_release": 0.5,
+    "amp_vel": 1.0
+  }
+}

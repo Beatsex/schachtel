@@ -1,0 +1,33 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Inharmonic Drone",
+    "author": "schachtel factory",
+    "comment": "PM-Kette 3 > 2 > 1 mit krummen Verhaeltnissen und Unison. Fuer Drones und Atmos."
+  },
+  "params": {
+    "gain": 0.55,
+    "osc1_pos": 0.2,
+    "osc1_unison": 4.0,
+    "osc1_detune": 9.0,
+    "osc1_width": 0.8,
+    "osc1_level": 0.5,
+    "osc2_semi": -5.0,
+    "osc2_fine": -23.0,
+    "osc2_pos": 0.1,
+    "fm_osc2_osc1": 0.12,
+    "osc3_oct": 1.0,
+    "osc3_semi": 6.0,
+    "osc3_fine": 31.0,
+    "fm_osc3_osc2": 0.18,
+    "noise_on": 1.0,
+    "noise_color": 2.0,
+    "noise_level": 0.04,
+    "amp_attack": 2.5,
+    "amp_decay": 4.0,
+    "amp_sustain": 1.0,
+    "amp_release": 4.0,
+    "amp_vel": 0.2
+  }
+}

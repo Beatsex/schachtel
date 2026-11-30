@@ -1,0 +1,30 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Wide Saw Stack",
+    "author": "schachtel factory",
+    "comment": "Breiter Unison-Saw-Akkord mit Oktave und Sub. Mit Mod Wheel Richtung Square."
+  },
+  "params": {
+    "gain": 0.35,
+    "osc1_pos": 0.5,
+    "osc1_unison": 8.0,
+    "osc1_detune": 22.0,
+    "osc1_width": 1.0,
+    "osc1_level": 0.45,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.55,
+    "osc2_oct": 1.0,
+    "osc2_unison": 6.0,
+    "osc2_detune": 30.0,
+    "osc2_width": 1.0,
+    "osc2_level": 0.22,
+    "sub_on": 1.0,
+    "sub_level": 0.35,
+    "amp_attack": 0.01,
+    "amp_decay": 1.0,
+    "amp_sustain": 0.85,
+    "amp_release": 0.6
+  }
+}
