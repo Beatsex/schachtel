@@ -59,7 +59,8 @@ struct Lanes {
     max_ratio: f32,
     gl: [f32; MAX_UNISON],
     gr: [f32; MAX_UNISON],
-    /// Gain of every lane in the mono (modulator) sum: 1/√count, pan-independent.
+    /// Gain of every lane in the mono (modulator) sum: 1/count, pan-independent, so the
+    /// modulator never exceeds the table's peak however the unison phases line up.
     gm: f32,
 }
 
@@ -95,7 +96,7 @@ impl Lanes {
         let n = (unison as usize).clamp(1, MAX_UNISON);
         self.count = n;
         let norm = 1.0 / (n as f32).sqrt();
-        self.gm = norm;
+        self.gm = 1.0 / n as f32;
         self.max_ratio = 1.0;
         for u in 0..n {
             let spread = if n == 1 { 0.0 } else { 2.0 * u as f32 / (n - 1) as f32 - 1.0 };
@@ -305,7 +306,7 @@ fn render_lane_pm<const MONO: bool>(
     let mut m = m0;
     for (j, ((l, r), &pmv)) in tl.iter_mut().zip(tr.iter_mut()).zip(pm).enumerate() {
         let pe = p + pmv as f64 * RAD_TO_SAMPLES;
-        let pe = pe - (pe / N).floor() * N;
+        let pe = pe - (pe * (1.0 / N)).floor() * N;
         let xi = pe as usize;
         let t = (pe - xi as f64) as f32;
         let i = xi & (FRAME_SIZE - 1);

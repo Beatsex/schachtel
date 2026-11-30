@@ -106,6 +106,64 @@ fn amount_zero_is_bit_identical_to_no_fm() {
 }
 
 #[test]
+fn amount_zero_is_bit_identical_with_two_audible_oscs() {
+    let setup = |s: &mut Synth| {
+        s.set_param(Pid::Osc2On, 1.0);
+        s.set_param(Pid::Osc2Semi, 7.0);
+        s.set_param(Pid::Osc2Pos, 0.6);
+    };
+    let base = {
+        let mut s = synth();
+        setup(&mut s);
+        s.prepare(SR, BLOCK);
+        note_on(&mut s);
+        render(&mut s, 24_000)
+    };
+    let mut s = synth();
+    setup(&mut s);
+    s.set_param(Pid::FmNoiseTo3, 1.0);
+    s.prepare(SR, BLOCK);
+    note_on(&mut s);
+    assert!(render(&mut s, 24_000) == base);
+}
+
+#[test]
+fn switching_between_pm_and_fm_mode_does_not_click() {
+    let mut s = synth();
+    with_modulator(&mut s);
+    s.set_param(Pid::Fm2To1, 0.05);
+    s.prepare(SR, BLOCK);
+    note_on(&mut s);
+    let steady = render(&mut s, 9600);
+    let typical = steady[4800..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    for mode in [1.0, 0.0, 1.0] {
+        s.set_param(Pid::Osc1FmMode, mode);
+        let x = render(&mut s, 2400);
+        let worst = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(worst < typical * 1.5, "mode {mode}: step {worst} vs typical {typical}");
+    }
+}
+
+#[test]
+fn stacked_am_routes_never_boost_the_level() {
+    let peak_of = |routes: &[Pid]| {
+        let mut s = synth();
+        s.set_param(Pid::Osc1FmMode, 2.0);
+        s.set_param(Pid::Osc2Semi, 5.0);
+        s.set_param(Pid::Osc3Semi, -7.0);
+        for p in routes {
+            s.set_param(*p, 1.0);
+        }
+        s.prepare(SR, BLOCK);
+        note_on(&mut s);
+        render(&mut s, 24_000)[4800..].iter().fold(0.0f32, |m, v| m.max(v.abs()))
+    };
+    let dry = peak_of(&[]);
+    let stacked = peak_of(&[Pid::Fm2To1, Pid::Fm3To1, Pid::FmSubTo1, Pid::FmNoiseTo1]);
+    assert!(stacked <= dry * 1.01, "AM routes boosted the level: {stacked} vs {dry}");
+}
+
+#[test]
 fn pm_sine_sidebands_follow_bessel() {
     let mut s = synth();
     let fm = with_modulator(&mut s);
