@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>schachtel editor spike</title>
+<style>
+  :root { --bg: #1e1e1e; --fg: #e6e6e6; --dim: #9a9a9a; --accent: #f2a33a; --track: #3a3a3a; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, sans-serif; }
+  main { padding: 16px; display: grid; gap: 14px; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 150px 1fr 90px; align-items: center; gap: 10px; }
+  label { color: var(--dim); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  output { font-variant-numeric: tabular-nums; text-align: right; }
+  canvas { width: 100%; height: 120px; background: #141414; border-radius: 4px; }
+  .stats { color: var(--dim); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>schachtel — editor spike (U0)</h1>
+  <div id="params"></div>
+  <canvas id="scope" width="512" height="120" aria-label="Output waveform"></canvas>
+  <div class="stats" id="stats">waiting for host…</div>
+</main>
+<script>
+// Spike bridge: the page talks to the plugin only through this object (later ui/src/protocol.ts).
+// UI → host: {t:"begin"|"set"|"end", id, v} parameter gestures, {t:"ping", n, at}.
+// Host → UI: {t:"params", list:[{id,name,v,text}]}, {t:"param", id, v, text}, {t:"viz", pts}, {t:"pong", n, at}.
+const SPIKE_PARAMS = ["gain", "osc1_pos", "osc1_unison", "fm_osc2_osc1", "amp_release"];
+const els = {};
+const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+let rtts = [];
+
+function row(p) {
+  const r = document.createElement("div"); r.className = "row";
+  const l = document.createElement("label"); l.textContent = p.name; l.htmlFor = p.id;
+  const s = document.createElement("input"); s.type = "range"; s.id = p.id; s.min = 0; s.max = 1; s.step = 0.001; s.value = p.v;
+  const o = document.createElement("output"); o.textContent = p.text;
+  s.addEventListener("pointerdown", () => send({ t: "begin", id: p.id }));
+  s.addEventListener("input", () => send({ t: "set", id: p.id, v: +s.value }));
+  s.addEventListener("pointerup", () => send({ t: "end", id: p.id }));
+  s.addEventListener("keydown", () => send({ t: "begin", id: p.id }));
+  s.addEventListener("keyup", () => send({ t: "end", id: p.id }));
+  r.append(l, s, o); document.getElementById("params").append(r);
+  els[p.id] = { s, o };
+}
+
+function drawScope(pts) {
+  const c = document.getElementById("scope"), g = c.getContext("2d");
+  g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent");
+  g.beginPath();
+  pts.forEach((y, i) => {
+    const x = (i / (pts.length - 1)) * c.width, yy = c.height / 2 - y * c.height / 2;
+    i ? g.lineTo(x, yy) : g.moveTo(x, yy);
+  });
+  g.stroke();
+}
+
+window.schachtel = {
+  receive(m) {
+    if (m.t === "params") m.list.filter((p) => SPIKE_PARAMS.includes(p.id)).forEach(row);
+    else if (m.t === "param" && els[m.id]) {
+      if (document.activeElement !== els[m.id].s) els[m.id].s.value = m.v;
+      els[m.id].o.textContent = m.text;
+    } else if (m.t === "viz") drawScope(m.pts);
+    else if (m.t === "pong") {
+      rtts.push(performance.now() - m.at); if (rtts.length > 20) rtts.shift();
+      const s = [...rtts].sort((a, b) => a - b);
+      document.getElementById("stats").textContent =
+        `round trip UI → plugin → UI: median ${s[s.length >> 1].toFixed(1)} ms, max ${s[s.length - 1].toFixed(1)} ms (${s.length} pings)`;
+    }
+  },
+};
+let n = 0;
+setInterval(() => send({ t: "ping", n: n++, at: performance.now() }), 500);
+send({ t: "hello" });
+</script>
+</body>
+</html>

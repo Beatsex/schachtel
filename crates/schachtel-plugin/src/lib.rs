@@ -11,7 +11,10 @@ use nih_plug::prelude::*;
 use schachtel_core::{Transport, NUM_PARAMS};
 
 pub mod adapter;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod editor;
 mod fmt;
+pub mod viz;
 #[rustfmt::skip]
 mod params_gen;
 
@@ -21,11 +24,13 @@ pub use params_gen::SchachtelParams;
 pub struct Schachtel {
     params: Arc<SchachtelParams>,
     core: adapter::Core,
+    /// Output snapshot for the editor (written only while it is open).
+    viz: Arc<viz::VizTap>,
 }
 
 impl Default for Schachtel {
     fn default() -> Self {
-        Self { params: Arc::new(SchachtelParams::default()), core: adapter::Core::new() }
+        Self { params: Arc::new(SchachtelParams::default()), core: adapter::Core::new(), viz: Arc::default() }
     }
 }
 
@@ -58,6 +63,18 @@ impl Plugin for Schachtel {
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
+    }
+
+    /// Web editor on macOS and Windows; elsewhere the host's generic parameter view.
+    fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        {
+            Some(Box::new(editor::WebEditor::new(self.params.clone(), self.viz.clone())))
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            None
+        }
     }
 
     fn initialize(
@@ -102,6 +119,7 @@ impl Plugin for Schachtel {
         if let [l, r, ..] = channels {
             let events = std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event);
             self.core.process(&values, transport, events, l, r);
+            self.viz.write(l);
         }
         ProcessStatus::KeepAlive
     }

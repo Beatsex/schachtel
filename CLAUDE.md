@@ -12,7 +12,7 @@ Same sound, same presets (`.schachtel`), same editor UI everywhere. Goal: a clea
 - Rust (stable, edition 2021), Cargo workspace
 - Max external in Rust: [`median`](https://github.com/Cycling74/median) (Cycling '74's Rust wrappers for the Max SDK), crate type `cdylib`
 - Plugin + standalone: [`nih-plug`](https://github.com/robbert-vdh/nih-plug) (ISC; pinned rev, **vendored** in `vendor/nih-plug` with two state-loading fixes — see `vendor/nih-plug/SCHACHTEL_PATCHES.md`; upstream is in maintenance mode, community fork: nice-plug) for CLAP + standalone, `default-features = false` so the GPLv3 VST3 bindings are never compiled; [`clap-wrapper`](https://github.com/free-audio/clap-wrapper) for VST3/AUv2; validation with `clap-validator`, `pluginval`, `auval`
-- Webview for the editor in plugin/standalone: `wry` (or a maintained nih-plug webview integration — evaluate in P3)
+- Webview for the editor in plugin/standalone: **`wry` (≥ 0.57.3) in a `baseview` child window, own integration** (decided Nov 2026, see docs/UI_UX.md §10a); macOS + Windows first, Linux plugin shows the host's generic view for now
 - Max 8.6+/Max 9 bundled with Live 12 Suite (or Live Standard + M4L)
 - FFT: `realfft` / `rustfft` (plans and buffers created once, never on the audio thread)
 - Wavetable file loading: `hound` (WAV); samples come from Max `buffer~`
@@ -310,7 +310,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 - `schachtel-dsp`, `schachtel-engines` and `schachtel-core` contain **no** median/Max or plugin-framework types — they must build and test on Linux without the Max SDK.
 - `schachtel-max` and `schachtel-plugin` stay thin adapters over `schachtel-core`.
 - Public DSP items get a one-line doc comment with units and ranges.
-- No `unsafe` outside `schachtel-max` FFI glue; every `unsafe` block has a `// SAFETY:` comment.
+- No `unsafe` outside FFI glue (`schachtel-max`, and the plugin editor's window/param glue in `schachtel-plugin/src/editor.rs`); every `unsafe` block has a `// SAFETY:` comment.
 
 # Testing & definition of done
 1. DSP tests + clippy pass (runs in the Linux container).
@@ -363,6 +363,7 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 - [ ] M5e: arpeggiator + step sequencer (+ mod lanes)
 - [ ] M5f: import-driven gap features from docs/formats/GAPS.md (so far: noise sample mode, 2 FX buses with sends, Hyper/Dimension FX, per-point LFO modulation, pitch quantizer, note/velocity curves, 12 arp/MIDI clip slots) — ordered by gap-stats.json
 - [ ] UI track (see docs/UI_UX.md §7), can start in parallel after M1: U0 spike (jweb + bridge + v8ui) → U1 design → U2 strip → U3 editor shell → U4 engine editors → U5 modulation UX → U6 FM/spectral/MPE screens → U7 presets & polish
+  - U0 plugin spike built (Linux container: compiles for Linux and Windows, CLAP validates; macOS builds in CI): `editor.rs` + `ui/spike/index.html` with param gestures, host → UI sync, scope viz, round-trip meter. Waiting for the DAW test checklist in docs/UI_UX.md §10b (user, macOS/Windows). The M4L jweb/v8ui spike moves to the L-track.
 - [ ] Import track (after M5a so all targets exist): I0 format spike → I1 wavetable WAV import (Serum-style `clm`, Vital, plain) → I2 Vital presets → I3 Serum presets (if I0 says feasible) → I4 Phase Plant presets (if feasible) → I5 batch import UI + report
 - [ ] Innovation track (docs/INNOVATIONS.md): NOW items folded into milestones — Live 12 tuning test via ±48 MPE bend (M1c), ADAA on all waveshapers (M5c/M5d), `schachtel-render` offline CLI (with M1), loudness-normalized presets (M6/I5). NEXT: audio→wavetable, sound matching (CMA-ES), smart randomize from preset library, velvet-noise/FDN reverb + shimmer, HPSS in Stretch, formant-preserving pitch, find-similar presets, print arp to clip. EXPLORE: neural timbre engine (BRAVE/RAVE via ONNX), IIR-ADAA oscillator, MTS-ESP, Push 3 standalone.
 - [ ] M6: factory presets, frozen release build

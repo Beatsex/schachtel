@@ -44,8 +44,12 @@ scripts/wrap_clap.sh --install
 Ready-built Windows/macOS/Linux files: GitHub → Actions → latest CI run → Artifacts.
 
 **Ableton Live:** Settings → Plug-Ins → "Use VST3 Plug-In System Folders" on → Rescan. Then Browser →
-Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track. No editor window yet: click the device's
-"Configure" button and move a parameter to show it in the device view.
+Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track.
+
+**Editor (first prototype, macOS + Windows):** opening the plugin window shows a small web editor
+with five sliders, an output scope and a latency meter — a test of the technique, not the real UI.
+Please run the checklist in `docs/UI_UX.md` §10b and report what works. On Linux the host's generic
+parameter view is used.
 
 Standalone (no editor window yet; pick devices with flags, see `--help`):
 
