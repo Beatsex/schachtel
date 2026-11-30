@@ -35,6 +35,13 @@ pub struct PatchBlobs {
     /// Wavetable source per osc slot.
     #[serde(default)]
     pub wavetables: [TableRef; 3],
+    /// Sampler sample (WAV file) per osc slot; `None` = silent. Left out of files without one.
+    #[serde(default, skip_serializing_if = "no_samples")]
+    pub samples: [Option<PathBuf>; 3],
+}
+
+fn no_samples(s: &[Option<PathBuf>; 3]) -> bool {
+    s.iter().all(Option::is_none)
 }
 
 /// Descriptive metadata.

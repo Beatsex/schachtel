@@ -117,3 +117,14 @@ main { flex: 1; min-height: 0; overflow: auto; }
 [data-theme="vellum"] .panel h3 { font-family: var(--font-mono); }
 
 @media (prefers-reduced-motion: reduce) { .ib { transition: none; } }
+
+/* Engine selector and sampler block */
+.engine-row { margin: var(--space-2) 0; }
+.sample { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; margin: 0 0 var(--space-2); padding: 0 var(--space-2);
+  border: 1px dashed var(--ink-3); border-radius: var(--radius-sm); color: var(--ink-3); font: 12px/16px var(--font-sans); }
+.sample.has { border-style: solid; color: var(--ink); }
+.sample.drag { border-color: var(--sg-accent); color: var(--sg-accent); }
+.sample-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sample-clear { border: 0; background: none; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+.sample-clear:hover { color: var(--ink); }
+.panel.off .sample, .panel.off .engine-row { opacity: .45; }

@@ -347,6 +347,10 @@ pub const MPE_ZONE_OPTIONS: &[&str] = &["Auto", "Lower", "Upper"];
 pub const CURVE_OPTIONS: &[&str] = &["Linear", "Exp", "S-Curve"];
 /// Options of `osc*_fm_mode`.
 pub const FM_MODE_OPTIONS: &[&str] = &["PM", "FM", "AM"];
+/// Options of `osc*_type` (append only: the index is stored in presets and automation).
+pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler"];
+/// Options of `osc*_loop`.
+pub const LOOP_OPTIONS: &[&str] = &["Off", "Forward", "Ping-Pong"];
 /// Options of `noise_color`.
 pub const NOISE_COLOR_OPTIONS: &[&str] = &["White", "Pink", "Brown"];
 
@@ -497,6 +501,52 @@ registry! {
         "How Osc 2 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth)."),
     Osc3FmMode => choice("osc3_fm_mode", "Osc 3 FM Mode", "O3 FM", FM_MODE_OPTIONS, 0,
         "How Osc 3 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth)."),
+
+    // Osc 1 engine and sampler settings (applied per block; start at note-on).
+    Osc1Type => choice("osc1_type", "Osc 1 Type", "O1 Type", OSC_TYPE_OPTIONS, 0,
+        "Osc 1 engine. Sounding notes keep theirs; new notes use the new engine."),
+    Osc1Root => int("osc1_root", "Osc 1 Root", "O1 Root", Unit::None, (0, 127, 60),
+        "Sampler: MIDI note at which Osc 1's sample plays at its recorded pitch."),
+    Osc1Start => float("osc1_start", "Osc 1 Start", "O1 Strt", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Sampler: where Osc 1's notes start in the sample."),
+    Osc1Loop => choice("osc1_loop", "Osc 1 Loop", "O1 Loop", LOOP_OPTIONS, 0,
+        "Sampler: play once (Off), loop forward with a crossfade, or bounce (Ping-Pong)."),
+    Osc1LoopStart => float("osc1_loop_start", "Osc 1 Loop Start", "O1 LpS", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Sampler: Osc 1 loop start."),
+    Osc1LoopEnd => float("osc1_loop_end", "Osc 1 Loop End", "O1 LpE", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Sampler: Osc 1 loop end."),
+    Osc1Xfade => float("osc1_xfade", "Osc 1 Loop Fade", "O1 XF", Unit::Percent, (0.0, 0.5, 0.0, 1.0), 0.0,
+        "Sampler: equal-power crossfade at Osc 1's forward-loop seam, as a share of the loop."),
+    // Osc 2 engine and sampler settings (applied per block; start at note-on).
+    Osc2Type => choice("osc2_type", "Osc 2 Type", "O2 Type", OSC_TYPE_OPTIONS, 0,
+        "Osc 2 engine. Sounding notes keep theirs; new notes use the new engine."),
+    Osc2Root => int("osc2_root", "Osc 2 Root", "O2 Root", Unit::None, (0, 127, 60),
+        "Sampler: MIDI note at which Osc 2's sample plays at its recorded pitch."),
+    Osc2Start => float("osc2_start", "Osc 2 Start", "O2 Strt", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Sampler: where Osc 2's notes start in the sample."),
+    Osc2Loop => choice("osc2_loop", "Osc 2 Loop", "O2 Loop", LOOP_OPTIONS, 0,
+        "Sampler: play once (Off), loop forward with a crossfade, or bounce (Ping-Pong)."),
+    Osc2LoopStart => float("osc2_loop_start", "Osc 2 Loop Start", "O2 LpS", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Sampler: Osc 2 loop start."),
+    Osc2LoopEnd => float("osc2_loop_end", "Osc 2 Loop End", "O2 LpE", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Sampler: Osc 2 loop end."),
+    Osc2Xfade => float("osc2_xfade", "Osc 2 Loop Fade", "O2 XF", Unit::Percent, (0.0, 0.5, 0.0, 1.0), 0.0,
+        "Sampler: equal-power crossfade at Osc 2's forward-loop seam, as a share of the loop."),
+    // Osc 3 engine and sampler settings (applied per block; start at note-on).
+    Osc3Type => choice("osc3_type", "Osc 3 Type", "O3 Type", OSC_TYPE_OPTIONS, 0,
+        "Osc 3 engine. Sounding notes keep theirs; new notes use the new engine."),
+    Osc3Root => int("osc3_root", "Osc 3 Root", "O3 Root", Unit::None, (0, 127, 60),
+        "Sampler: MIDI note at which Osc 3's sample plays at its recorded pitch."),
+    Osc3Start => float("osc3_start", "Osc 3 Start", "O3 Strt", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Sampler: where Osc 3's notes start in the sample."),
+    Osc3Loop => choice("osc3_loop", "Osc 3 Loop", "O3 Loop", LOOP_OPTIONS, 0,
+        "Sampler: play once (Off), loop forward with a crossfade, or bounce (Ping-Pong)."),
+    Osc3LoopStart => float("osc3_loop_start", "Osc 3 Loop Start", "O3 LpS", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Sampler: Osc 3 loop start."),
+    Osc3LoopEnd => float("osc3_loop_end", "Osc 3 Loop End", "O3 LpE", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Sampler: Osc 3 loop end."),
+    Osc3Xfade => float("osc3_xfade", "Osc 3 Loop Fade", "O3 XF", Unit::Percent, (0.0, 0.5, 0.0, 1.0), 0.0,
+        "Sampler: equal-power crossfade at Osc 3's forward-loop seam, as a share of the loop."),
 }
 
 /// Modulator index of an FM route: osc 1–3 = 0..3, then the sub osc and noise.
@@ -562,6 +612,13 @@ pub struct OscPids {
     pub unison: Pid,
     pub detune: Pid,
     pub width: Pid,
+    pub kind: Pid,
+    pub root: Pid,
+    pub start: Pid,
+    pub looping: Pid,
+    pub loop_start: Pid,
+    pub loop_end: Pid,
+    pub xfade: Pid,
 }
 
 /// Parameter IDs per osc slot.
@@ -577,6 +634,13 @@ pub const OSC_PIDS: [OscPids; 3] = [
         unison: Pid::Osc1Unison,
         detune: Pid::Osc1Detune,
         width: Pid::Osc1Width,
+        kind: Pid::Osc1Type,
+        root: Pid::Osc1Root,
+        start: Pid::Osc1Start,
+        looping: Pid::Osc1Loop,
+        loop_start: Pid::Osc1LoopStart,
+        loop_end: Pid::Osc1LoopEnd,
+        xfade: Pid::Osc1Xfade,
     },
     OscPids {
         on: Pid::Osc2On,
@@ -589,6 +653,13 @@ pub const OSC_PIDS: [OscPids; 3] = [
         unison: Pid::Osc2Unison,
         detune: Pid::Osc2Detune,
         width: Pid::Osc2Width,
+        kind: Pid::Osc2Type,
+        root: Pid::Osc2Root,
+        start: Pid::Osc2Start,
+        looping: Pid::Osc2Loop,
+        loop_start: Pid::Osc2LoopStart,
+        loop_end: Pid::Osc2LoopEnd,
+        xfade: Pid::Osc2Xfade,
     },
     OscPids {
         on: Pid::Osc3On,
@@ -601,6 +672,13 @@ pub const OSC_PIDS: [OscPids; 3] = [
         unison: Pid::Osc3Unison,
         detune: Pid::Osc3Detune,
         width: Pid::Osc3Width,
+        kind: Pid::Osc3Type,
+        root: Pid::Osc3Root,
+        start: Pid::Osc3Start,
+        looping: Pid::Osc3Loop,
+        loop_start: Pid::Osc3LoopStart,
+        loop_end: Pid::Osc3LoopEnd,
+        xfade: Pid::Osc3Xfade,
     },
 ];
 

@@ -59,13 +59,18 @@ pub fn note_events(notes: &[Note], sample_rate: f32) -> Vec<(usize, [u8; 3])> {
     ev.into_iter().map(|(t, _, b)| (t, b)).collect()
 }
 
-/// Load the patch's tables (blocking) and parameters into a synth prepared for `opts`.
+/// Load the patch's tables and samples (blocking) and parameters into a synth prepared for `opts`.
 pub fn prepare_synth(patch: &Patch, opts: &RenderOptions) -> Result<Synth, String> {
     let mut synth = Synth::new();
     let loader = synth.table_loader();
     for (slot, src) in patch.blobs.wavetables.iter().enumerate() {
         if *src != TableRef::default() {
             loader.load_blocking(slot, src.clone()).map_err(|e| format!("osc {}: {e}", slot + 1))?;
+        }
+    }
+    for (slot, path) in patch.blobs.samples.iter().enumerate() {
+        if path.is_some() {
+            loader.load_sample_blocking(slot, path.clone()).map_err(|e| format!("osc {} sample: {e}", slot + 1))?;
         }
     }
     synth.apply_patch_params(patch);

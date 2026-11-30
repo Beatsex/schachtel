@@ -5,9 +5,15 @@
 //! The page talks to the plugin only through JSON messages:
 //! - page → plugin (`window.ipc.postMessage`): `{t:"hello"}`, `{t:"begin"|"set"|"end", id, v}`
 //!   (host parameter gestures, normalized values), `{t:"text", id, text}` (a typed value, set as
-//!   one gesture), `{t:"theme", name}`, `{t:"ping", n, at}`;
+//!   one gesture), `{t:"theme", name}`, `{t:"sample", slot, clear?}` (give osc `slot` the file
+//!   dropped last, or remove its sample), `{t:"ping", n, at}`;
 //! - plugin → page (`window.schachtel.receive`): `{t:"params", list, theme}`,
-//!   `{t:"param", id, v, text}`, `{t:"viz", pts}`, `{t:"meters", voices, cpu}`, `{t:"pong", n, at}`.
+//!   `{t:"param", id, v, text}`, `{t:"samples", list}`, `{t:"dropped"}` (files were dropped on the
+//!   window), `{t:"sample-error", text}`, `{t:"viz", pts}`, `{t:"meters", voices, cpu}`,
+//!   `{t:"pong", n, at}`.
+//!
+//! The page never sends file paths: dropped paths stay on the plugin side, the page only names
+//! the slot.
 //!
 //! The editor never touches the audio thread: host parameter changes are flagged with atomics
 //! (that callback may come from any thread), the viz tap is lock-free, and everything is sent to
@@ -17,6 +23,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroIsize;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -210,6 +217,32 @@ impl WindowHandler for Handler {
     }
 }
 
+/// One line about a sample file for the page (name and a tooltip), or null if the slot has none.
+fn sample_entry(path: Option<&Path>) -> Value {
+    let Some(path) = path else { return Value::Null };
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let info = match schachtel_core::tables::probe_wav(path) {
+        Ok((ch, rate, frames)) => format!(
+            "{} · {:.2} s · {} · {:.1} kHz",
+            path.display(),
+            frames as f64 / rate.max(1) as f64,
+            if ch == 1 { "mono" } else { "stereo" },
+            rate as f64 / 1000.0
+        ),
+        Err(_) => format!("{} (missing or unreadable)", path.display()),
+    };
+    json!({"name": name, "info": info})
+}
+
+fn samples_msg(params: &SchachtelParams) -> Value {
+    let list: Vec<Value> = params
+        .blobs
+        .read()
+        .map(|b| b.samples.iter().map(|p| sample_entry(p.as_deref())).collect())
+        .unwrap_or_default();
+    json!({"t": "samples", "list": list})
+}
+
 /// Set every host parameter whose target (normalized, by registry index) differs from its value,
 /// each as its own gesture, so hosts record it like a knob move and nothing runs on the audio thread.
 fn apply_values(
@@ -255,8 +288,31 @@ impl Editor for WebEditor {
         let viz_w = viz.clone();
         let window = Window::open_parented(&parent, options, move |window: &mut Window| {
             let outbox: Rc<RefCell<VecDeque<Value>>> = Rc::default();
+            // WAV files dropped on the window, waiting for the page to name the osc slot.
+            let dropped: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+            let on_drop = {
+                let (outbox, dropped) = (outbox.clone(), dropped.clone());
+                move |e: wry::DragDropEvent| {
+                    if let wry::DragDropEvent::Drop { paths, .. } = e {
+                        let wav = paths.into_iter().find(|p| {
+                            p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"))
+                        });
+                        let mut out = outbox.borrow_mut();
+                        match wav {
+                            Some(p) => {
+                                *dropped.borrow_mut() = Some(p);
+                                out.push_back(json!({"t": "dropped"}));
+                            }
+                            None => out.push_back(json!({"t": "sample-error", "text": "Only WAV files can be loaded."})),
+                        }
+                    }
+                    // Let the page see the drag too: it tracks which osc is under the pointer.
+                    false
+                }
+            };
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
+                let dropped = dropped.clone();
                 let params = params.clone();
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
@@ -289,6 +345,26 @@ impl Editor for WebEditor {
                                     out.push_back(json!({"t": "ab", "state": *ab}));
                                 }
                             }
+                            out.push_back(samples_msg(&params));
+                        }
+                        // Give osc `slot` the dropped file (or remove its sample). The audio side
+                        // picks the change up from the persisted blobs and loads it on the worker.
+                        Some("sample") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else { return };
+                            let path = if msg["clear"].as_bool() == Some(true) {
+                                None
+                            } else {
+                                let Some(p) = dropped.borrow_mut().take() else { return };
+                                if let Err(e) = schachtel_core::tables::probe_wav(&p) {
+                                    outbox.borrow_mut().push_back(json!({"t": "sample-error", "text": e}));
+                                    return;
+                                }
+                                Some(p)
+                            };
+                            if let Ok(mut b) = params.blobs.write() {
+                                b.samples[slot] = path;
+                            }
+                            outbox.borrow_mut().push_back(samples_msg(&params));
                         }
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
@@ -318,9 +394,11 @@ impl Editor for WebEditor {
                             if let Ok(mut ed) = params.editor.write() {
                                 ed.preset = presets::canonical_key(key);
                             }
+                            let mut out = outbox.borrow_mut();
                             if let Some(m) = page::preset_msg(key, dir.as_deref()) {
-                                outbox.borrow_mut().push_back(m);
+                                out.push_back(m);
                             }
+                            out.push_back(samples_msg(&params));
                         }
                         // A/B compare: set the other slot's values (by ID, normalized), and keep
                         // the page's slots for the next time the editor opens.
@@ -444,6 +522,7 @@ impl Editor for WebEditor {
                 wry::WebViewBuilder::new()
                     .with_html(PAGE)
                     .with_ipc_handler(ipc)
+                    .with_drag_drop_handler(on_drop)
                     .with_background_color((10, 10, 10, 255))
                     .with_devtools(cfg!(debug_assertions))
                     .with_bounds(wry::Rect {

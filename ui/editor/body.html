@@ -51,12 +51,28 @@
             <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
             <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
           </div>
-          <div class="sub-h">Wavetable</div>
-          <div class="knobs">
-            <div data-knob tabindex="0" data-param="osc1_pos" data-label="Pos"></div>
-            <div data-knob tabindex="0" data-param="osc1_unison" data-label="Unison"></div>
-            <div data-knob tabindex="0" data-param="osc1_detune" data-label="Detune"></div>
-            <div data-knob tabindex="0" data-param="osc1_width" data-label="Width"></div>
+          <div class="engine-row"><div class="sg-seg is-flat" data-seg data-param="osc1_type" aria-label="Osc 1 engine"></div></div>
+          <div data-engine="osc1_type" data-when="0">
+            <div class="knobs">
+              <div data-knob tabindex="0" data-param="osc1_pos" data-label="Pos"></div>
+              <div data-knob tabindex="0" data-param="osc1_unison" data-label="Unison"></div>
+              <div data-knob tabindex="0" data-param="osc1_detune" data-label="Detune"></div>
+              <div data-knob tabindex="0" data-param="osc1_width" data-label="Width"></div>
+            </div>
+          </div>
+          <div data-engine="osc1_type" data-when="1" hidden>
+            <div class="sample" data-slot="0">
+              <span class="sample-name">Drop a WAV file here</span>
+              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 1's sample" hidden>×</button>
+            </div>
+            <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc1_loop" aria-label="Osc 1 loop"></div></div>
+            <div class="knobs">
+              <div data-knob tabindex="0" data-param="osc1_root" data-label="Root"></div>
+              <div data-knob tabindex="0" data-param="osc1_start" data-label="Start"></div>
+              <div data-knob tabindex="0" data-param="osc1_loop_start" data-label="Loop In"></div>
+              <div data-knob tabindex="0" data-param="osc1_loop_end" data-label="Loop Out"></div>
+              <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
+            </div>
           </div>
         </section>
         <section class="panel" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Oscillator 2">
@@ -68,12 +84,28 @@
             <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
             <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
           </div>
-          <div class="sub-h">Wavetable</div>
-          <div class="knobs">
-            <div data-knob tabindex="0" data-param="osc2_pos" data-label="Pos"></div>
-            <div data-knob tabindex="0" data-param="osc2_unison" data-label="Unison"></div>
-            <div data-knob tabindex="0" data-param="osc2_detune" data-label="Detune"></div>
-            <div data-knob tabindex="0" data-param="osc2_width" data-label="Width"></div>
+          <div class="engine-row"><div class="sg-seg is-flat" data-seg data-param="osc2_type" aria-label="Osc 2 engine"></div></div>
+          <div data-engine="osc2_type" data-when="0">
+            <div class="knobs">
+              <div data-knob tabindex="0" data-param="osc2_pos" data-label="Pos"></div>
+              <div data-knob tabindex="0" data-param="osc2_unison" data-label="Unison"></div>
+              <div data-knob tabindex="0" data-param="osc2_detune" data-label="Detune"></div>
+              <div data-knob tabindex="0" data-param="osc2_width" data-label="Width"></div>
+            </div>
+          </div>
+          <div data-engine="osc2_type" data-when="1" hidden>
+            <div class="sample" data-slot="1">
+              <span class="sample-name">Drop a WAV file here</span>
+              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 2's sample" hidden>×</button>
+            </div>
+            <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc2_loop" aria-label="Osc 2 loop"></div></div>
+            <div class="knobs">
+              <div data-knob tabindex="0" data-param="osc2_root" data-label="Root"></div>
+              <div data-knob tabindex="0" data-param="osc2_start" data-label="Start"></div>
+              <div data-knob tabindex="0" data-param="osc2_loop_start" data-label="Loop In"></div>
+              <div data-knob tabindex="0" data-param="osc2_loop_end" data-label="Loop Out"></div>
+              <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
+            </div>
           </div>
         </section>
         <section class="panel" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Oscillator 3">
@@ -85,12 +117,28 @@
             <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
             <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
           </div>
-          <div class="sub-h">Wavetable</div>
-          <div class="knobs">
-            <div data-knob tabindex="0" data-param="osc3_pos" data-label="Pos"></div>
-            <div data-knob tabindex="0" data-param="osc3_unison" data-label="Unison"></div>
-            <div data-knob tabindex="0" data-param="osc3_detune" data-label="Detune"></div>
-            <div data-knob tabindex="0" data-param="osc3_width" data-label="Width"></div>
+          <div class="engine-row"><div class="sg-seg is-flat" data-seg data-param="osc3_type" aria-label="Osc 3 engine"></div></div>
+          <div data-engine="osc3_type" data-when="0">
+            <div class="knobs">
+              <div data-knob tabindex="0" data-param="osc3_pos" data-label="Pos"></div>
+              <div data-knob tabindex="0" data-param="osc3_unison" data-label="Unison"></div>
+              <div data-knob tabindex="0" data-param="osc3_detune" data-label="Detune"></div>
+              <div data-knob tabindex="0" data-param="osc3_width" data-label="Width"></div>
+            </div>
+          </div>
+          <div data-engine="osc3_type" data-when="1" hidden>
+            <div class="sample" data-slot="2">
+              <span class="sample-name">Drop a WAV file here</span>
+              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 3's sample" hidden>×</button>
+            </div>
+            <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc3_loop" aria-label="Osc 3 loop"></div></div>
+            <div class="knobs">
+              <div data-knob tabindex="0" data-param="osc3_root" data-label="Root"></div>
+              <div data-knob tabindex="0" data-param="osc3_start" data-label="Start"></div>
+              <div data-knob tabindex="0" data-param="osc3_loop_start" data-label="Loop In"></div>
+              <div data-knob tabindex="0" data-param="osc3_loop_end" data-label="Loop Out"></div>
+              <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
+            </div>
           </div>
         </section>
       </div>

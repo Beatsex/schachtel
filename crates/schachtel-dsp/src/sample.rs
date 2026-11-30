@@ -53,6 +53,11 @@ impl SampleData {
         Self::from_channels(&refs, rate)
     }
 
+    /// One silent frame (the placeholder before a sample is loaded).
+    pub fn silent() -> Self {
+        Self { chans: vec![vec![0.0; LEAD + 1 + TRAIL]], len: 1, rate: 48_000.0 }
+    }
+
     /// Frames (per channel).
     pub fn len(&self) -> usize {
         self.len

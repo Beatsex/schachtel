@@ -99,9 +99,9 @@ impl Region {
     }
 }
 
-/// One voice's playback state.
+/// One voice's playback state (copyable, for render-twice-and-crossfade).
 #[derive(Clone, Copy, Debug, Default)]
-struct SVoice {
+pub struct SamplerVoice {
     /// Read position in sample frames.
     pos: f64,
     /// Ping-pong direction: true = backwards.
@@ -112,7 +112,7 @@ struct SVoice {
 
 /// Brings a playing voice back into the region after the loop points or mode changed under it,
 /// so the per-sample loop logic only ever sees positions it can handle.
-fn fit(v: &mut SVoice, r: &Region) {
+fn fit(v: &mut SamplerVoice, r: &Region) {
     if r.mode != LoopMode::PingPong {
         v.back = false;
     }
@@ -158,7 +158,7 @@ pub struct SamplerEngine {
     sample: Arc<SampleData>,
     settings: SampleSettings,
     sample_rate: f32,
-    voices: [SVoice; MAX_VOICES],
+    voices: [SamplerVoice; MAX_VOICES],
 }
 
 impl SamplerEngine {
@@ -168,7 +168,7 @@ impl SamplerEngine {
             sample,
             settings: SampleSettings::default(),
             sample_rate: 48_000.0,
-            voices: [SVoice::default(); MAX_VOICES],
+            voices: [SamplerVoice::default(); MAX_VOICES],
         }
     }
 
@@ -196,6 +196,18 @@ impl SamplerEngine {
         &self.settings
     }
 
+    /// Snapshot of `voice`.
+    pub fn voice_state(&self, voice: usize) -> SamplerVoice {
+        self.voices.get(voice).copied().unwrap_or_default()
+    }
+
+    /// Restore a [`voice_state`](Self::voice_state) snapshot.
+    pub fn set_voice_state(&mut self, voice: usize, st: SamplerVoice) {
+        if let Some(v) = self.voices.get_mut(voice) {
+            *v = st;
+        }
+    }
+
     /// Whether `voice` still produces sound (false after an unlooped sample ran out).
     pub fn is_active(&self, voice: usize) -> bool {
         self.voices.get(voice).is_some_and(|v| v.active)
@@ -205,7 +217,7 @@ impl SamplerEngine {
     fn render<const HERMITE: bool, const STEREO: bool>(
         sample: &SampleData,
         r: &Region,
-        v: &mut SVoice,
+        v: &mut SamplerVoice,
         inc0: f64,
         dinc: f64,
         sl: &mut [f32],
@@ -286,7 +298,7 @@ impl Engine for SamplerEngine {
     fn note_on(&mut self, voice: usize, _note: u8, _velocity: f32, _seed: u32) {
         let r = Region::new(&self.settings, self.sample.len());
         if let Some(v) = self.voices.get_mut(voice) {
-            *v = SVoice { pos: r.start, back: false, active: true };
+            *v = SamplerVoice { pos: r.start, back: false, active: true };
         }
     }
 
@@ -356,7 +368,7 @@ impl Engine for SamplerEngine {
     fn shift_phase(&mut self, _voice: usize, _radians: f64) {}
 
     fn reset(&mut self) {
-        self.voices = [SVoice::default(); MAX_VOICES];
+        self.voices = [SamplerVoice::default(); MAX_VOICES];
     }
 }
 

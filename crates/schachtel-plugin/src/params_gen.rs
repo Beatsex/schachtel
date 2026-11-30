@@ -247,6 +247,69 @@ pub struct SchachtelParams {
     /// How Osc 3 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth).
     #[id = "osc3_fm_mode"]
     pub osc3_fm_mode: IntParam,
+    /// Osc 1 engine. Sounding notes keep theirs; new notes use the new engine.
+    #[id = "osc1_type"]
+    pub osc1_type: IntParam,
+    /// Sampler: MIDI note at which Osc 1's sample plays at its recorded pitch.
+    #[id = "osc1_root"]
+    pub osc1_root: IntParam,
+    /// Sampler: where Osc 1's notes start in the sample.
+    #[id = "osc1_start"]
+    pub osc1_start: FloatParam,
+    /// Sampler: play once (Off), loop forward with a crossfade, or bounce (Ping-Pong).
+    #[id = "osc1_loop"]
+    pub osc1_loop: IntParam,
+    /// Sampler: Osc 1 loop start.
+    #[id = "osc1_loop_start"]
+    pub osc1_loop_start: FloatParam,
+    /// Sampler: Osc 1 loop end.
+    #[id = "osc1_loop_end"]
+    pub osc1_loop_end: FloatParam,
+    /// Sampler: equal-power crossfade at Osc 1's forward-loop seam, as a share of the loop.
+    #[id = "osc1_xfade"]
+    pub osc1_xfade: FloatParam,
+    /// Osc 2 engine. Sounding notes keep theirs; new notes use the new engine.
+    #[id = "osc2_type"]
+    pub osc2_type: IntParam,
+    /// Sampler: MIDI note at which Osc 2's sample plays at its recorded pitch.
+    #[id = "osc2_root"]
+    pub osc2_root: IntParam,
+    /// Sampler: where Osc 2's notes start in the sample.
+    #[id = "osc2_start"]
+    pub osc2_start: FloatParam,
+    /// Sampler: play once (Off), loop forward with a crossfade, or bounce (Ping-Pong).
+    #[id = "osc2_loop"]
+    pub osc2_loop: IntParam,
+    /// Sampler: Osc 2 loop start.
+    #[id = "osc2_loop_start"]
+    pub osc2_loop_start: FloatParam,
+    /// Sampler: Osc 2 loop end.
+    #[id = "osc2_loop_end"]
+    pub osc2_loop_end: FloatParam,
+    /// Sampler: equal-power crossfade at Osc 2's forward-loop seam, as a share of the loop.
+    #[id = "osc2_xfade"]
+    pub osc2_xfade: FloatParam,
+    /// Osc 3 engine. Sounding notes keep theirs; new notes use the new engine.
+    #[id = "osc3_type"]
+    pub osc3_type: IntParam,
+    /// Sampler: MIDI note at which Osc 3's sample plays at its recorded pitch.
+    #[id = "osc3_root"]
+    pub osc3_root: IntParam,
+    /// Sampler: where Osc 3's notes start in the sample.
+    #[id = "osc3_start"]
+    pub osc3_start: FloatParam,
+    /// Sampler: play once (Off), loop forward with a crossfade, or bounce (Ping-Pong).
+    #[id = "osc3_loop"]
+    pub osc3_loop: IntParam,
+    /// Sampler: Osc 3 loop start.
+    #[id = "osc3_loop_start"]
+    pub osc3_loop_start: FloatParam,
+    /// Sampler: Osc 3 loop end.
+    #[id = "osc3_loop_end"]
+    pub osc3_loop_end: FloatParam,
+    /// Sampler: equal-power crossfade at Osc 3's forward-loop seam, as a share of the loop.
+    #[id = "osc3_xfade"]
+    pub osc3_xfade: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -464,6 +527,69 @@ impl Default for SchachtelParams {
             osc3_fm_mode: IntParam::new("Osc 3 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(75))
                 .with_string_to_value(s2v_int(75)),
+            osc1_type: IntParam::new("Osc 1 Type", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(76))
+                .with_string_to_value(s2v_int(76)),
+            osc1_root: IntParam::new("Osc 1 Root", 60, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(77))
+                .with_string_to_value(s2v_int(77)),
+            osc1_start: FloatParam::new("Osc 1 Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(78))
+                .with_string_to_value(s2v(78)),
+            osc1_loop: IntParam::new("Osc 1 Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(79))
+                .with_string_to_value(s2v_int(79)),
+            osc1_loop_start: FloatParam::new("Osc 1 Loop Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(80))
+                .with_string_to_value(s2v(80)),
+            osc1_loop_end: FloatParam::new("Osc 1 Loop End", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(81))
+                .with_string_to_value(s2v(81)),
+            osc1_xfade: FloatParam::new("Osc 1 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
+                .with_value_to_string(v2s(82))
+                .with_string_to_value(s2v(82)),
+            osc2_type: IntParam::new("Osc 2 Type", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(83))
+                .with_string_to_value(s2v_int(83)),
+            osc2_root: IntParam::new("Osc 2 Root", 60, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(84))
+                .with_string_to_value(s2v_int(84)),
+            osc2_start: FloatParam::new("Osc 2 Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(85))
+                .with_string_to_value(s2v(85)),
+            osc2_loop: IntParam::new("Osc 2 Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(86))
+                .with_string_to_value(s2v_int(86)),
+            osc2_loop_start: FloatParam::new("Osc 2 Loop Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(87))
+                .with_string_to_value(s2v(87)),
+            osc2_loop_end: FloatParam::new("Osc 2 Loop End", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(88))
+                .with_string_to_value(s2v(88)),
+            osc2_xfade: FloatParam::new("Osc 2 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
+                .with_value_to_string(v2s(89))
+                .with_string_to_value(s2v(89)),
+            osc3_type: IntParam::new("Osc 3 Type", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(90))
+                .with_string_to_value(s2v_int(90)),
+            osc3_root: IntParam::new("Osc 3 Root", 60, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(91))
+                .with_string_to_value(s2v_int(91)),
+            osc3_start: FloatParam::new("Osc 3 Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(92))
+                .with_string_to_value(s2v(92)),
+            osc3_loop: IntParam::new("Osc 3 Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(93))
+                .with_string_to_value(s2v_int(93)),
+            osc3_loop_start: FloatParam::new("Osc 3 Loop Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(94))
+                .with_string_to_value(s2v(94)),
+            osc3_loop_end: FloatParam::new("Osc 3 Loop End", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(95))
+                .with_string_to_value(s2v(95)),
+            osc3_xfade: FloatParam::new("Osc 3 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
+                .with_value_to_string(v2s(96))
+                .with_string_to_value(s2v(96)),
         }
     }
 }
@@ -547,5 +673,26 @@ impl SchachtelParams {
         out[73] = self.osc1_fm_mode.value() as f32;
         out[74] = self.osc2_fm_mode.value() as f32;
         out[75] = self.osc3_fm_mode.value() as f32;
+        out[76] = self.osc1_type.value() as f32;
+        out[77] = self.osc1_root.value() as f32;
+        out[78] = self.osc1_start.value();
+        out[79] = self.osc1_loop.value() as f32;
+        out[80] = self.osc1_loop_start.value();
+        out[81] = self.osc1_loop_end.value();
+        out[82] = self.osc1_xfade.value();
+        out[83] = self.osc2_type.value() as f32;
+        out[84] = self.osc2_root.value() as f32;
+        out[85] = self.osc2_start.value();
+        out[86] = self.osc2_loop.value() as f32;
+        out[87] = self.osc2_loop_start.value();
+        out[88] = self.osc2_loop_end.value();
+        out[89] = self.osc2_xfade.value();
+        out[90] = self.osc3_type.value() as f32;
+        out[91] = self.osc3_root.value() as f32;
+        out[92] = self.osc3_start.value();
+        out[93] = self.osc3_loop.value() as f32;
+        out[94] = self.osc3_loop_start.value();
+        out[95] = self.osc3_loop_end.value();
+        out[96] = self.osc3_xfade.value();
     }
 }

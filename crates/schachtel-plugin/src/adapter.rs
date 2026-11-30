@@ -40,25 +40,33 @@ impl Core {
             return;
         }
         let loader = self.synth.table_loader();
+        let old = self.requested.as_ref();
         for (slot, src) in blobs.wavetables.iter().enumerate() {
-            loader.load_detached(slot, src.clone());
+            if old.map(|o| &o.wavetables[slot]) != Some(src) {
+                loader.load_detached(slot, src.clone());
+            }
+        }
+        // Only changed samples: reloading one stops the notes playing it.
+        for (slot, path) in blobs.samples.iter().enumerate() {
+            if old.map_or(path.is_some(), |o| &o.samples[slot] != path) {
+                loader.load_sample_detached(slot, path.clone());
+            }
         }
         self.requested = Some(blobs.clone());
     }
 
-    /// Load every slot's wavetable (blocking, main thread only: tests, offline use). Returns error messages per failed slot;
+    /// Load every slot's wavetable and sample (blocking, main thread only: tests, offline use). Returns error messages per failed slot;
     /// a failed slot keeps its previous table.
     pub fn load_tables(&mut self, blobs: &PatchBlobs) -> Vec<String> {
         let loader = self.synth.table_loader();
         self.requested = Some(blobs.clone());
-        blobs
-            .wavetables
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, src)| {
-                loader.load_blocking(slot, src.clone()).err().map(|e| format!("osc {}: {e}", slot + 1))
-            })
-            .collect()
+        let tables = blobs.wavetables.iter().enumerate().filter_map(|(slot, src)| {
+            loader.load_blocking(slot, src.clone()).err().map(|e| format!("osc {}: {e}", slot + 1))
+        });
+        let samples = blobs.samples.iter().enumerate().filter_map(|(slot, path)| {
+            loader.load_sample_blocking(slot, path.clone()).err().map(|e| format!("osc {} sample: {e}", slot + 1))
+        });
+        tables.chain(samples).collect()
     }
 
     /// Apply the host's current values without smoothing and prepare for `sample_rate` / `max_block`.

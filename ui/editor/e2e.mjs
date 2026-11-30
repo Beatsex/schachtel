@@ -142,6 +142,27 @@ try {
       await page.click('#ab button[data-slot="A"]');
       await page.waitForTimeout(100);
 
+      // Engine type: Sampler shows the sampler block; a WAV dropped on its box loads into that slot.
+      await page.click('[data-param="osc2_type"] button:nth-child(2)');
+      await page.waitForTimeout(100);
+      const smpBlock = page.locator('[data-engine="osc2_type"][data-when="1"]');
+      check(await smpBlock.isVisible() && !(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible()), 'Sampler type shows the sampler controls');
+      check(await page.locator('[data-param="osc2_loop"] .seg-thumb').evaluate((t) => t.offsetWidth > 0), 'loop selector laid out after showing');
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'kick.wav'; });
+      await page.dispatchEvent('.sample[data-slot="1"] .sample-name', 'dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      const smpSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'sample').at(-1));
+      check(smpSent && smpSent.slot === 1 && !smpSent.clear, 'a drop names the slot under the pointer');
+      check((await page.textContent('.sample[data-slot="1"] .sample-name')) === 'kick.wav', 'the sample name shows');
+      await page.click('.sample[data-slot="1"] .sample-clear');
+      await page.waitForTimeout(100);
+      check((await page.textContent('.sample[data-slot="1"] .sample-name')).startsWith('Drop'), 'the sample can be removed');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-sampler.png') });
+      await page.click('[data-param="osc2_type"] button:nth-child(1)');
+      await page.waitForTimeout(100);
+      check(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows the wavetable controls again');
+
       // Host → page: automation moves the knob.
       await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'gain', v: 0.25, text: '-12.0 dB' }));
       check((await page.locator('[data-param="gain"] .val').textContent()) === '-12.0 dB', 'host value shows in the readout');

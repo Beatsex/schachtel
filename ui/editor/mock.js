@@ -8,6 +8,7 @@
   var byId = {};
   list.forEach(function (p) { byId[p.id] = p; });
   var log = (window.SCHACHTEL_MOCK_LOG = []);
+  var samples = [null, null, null];
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
     if (p.labels) return p.labels[Math.round(p.v * p.steps)];
@@ -22,6 +23,7 @@
         case 'hello':
           recv({ t: 'params', list: JSON.parse(JSON.stringify(list)), theme: window.SCHACHTEL_MOCK_THEME || 'dark' });
           if (window.SCHACHTEL_MOCK_PRESETS) recv(window.SCHACHTEL_MOCK_PRESETS[0]);
+          recv({ t: 'samples', list: samples.slice() });
           break;
         case 'set':
           p.v = p.steps ? Math.round(m.v * p.steps) / p.steps : m.v;
@@ -53,6 +55,11 @@
           break;
         }
         case 'zoom': recv({ t: 'zoom', value: m.value, ok: true }); break;
+        case 'sample':
+          // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) goes to the named slot.
+          samples[m.slot] = m.clear ? null : { name: window.SCHACHTEL_MOCK_DROP || 'sample.wav', info: '1.00 s · mono · 48.0 kHz' };
+          recv({ t: 'samples', list: samples.slice() });
+          break;
         case 'apply':
           Object.keys(m.values).forEach(function (id) {
             var q = byId[id];

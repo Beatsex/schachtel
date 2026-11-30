@@ -113,6 +113,40 @@
     });
   }
 
+  function placeThumb(el) {
+    var on = $('button[aria-pressed="true"]', el), th = $('.seg-thumb', el);
+    if (on && th) { th.style.width = on.offsetWidth + 'px'; th.style.transform = 'translateX(' + on.offsetLeft + 'px)'; }
+  }
+
+  // ---- samples --------------------------------------------------------------------------------
+  // A WAV file dropped on the window: the plugin keeps its path and tells us its name; the page
+  // says which osc it was dropped on (the slot under the pointer during the drag).
+  var dropSlot = null;
+  function samples(list) {
+    $$('.sample').forEach(function (box) {
+      var s = list[+box.dataset.slot];
+      $('.sample-name', box).textContent = s ? s.name : 'Drop a WAV file here';
+      box.title = s ? s.info : 'Drag a WAV file from your computer onto this box.';
+      box.classList.toggle('has', !!s);
+      $('.sample-clear', box).hidden = !s;
+    });
+  }
+  function initSamples() {
+    var over = function (e) {
+      var box = e.target.closest && e.target.closest('.sample');
+      $$('.sample').forEach(function (b) { b.classList.toggle('drag', b === box); });
+      dropSlot = box ? +box.dataset.slot : null;
+      e.preventDefault();
+    };
+    document.addEventListener('dragover', over);
+    document.addEventListener('dragenter', over);
+    document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); });
+    document.addEventListener('drop', function (e) { e.preventDefault(); $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); });
+    $$('.sample-clear').forEach(function (b) {
+      b.addEventListener('click', function () { send({ t: 'sample', slot: +b.closest('.sample').dataset.slot, clear: true }); });
+    });
+  }
+
   // ---- host → page ----------------------------------------------------------------------------
   function render(id) {
     var p = params[id];
@@ -136,6 +170,14 @@
       }
     });
     $$('[data-on="' + id + '"]').forEach(function (panel) { panel.classList.toggle('off', p.v < 0.5); });
+    // Engine-specific controls: only the selected engine's block shows.
+    $$('[data-engine="' + id + '"]').forEach(function (block) {
+      var show = Math.round(p.v * p.steps) === +block.dataset.when;
+      if (block.hidden === !show) return;
+      block.hidden = !show;
+      // Segmented thumbs measured while hidden have no width: place them again.
+      if (show) $$('[data-seg]', block).forEach(placeThumb);
+    });
     if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
     markPreset();
   }
@@ -333,6 +375,15 @@
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
+        case 'samples': samples(m.list || []); break;
+        case 'dropped':
+          // Files arrived; assign the first to the osc under the pointer, if any.
+          $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
+          if (dropSlot !== null) send({ t: 'sample', slot: dropSlot });
+          else $('#status').textContent = 'Drop the file on an oscillator\'s sample box';
+          dropSlot = null;
+          break;
+        case 'sample-error': $('#status').textContent = m.text; break;
         case 'viz': drawScope(m.pts); break;
         case 'meters': {
           $('#m-voices b').textContent = m.voices;
@@ -403,6 +454,7 @@
   }
 
   initChrome();
+  initSamples();
   setTheme('dark', false);
   send({ t: 'hello' });
 })();
