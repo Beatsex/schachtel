@@ -332,6 +332,8 @@ const SMOOTH: f32 = 10.0;
 const LEVEL: (f32, f32, f32, f32) = (0.0, 1.0, 0.5, 0.5);
 const PAN: (f32, f32, f32, f32) = (-1.0, 1.0, 0.0, 1.0);
 const TIME_SKEW: f32 = 0.25;
+/// FM route amount 0..1; skewed so small indices get more of the host range.
+const FM_AMT: (f32, f32, f32, f32) = (0.0, 1.0, 0.0, 0.5);
 
 /// Options of `quality`.
 pub const QUALITY_OPTIONS: &[&str] = &["Eco", "Normal", "High"];
@@ -343,6 +345,8 @@ pub const SUB_OCT_OPTIONS: &[&str] = &["-1 oct", "-2 oct"];
 pub const MPE_ZONE_OPTIONS: &[&str] = &["Auto", "Lower", "Upper"];
 /// Options of `pressure_curve`.
 pub const CURVE_OPTIONS: &[&str] = &["Linear", "Exp", "S-Curve"];
+/// Options of `osc*_fm_mode`.
+pub const FM_MODE_OPTIONS: &[&str] = &["PM", "FM", "AM"];
 /// Options of `noise_color`.
 pub const NOISE_COLOR_OPTIONS: &[&str] = &["White", "Pink", "Brown"];
 
@@ -451,7 +455,62 @@ registry! {
     NoiseStereo => boolean("noise_stereo", "Noise Stereo", "Nse St", true, "Decorrelated stereo noise (off = mono)."),
     NoiseLevel => float("noise_level", "Noise Level", "Nse Lvl", Unit::Gain, (0.0, 1.0, 0.25, 0.5), SMOOTH, "Noise level."),
     NoisePan => float("noise_pan", "Noise Pan", "Nse Pan", Unit::Pan, PAN, SMOOTH, "Noise pan."),
+
+    // FM / PM / AM matrix: modulator → carrier. Amount 0..1 = modulation index 0..10.
+    Fm3To2 => float("fm_osc3_osc2", "FM Osc3 > Osc2", "FM 3>2", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 3 modulates Osc 2 (PM / FM / AM per Osc 2's FM mode)."),
+    Fm3To1 => float("fm_osc3_osc1", "FM Osc3 > Osc1", "FM 3>1", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 3 modulates Osc 1 (PM / FM / AM per Osc 1's FM mode)."),
+    Fm2To1 => float("fm_osc2_osc1", "FM Osc2 > Osc1", "FM 2>1", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 2 modulates Osc 1 (PM / FM / AM per Osc 1's FM mode)."),
+    FmSubTo1 => float("fm_sub_osc1", "FM Sub > Osc1", "FM Sub>1", Unit::Percent, FM_AMT, SMOOTH,
+        "Sub oscillator modulates Osc 1."),
+    FmSubTo2 => float("fm_sub_osc2", "FM Sub > Osc2", "FM Sub>2", Unit::Percent, FM_AMT, SMOOTH,
+        "Sub oscillator modulates Osc 2."),
+    FmSubTo3 => float("fm_sub_osc3", "FM Sub > Osc3", "FM Sub>3", Unit::Percent, FM_AMT, SMOOTH,
+        "Sub oscillator modulates Osc 3."),
+    FmNoiseTo1 => float("fm_noise_osc1", "FM Noise > Osc1", "FM Nse>1", Unit::Percent, FM_AMT, SMOOTH,
+        "Noise modulates Osc 1."),
+    FmNoiseTo2 => float("fm_noise_osc2", "FM Noise > Osc2", "FM Nse>2", Unit::Percent, FM_AMT, SMOOTH,
+        "Noise modulates Osc 2."),
+    FmNoiseTo3 => float("fm_noise_osc3", "FM Noise > Osc3", "FM Nse>3", Unit::Percent, FM_AMT, SMOOTH,
+        "Noise modulates Osc 3."),
+    Osc1FmMode => choice("osc1_fm_mode", "Osc 1 FM Mode", "O1 FM", FM_MODE_OPTIONS, 0,
+        "How Osc 1 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth)."),
+    Osc2FmMode => choice("osc2_fm_mode", "Osc 2 FM Mode", "O2 FM", FM_MODE_OPTIONS, 0,
+        "How Osc 2 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth)."),
+    Osc3FmMode => choice("osc3_fm_mode", "Osc 3 FM Mode", "O3 FM", FM_MODE_OPTIONS, 0,
+        "How Osc 3 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth)."),
 }
+
+/// Modulator index of an FM route: osc 1–3 = 0..3, then the sub osc and noise.
+pub const FM_SRC_SUB: usize = 3;
+/// Noise as FM modulator (see [`FM_SRC_SUB`]).
+pub const FM_SRC_NOISE: usize = 4;
+
+/// One FM / PM / AM route: modulator `src` (see [`FM_SRC_SUB`]) → carrier osc `dst` (0..3).
+#[derive(Copy, Clone, Debug)]
+pub struct FmRoute {
+    pub src: usize,
+    pub dst: usize,
+    pub pid: Pid,
+}
+
+/// Every FM route.
+pub const FM_ROUTES: &[FmRoute] = &[
+    FmRoute { src: 2, dst: 1, pid: Pid::Fm3To2 },
+    FmRoute { src: 2, dst: 0, pid: Pid::Fm3To1 },
+    FmRoute { src: 1, dst: 0, pid: Pid::Fm2To1 },
+    FmRoute { src: FM_SRC_SUB, dst: 0, pid: Pid::FmSubTo1 },
+    FmRoute { src: FM_SRC_SUB, dst: 1, pid: Pid::FmSubTo2 },
+    FmRoute { src: FM_SRC_SUB, dst: 2, pid: Pid::FmSubTo3 },
+    FmRoute { src: FM_SRC_NOISE, dst: 0, pid: Pid::FmNoiseTo1 },
+    FmRoute { src: FM_SRC_NOISE, dst: 1, pid: Pid::FmNoiseTo2 },
+    FmRoute { src: FM_SRC_NOISE, dst: 2, pid: Pid::FmNoiseTo3 },
+];
+
+/// `osc*_fm_mode` per osc slot.
+pub const FM_MODE_PIDS: [Pid; 3] = [Pid::Osc1FmMode, Pid::Osc2FmMode, Pid::Osc3FmMode];
 
 /// Number of registry parameters.
 pub const NUM_PARAMS: usize = PARAMS.len();
@@ -607,6 +666,18 @@ mod tests {
             "noise_stereo",
             "noise_level",
             "noise_pan",
+            "fm_osc3_osc2",
+            "fm_osc3_osc1",
+            "fm_osc2_osc1",
+            "fm_sub_osc1",
+            "fm_sub_osc2",
+            "fm_sub_osc3",
+            "fm_noise_osc1",
+            "fm_noise_osc2",
+            "fm_noise_osc3",
+            "osc1_fm_mode",
+            "osc2_fm_mode",
+            "osc3_fm_mode",
         ];
         for id in expected {
             assert!(Pid::from_id(id).is_some(), "missing released id {id}");

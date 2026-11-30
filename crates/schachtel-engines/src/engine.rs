@@ -23,6 +23,9 @@ pub struct ModFrame {
     pub width: f32,
     /// Interpolation quality.
     pub interp: InterpMode,
+    /// Peak extra instantaneous frequency in Hz caused by FM/PM this block (0 = none); engines
+    /// band-limit for `freq + fm_hz`.
+    pub fm_hz: f32,
 }
 
 /// Interface every oscillator engine implements.
@@ -35,7 +38,20 @@ pub trait Engine {
     fn note_off(&mut self, voice: usize);
     /// Add one control block of `voice` into `out` (stereo, equal lengths ≤ 32 samples).
     /// `pm`: per-sample phase modulation in radians (`None` = no FM, fast path).
-    fn process(&mut self, voice: usize, out: [&mut [f32]; 2], mods: &ModFrame, pm: Option<&[f32]>);
+    /// `mono`: if given, overwritten with the block's mono signal before level and pan (what this
+    /// oscillator feeds into FM/PM/AM routes as a modulator).
+    fn process(
+        &mut self,
+        voice: usize,
+        out: [&mut [f32]; 2],
+        mods: &ModFrame,
+        pm: Option<&[f32]>,
+        mono: Option<&mut [f32]>,
+    );
+    /// Advance every phase of `voice` by `radians` (carries an FM-mode phase offset over into the
+    /// oscillator when the modulation stops, so it doesn't jump back). Engines without a phase
+    /// ignore it.
+    fn shift_phase(&mut self, voice: usize, radians: f64);
     /// Clear all voice state.
     fn reset(&mut self);
 }

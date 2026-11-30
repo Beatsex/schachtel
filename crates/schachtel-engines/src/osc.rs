@@ -30,9 +30,22 @@ impl Engine for OscEngine {
     }
 
     #[inline]
-    fn process(&mut self, voice: usize, out: [&mut [f32]; 2], mods: &ModFrame, pm: Option<&[f32]>) {
+    fn process(
+        &mut self,
+        voice: usize,
+        out: [&mut [f32]; 2],
+        mods: &ModFrame,
+        pm: Option<&[f32]>,
+        mono: Option<&mut [f32]>,
+    ) {
         match self {
-            OscEngine::Wavetable(e) => e.process(voice, out, mods, pm),
+            OscEngine::Wavetable(e) => e.process(voice, out, mods, pm, mono),
+        }
+    }
+
+    fn shift_phase(&mut self, voice: usize, radians: f64) {
+        match self {
+            OscEngine::Wavetable(e) => e.shift_phase(voice, radians),
         }
     }
 

@@ -183,6 +183,42 @@ pub struct SchachtelParams {
     /// Noise pan.
     #[id = "noise_pan"]
     pub noise_pan: FloatParam,
+    /// Osc 3 modulates Osc 2 (PM / FM / AM per Osc 2's FM mode).
+    #[id = "fm_osc3_osc2"]
+    pub fm_osc3_osc2: FloatParam,
+    /// Osc 3 modulates Osc 1 (PM / FM / AM per Osc 1's FM mode).
+    #[id = "fm_osc3_osc1"]
+    pub fm_osc3_osc1: FloatParam,
+    /// Osc 2 modulates Osc 1 (PM / FM / AM per Osc 1's FM mode).
+    #[id = "fm_osc2_osc1"]
+    pub fm_osc2_osc1: FloatParam,
+    /// Sub oscillator modulates Osc 1.
+    #[id = "fm_sub_osc1"]
+    pub fm_sub_osc1: FloatParam,
+    /// Sub oscillator modulates Osc 2.
+    #[id = "fm_sub_osc2"]
+    pub fm_sub_osc2: FloatParam,
+    /// Sub oscillator modulates Osc 3.
+    #[id = "fm_sub_osc3"]
+    pub fm_sub_osc3: FloatParam,
+    /// Noise modulates Osc 1.
+    #[id = "fm_noise_osc1"]
+    pub fm_noise_osc1: FloatParam,
+    /// Noise modulates Osc 2.
+    #[id = "fm_noise_osc2"]
+    pub fm_noise_osc2: FloatParam,
+    /// Noise modulates Osc 3.
+    #[id = "fm_noise_osc3"]
+    pub fm_noise_osc3: FloatParam,
+    /// How Osc 1 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth).
+    #[id = "osc1_fm_mode"]
+    pub osc1_fm_mode: IntParam,
+    /// How Osc 2 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth).
+    #[id = "osc2_fm_mode"]
+    pub osc2_fm_mode: IntParam,
+    /// How Osc 3 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth).
+    #[id = "osc3_fm_mode"]
+    pub osc3_fm_mode: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -343,6 +379,42 @@ impl Default for SchachtelParams {
             noise_pan: FloatParam::new("Noise Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(55))
                 .with_string_to_value(s2v(55)),
+            fm_osc3_osc2: FloatParam::new("FM Osc3 > Osc2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(56))
+                .with_string_to_value(s2v(56)),
+            fm_osc3_osc1: FloatParam::new("FM Osc3 > Osc1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(57))
+                .with_string_to_value(s2v(57)),
+            fm_osc2_osc1: FloatParam::new("FM Osc2 > Osc1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(58))
+                .with_string_to_value(s2v(58)),
+            fm_sub_osc1: FloatParam::new("FM Sub > Osc1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(59))
+                .with_string_to_value(s2v(59)),
+            fm_sub_osc2: FloatParam::new("FM Sub > Osc2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(60))
+                .with_string_to_value(s2v(60)),
+            fm_sub_osc3: FloatParam::new("FM Sub > Osc3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(61))
+                .with_string_to_value(s2v(61)),
+            fm_noise_osc1: FloatParam::new("FM Noise > Osc1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(62))
+                .with_string_to_value(s2v(62)),
+            fm_noise_osc2: FloatParam::new("FM Noise > Osc2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(63))
+                .with_string_to_value(s2v(63)),
+            fm_noise_osc3: FloatParam::new("FM Noise > Osc3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(64))
+                .with_string_to_value(s2v(64)),
+            osc1_fm_mode: IntParam::new("Osc 1 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(65))
+                .with_string_to_value(s2v_int(65)),
+            osc2_fm_mode: IntParam::new("Osc 2 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(66))
+                .with_string_to_value(s2v_int(66)),
+            osc3_fm_mode: IntParam::new("Osc 3 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(67))
+                .with_string_to_value(s2v_int(67)),
         }
     }
 }
@@ -406,5 +478,17 @@ impl SchachtelParams {
         out[53] = if self.noise_stereo.value() { 1.0 } else { 0.0 };
         out[54] = self.noise_level.value();
         out[55] = self.noise_pan.value();
+        out[56] = self.fm_osc3_osc2.value();
+        out[57] = self.fm_osc3_osc1.value();
+        out[58] = self.fm_osc2_osc1.value();
+        out[59] = self.fm_sub_osc1.value();
+        out[60] = self.fm_sub_osc2.value();
+        out[61] = self.fm_sub_osc3.value();
+        out[62] = self.fm_noise_osc1.value();
+        out[63] = self.fm_noise_osc2.value();
+        out[64] = self.fm_noise_osc3.value();
+        out[65] = self.osc1_fm_mode.value() as f32;
+        out[66] = self.osc2_fm_mode.value() as f32;
+        out[67] = self.osc3_fm_mode.value() as f32;
     }
 }

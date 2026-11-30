@@ -1,8 +1,8 @@
 //! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1).
 //! 48 kHz, 128-sample blocks, one core. CPU % = time per block / (128 / 48000 s).
 //!
-//! Rows not benchmarked yet (feature not built): PM matrix, Spectral, Stretch, LFO/env matrix,
-//! FX rack, Convolve. They get a bench in the milestone that adds the feature.
+//! Rows not benchmarked yet (feature not built): Spectral, Stretch, LFO/env matrix, FX rack,
+//! Convolve. They get a bench in the milestone that adds the feature.
 
 use std::time::Instant;
 
@@ -69,6 +69,17 @@ const ROWS: &[Row] = &[
         name: "16v x 3 wt osc, unison 4, sub + noise",
         budget_pct: 12.0,
         setup: |s| all_sources(s, 4.0),
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same + PM matrix (3>1, 2>1)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fm3To1, 0.3);
+            s.set_param(Pid::Fm2To1, 0.3);
+        },
         notes: 16,
         mpe: false,
     },

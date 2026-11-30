@@ -59,6 +59,8 @@ struct Lanes {
     max_ratio: f32,
     gl: [f32; MAX_UNISON],
     gr: [f32; MAX_UNISON],
+    /// Gain of every lane in the mono (modulator) sum: 1/√count, pan-independent.
+    gm: f32,
 }
 
 impl Lanes {
@@ -70,6 +72,7 @@ impl Lanes {
             max_ratio: 1.0,
             gl: [0.0; MAX_UNISON],
             gr: [0.0; MAX_UNISON],
+            gm: 1.0,
         };
         l.update(1, 0.0, 0.0, 0.0);
         l
@@ -92,6 +95,7 @@ impl Lanes {
         let n = (unison as usize).clamp(1, MAX_UNISON);
         self.count = n;
         let norm = 1.0 / (n as f32).sqrt();
+        self.gm = norm;
         self.max_ratio = 1.0;
         for u in 0..n {
             let spread = if n == 1 { 0.0 } else { 2.0 * u as f32 / (n - 1) as f32 - 1.0 };
@@ -181,10 +185,11 @@ fn render_lane<const HERMITE: bool, const MORPH: bool>(
 /// SIMD variant of [`render_lane`]: 8 consecutive samples per step in `f32x8` lanes. Phases are
 /// computed in f64 in closed form (`p + j·inc + dinc·j(j-1)/2`, the increment ramps linearly by
 /// `dinc` per sample for pitch glides; `RAMP = false` requires `dinc == 0`), taps gathered scalar,
-/// interpolation/morph/pan in SIMD.
+/// interpolation/morph/pan in SIMD. With `MONO`, the lane is also added to `tm` with gain `gm`
+/// (the pan-independent modulator signal).
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
+fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool, const MONO: bool>(
     fa: &Frame,
     fb: &Frame,
     phase: &mut f64,
@@ -194,8 +199,10 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
     dm: f32,
     gl: f32,
     gr: f32,
+    gm: f32,
     tl: &mut [f32],
     tr: &mut [f32],
+    tm: &mut [f32],
 ) {
     const N: f64 = FRAME_SIZE as f64;
     const INV_N: f64 = 1.0 / FRAME_SIZE as f64;
@@ -259,6 +266,12 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
             tl[start + k] += sl[k];
             tr[start + k] += sr[k];
         }
+        if MONO {
+            let sm = (s * f32x8::splat(gm)).to_array();
+            for (o, x) in tm[start..start + cnt].iter_mut().zip(sm) {
+                *o += x;
+            }
+        }
         start += cnt;
     }
     let nn = n as f64;
@@ -266,9 +279,10 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
     *phase = pe - (pe * INV_N).floor() * N;
 }
 
-/// Phase-modulated lane (scalar, Hermite, always morphing). `pm` in radians per sample.
+/// Phase-modulated lane (scalar, Hermite, always morphing). `pm` in radians, one value per
+/// sample (`pm.len()` samples are rendered). `MONO` as in [`render_lane_simd`].
 #[allow(clippy::too_many_arguments)]
-fn render_lane_pm(
+fn render_lane_pm<const MONO: bool>(
     fa: &Frame,
     fb: &Frame,
     phase: &mut f64,
@@ -278,16 +292,18 @@ fn render_lane_pm(
     dm: f32,
     gl: f32,
     gr: f32,
+    gm: f32,
     pm: &[f32],
     tl: &mut [f32],
     tr: &mut [f32],
+    tm: &mut [f32],
 ) {
     const N: f64 = FRAME_SIZE as f64;
     const RAD_TO_SAMPLES: f64 = FRAME_SIZE as f64 / std::f64::consts::TAU;
     let mut p = *phase;
     let mut inc = inc;
     let mut m = m0;
-    for ((l, r), &pmv) in tl.iter_mut().zip(tr.iter_mut()).zip(pm) {
+    for (j, ((l, r), &pmv)) in tl.iter_mut().zip(tr.iter_mut()).zip(pm).enumerate() {
         let pe = p + pmv as f64 * RAD_TO_SAMPLES;
         let pe = pe - (pe / N).floor() * N;
         let xi = pe as usize;
@@ -299,6 +315,9 @@ fn render_lane_pm(
         m += dm;
         *l += s * gl;
         *r += s * gr;
+        if MONO {
+            tm[j] += s * gm;
+        }
         p += inc;
         inc += dinc;
         p -= (p * (1.0 / N)).floor() * N;
@@ -320,30 +339,49 @@ struct LaneParams<'a> {
     pm: Option<&'a [f32]>,
 }
 
-/// Add all lanes of `lanes` into `tl`/`tr`. The kernel is chosen once per block.
-fn render_lanes(lanes: &Lanes, phases: &mut [f64; MAX_UNISON], p: &LaneParams, tl: &mut [f32], tr: &mut [f32]) {
-    let (fa, fb, m0, dm) = (p.fa, p.fb, p.m0, p.dm);
+/// Add all lanes of `lanes` into `tl`/`tr` (and the mono modulator sum into `tm`, if given). The
+/// kernel is chosen once per block.
+fn render_lanes(
+    lanes: &Lanes,
+    phases: &mut [f64; MAX_UNISON],
+    p: &LaneParams,
+    tl: &mut [f32],
+    tr: &mut [f32],
+    mut tm: Option<&mut [f32]>,
+) {
+    let (fa, fb, m0, dm, gm) = (p.fa, p.fb, p.m0, p.dm, lanes.gm);
     let n = lanes.count;
     for (((ph, ratio), gl), gr) in phases[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
     {
         let inc = p.base_inc * *ratio as f64;
         let di = p.dbase * *ratio as f64;
         let (gl, gr) = (*gl, *gr);
+        let tm = tm.as_deref_mut();
         macro_rules! simd {
-            ($h:literal, $m:literal) => {
+            ($h:literal, $m:literal, $mono:literal, $tm:expr) => {
                 if p.dbase == 0.0 {
-                    render_lane_simd::<$h, $m, false>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr)
+                    render_lane_simd::<$h, $m, false, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, tl, tr, $tm)
                 } else {
-                    render_lane_simd::<$h, $m, true>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr)
+                    render_lane_simd::<$h, $m, true, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, tl, tr, $tm)
                 }
             };
         }
-        match (p.pm, p.hermite, p.morph) {
-            (Some(pm), _, _) => render_lane_pm(fa, fb, ph, inc, di, m0, dm, gl, gr, pm, tl, tr),
-            (None, true, true) => simd!(true, true),
-            (None, true, false) => simd!(true, false),
-            (None, false, true) => simd!(false, true),
-            (None, false, false) => simd!(false, false),
+        macro_rules! kernels {
+            ($mono:literal, $tm:expr) => {
+                match (p.pm, p.hermite, p.morph) {
+                    (Some(pm), _, _) => {
+                        render_lane_pm::<$mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, pm, tl, tr, $tm)
+                    }
+                    (None, true, true) => simd!(true, true, $mono, $tm),
+                    (None, true, false) => simd!(true, false, $mono, $tm),
+                    (None, false, true) => simd!(false, true, $mono, $tm),
+                    (None, false, false) => simd!(false, false, $mono, $tm),
+                }
+            };
+        }
+        match tm {
+            Some(tm) => kernels!(true, tm),
+            None => kernels!(false, &mut []),
         }
     }
 }
@@ -367,9 +405,19 @@ impl Engine for WavetableEngine {
 
     fn note_off(&mut self, _voice: usize) {}
 
-    fn process(&mut self, voice: usize, out: [&mut [f32]; 2], mf: &ModFrame, pm: Option<&[f32]>) {
+    fn process(
+        &mut self,
+        voice: usize,
+        out: [&mut [f32]; 2],
+        mf: &ModFrame,
+        pm: Option<&[f32]>,
+        mono: Option<&mut [f32]>,
+    ) {
         let [out_l, out_r] = out;
-        let n = out_l.len().min(out_r.len()).min(CONTROL_BLOCK);
+        let mut n = out_l.len().min(out_r.len()).min(CONTROL_BLOCK);
+        if let Some(pm) = pm {
+            n = n.min(pm.len());
+        }
         if n == 0 || voice >= MAX_VOICES {
             return;
         }
@@ -397,13 +445,17 @@ impl Engine for WavetableEngine {
         };
         let (m0, dm, morph) = morph_ramp(i1);
         let v = &mut self.voices[voice];
-        let level = choose_level(f0.max(f1) * lanes.max_ratio, sr, v.level);
+        // FM/PM raises the instantaneous frequency: pick the band limit from its peak.
+        let level = choose_level(f0.max(f1) * lanes.max_ratio + mf.fm_hz.max(0.0), sr, v.level);
         let fa = table.frame(level, i1);
         let fb = table.frame(level, i1 + 1);
 
         let mut tl = [0.0f32; CONTROL_BLOCK];
         let mut tr = [0.0f32; CONTROL_BLOCK];
+        let mut tm = [0.0f32; CONTROL_BLOCK];
         let (tl, tr) = (&mut tl[..n], &mut tr[..n]);
+        let want_mono = mono.is_some();
+        let tm = &mut tm[..if want_mono { n } else { 0 }];
         let to_inc = FRAME_SIZE as f64 / sr as f64;
         let base_inc = f0 as f64 * to_inc;
         let p = LaneParams {
@@ -444,10 +496,12 @@ impl Engine for WavetableEngine {
             let saved = v.phase;
             let mut ol = [0.0f32; CONTROL_BLOCK];
             let mut or = [0.0f32; CONTROL_BLOCK];
+            let mut om = [0.0f32; CONTROL_BLOCK];
             let (ol, or) = (&mut ol[..n], &mut or[..n]);
-            render_lanes(&old, &mut v.phase, &po, ol, or);
+            let om = &mut om[..tm.len()];
+            render_lanes(&old, &mut v.phase, &po, ol, or, want_mono.then_some(&mut *om));
             v.phase = saved;
-            render_lanes(lanes, &mut v.phase, &p, tl, tr);
+            render_lanes(lanes, &mut v.phase, &p, tl, tr, want_mono.then_some(&mut *tm));
             let step = 1.0 / n as f32;
             let mut x = 0.0f32;
             for ((l, r), (a, b)) in tl.iter_mut().zip(tr.iter_mut()).zip(ol.iter().zip(or.iter())) {
@@ -455,8 +509,17 @@ impl Engine for WavetableEngine {
                 *l = *a + (*l - *a) * x;
                 *r = *b + (*r - *b) * x;
             }
+            let mut x = 0.0f32;
+            for (m, a) in tm.iter_mut().zip(om.iter()) {
+                x += step;
+                *m = *a + (*m - *a) * x;
+            }
         } else {
-            render_lanes(lanes, &mut v.phase, &p, tl, tr);
+            render_lanes(lanes, &mut v.phase, &p, tl, tr, want_mono.then_some(&mut *tm));
+        }
+        if let Some(mo) = mono {
+            let k = n.min(mo.len());
+            mo[..k].copy_from_slice(&tm[..k]);
         }
 
         // Output level ramp.
@@ -467,6 +530,16 @@ impl Engine for WavetableEngine {
             *ol += l * g;
             *or += r * g;
             g += dg;
+        }
+    }
+
+    fn shift_phase(&mut self, voice: usize, radians: f64) {
+        const N: f64 = FRAME_SIZE as f64;
+        let Some(v) = self.voices.get_mut(voice) else { return };
+        let d = radians * (N / std::f64::consts::TAU);
+        for p in v.phase.iter_mut() {
+            let x = *p + d;
+            *p = x - (x * (1.0 / N)).floor() * N;
         }
     }
 
@@ -490,6 +563,7 @@ mod tests {
             detune_cents: 0.0,
             width: 0.0,
             interp: InterpMode::Hermite,
+            fm_hz: 0.0,
         }
     }
 
@@ -499,7 +573,7 @@ mod tests {
         for _ in 0..blocks {
             let mut l = [0.0f32; CONTROL_BLOCK];
             let mut r = [0.0f32; CONTROL_BLOCK];
-            e.process(0, [&mut l, &mut r], m, if pm { Some(&zeros) } else { None });
+            e.process(0, [&mut l, &mut r], m, if pm { Some(&zeros) } else { None }, None);
             outl.extend_from_slice(&l);
         }
         outl
@@ -535,7 +609,21 @@ mod tests {
                 let (a, b) = (&mut l1[..len], &mut r1[..len]);
                 render_lane::<true, true>(fa, fb, &mut p1, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
                 let (a, b) = (&mut l2[..len], &mut r2[..len]);
-                render_lane_simd::<true, true, true>(fa, fb, &mut p2, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
+                render_lane_simd::<true, true, true, false>(
+                    fa,
+                    fb,
+                    &mut p2,
+                    inc_b,
+                    dinc,
+                    0.2,
+                    0.01,
+                    0.7,
+                    0.3,
+                    1.0,
+                    a,
+                    b,
+                    &mut [],
+                );
             }
             assert!((p1 - p2).abs() < 1e-6, "phase drift {p1} {p2}");
             for i in 0..len {
@@ -565,8 +653,36 @@ mod tests {
         let (mut p1, mut p2) = (3.5f64, 3.5f64);
         let (mut l1, mut r1, mut l2, mut r2) = ([0.0f32; 32], [0.0f32; 32], [0.0f32; 32], [0.0f32; 32]);
         for _ in 0..20 {
-            render_lane_simd::<true, true, false>(fa, fb, &mut p1, 37.1, 0.0, 0.1, 0.02, 0.6, 0.4, &mut l1, &mut r1);
-            render_lane_simd::<true, true, true>(fa, fb, &mut p2, 37.1, 0.0, 0.1, 0.02, 0.6, 0.4, &mut l2, &mut r2);
+            render_lane_simd::<true, true, false, false>(
+                fa,
+                fb,
+                &mut p1,
+                37.1,
+                0.0,
+                0.1,
+                0.02,
+                0.6,
+                0.4,
+                1.0,
+                &mut l1,
+                &mut r1,
+                &mut [],
+            );
+            render_lane_simd::<true, true, true, false>(
+                fa,
+                fb,
+                &mut p2,
+                37.1,
+                0.0,
+                0.1,
+                0.02,
+                0.6,
+                0.4,
+                1.0,
+                &mut l2,
+                &mut r2,
+                &mut [],
+            );
         }
         assert_eq!(p1, p2);
         assert_eq!((l1, r1), (l2, r2));
@@ -588,11 +704,11 @@ mod tests {
             let s0 = k * CONTROL_BLOCK;
             let mut l = [0.0f32; CONTROL_BLOCK];
             let mut r = [0.0f32; CONTROL_BLOCK];
-            a.process(0, [&mut l, &mut r], &mf(f, [pos(s0), pos(s0 + CONTROL_BLOCK)]), None);
+            a.process(0, [&mut l, &mut r], &mf(f, [pos(s0), pos(s0 + CONTROL_BLOCK)]), None, None);
             blk.extend_from_slice(&l);
             for i in s0..s0 + CONTROL_BLOCK {
                 let (mut l1, mut r1) = ([0.0f32; 1], [0.0f32; 1]);
-                b.process(0, [&mut l1, &mut r1], &mf(f, [pos(i), pos(i)]), None);
+                b.process(0, [&mut l1, &mut r1], &mf(f, [pos(i), pos(i)]), None, None);
                 refx.push(l1[0]);
             }
         }
