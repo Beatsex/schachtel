@@ -122,6 +122,26 @@ try {
       await page.evaluate(() => window.ipc.postMessage(JSON.stringify({ t: 'preset', key: 'init' })));
       await page.waitForTimeout(100);
 
+      // A/B: B starts as a copy of A; an edit on B is undone by switching back to A, and B keeps it.
+      await page.waitForTimeout(100);
+      const a0 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      await page.click('#ab button[data-slot="B"]');
+      await page.locator('[data-param="osc1_detune"]').focus();
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+      const b1 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      await page.click('#ab button[data-slot="A"]');
+      await page.waitForTimeout(100);
+      const a1 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      check(Math.abs(a1 - a0) < 1e-6 && Math.abs(b1 - a0 - 0.05) < 1e-6, 'A/B: switching back to A restores A');
+      await page.click('#ab button[data-slot="B"]');
+      await page.waitForTimeout(100);
+      const b2 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      check(Math.abs(b2 - b1) < 1e-6, 'A/B: B keeps its edit');
+      const abSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'ab').length);
+      check(abSent === 3, `A/B slots reach the host (${abSent} updates)`);
+      await page.click('#ab button[data-slot="A"]');
+      await page.waitForTimeout(100);
+
       // Host → page: automation moves the knob.
       await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'gain', v: 0.25, text: '-12.0 dB' }));
       check((await page.locator('[data-param="gain"] .val').textContent()) === '-12.0 dB', 'host value shows in the readout');

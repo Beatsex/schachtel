@@ -3,10 +3,11 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} (normalized,
 //                gestures so hosts record automation and undo) · {t:"text", id, text} (typed value) ·
 //                {t:"theme", name} · {t:"preset", key} (load Init / factory / user preset) ·
-//                {t:"save", name, overwrite} (save the current sound as a user preset)
+//                {t:"save", name, overwrite} (save the current sound as a user preset) ·
+//                {t:"apply", values:{id:v}} (A/B: set these values) · {t:"ab", state} (keep the slots)
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme} · {t:"param", id, v, text} ·
 //                {t:"preset", key, name, list:[{key,name,group}], comment, values} (loaded preset and its
-//                normalized values) · {t:"saved", ok, key | error, text} ·
+//                normalized values) · {t:"saved", ok, key | error, text} · {t:"ab", state} ·
 //                {t:"viz", pts} · {t:"meters", voices, cpu}
 // The plugin (editor.rs) and the browser mock (mock.js) implement the host side.
 (function () {
@@ -253,6 +254,31 @@
     $('#preset-name').setAttribute('aria-expanded', 'false');
   }
 
+  // ---- A/B compare ---------------------------------------------------------------------------
+  // Two full sets of values; switching stores the current one in its slot and applies the other
+  // (the first switch copies A to B). The host keeps the slots while the plugin instance lives.
+  var ab = { active: 'A', slots: { A: null, B: null } };
+  function snapshot() {
+    var o = {};
+    Object.keys(params).forEach(function (id) { o[id] = params[id].v; });
+    return o;
+  }
+  function renderAB() {
+    $$('#ab button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.slot === ab.active)); });
+  }
+  function switchAB(slot) {
+    if (slot === ab.active || !built) return;
+    if (active) end(active);
+    ab.slots[ab.active] = snapshot();
+    var target = ab.slots[slot] || ab.slots[ab.active];
+    ab.slots[slot] = target;
+    ab.active = slot;
+    send({ t: 'apply', values: target });
+    send({ t: 'ab', state: ab });
+    renderAB();
+    $('#status').textContent = 'Compare ' + slot;
+  }
+
   var built = false;
   function build(list) {
     list.forEach(function (p) { params[p.id] = p; });
@@ -291,6 +317,9 @@
           preset = { key: m.key, name: m.name, list: m.list || [], values: m.values || {}, comment: m.comment || '' };
           $('#preset-name').title = preset.comment || 'Presets';
           markPreset();
+          break;
+        case 'ab':
+          if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
         case 'viz': drawScope(m.pts); break;
         case 'meters': {
@@ -339,6 +368,7 @@
       var box = $('#save-box');
       if (!box.hidden && !box.contains(e.target) && !$('#preset-save').contains(e.target)) closeSave();
     });
+    $$('#ab button').forEach(function (b) { b.addEventListener('click', function () { switchAB(b.dataset.slot); }); });
     $('#preset-prev').addEventListener('click', function () { stepPreset(-1); });
     $('#preset-next').addEventListener('click', function () { stepPreset(1); });
     $('#preset-name').addEventListener('click', function () { if ($('#preset-menu').hidden) openMenu(); else closeMenu(); });

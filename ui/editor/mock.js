@@ -52,6 +52,12 @@
           recv(entry);
           break;
         }
+        case 'apply':
+          Object.keys(m.values).forEach(function (id) {
+            var q = byId[id];
+            if (q && Math.abs(q.v - m.values[id]) > 1e-6) { q.v = m.values[id]; recv({ t: 'param', id: id, v: q.v, text: text(q) }); }
+          });
+          break;
         case 'text': {
           var n = parseFloat(m.text);
           if (!isNaN(n)) { p.v = Math.max(0, Math.min(1, n / 100)); recv({ t: 'param', id: p.id, v: p.v, text: text(p) }); }

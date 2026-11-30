@@ -20,7 +20,7 @@ use std::num::NonZeroIsize;
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use baseview::{Event, EventStatus, Size, Window, WindowHandler, WindowOpenOptions, WindowScalePolicy};
 use nih_plug::prelude::*;
@@ -48,6 +48,9 @@ struct Shared {
     scale: AtomicU32,
     /// Registry index of each host parameter (same order as `ids`).
     registry: Vec<Option<usize>>,
+    /// The page's A/B compare slots, kept while the plugin instance lives so closing and reopening
+    /// the editor doesn't lose them (GUI thread only; the lock is never contended).
+    ab: Mutex<Value>,
 }
 
 /// The plugin's [`Editor`].
@@ -71,6 +74,7 @@ impl WebEditor {
             all_dirty: AtomicBool::new(false),
             scale: AtomicU32::new(1.0f32.to_bits()),
             registry,
+            ab: Mutex::new(Value::Null),
         };
         Self { params, viz, shared: Arc::new(shared) }
     }
@@ -182,6 +186,28 @@ impl WindowHandler for Handler {
     }
 }
 
+/// Set every host parameter whose target (normalized, by registry index) differs from its value,
+/// each as its own gesture, so hosts record it like a knob move and nothing runs on the audio thread.
+fn apply_values(
+    context: &dyn GuiContext,
+    ptrs: &[ParamPtr],
+    registry: &[Option<usize>],
+    target: impl Fn(usize) -> Option<f32>,
+) {
+    for (p, r) in ptrs.iter().zip(registry) {
+        let Some(v) = r.and_then(&target) else { continue };
+        // SAFETY: `p` points into the plugin's Params, alive while the editor is; the context
+        // belongs to this plugin instance.
+        unsafe {
+            if (p.unmodulated_normalized_value() - v).abs() > 1e-6 {
+                context.raw_begin_set_parameter(*p);
+                context.raw_set_parameter_normalized(*p, v);
+                context.raw_end_set_parameter(*p);
+            }
+        }
+    }
+}
+
 impl Editor for WebEditor {
     fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
         let shared = self.shared.clone();
@@ -232,6 +258,11 @@ impl Editor for WebEditor {
                             if let Some(m) = pm {
                                 out.push_back(m);
                             }
+                            if let Ok(ab) = shared.ab.lock() {
+                                if !ab.is_null() {
+                                    out.push_back(json!({"t": "ab", "state": *ab}));
+                                }
+                            }
                         }
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
@@ -246,18 +277,7 @@ impl Editor for WebEditor {
                             let dir = presets::user_dir();
                             let Some((_, patch)) = presets::load(key, dir.as_deref()) else { return };
                             let target = page::patch_normalized(&patch);
-                            for (p, r) in ptrs.iter().zip(&shared.registry) {
-                                let Some(r) = *r else { continue };
-                                // SAFETY: `p` points into the plugin's Params, alive while the
-                                // editor is; the context belongs to this plugin instance.
-                                unsafe {
-                                    if (p.unmodulated_normalized_value() - target[r]).abs() > 1e-6 {
-                                        context.raw_begin_set_parameter(*p);
-                                        context.raw_set_parameter_normalized(*p, target[r]);
-                                        context.raw_end_set_parameter(*p);
-                                    }
-                                }
-                            }
+                            apply_values(&*context, &ptrs, &shared.registry, |r| Some(target[r]));
                             // Wavetable sources differ (not the case for today's factory
                             // presets): restore through nih-plug's state path, which reloads tables.
                             let blobs_differ = params.blobs.read().map(|b| *b != patch.blobs).unwrap_or(false);
@@ -274,6 +294,22 @@ impl Editor for WebEditor {
                             }
                             if let Some(m) = page::preset_msg(key, dir.as_deref()) {
                                 outbox.borrow_mut().push_back(m);
+                            }
+                        }
+                        // A/B compare: set the other slot's values (by ID, normalized), and keep
+                        // the page's slots for the next time the editor opens.
+                        Some("apply") => {
+                            let Some(values) = msg["values"].as_object() else { return };
+                            apply_values(&*context, &ptrs, &shared.registry, |r| {
+                                values
+                                    .get(schachtel_core::PARAMS[r].id)
+                                    .and_then(Value::as_f64)
+                                    .map(|v| v.clamp(0.0, 1.0) as f32)
+                            });
+                        }
+                        Some("ab") => {
+                            if let Ok(mut ab) = shared.ab.lock() {
+                                *ab = msg["state"].clone();
                             }
                         }
                         // Save the current sound as a user preset (GUI thread file I/O).

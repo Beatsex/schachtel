@@ -7,6 +7,9 @@
     <div class="preset" id="preset">
       <button class="ib" id="preset-prev" aria-label="Previous preset" title="Previous preset"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M8.5 3 4.5 7l4 4"/></svg></button><button class="pname" id="preset-name" aria-haspopup="listbox" aria-expanded="false" aria-controls="preset-menu" title="Presets">Init</button><button class="ib" id="preset-next" aria-label="Next preset" title="Next preset"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="m5.5 3 4 4-4 4"/></svg></button><button class="ib" id="preset-save" aria-label="Save preset" title="Save preset (Ctrl+S)" aria-expanded="false" aria-controls="save-box"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5h7l2 2v7h-9z"/><path d="M4.5 2.5v3h4v-3M4.5 11.5v-3h5v3"/></svg></button>
     </div>
+    <div class="ab" id="ab" role="group" aria-label="A/B compare" title="A/B compare: the first switch copies A to B">
+      <button aria-pressed="true" data-slot="A">A</button><button aria-pressed="false" data-slot="B">B</button>
+    </div>
     <div class="sg-seg is-flat tabs" id="tabs" data-seg role="tablist" aria-label="Editor pages">
       <button aria-pressed="true" data-page="osc">Oscillators</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="global">Global</button>
     </div>
