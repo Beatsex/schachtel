@@ -131,6 +131,10 @@ struct VoiceDsp {
     fm_prev: [f32; 3],
     /// Lowpassed last output per osc slot (self-feedback path).
     fb_lp: [f32; 3],
+    /// Hard-sync master phase in cycles [0, 1): Osc 1's fundamental, no unison, no FM.
+    sync_phase: f64,
+    /// PolyBLEP correction for the next sample of a synced osc (left, right, mono).
+    sync_pend: [[f32; 3]; 3],
 }
 
 impl Default for VoiceDsp {
@@ -152,6 +156,8 @@ impl Default for VoiceDsp {
             last_mode: [None; 3],
             fm_prev: [0.0; 3],
             fb_lp: [0.0; 3],
+            sync_phase: 0.0,
+            sync_pend: [[0.0; 3]; 3],
         }
     }
 }
@@ -584,6 +590,8 @@ impl Synth {
         d.last_mode = [None; 3];
         d.fm_prev = [0.0; 3];
         d.fb_lp = [0.0; 3];
+        d.sync_phase = 0.0;
+        d.sync_pend = [[0.0; 3]; 3];
         d.gate_left = self.min_gate;
         d.release_deferred = false;
         for (i, s) in self.slots.iter_mut().enumerate() {
@@ -648,6 +656,8 @@ impl Synth {
             sb.width = val(ids.width);
             sb.offset_semis = val(ids.oct) * 12.0 + val(ids.semi) + val(ids.fine) * 0.01;
         }
+        // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
+        let sync = [false, val(Pid::Osc2Sync) >= 0.5 && slot[1].on, val(Pid::Osc3Sync) >= 0.5 && slot[2].on];
         let sub_level = gated(ramp(Pid::SubLevel), on[SRC_SUB]);
         let sub_on = sub_level[0] > 0.0 || sub_level[1] > 0.0;
         let sub_shape = SubShape::from_index(val(Pid::SubShape) as u32);
@@ -676,6 +686,11 @@ impl Synth {
         }
         for (m, pid) in fm.mode.iter_mut().zip(FM_MODE_PIDS) {
             *m = FmMode::from_index(val(pid) as u32);
+        }
+        fm.sync = sync;
+        if sync[1] || sync[2] {
+            fm.any = true;
+            fm.interleave = true;
         }
 
         // --- voices --------------------------------------------------------------------------
@@ -747,6 +762,12 @@ impl Synth {
                     d.tilt[0].process(t, self.tilt_coef, noise_tone[0], noise_tone[1]);
                 }
 
+                // Hard-sync master: Osc 1's fundamental (pitch ramp across the block).
+                let master = [
+                    note_to_hz(note + p0 + slot[0].offset_semis) as f64 / sr as f64,
+                    note_to_hz(note + p1 + slot[0].offset_semis) as f64 / sr as f64,
+                ];
+
                 // Fundamental of every modulator, for the band limit of the carriers (noise: none,
                 // its phase noise is not tonal aliasing).
                 let mut f_mod = [0.0f32; 5];
@@ -772,6 +793,7 @@ impl Synth {
                         sr,
                         f_mod,
                         fb_coef: self.fb_coef,
+                        master,
                     };
                     render_interleaved(&ctx, &mut self.slots, v, d, &mods, len, &mut osc_out, &mut ran);
                 }
@@ -866,6 +888,11 @@ impl Synth {
                     }
                 }
                 if !fm.interleave {
+                    // The sync master keeps running, so sync switched on later is in phase.
+                    let n = len as f64;
+                    let p = d.sync_phase + master[0] * n + (master[1] - master[0]) / n * (n * (n - 1.0) * 0.5);
+                    d.sync_phase = p - p.floor();
+                    d.sync_pend = [[0.0; 3]; 3];
                     // Upward routes / feedback switching on next block start from real values.
                     for s in 0..3 {
                         let last = if ran[s] && fm.used[s] { mods[s][len - 1] } else { 0.0 };
@@ -1006,8 +1033,10 @@ struct FmBlock {
     used: [bool; 5],
     /// Any route active.
     any: bool,
-    /// An upward route or self-feedback is active: voices render sample by sample.
+    /// An upward route, self-feedback or hard sync is active: voices render sample by sample.
     interleave: bool,
+    /// Osc slot is hard-synced to Osc 1.
+    sync: [bool; 3],
     mode: [FmMode; 3],
 }
 
@@ -1070,6 +1099,8 @@ struct StepCtx<'a> {
     /// Fundamental of every modulator (band limit estimate).
     f_mod: [f32; 5],
     fb_coef: f32,
+    /// Hard-sync master increment (cycles per sample) at block start and end.
+    master: [f64; 2],
 }
 
 /// Render osc 1–3 of voice `v` sample by sample (any upward route or self-feedback active):
@@ -1150,9 +1181,21 @@ fn render_interleaved(
     vals[V_FB..V_FB + 3].copy_from_slice(&d.fb_lp);
     let am = mode.map(|m| m == Some(FmMode::Am));
     let mut last_off = [0.0f64; 3];
+    let sync = [false, fm.sync[1] && steps[1].is_some(), fm.sync[2] && steps[2].is_some()];
+    let dmaster = (ctx.master[1] - ctx.master[0]) / len as f64;
     for j in 0..len {
         vals[V_EXT] = mods[SRC_SUB][j];
         vals[V_EXT + 1] = mods[SRC_NOISE][j];
+        // Master wrap between this sample and the next: `t` samples after this one.
+        let inc = ctx.master[0] + dmaster * j as f64;
+        let next = d.sync_phase + inc;
+        let wrap = if next >= 1.0 {
+            d.sync_phase = next - 1.0;
+            ((1.0 - (next - inc)) / inc).clamp(0.0, 1.0) as f32
+        } else {
+            d.sync_phase = next;
+            -1.0
+        };
         for s in [2, 1, 0] {
             let Some(st) = steps[s].as_mut() else { continue };
             // Σ amount · index · modulator (PM/FM) or Π (1 − d + d·mod) (AM).
@@ -1184,6 +1227,23 @@ fn render_interleaved(
             }
             last_off[s] = pm;
             let [mut l, mut r, mut m] = eng[s].step(st, pm as f32);
+            if sync[s] {
+                // Band-limited hard sync: 2-point PolyBLEP around the reset. The correction of
+                // the sample after the reset is applied when that sample renders.
+                let p = d.sync_pend[s];
+                l += p[0];
+                r += p[1];
+                m += p[2];
+                d.sync_pend[s] = [0.0; 3];
+                if wrap >= 0.0 {
+                    let jump = eng[s].sync_reset(st, wrap, pm as f32);
+                    let (before, after) = (0.5 * (1.0 - wrap) * (1.0 - wrap), -0.5 * wrap * wrap);
+                    l += jump[0] * before;
+                    r += jump[1] * before;
+                    m += jump[2] * before;
+                    d.sync_pend[s] = jump.map(|x| x * after);
+                }
+            }
             if am[s] {
                 l *= gain;
                 r *= gain;

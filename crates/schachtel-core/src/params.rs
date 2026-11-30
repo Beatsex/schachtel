@@ -487,6 +487,10 @@ registry! {
         "Osc 2 modulates itself (one-sample delay, lowpassed; index up to π). Saw-like, then noisy."),
     Fb3 => float("fm_osc3_osc3", "Osc 3 Feedback", "O3 FB", Unit::Percent, FM_AMT, SMOOTH,
         "Osc 3 modulates itself (one-sample delay, lowpassed; index up to π). Saw-like, then noisy."),
+    Osc2Sync => boolean("osc2_sync", "Osc 2 Sync", "O2 Sync", false,
+        "Hard sync: Osc 2 restarts its cycle with every cycle of Osc 1 (band-limited). Tune Osc 2 up for the classic sweep."),
+    Osc3Sync => boolean("osc3_sync", "Osc 3 Sync", "O3 Sync", false,
+        "Hard sync: Osc 3 restarts its cycle with every cycle of Osc 1 (band-limited). Tune Osc 3 up for the classic sweep."),
     Osc1FmMode => choice("osc1_fm_mode", "Osc 1 FM Mode", "O1 FM", FM_MODE_OPTIONS, 0,
         "How Osc 1 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth)."),
     Osc2FmMode => choice("osc2_fm_mode", "Osc 2 FM Mode", "O2 FM", FM_MODE_OPTIONS, 0,
@@ -702,6 +706,8 @@ mod tests {
             "fm_osc1_osc1",
             "fm_osc2_osc2",
             "fm_osc3_osc3",
+            "osc2_sync",
+            "osc3_sync",
         ];
         for id in expected {
             assert!(Pid::from_id(id).is_some(), "missing released id {id}");

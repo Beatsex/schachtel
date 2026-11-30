@@ -359,3 +359,38 @@ fn feedback_on_and_off_does_not_click() {
         assert!(worst < typical * 1.2, "feedback {fb}: step {worst} vs typical {typical}");
     }
 }
+
+/// Osc 2 hard-synced to a silent Osc 1 at `note`, Osc 2 `ratio_semis` above, sine (pos 0) or saw.
+fn synced(note: u8, ratio_semis: f32, pos: f32) -> Vec<f32> {
+    let mut s = synth();
+    s.set_param(Pid::Osc1On, 0.0);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Sync, 1.0);
+    s.set_param(Pid::Osc2Semi, ratio_semis);
+    s.set_param(Pid::Osc2Pos, pos);
+    s.prepare(SR, BLOCK);
+    s.queue_midi(0, [0x90, note, 100]);
+    render(&mut s, 9600 + (1 << 16))[9600..].to_vec()
+}
+
+#[test]
+fn hard_sync_locks_osc2_to_osc1s_period() {
+    let x = synced(NOTE, 7.3, 0.0);
+    let n = x.len();
+    let m = bh_magnitudes(&x);
+    let strongest = (1..8).map(|k| level_at(&m, n, k as f64 * FC)).fold(0.0, f64::max);
+    // Osc 2's own (free-running) frequency is gone: only harmonics of Osc 1's 220 Hz remain.
+    let free = FC * 2f64.powf(7.3 / 12.0);
+    assert!(db(level_at(&m, n, free) / strongest) < -50.0, "free-running component left");
+    assert!(db(level_at(&m, n, 1.5 * FC) / strongest) < -50.0, "inharmonic component");
+}
+
+#[test]
+fn hard_sync_is_band_limited() {
+    // A synced sine at a high pitch (E6): the naive reset is a hard step every master cycle
+    // (aliases at -23 dB). The PolyBLEP correction brings them to about -38 dB.
+    let f0 = 440.0 * 2f64.powf((88.0 - 69.0) / 12.0);
+    let x = synced(88, 9.0, 0.0);
+    let alias = schachtel_dsp::spectrum::alias_ratio_db(&x, f0, SR as f64);
+    assert!(alias < -35.0, "alias {alias} dB");
+}

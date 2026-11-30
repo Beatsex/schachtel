@@ -531,6 +531,35 @@ impl WavetableEngine {
         [l * g, r * g, m]
     }
 
+    /// Hard sync after the sample just rendered by [`step`](Self::step): the master wrapped `t`
+    /// (0..1] samples after it. Every lane restarts at phase 0 at that instant (`pm` = phase
+    /// offset in radians). Returns the jump (new − old waveform at the reset) left / right with
+    /// level and pan, and mono before level, for the caller's band-limiting (PolyBLEP).
+    pub fn sync_reset(&self, st: &mut WtSteps, t: f32, pm: f32) -> [f32; 3] {
+        let j = st.j.saturating_sub(1);
+        let jf = j as f32;
+        let inc = st.base_inc + st.dbase * j as f64;
+        let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
+        let frames = self.table.frames();
+        let reset = |s: &mut StepSetup| {
+            if st.hermite {
+                sync_setup::<true>(frames, s, jf, inc, pm, t)
+            } else {
+                sync_setup::<false>(frames, s, jf, inc, pm, t)
+            }
+        };
+        let [mut l, mut r, mut m] = reset(&mut st.new);
+        if st.xfade {
+            let [ol, or, om] = reset(&mut st.old);
+            let x = (jf + 1.0) * st.xstep;
+            l = ol + (l - ol) * x;
+            r = or + (r - or) * x;
+            m = om + (m - om) * x;
+        }
+        let g = st.g0 + st.dg * jf;
+        [l * g, r * g, m]
+    }
+
     /// Finish a stepped block: the voice keeps the phases of the new setup.
     pub fn end_steps(&mut self, st: &WtSteps) {
         self.voices[st.voice].phase = st.new.phase;
@@ -577,6 +606,52 @@ impl WtSteps {
             }
         }
     }
+}
+
+/// Waveform of setup `s` at table phase `p` (table samples) and morph `m`.
+#[inline(always)]
+fn sample_at<const HERMITE: bool>(frames: &[Frame], s: &StepSetup, p: f64, m: f32) -> f32 {
+    let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
+    let pe = wrap_phase(p);
+    let xi = pe as usize;
+    let t = (pe - xi as f64) as f32;
+    let i = xi & (FRAME_SIZE - 1);
+    let tap = |f: &Frame| {
+        if HERMITE {
+            hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+        } else {
+            f[i + 1] + (f[i + 2] - f[i + 1]) * t
+        }
+    };
+    let a = tap(fa);
+    if s.morph {
+        a + (tap(fb) - a) * m
+    } else {
+        a
+    }
+}
+
+/// Hard-sync reset of every lane of `s` (see [`WavetableEngine::sync_reset`]): the phases were
+/// already advanced past sample `j`; the reset happened `t` samples after it. Returns the
+/// jumps (left, right, mono) before level.
+#[inline(always)]
+fn sync_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, inc: f64, pm: f64, t: f32) -> [f32; 3] {
+    let m = s.m0 + s.dm * (j + t);
+    let lanes = s.lanes;
+    let n = lanes.count;
+    let (mut l, mut r, mut mono) = (0.0f32, 0.0f32, 0.0f32);
+    let after = 1.0 - t as f64;
+    for u in 0..n {
+        let li = inc * lanes.ratio[u] as f64;
+        // Phase at the reset instant without sync, and the restarted phase one sample later.
+        let old = s.phase[u] - after * li;
+        let jump = sample_at::<HERMITE>(frames, s, pm, m) - sample_at::<HERMITE>(frames, s, old + pm, m);
+        s.phase[u] = wrap_phase(after * li);
+        l += jump * lanes.gl[u];
+        r += jump * lanes.gr[u];
+        mono += jump;
+    }
+    [l, r, mono * lanes.gm]
 }
 
 #[inline(always)]

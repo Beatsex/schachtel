@@ -228,6 +228,12 @@ pub struct SchachtelParams {
     /// Osc 3 modulates itself (one-sample delay, lowpassed; index up to π). Saw-like, then noisy.
     #[id = "fm_osc3_osc3"]
     pub fm_osc3_osc3: FloatParam,
+    /// Hard sync: Osc 2 restarts its cycle with every cycle of Osc 1 (band-limited). Tune Osc 2 up for the classic sweep.
+    #[id = "osc2_sync"]
+    pub osc2_sync: BoolParam,
+    /// Hard sync: Osc 3 restarts its cycle with every cycle of Osc 1 (band-limited). Tune Osc 3 up for the classic sweep.
+    #[id = "osc3_sync"]
+    pub osc3_sync: BoolParam,
     /// How Osc 1 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth).
     #[id = "osc1_fm_mode"]
     pub osc1_fm_mode: IntParam,
@@ -442,15 +448,17 @@ impl Default for SchachtelParams {
             fm_osc3_osc3: FloatParam::new("Osc 3 Feedback", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(70))
                 .with_string_to_value(s2v(70)),
+            osc2_sync: BoolParam::new("Osc 2 Sync", false),
+            osc3_sync: BoolParam::new("Osc 3 Sync", false),
             osc1_fm_mode: IntParam::new("Osc 1 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(71))
-                .with_string_to_value(s2v_int(71)),
-            osc2_fm_mode: IntParam::new("Osc 2 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(72))
-                .with_string_to_value(s2v_int(72)),
-            osc3_fm_mode: IntParam::new("Osc 3 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(73))
                 .with_string_to_value(s2v_int(73)),
+            osc2_fm_mode: IntParam::new("Osc 2 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(74))
+                .with_string_to_value(s2v_int(74)),
+            osc3_fm_mode: IntParam::new("Osc 3 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(75))
+                .with_string_to_value(s2v_int(75)),
         }
     }
 }
@@ -529,8 +537,10 @@ impl SchachtelParams {
         out[68] = self.fm_osc1_osc1.value();
         out[69] = self.fm_osc2_osc2.value();
         out[70] = self.fm_osc3_osc3.value();
-        out[71] = self.osc1_fm_mode.value() as f32;
-        out[72] = self.osc2_fm_mode.value() as f32;
-        out[73] = self.osc3_fm_mode.value() as f32;
+        out[71] = if self.osc2_sync.value() { 1.0 } else { 0.0 };
+        out[72] = if self.osc3_sync.value() { 1.0 } else { 0.0 };
+        out[73] = self.osc1_fm_mode.value() as f32;
+        out[74] = self.osc2_fm_mode.value() as f32;
+        out[75] = self.osc3_fm_mode.value() as f32;
     }
 }
