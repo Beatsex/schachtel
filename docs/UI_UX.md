@@ -191,3 +191,26 @@ Strip + Editor prototype (private, owner only): https://claude.ai/artifact/Hgwr1
 2. **Minimum Max version:** Max 9 (needed for `v8ui`; check which Live 12 versions bundle it) or support Max 8 with `jsui` fallback.
 3. **Visual identity:** Live-native look everywhere vs. Live-native strip + its own branded editor.
 4. **Strip width:** ~980 px (everything visible) vs. a narrower strip with section tabs.
+
+### 10a. Decided for the plugin editor (Nov 2026, user)
+- **Editor tech (plugin + standalone): own thin integration of `wry` (Tauri's webview library, Apache-2.0/MIT, ≥ 0.57.3 for the Windows fix for DLLs the host unloads and reloads) inside a `baseview` child window** — not the `nih-plug-webview` crates (original unmaintained since Jan 2025, fork with an old wry and a single maintainer). Code: `crates/schachtel-plugin/src/editor.rs` (~250 lines).
+- **Platforms: macOS + Windows first.** wry needs GTK to embed on Linux; there the plugin shows the host's generic parameter view for now. The Linux standalone app can get the editor in its own window later.
+
+### 10b. U0 plugin spike (built, waiting for the DAW test)
+What exists: the CLAP (and VST3/AU via clap-wrapper) opens a 640 × 420 webview with `ui/spike/index.html`: five sliders (Master Gain, Osc 1 Position, Osc 1 Unison, FM Osc2 > Osc1, Amp Release), an output scope and a round-trip meter.
+- **Parameters:** slider → `begin/set/end` gesture → host (automation recording, host undo) → audio; host changes (automation, undo, preset) come back through atomic dirty flags and are sent on the GUI thread's next frame (~60 Hz).
+- **Viz:** the audio thread writes 128 points into atomics only while the editor is open; the page gets them at ≤ 30 Hz. Closed editor: one relaxed atomic load per block.
+- **Latency meter:** the page pings the plugin every 0.5 s and shows the median/max round trip UI → plugin → UI (bounded by one GUI frame, ~16 ms).
+
+**Test checklist (user, Bitwig or Reaper CLAP on macOS/Windows; Live via VST3/AU):**
+1. Open the editor: page shows within ~1 s, no white flash, sliders match the host's values.
+2. Move a slider: the sound changes, the host's parameter display follows; round trip median < 30 ms.
+3. Arm automation, move a slider: automation is recorded; play it back: the slider follows.
+4. Host undo after a slider move restores the old value (and the slider jumps back).
+5. Save the project, reopen: values and editor state come back.
+6. Close/reopen the editor several times, two plugin instances at once, remove the plugin while the editor is open: no crash.
+7. Keyboard: typing in the page doesn't trigger host shortcuts unexpectedly; space still starts the transport when the page isn't focused. In Live on macOS press Esc with the editor focused (a known crash in other webview plugins).
+8. CPU: DAW meter with 16 voices playing — editor closed vs. open (scope running): the difference should be small.
+9. Windows: needs the WebView2 runtime (part of Windows 10/11; install it from Microsoft if the window stays empty).
+Report results here; then U1 (design) and P3 (the real editor) build on whatever works.
+

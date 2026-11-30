@@ -21,5 +21,12 @@ serde_json.workspace = true
 # No `vst3` feature (GPLv3 bindings) — see the workspace manifest.
 nih_plug = { workspace = true, features = ["standalone", "assert_process_allocs"] }
 
+# Web editor (U0 spike): macOS and Windows only, see src/editor.rs.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+baseview = { git = "https://github.com/RustAudio/baseview.git", rev = "579130ecb4f9f315ae52190af42f0ea46aeaa4a2", features = ["opengl"] }
+wry = { version = "=0.58.0", default-features = false, features = ["os-webview"] }
+raw-window-handle = "0.5"
+rwh06 = { package = "raw-window-handle", version = "0.6" }
+
 [dev-dependencies]
 schachtel-render.workspace = true

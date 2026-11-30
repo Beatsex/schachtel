@@ -1,0 +1,275 @@
+//! Web editor in the plugin window (U0 spike): a wry webview inside a baseview child window,
+//! macOS and Windows only (wry can't embed into a host window on Linux without GTK; the host's
+//! generic parameter view is used there).
+//!
+//! The page talks to the plugin only through JSON messages:
+//! - page → plugin (`window.ipc.postMessage`): `{t:"hello"}`, `{t:"begin"|"set"|"end", id, v}`
+//!   (host parameter gestures, normalized values), `{t:"ping", n, at}`;
+//! - plugin → page (`window.schachtel.receive`): `{t:"params", list}`, `{t:"param", id, v, text}`,
+//!   `{t:"viz", pts}`, `{t:"pong", n, at}`.
+//!
+//! The editor never touches the audio thread: host parameter changes are flagged with atomics
+//! (that callback may come from any thread), the viz tap is lock-free, and everything is sent to
+//! the page from baseview's frame callback on the GUI thread. A closed editor costs nothing.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::num::NonZeroIsize;
+use std::ptr::NonNull;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+
+use baseview::{Event, EventStatus, Size, Window, WindowHandler, WindowOpenOptions, WindowScalePolicy};
+use nih_plug::prelude::*;
+use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
+use serde_json::{json, Value};
+
+use crate::viz::{VizTap, VIZ_POINTS};
+
+/// Logical editor size.
+const SIZE: (u32, u32) = (640, 420);
+/// The spike page, built into the plugin.
+const PAGE: &str = include_str!("../../../ui/spike/index.html");
+
+/// State shared between the editor object (any thread) and the open window (GUI thread).
+struct Shared {
+    /// Parameter IDs in host order, and the index of each.
+    ids: Vec<String>,
+    index: HashMap<String, usize>,
+    /// Host changed parameter `i` since the page last heard of it.
+    dirty: Vec<AtomicBool>,
+    /// Everything changed (preset load, state restore).
+    all_dirty: AtomicBool,
+    /// Scale factor from the host (Windows; macOS scales natively), as f32 bits.
+    scale: AtomicU32,
+}
+
+/// The plugin's [`Editor`].
+pub struct WebEditor {
+    params: Arc<dyn Params>,
+    viz: Arc<VizTap>,
+    shared: Arc<Shared>,
+}
+
+impl WebEditor {
+    /// Editor over `params`, showing output from `viz`.
+    pub fn new(params: Arc<dyn Params>, viz: Arc<VizTap>) -> Self {
+        let ids: Vec<String> = params.param_map().into_iter().map(|(id, _, _)| id).collect();
+        let index = ids.iter().enumerate().map(|(i, id)| (id.clone(), i)).collect();
+        let dirty = ids.iter().map(|_| AtomicBool::new(false)).collect();
+        let shared =
+            Shared { ids, index, dirty, all_dirty: AtomicBool::new(false), scale: AtomicU32::new(1.0f32.to_bits()) };
+        Self { params, viz, shared: Arc::new(shared) }
+    }
+}
+
+/// Closes the window when the host closes the editor.
+struct EditorHandle {
+    window: baseview::WindowHandle,
+    viz: Arc<VizTap>,
+}
+
+// SAFETY: baseview's handle is only used to close the window, which nih-plug does from the GUI
+// thread that opened it (the same pattern nih-plug's own baseview editors use).
+unsafe impl Send for EditorHandle {}
+
+impl Drop for EditorHandle {
+    fn drop(&mut self) {
+        self.viz.enabled.store(false, Ordering::Relaxed);
+        self.window.close();
+    }
+}
+
+/// nih-plug's parent handle (raw-window-handle 0.5) as wry wants it (0.6).
+struct Parent(rwh06::RawWindowHandle);
+
+impl rwh06::HasWindowHandle for Parent {
+    fn window_handle(&self) -> Result<rwh06::WindowHandle<'_>, rwh06::HandleError> {
+        // SAFETY: the handle comes from baseview's child window, which outlives the webview: the
+        // webview is owned by that window's handler and dropped when the window closes.
+        Ok(unsafe { rwh06::WindowHandle::borrow_raw(self.0) })
+    }
+}
+
+fn convert(handle: RawWindowHandle) -> Option<rwh06::RawWindowHandle> {
+    match handle {
+        RawWindowHandle::AppKit(h) => {
+            NonNull::new(h.ns_view).map(|v| rwh06::RawWindowHandle::AppKit(rwh06::AppKitWindowHandle::new(v)))
+        }
+        RawWindowHandle::Win32(h) => {
+            NonZeroIsize::new(h.hwnd as isize).map(|w| rwh06::RawWindowHandle::Win32(rwh06::Win32WindowHandle::new(w)))
+        }
+        _ => None,
+    }
+}
+
+/// The open window: the webview and what feeds it.
+struct Handler {
+    webview: Option<wry::WebView>,
+    shared: Arc<Shared>,
+    ptrs: Vec<ParamPtr>,
+    viz: Arc<VizTap>,
+    /// Messages queued by the IPC handler, sent on the next frame.
+    outbox: Rc<RefCell<VecDeque<Value>>>,
+    frame: u32,
+    viz_seq: u32,
+}
+
+impl Handler {
+    fn send(&self, msg: &Value) {
+        if let Some(w) = &self.webview {
+            let _ = w.evaluate_script(&format!("window.schachtel&&window.schachtel.receive({msg})"));
+        }
+    }
+
+    fn param_msg(&self, i: usize) -> Value {
+        let p = self.ptrs[i];
+        // SAFETY: the pointers come from the plugin's Params, which outlive the editor.
+        let (v, text) = unsafe {
+            let v = p.unmodulated_normalized_value();
+            (v, p.normalized_value_to_string(v, true))
+        };
+        json!({"t": "param", "id": self.shared.ids[i], "v": v, "text": text})
+    }
+}
+
+impl WindowHandler for Handler {
+    fn on_frame(&mut self, _window: &mut Window) {
+        // Replies and the parameter list requested by the page.
+        let queued: Vec<Value> = self.outbox.borrow_mut().drain(..).collect();
+        for m in &queued {
+            self.send(m);
+        }
+        // Host-side parameter changes (automation, host undo, presets).
+        let all = self.shared.all_dirty.swap(false, Ordering::AcqRel);
+        for (i, d) in self.shared.dirty.iter().enumerate() {
+            if d.swap(false, Ordering::AcqRel) || all {
+                self.send(&self.param_msg(i));
+            }
+        }
+        // Output scope at ≤ 30 Hz (baseview frames at ~60 Hz), only when the audio thread wrote.
+        self.frame = self.frame.wrapping_add(1);
+        let seq = self.viz.seq.load(Ordering::Acquire);
+        if self.frame.is_multiple_of(2) && seq != self.viz_seq {
+            self.viz_seq = seq;
+            let mut pts = [0.0f32; VIZ_POINTS];
+            self.viz.read(&mut pts);
+            let pts: Vec<f32> = pts.iter().map(|x| (x * 1000.0).round() / 1000.0).collect();
+            self.send(&json!({"t": "viz", "pts": pts}));
+        }
+    }
+
+    fn on_event(&mut self, _window: &mut Window, _event: Event) -> EventStatus {
+        EventStatus::Ignored
+    }
+}
+
+impl Editor for WebEditor {
+    fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
+        let shared = self.shared.clone();
+        let viz = self.viz.clone();
+        let ptrs: Vec<ParamPtr> = self.params.param_map().into_iter().map(|(_, p, _)| p).collect();
+        let scale = f32::from_bits(shared.scale.load(Ordering::Relaxed));
+        let options = WindowOpenOptions {
+            title: "schachtel".into(),
+            size: Size::new(SIZE.0 as f64, SIZE.1 as f64),
+            scale: if cfg!(target_os = "macos") {
+                WindowScalePolicy::SystemScaleFactor
+            } else {
+                WindowScalePolicy::ScaleFactor(scale as f64)
+            },
+            gl_config: None,
+        };
+        viz.enabled.store(true, Ordering::Relaxed);
+        let viz_w = viz.clone();
+        let window = Window::open_parented(&parent, options, move |window: &mut Window| {
+            let outbox: Rc<RefCell<VecDeque<Value>>> = Rc::default();
+            let ipc = {
+                let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
+                move |req: wry::http::Request<String>| {
+                    let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
+                    let param = || msg["id"].as_str().and_then(|id| shared.index.get(id)).map(|&i| ptrs[i]);
+                    match msg["t"].as_str() {
+                        Some("hello") => {
+                            let list: Vec<Value> = ptrs
+                                .iter()
+                                .zip(&shared.ids)
+                                .map(|(p, id)| {
+                                    // SAFETY: pointers into the plugin's Params, alive while the editor is.
+                                    let (name, v, text) = unsafe {
+                                        let v = p.unmodulated_normalized_value();
+                                        (p.name().to_string(), v, p.normalized_value_to_string(v, true))
+                                    };
+                                    json!({"id": id, "name": name, "v": v, "text": text})
+                                })
+                                .collect();
+                            outbox.borrow_mut().push_back(json!({"t": "params", "list": list}));
+                        }
+                        Some("ping") => {
+                            outbox.borrow_mut().push_back(json!({"t": "pong", "n": msg["n"], "at": msg["at"]}))
+                        }
+                        // Host parameter gestures, so automation records and host undo works.
+                        // SAFETY (all three): `p` points into the plugin's Params, alive while the
+                        // editor is; the context belongs to this plugin instance.
+                        Some("begin") => {
+                            if let Some(p) = param() {
+                                unsafe { context.raw_begin_set_parameter(p) }
+                            }
+                        }
+                        Some("set") => {
+                            if let (Some(p), Some(v)) = (param(), msg["v"].as_f64()) {
+                                unsafe { context.raw_set_parameter_normalized(p, v.clamp(0.0, 1.0) as f32) }
+                            }
+                        }
+                        Some("end") => {
+                            if let Some(p) = param() {
+                                unsafe { context.raw_end_set_parameter(p) }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            };
+            let webview = window.raw_window_handle();
+            let webview = convert(webview).and_then(|h| {
+                wry::WebViewBuilder::new()
+                    .with_html(PAGE)
+                    .with_ipc_handler(ipc)
+                    .with_background_color((30, 30, 30, 255))
+                    .with_devtools(cfg!(debug_assertions))
+                    .with_bounds(wry::Rect {
+                        position: wry::dpi::LogicalPosition::new(0, 0).into(),
+                        size: wry::dpi::LogicalSize::new(SIZE.0, SIZE.1).into(),
+                    })
+                    .build_as_child(&Parent(h))
+                    .ok()
+            });
+            Handler { webview, shared, ptrs, viz: viz_w, outbox, frame: 0, viz_seq: 0 }
+        });
+        Box::new(EditorHandle { window, viz })
+    }
+
+    fn size(&self) -> (u32, u32) {
+        SIZE
+    }
+
+    fn set_scale_factor(&self, factor: f32) -> bool {
+        self.shared.scale.store(factor.to_bits(), Ordering::Relaxed);
+        true
+    }
+
+    fn param_value_changed(&self, id: &str, _normalized_value: f32) {
+        // May be called from the audio thread: only an atomic store (the lookup doesn't allocate).
+        if let Some(&i) = self.shared.index.get(id) {
+            self.shared.dirty[i].store(true, Ordering::Release);
+        }
+    }
+
+    fn param_modulation_changed(&self, _id: &str, _modulation_offset: f32) {}
+
+    fn param_values_changed(&self) {
+        self.shared.all_dirty.store(true, Ordering::Release);
+    }
+}
