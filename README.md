@@ -60,8 +60,8 @@ cargo run -p schachtel-plugin --release --bin schachtel-standalone -- --help
 
 ## Presets
 
-Factory presets live in `assets/presets/*.schachtel` (JSON, same format in every front end). The
-plugin can't load them from a menu yet (comes with the editor, P3); for now render them offline:
+Factory presets live in `assets/presets/*.schachtel` (JSON, same format in every front end). In the
+plugin (macOS/Windows editor) pick them in the header's preset box; offline you can render them:
 
 ```bash
 cargo run -p schachtel-render --release -- --patch assets/presets/02_fm_glass_bell.schachtel --out bell.wav

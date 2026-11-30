@@ -19,11 +19,24 @@
       log.push(m);
       var p = byId[m.id];
       switch (m.t) {
-        case 'hello': recv({ t: 'params', list: JSON.parse(JSON.stringify(list)), theme: window.SCHACHTEL_MOCK_THEME || 'dark' }); break;
+        case 'hello':
+          recv({ t: 'params', list: JSON.parse(JSON.stringify(list)), theme: window.SCHACHTEL_MOCK_THEME || 'dark' });
+          if (window.SCHACHTEL_MOCK_PRESETS) recv(window.SCHACHTEL_MOCK_PRESETS[0]);
+          break;
         case 'set':
           p.v = p.steps ? Math.round(m.v * p.steps) / p.steps : m.v;
           recv({ t: 'param', id: p.id, v: p.v, text: text(p) });
           break;
+        case 'preset': {
+          var pm = (window.SCHACHTEL_MOCK_PRESETS || []).filter(function (x) { return x.name === m.name; })[0];
+          if (!pm) break;
+          Object.keys(pm.values).forEach(function (id) {
+            var q = byId[id];
+            if (q && Math.abs(q.v - pm.values[id]) > 1e-6) { q.v = pm.values[id]; recv({ t: 'param', id: id, v: q.v, text: text(q) }); }
+          });
+          recv(pm);
+          break;
+        }
         case 'text': {
           var n = parseFloat(m.text);
           if (!isNaN(n)) { p.v = Math.max(0, Math.min(1, n / 100)); recv({ t: 'param', id: p.id, v: p.v, text: text(p) }); }

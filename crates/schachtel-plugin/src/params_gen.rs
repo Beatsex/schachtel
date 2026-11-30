@@ -6,6 +6,7 @@ use std::sync::RwLock;
 use nih_plug::prelude::*;
 use schachtel_core::{PatchBlobs, NUM_PARAMS};
 
+use crate::editor_state::EditorState;
 use crate::fmt::{s2v, s2v_int, v2s, v2s_int};
 
 /// Host parameters, one per registry entry (same stable IDs), plus the non-numeric patch
@@ -15,6 +16,9 @@ pub struct SchachtelParams {
     /// Non-numeric patch state (wavetable sources).
     #[persist = "blobs"]
     pub blobs: RwLock<PatchBlobs>,
+    /// Editor state saved with the project (theme, loaded preset). Not part of the sound.
+    #[persist = "editor"]
+    pub editor: RwLock<EditorState>,
     /// Output level after all voices.
     #[id = "gain"]
     pub gain: FloatParam,
@@ -249,6 +253,7 @@ impl Default for SchachtelParams {
     fn default() -> Self {
         Self {
             blobs: RwLock::new(PatchBlobs::default()),
+            editor: RwLock::new(EditorState::default()),
             gain: FloatParam::new("Master Gain", 0.5_f32, FloatRange::Skewed { min: 0.0_f32, max: 2.0_f32, factor: 0.33333334_f32 })
                 .with_value_to_string(v2s(0))
                 .with_string_to_value(s2v(0)),

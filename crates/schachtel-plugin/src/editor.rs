@@ -28,7 +28,9 @@ use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
 
 use crate::page::{self, PAGE};
+use crate::presets;
 use crate::viz::{VizTap, VIZ_POINTS};
+use crate::SchachtelParams;
 
 /// Logical editor size.
 const SIZE: (u32, u32) = (1100, 700);
@@ -46,20 +48,18 @@ struct Shared {
     scale: AtomicU32,
     /// Registry index of each host parameter (same order as `ids`).
     registry: Vec<Option<usize>>,
-    /// Vellum theme chosen (kept while the plugin instance lives).
-    vellum: AtomicBool,
 }
 
 /// The plugin's [`Editor`].
 pub struct WebEditor {
-    params: Arc<dyn Params>,
+    params: Arc<SchachtelParams>,
     viz: Arc<VizTap>,
     shared: Arc<Shared>,
 }
 
 impl WebEditor {
     /// Editor over `params`, showing output from `viz`.
-    pub fn new(params: Arc<dyn Params>, viz: Arc<VizTap>) -> Self {
+    pub fn new(params: Arc<SchachtelParams>, viz: Arc<VizTap>) -> Self {
         let ids: Vec<String> = params.param_map().into_iter().map(|(id, _, _)| id).collect();
         let index = ids.iter().enumerate().map(|(i, id)| (id.clone(), i)).collect();
         let dirty = ids.iter().map(|_| AtomicBool::new(false)).collect();
@@ -71,7 +71,6 @@ impl WebEditor {
             all_dirty: AtomicBool::new(false),
             scale: AtomicU32::new(1.0f32.to_bits()),
             registry,
-            vellum: AtomicBool::new(false),
         };
         Self { params, viz, shared: Arc::new(shared) }
     }
@@ -188,6 +187,7 @@ impl Editor for WebEditor {
         let shared = self.shared.clone();
         let viz = self.viz.clone();
         let ptrs: Vec<ParamPtr> = self.params.param_map().into_iter().map(|(_, p, _)| p).collect();
+        let params = self.params.clone();
         let scale = f32::from_bits(shared.scale.load(Ordering::Relaxed));
         let options = WindowOpenOptions {
             title: "schachtel".into(),
@@ -205,6 +205,7 @@ impl Editor for WebEditor {
             let outbox: Rc<RefCell<VecDeque<Value>>> = Rc::default();
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
+                let params = params.clone();
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
                     let param = || msg["id"].as_str().and_then(|id| shared.index.get(id)).map(|&i| ptrs[i]);
@@ -222,10 +223,55 @@ impl Editor for WebEditor {
                                     r.map(|i| page::param_meta(i, v, &text))
                                 })
                                 .collect();
-                            let theme = if shared.vellum.load(Ordering::Relaxed) { "vellum" } else { "dark" };
-                            outbox.borrow_mut().push_back(json!({"t": "params", "list": list, "theme": theme}));
+                            let ed = params.editor.read().map(|e| e.clone()).unwrap_or_default();
+                            let mut out = outbox.borrow_mut();
+                            out.push_back(json!({"t": "params", "list": list, "theme": ed.theme}));
+                            if let Some(m) = page::preset_msg(&ed.preset).or_else(|| page::preset_msg("")) {
+                                out.push_back(m);
+                            }
                         }
-                        Some("theme") => shared.vellum.store(msg["name"] == "vellum", Ordering::Relaxed),
+                        Some("theme") => {
+                            if let Ok(mut ed) = params.editor.write() {
+                                ed.theme = if msg["name"] == "vellum" { "vellum" } else { "dark" }.to_string();
+                            }
+                        }
+                        // Load a factory preset (or Init): one host gesture per parameter that
+                        // changes, so hosts record it like a knob move and nothing is restored on
+                        // the audio thread.
+                        Some("preset") => {
+                            let name = msg["name"].as_str().unwrap_or("");
+                            let Some(patch) = presets::by_name(name) else { return };
+                            let target = page::patch_normalized(&patch);
+                            for (p, r) in ptrs.iter().zip(&shared.registry) {
+                                let Some(r) = *r else { continue };
+                                // SAFETY: `p` points into the plugin's Params, alive while the
+                                // editor is; the context belongs to this plugin instance.
+                                unsafe {
+                                    if (p.unmodulated_normalized_value() - target[r]).abs() > 1e-6 {
+                                        context.raw_begin_set_parameter(*p);
+                                        context.raw_set_parameter_normalized(*p, target[r]);
+                                        context.raw_end_set_parameter(*p);
+                                    }
+                                }
+                            }
+                            // Wavetable sources differ (not the case for today's factory
+                            // presets): restore through nih-plug's state path, which reloads tables.
+                            let blobs_differ = params.blobs.read().map(|b| *b != patch.blobs).unwrap_or(false);
+                            if blobs_differ {
+                                let mut state = context.get_state();
+                                state.fields.insert(
+                                    crate::adapter::BLOBS_KEY.to_string(),
+                                    serde_json::to_string(&patch.blobs).unwrap_or_default(),
+                                );
+                                context.set_state(state);
+                            }
+                            if let Ok(mut ed) = params.editor.write() {
+                                ed.preset = if name == presets::INIT { String::new() } else { name.to_string() };
+                            }
+                            if let Some(m) = page::preset_msg(name) {
+                                outbox.borrow_mut().push_back(m);
+                            }
+                        }
                         // A typed value: parsed by the registry, applied as one host gesture.
                         Some("text") => {
                             let id = msg["id"].as_str().and_then(|id| shared.index.get(id));

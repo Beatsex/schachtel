@@ -2,8 +2,9 @@
 // The page talks to its host only through two calls (the bridge):
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} (normalized,
 //                gestures so hosts record automation and undo) · {t:"text", id, text} (typed value) ·
-//                {t:"theme", name}
+//                {t:"theme", name} · {t:"preset", name} (load a factory preset, "Init" = defaults)
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme} · {t:"param", id, v, text} ·
+//                {t:"preset", name, list, comment, values} (loaded preset and its normalized values) ·
 //                {t:"viz", pts} · {t:"meters", voices, cpu}
 // The plugin (editor.rs) and the browser mock (mock.js) implement the host side.
 (function () {
@@ -24,7 +25,7 @@
   // ---- gestures -------------------------------------------------------------------------------
   function begin(id) { if (active !== id) { if (active) end(active); active = id; send({ t: 'begin', id: id }); } }
   function end(id) { if (active === id) { send({ t: 'end', id: id }); active = null; } }
-  function set(id, v) { var p = params[id]; if (!p) return; p.v = v; send({ t: 'set', id: id, v: v }); }
+  function set(id, v) { var p = params[id]; if (!p) return; p.v = v; send({ t: 'set', id: id, v: v }); markPreset(); }
   function oneShot(id, v) { begin(id); set(id, v); end(id); }
 
   // ---- knobs ----------------------------------------------------------------------------------
@@ -132,6 +133,7 @@
     });
     $$('[data-on="' + id + '"]').forEach(function (panel) { panel.classList.toggle('off', p.v < 0.5); });
     if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
+    markPreset();
   }
 
   function drawEnv() {
@@ -158,6 +160,57 @@
     var seg = $('#theme-seg');
     $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeName === name)); });
     if (tell) send({ t: 'theme', name: name });
+  }
+
+  // ---- presets -------------------------------------------------------------------------------
+  var preset = { name: 'Init', list: [], values: {} };
+  function presetModified() {
+    for (var id in preset.values) {
+      var p = params[id];
+      if (p && Math.abs(p.v - preset.values[id]) > 1e-4) return true;
+    }
+    return false;
+  }
+  var markQueued = false;
+  function markPreset() {
+    if (markQueued) return;
+    markQueued = true;
+    requestAnimationFrame(function () {
+      markQueued = false;
+      var mod = presetModified();
+      $('#preset-name').textContent = preset.name + (mod ? ' *' : '');
+      $('#preset-name').setAttribute('aria-label', 'Preset ' + preset.name + (mod ? ', modified' : ''));
+    });
+  }
+  function loadPreset(name) { closeMenu(); send({ t: 'preset', name: name }); }
+  function stepPreset(d) {
+    var n = preset.list.length;
+    if (!n) return;
+    var i = preset.list.indexOf(preset.name);
+    loadPreset(preset.list[((i < 0 ? 0 : i) + d + n) % n]);
+  }
+  function buildMenu() {
+    var menu = $('#preset-menu');
+    menu.innerHTML = '';
+    preset.list.forEach(function (name) {
+      var b = document.createElement('button');
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', String(name === preset.name));
+      b.textContent = name;
+      b.addEventListener('click', function () { loadPreset(name); });
+      menu.appendChild(b);
+    });
+  }
+  function openMenu() {
+    buildMenu();
+    $('#preset-menu').hidden = false;
+    $('#preset-name').setAttribute('aria-expanded', 'true');
+    var sel = $('#preset-menu [aria-selected="true"]') || $('#preset-menu button');
+    if (sel) sel.focus();
+  }
+  function closeMenu() {
+    $('#preset-menu').hidden = true;
+    $('#preset-name').setAttribute('aria-expanded', 'false');
   }
 
   var built = false;
@@ -189,6 +242,11 @@
           render(m.id);
           break;
         }
+        case 'preset':
+          preset = { name: m.name, list: m.list || [], values: m.values || {}, comment: m.comment || '' };
+          $('#preset-name').title = preset.comment || 'Presets';
+          markPreset();
+          break;
         case 'viz': drawScope(m.pts); break;
         case 'meters': {
           $('#m-voices b').textContent = m.voices;
@@ -219,6 +277,21 @@
     });
     document.addEventListener('pointerdown', function (e) {
       if (!box.hidden && !box.contains(e.target) && !btn.contains(e.target)) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    });
+    $('#preset-prev').addEventListener('click', function () { stepPreset(-1); });
+    $('#preset-next').addEventListener('click', function () { stepPreset(1); });
+    $('#preset-name').addEventListener('click', function () { if ($('#preset-menu').hidden) openMenu(); else closeMenu(); });
+    $('#preset-menu').addEventListener('keydown', function (e) {
+      var items = $$('#preset-menu button'), i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        var j = (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[j].focus();
+      } else if (e.key === 'Escape') { closeMenu(); $('#preset-name').focus(); }
+    });
+    document.addEventListener('pointerdown', function (e) {
+      var menu = $('#preset-menu');
+      if (!menu.hidden && !menu.contains(e.target) && !$('#preset-name').contains(e.target)) closeMenu();
     });
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
     // Hosts swallow some keys; keep Space/arrows inside the editor from scrolling anything.

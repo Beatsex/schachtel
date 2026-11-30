@@ -78,6 +78,33 @@ try {
       const typed = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'text').at(-1));
       check(typed && typed.id === 'osc1_level' && typed.text === '50', 'double-click the value to type one');
 
+      // Presets: next loads the first factory preset, an edit marks it modified, the menu loads by name.
+      const presets = await page.evaluate(() => window.SCHACHTEL_MOCK_PRESETS.map((p) => p.name));
+      check((await page.textContent('#preset-name')).startsWith('Init'), 'starts on Init');
+      await page.click('#preset-next');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')) === presets[1], `next loads ${presets[1]}`);
+      const sent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset').at(-1));
+      check(sent && sent.name === presets[1], 'preset request reaches the host');
+      await page.locator('[data-param="amp_release"]').focus();
+      await page.keyboard.press('ArrowUp');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')).endsWith(' *'), 'an edit marks the preset modified');
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(100);
+      check(!(await page.textContent('#preset-name')).endsWith(' *'), 'undoing the edit clears the mark');
+      await page.click('#preset-name');
+      check(await page.locator('#preset-menu').isVisible(), 'name opens the preset menu');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-presets.png') });
+      await page.click(`#preset-menu button:has-text("${presets[3]}")`);
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')) === presets[3] && !(await page.locator('#preset-menu').isVisible()), `menu loads ${presets[3]} and closes`);
+      await page.click('#preset-prev');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')) === presets[2], 'previous steps back');
+      await page.evaluate(() => window.ipc.postMessage(JSON.stringify({ t: 'preset', name: 'Init' })));
+      await page.waitForTimeout(100);
+
       // Host → page: automation moves the knob.
       await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'gain', v: 0.25, text: '-12.0 dB' }));
       check((await page.locator('[data-param="gain"] .val').textContent()) === '-12.0 dB', 'host value shows in the readout');
