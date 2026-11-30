@@ -52,6 +52,7 @@
           recv(entry);
           break;
         }
+        case 'zoom': recv({ t: 'zoom', value: m.value, ok: true }); break;
         case 'apply':
           Object.keys(m.values).forEach(function (id) {
             var q = byId[id];

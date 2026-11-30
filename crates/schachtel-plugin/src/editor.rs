@@ -32,8 +32,13 @@ use crate::presets;
 use crate::viz::{VizTap, VIZ_POINTS};
 use crate::SchachtelParams;
 
-/// Logical editor size.
+/// Logical editor size at 100 %; Settings → Size scales the window and zooms the page.
 const SIZE: (u32, u32) = (1100, 700);
+
+/// Window size at zoom `z`.
+fn scaled(z: f32) -> (u32, u32) {
+    ((SIZE.0 as f32 * z).round() as u32, (SIZE.1 as f32 * z).round() as u32)
+}
 
 /// State shared between the editor object (any thread) and the open window (GUI thread).
 struct Shared {
@@ -51,6 +56,10 @@ struct Shared {
     /// The page's A/B compare slots, kept while the plugin instance lives so closing and reopening
     /// the editor doesn't lose them (GUI thread only; the lock is never contended).
     ab: Mutex<Value>,
+    /// Editor size factor (f32 bits), read by `Editor::size` when the host asks.
+    zoom: AtomicU32,
+    /// The size changed: the open window resizes itself on its next frame.
+    resized: AtomicBool,
 }
 
 /// The plugin's [`Editor`].
@@ -75,6 +84,8 @@ impl WebEditor {
             scale: AtomicU32::new(1.0f32.to_bits()),
             registry,
             ab: Mutex::new(Value::Null),
+            zoom: AtomicU32::new(params.editor.read().map(|e| e.zoom()).unwrap_or(1.0).to_bits()),
+            resized: AtomicBool::new(false),
         };
         Self { params, viz, shared: Arc::new(shared) }
     }
@@ -151,7 +162,20 @@ impl Handler {
 }
 
 impl WindowHandler for Handler {
-    fn on_frame(&mut self, _window: &mut Window) {
+    fn on_frame(&mut self, window: &mut Window) {
+        // Settings → Size: the host has resized our parent, follow with the child window and webview.
+        if self.shared.resized.swap(false, Ordering::AcqRel) {
+            let z = f32::from_bits(self.shared.zoom.load(Ordering::Relaxed));
+            let (w, h) = scaled(z);
+            window.resize(Size::new(w as f64, h as f64));
+            if let Some(v) = &self.webview {
+                let _ = v.set_bounds(wry::Rect {
+                    position: wry::dpi::LogicalPosition::new(0, 0).into(),
+                    size: wry::dpi::LogicalSize::new(w, h).into(),
+                });
+                let _ = v.zoom(z as f64);
+            }
+        }
         // Replies and the parameter list requested by the page.
         let queued: Vec<Value> = self.outbox.borrow_mut().drain(..).collect();
         for m in &queued {
@@ -215,9 +239,11 @@ impl Editor for WebEditor {
         let ptrs: Vec<ParamPtr> = self.params.param_map().into_iter().map(|(_, p, _)| p).collect();
         let params = self.params.clone();
         let scale = f32::from_bits(shared.scale.load(Ordering::Relaxed));
+        let zoom = f32::from_bits(shared.zoom.load(Ordering::Relaxed));
+        let (win_w, win_h) = scaled(zoom);
         let options = WindowOpenOptions {
             title: "schachtel".into(),
-            size: Size::new(SIZE.0 as f64, SIZE.1 as f64),
+            size: Size::new(win_w as f64, win_h as f64),
             scale: if cfg!(target_os = "macos") {
                 WindowScalePolicy::SystemScaleFactor
             } else {
@@ -251,7 +277,7 @@ impl Editor for WebEditor {
                                 .collect();
                             let ed = params.editor.read().map(|e| e.clone()).unwrap_or_default();
                             let mut out = outbox.borrow_mut();
-                            out.push_back(json!({"t": "params", "list": list, "theme": ed.theme}));
+                            out.push_back(json!({"t": "params", "list": list, "theme": ed.theme, "zoom": ed.zoom()}));
                             let dir = presets::user_dir();
                             let pm = page::preset_msg(&ed.preset, dir.as_deref())
                                 .or_else(|| page::preset_msg(presets::INIT_KEY, dir.as_deref()));
@@ -306,6 +332,23 @@ impl Editor for WebEditor {
                                     .and_then(Value::as_f64)
                                     .map(|v| v.clamp(0.0, 1.0) as f32)
                             });
+                        }
+                        // Settings → Size: ask the host for the new window size; keep the old
+                        // one if it refuses.
+                        Some("zoom") => {
+                            let z = crate::editor_state::snap_zoom(msg["value"].as_f64().unwrap_or(1.0) as f32);
+                            let old = shared.zoom.swap(z.to_bits(), Ordering::AcqRel);
+                            let applied = z.to_bits() == old || context.request_resize();
+                            if applied {
+                                shared.resized.store(true, Ordering::Release);
+                            } else {
+                                shared.zoom.store(old, Ordering::Release);
+                            }
+                            let now = f32::from_bits(shared.zoom.load(Ordering::Relaxed));
+                            if let Ok(mut ed) = params.editor.write() {
+                                ed.zoom = now;
+                            }
+                            outbox.borrow_mut().push_back(json!({"t": "zoom", "value": now, "ok": applied}));
                         }
                         Some("ab") => {
                             if let Ok(mut ab) = shared.ab.lock() {
@@ -405,18 +448,21 @@ impl Editor for WebEditor {
                     .with_devtools(cfg!(debug_assertions))
                     .with_bounds(wry::Rect {
                         position: wry::dpi::LogicalPosition::new(0, 0).into(),
-                        size: wry::dpi::LogicalSize::new(SIZE.0, SIZE.1).into(),
+                        size: wry::dpi::LogicalSize::new(win_w, win_h).into(),
                     })
                     .build_as_child(&Parent(h))
                     .ok()
             });
+            if let Some(v) = &webview {
+                let _ = v.zoom(zoom as f64);
+            }
             Handler { webview, shared, ptrs, viz: viz_w, outbox, frame: 0, viz_seq: 0 }
         });
         Box::new(EditorHandle { window, viz })
     }
 
     fn size(&self) -> (u32, u32) {
-        SIZE
+        scaled(f32::from_bits(self.shared.zoom.load(Ordering::Relaxed)))
     }
 
     fn set_scale_factor(&self, factor: f32) -> bool {

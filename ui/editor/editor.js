@@ -4,8 +4,9 @@
 //                gestures so hosts record automation and undo) · {t:"text", id, text} (typed value) ·
 //                {t:"theme", name} · {t:"preset", key} (load Init / factory / user preset) ·
 //                {t:"save", name, overwrite} (save the current sound as a user preset) ·
-//                {t:"apply", values:{id:v}} (A/B: set these values) · {t:"ab", state} (keep the slots)
-//   host → page  window.schachtel.receive(msg): {t:"params", list, theme} · {t:"param", id, v, text} ·
+//                {t:"apply", values:{id:v}} (A/B: set these values) · {t:"ab", state} (keep the slots) ·
+//                {t:"zoom", value} (Settings → Size: 0.75 … 1.5)
+//   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} · {t:"param", id, v, text} ·
 //                {t:"preset", key, name, list:[{key,name,group}], comment, values} (loaded preset and its
 //                normalized values) · {t:"saved", ok, key | error, text} · {t:"ab", state} ·
 //                {t:"viz", pts} · {t:"meters", voices, cpu}
@@ -165,6 +166,13 @@
     if (tell) send({ t: 'theme', name: name });
   }
 
+  // Settings → Size: the host resizes the window and zooms the page; the layout stays 1100 × 700.
+  function setZoom(z) {
+    $$('#zoom-seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.zoom - z) < 1e-3)); });
+    var seg = $('#zoom-seg'), on = $('#zoom-seg button[aria-pressed="true"]'), th = $('.seg-thumb', seg);
+    if (on && th) { th.style.width = on.offsetWidth + 'px'; th.style.transform = 'translateX(' + on.offsetLeft + 'px)'; }
+  }
+
   // ---- presets -------------------------------------------------------------------------------
   var preset = { key: 'init', name: 'Init', list: [], values: {} };
   function presetModified() {
@@ -299,7 +307,11 @@
   window.schachtel = {
     receive: function (m) {
       switch (m.t) {
-        case 'params': if (m.theme) setTheme(m.theme, false); build(m.list); break;
+        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
+        case 'zoom':
+          setZoom(m.value);
+          $('#zoom-msg').textContent = m.ok === false ? 'The host did not allow resizing the window.' : '';
+          break;
         case 'param': {
           var p = params[m.id];
           if (!p) return;
@@ -384,6 +396,7 @@
       var menu = $('#preset-menu');
       if (!menu.hidden && !menu.contains(e.target) && !$('#preset-name').contains(e.target)) closeMenu();
     });
+    $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
     // Hosts swallow some keys; keep Space/arrows inside the editor from scrolling anything.
     window.addEventListener('keydown', function (e) { if (e.key === ' ' && e.target === document.body) e.preventDefault(); });

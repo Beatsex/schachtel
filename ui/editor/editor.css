@@ -28,6 +28,8 @@ main { flex: 1; min-height: 0; overflow: auto; }
 
 .app > .settings { position: absolute; right: var(--space-4); top: 56px; z-index: 5; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: var(--space-3); min-width: 220px; }
 .field-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.zoom-msg:empty { display: none; }
+.settings .sg-seg button { min-width: 0; padding: 0 var(--space-2); }
 
 /* Preset box (header) and its menu */
 .preset { display: flex; align-items: center; gap: 2px; min-width: 200px; max-width: 300px; padding: 0 var(--space-1); height: 32px; border-radius: var(--radius-sm); background: var(--ground-100); }

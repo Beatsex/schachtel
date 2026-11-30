@@ -158,6 +158,11 @@ try {
       await page.click('#settings-btn');
       await page.click('#theme-seg button[data-theme-name="vellum"]');
       await page.waitForTimeout(250);
+      await page.click('#zoom-seg button[data-zoom="1.25"]');
+      await page.waitForTimeout(250);
+      const z = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').at(-1)?.value, document.querySelector('#zoom-seg button[aria-pressed="true"]').dataset.zoom]);
+      check(z[0] === 1.25 && z[1] === '1.25', 'Size asks the host for 125 % and shows it');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-settings.png') });
       const th = await page.evaluate(() => [document.documentElement.dataset.theme, window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'theme').at(-1)?.name]);
       check(th[0] === 'vellum' && th[1] === 'vellum', 'settings switch theme and tell the host');
     } else if (shots) {
