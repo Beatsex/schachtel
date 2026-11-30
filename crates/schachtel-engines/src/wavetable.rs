@@ -15,8 +15,9 @@ use wide::f32x8;
 use crate::engine::{Engine, ModFrame};
 
 /// Per-voice oscillator state: one phase per unison lane, in table samples [0, FRAME_SIZE).
+/// Opaque outside this module (see [`WavetableEngine::voice_state`]).
 #[derive(Clone, Copy, Debug)]
-struct WtVoice {
+pub struct WtVoice {
     phase: [f64; MAX_UNISON],
     /// Unison count rendered last block (0 = none yet); a change crossfades old → new lanes.
     count: u8,
@@ -59,6 +60,9 @@ struct Lanes {
     max_ratio: f32,
     gl: [f32; MAX_UNISON],
     gr: [f32; MAX_UNISON],
+    /// Gain of every lane in the mono (modulator) sum: 1/count, pan-independent, so the
+    /// modulator never exceeds the table's peak however the unison phases line up.
+    gm: f32,
 }
 
 impl Lanes {
@@ -70,6 +74,7 @@ impl Lanes {
             max_ratio: 1.0,
             gl: [0.0; MAX_UNISON],
             gr: [0.0; MAX_UNISON],
+            gm: 1.0,
         };
         l.update(1, 0.0, 0.0, 0.0);
         l
@@ -92,6 +97,7 @@ impl Lanes {
         let n = (unison as usize).clamp(1, MAX_UNISON);
         self.count = n;
         let norm = 1.0 / (n as f32).sqrt();
+        self.gm = 1.0 / n as f32;
         self.max_ratio = 1.0;
         for u in 0..n {
             let spread = if n == 1 { 0.0 } else { 2.0 * u as f32 / (n - 1) as f32 - 1.0 };
@@ -181,10 +187,11 @@ fn render_lane<const HERMITE: bool, const MORPH: bool>(
 /// SIMD variant of [`render_lane`]: 8 consecutive samples per step in `f32x8` lanes. Phases are
 /// computed in f64 in closed form (`p + j·inc + dinc·j(j-1)/2`, the increment ramps linearly by
 /// `dinc` per sample for pitch glides; `RAMP = false` requires `dinc == 0`), taps gathered scalar,
-/// interpolation/morph/pan in SIMD.
+/// interpolation/morph/pan in SIMD. With `MONO`, the lane is also added to `tm` with gain `gm`
+/// (the pan-independent modulator signal).
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
+fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool, const MONO: bool>(
     fa: &Frame,
     fb: &Frame,
     phase: &mut f64,
@@ -194,8 +201,10 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
     dm: f32,
     gl: f32,
     gr: f32,
+    gm: f32,
     tl: &mut [f32],
     tr: &mut [f32],
+    tm: &mut [f32],
 ) {
     const N: f64 = FRAME_SIZE as f64;
     const INV_N: f64 = 1.0 / FRAME_SIZE as f64;
@@ -259,6 +268,12 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
             tl[start + k] += sl[k];
             tr[start + k] += sr[k];
         }
+        if MONO {
+            let sm = (s * f32x8::splat(gm)).to_array();
+            for (o, x) in tm[start..start + cnt].iter_mut().zip(sm) {
+                *o += x;
+            }
+        }
         start += cnt;
     }
     let nn = n as f64;
@@ -266,9 +281,10 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool>(
     *phase = pe - (pe * INV_N).floor() * N;
 }
 
-/// Phase-modulated lane (scalar, Hermite, always morphing). `pm` in radians per sample.
+/// Phase-modulated lane (scalar, Hermite or linear, always morphing). `pm` in radians, one value per
+/// sample (`pm.len()` samples are rendered). `MONO` as in [`render_lane_simd`].
 #[allow(clippy::too_many_arguments)]
-fn render_lane_pm(
+fn render_lane_pm<const HERMITE: bool, const MONO: bool>(
     fa: &Frame,
     fb: &Frame,
     phase: &mut f64,
@@ -278,27 +294,38 @@ fn render_lane_pm(
     dm: f32,
     gl: f32,
     gr: f32,
+    gm: f32,
     pm: &[f32],
     tl: &mut [f32],
     tr: &mut [f32],
+    tm: &mut [f32],
 ) {
     const N: f64 = FRAME_SIZE as f64;
     const RAD_TO_SAMPLES: f64 = FRAME_SIZE as f64 / std::f64::consts::TAU;
     let mut p = *phase;
     let mut inc = inc;
     let mut m = m0;
-    for ((l, r), &pmv) in tl.iter_mut().zip(tr.iter_mut()).zip(pm) {
+    for (j, ((l, r), &pmv)) in tl.iter_mut().zip(tr.iter_mut()).zip(pm).enumerate() {
         let pe = p + pmv as f64 * RAD_TO_SAMPLES;
-        let pe = pe - (pe / N).floor() * N;
+        let pe = pe - (pe * (1.0 / N)).floor() * N;
         let xi = pe as usize;
         let t = (pe - xi as f64) as f32;
         let i = xi & (FRAME_SIZE - 1);
-        let a = hermite(fa[i], fa[i + 1], fa[i + 2], fa[i + 3], t);
-        let b = hermite(fb[i], fb[i + 1], fb[i + 2], fb[i + 3], t);
-        let s = a + (b - a) * m;
+        let tap = |f: &Frame| {
+            if HERMITE {
+                hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+            } else {
+                f[i + 1] + (f[i + 2] - f[i + 1]) * t
+            }
+        };
+        let a = tap(fa);
+        let s = a + (tap(fb) - a) * m;
         m += dm;
         *l += s * gl;
         *r += s * gr;
+        if MONO {
+            tm[j] += s * gm;
+        }
         p += inc;
         inc += dinc;
         p -= (p * (1.0 / N)).floor() * N;
@@ -320,32 +347,362 @@ struct LaneParams<'a> {
     pm: Option<&'a [f32]>,
 }
 
-/// Add all lanes of `lanes` into `tl`/`tr`. The kernel is chosen once per block.
-fn render_lanes(lanes: &Lanes, phases: &mut [f64; MAX_UNISON], p: &LaneParams, tl: &mut [f32], tr: &mut [f32]) {
-    let (fa, fb, m0, dm) = (p.fa, p.fb, p.m0, p.dm);
+/// Add all lanes of `lanes` into `tl`/`tr` (and the mono modulator sum into `tm`, if given). The
+/// kernel is chosen once per block.
+fn render_lanes(
+    lanes: &Lanes,
+    phases: &mut [f64; MAX_UNISON],
+    p: &LaneParams,
+    tl: &mut [f32],
+    tr: &mut [f32],
+    mut tm: Option<&mut [f32]>,
+) {
+    let (fa, fb, m0, dm, gm) = (p.fa, p.fb, p.m0, p.dm, lanes.gm);
     let n = lanes.count;
     for (((ph, ratio), gl), gr) in phases[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
     {
         let inc = p.base_inc * *ratio as f64;
         let di = p.dbase * *ratio as f64;
         let (gl, gr) = (*gl, *gr);
+        let tm = tm.as_deref_mut();
         macro_rules! simd {
-            ($h:literal, $m:literal) => {
+            ($h:literal, $m:literal, $mono:literal, $tm:expr) => {
                 if p.dbase == 0.0 {
-                    render_lane_simd::<$h, $m, false>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr)
+                    render_lane_simd::<$h, $m, false, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, tl, tr, $tm)
                 } else {
-                    render_lane_simd::<$h, $m, true>(fa, fb, ph, inc, di, m0, dm, gl, gr, tl, tr)
+                    render_lane_simd::<$h, $m, true, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, tl, tr, $tm)
                 }
             };
         }
-        match (p.pm, p.hermite, p.morph) {
-            (Some(pm), _, _) => render_lane_pm(fa, fb, ph, inc, di, m0, dm, gl, gr, pm, tl, tr),
-            (None, true, true) => simd!(true, true),
-            (None, true, false) => simd!(true, false),
-            (None, false, true) => simd!(false, true),
-            (None, false, false) => simd!(false, false),
+        macro_rules! kernels {
+            ($mono:literal, $tm:expr) => {
+                match (p.pm, p.hermite, p.morph) {
+                    (Some(pm), true, _) => {
+                        render_lane_pm::<true, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, pm, tl, tr, $tm)
+                    }
+                    (Some(pm), false, _) => {
+                        render_lane_pm::<false, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, pm, tl, tr, $tm)
+                    }
+                    (None, true, true) => simd!(true, true, $mono, $tm),
+                    (None, true, false) => simd!(true, false, $mono, $tm),
+                    (None, false, true) => simd!(false, true, $mono, $tm),
+                    (None, false, false) => simd!(false, false, $mono, $tm),
+                }
+            };
+        }
+        match tm {
+            Some(tm) => kernels!(true, tm),
+            None => kernels!(false, &mut []),
         }
     }
+}
+
+/// What a control block of one voice renders: the frame pair and mipmap level at its end, and
+/// the old setup to crossfade from when unison count, level or frame pair changed.
+#[derive(Clone, Copy)]
+struct Plan {
+    level: usize,
+    i1: usize,
+    /// Morph start, morph change per sample, morphing at all (new setup).
+    morph: (f32, f32, bool),
+    xfade: bool,
+    old_level: usize,
+    i0: usize,
+    old_morph: (f32, f32, bool),
+    old_lanes: Lanes,
+    base_inc: f64,
+    dbase: f64,
+    hermite: bool,
+}
+
+impl WavetableEngine {
+    /// Plan the next `n`-sample block of `voice` (updates the voice's level / unison memory).
+    fn plan(&mut self, voice: usize, mf: &ModFrame, n: usize) -> Plan {
+        self.lanes.update(mf.unison, mf.detune_cents, mf.width, mf.pan);
+        let lanes = &self.lanes;
+        let table = &*self.table;
+        let sr = self.sample_rate;
+        let f0 = mf.freq_hz[0].clamp(0.0, 0.45 * sr);
+        let f1 = mf.freq_hz[1].clamp(0.0, 0.45 * sr);
+
+        // Frame pairs at block start (i0) and end (i1), each with its morph ramp. Within one pair
+        // the morph ramps exactly; when the position leaves the pair during the block (fast sweeps,
+        // slide), the block crossfades from the start pair to the end pair, so the position is
+        // exact at both block edges and never stalls or jumps.
+        let nf = table.num_frames();
+        let last = (nf - 1) as f32;
+        let fpos0 = mf.position[0].clamp(0.0, 1.0) * last;
+        let fpos1 = mf.position[1].clamp(0.0, 1.0) * last;
+        let i0 = (fpos0 as usize).min(nf.saturating_sub(2));
+        let i1 = (fpos1 as usize).min(nf.saturating_sub(2));
+        let morph_ramp = |i: usize| {
+            let m0 = (fpos0 - i as f32).clamp(0.0, 1.0);
+            let m1 = (fpos1 - i as f32).clamp(0.0, 1.0);
+            (m0, (m1 - m0) / n as f32, nf > 1 && !(m0 == 0.0 && m1 == 0.0))
+        };
+        let v = &mut self.voices[voice];
+        // FM/PM raises the instantaneous frequency: pick the band limit from its peak.
+        let level = choose_level(f0.max(f1) * lanes.max_ratio + mf.fm_hz.max(0.0), sr, v.level);
+        let old_count = v.count as usize;
+        let old_level = v.level;
+        v.count = lanes.count as u8;
+        v.level = level as u8;
+        let count_changed = old_count != 0 && old_count != lanes.count;
+        let level_changed = old_level != NO_LEVEL && old_level as usize != level;
+        let to_inc = FRAME_SIZE as f64 / sr as f64;
+        let base_inc = f0 as f64 * to_inc;
+        Plan {
+            level,
+            i1,
+            morph: morph_ramp(i1),
+            xfade: count_changed || level_changed || i0 != i1,
+            old_level: if level_changed { old_level as usize } else { level },
+            i0,
+            old_morph: morph_ramp(i0),
+            old_lanes: if count_changed {
+                Lanes::with(old_count as u8, mf.detune_cents, mf.width, mf.pan)
+            } else {
+                *lanes
+            },
+            base_inc,
+            dbase: (f1 as f64 * to_inc - base_inc) / n as f64,
+            hermite: mf.interp == InterpMode::Hermite,
+        }
+    }
+
+    /// Start rendering `n` (≤ 32) samples of `voice` one sample at a time (the interleaved FM
+    /// path, where each sample's phase modulation depends on other oscillators' last output).
+    /// Call [`step`](Self::step) `n` times, then [`end_steps`](Self::end_steps).
+    pub fn begin_steps(&mut self, voice: usize, mf: &ModFrame, n: usize) -> WtSteps {
+        debug_assert!(voice < MAX_VOICES);
+        let voice = voice.min(MAX_VOICES - 1);
+        let n = n.clamp(1, CONTROL_BLOCK);
+        let p = self.plan(voice, mf, n);
+        let phase = self.voices[voice].phase;
+        let table = &*self.table;
+        let setup = |level: usize, frame: usize, m: (f32, f32, bool), lanes: Lanes| StepSetup {
+            fa: table.frame_index(level, frame),
+            fb: table.frame_index(level, frame + 1),
+            m0: m.0,
+            dm: m.1,
+            morph: m.2,
+            lanes,
+            phase,
+        };
+        WtSteps {
+            voice,
+            new: setup(p.level, p.i1, p.morph, self.lanes),
+            old: setup(p.old_level, p.i0, p.old_morph, p.old_lanes),
+            xfade: p.xfade,
+            xstep: 1.0 / n as f32,
+            base_inc: p.base_inc,
+            dbase: p.dbase,
+            hermite: p.hermite,
+            g0: mf.level[0],
+            dg: (mf.level[1] - mf.level[0]) / n as f32,
+            j: 0,
+        }
+    }
+
+    /// Render the next sample: `pm` is the phase offset in radians. Returns left and right
+    /// (with level and pan) and the mono modulator signal (before level).
+    #[inline]
+    pub fn step(&self, st: &mut WtSteps, pm: f32) -> [f32; 3] {
+        let j = st.j as f32;
+        let inc = st.base_inc + st.dbase * st.j as f64;
+        let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
+        let frames = self.table.frames();
+        let sample = |s: &mut StepSetup| {
+            if st.hermite {
+                step_setup::<true>(frames, s, j, inc, pm)
+            } else {
+                step_setup::<false>(frames, s, j, inc, pm)
+            }
+        };
+        let [mut l, mut r, mut m] = sample(&mut st.new);
+        if st.xfade {
+            let [ol, or, om] = sample(&mut st.old);
+            let x = (j + 1.0) * st.xstep;
+            l = ol + (l - ol) * x;
+            r = or + (r - or) * x;
+            m = om + (m - om) * x;
+        }
+        let g = st.g0 + st.dg * j;
+        st.j += 1;
+        [l * g, r * g, m]
+    }
+
+    /// Hard sync after the sample just rendered by [`step`](Self::step): the master wrapped `t`
+    /// (0..1] samples after it. Every lane restarts at phase 0 at that instant (`pm` = phase
+    /// offset in radians). Returns the jump (new − old waveform at the reset) left / right with
+    /// level and pan, and mono before level, for the caller's band-limiting (PolyBLEP).
+    pub fn sync_reset(&self, st: &mut WtSteps, t: f32, pm: f32) -> [f32; 3] {
+        let j = st.j.saturating_sub(1);
+        let jf = j as f32;
+        let inc = st.base_inc + st.dbase * j as f64;
+        let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
+        let frames = self.table.frames();
+        let reset = |s: &mut StepSetup| {
+            if st.hermite {
+                sync_setup::<true>(frames, s, jf, inc, pm, t)
+            } else {
+                sync_setup::<false>(frames, s, jf, inc, pm, t)
+            }
+        };
+        let [mut l, mut r, mut m] = reset(&mut st.new);
+        if st.xfade {
+            let [ol, or, om] = reset(&mut st.old);
+            let x = (jf + 1.0) * st.xstep;
+            l = ol + (l - ol) * x;
+            r = or + (r - or) * x;
+            m = om + (m - om) * x;
+        }
+        let g = st.g0 + st.dg * jf;
+        [l * g, r * g, m]
+    }
+
+    /// Snapshot of `voice`'s state, to render a block twice (e.g. a crossfade between two
+    /// rendering paths) and restore it in between.
+    pub fn voice_state(&self, voice: usize) -> WtVoice {
+        self.voices[voice.min(MAX_VOICES - 1)]
+    }
+
+    /// Restore a snapshot taken with [`voice_state`](Self::voice_state).
+    pub fn set_voice_state(&mut self, voice: usize, state: WtVoice) {
+        self.voices[voice.min(MAX_VOICES - 1)] = state;
+    }
+
+    /// Finish a stepped block: the voice keeps the phases of the new setup.
+    pub fn end_steps(&mut self, st: &WtSteps) {
+        self.voices[st.voice].phase = st.new.phase;
+    }
+}
+
+/// One setup of a stepped block: frame pair, morph ramp, unison lanes and their phases.
+#[derive(Clone, Copy)]
+struct StepSetup {
+    /// Indices into the table's frames of the pair (see [`Wavetable::frame_index`]).
+    fa: usize,
+    fb: usize,
+    m0: f32,
+    dm: f32,
+    morph: bool,
+    lanes: Lanes,
+    phase: [f64; MAX_UNISON],
+}
+
+/// Per-sample rendering state of one voice for one control block (see
+/// [`WavetableEngine::begin_steps`]).
+#[derive(Clone, Copy)]
+pub struct WtSteps {
+    voice: usize,
+    new: StepSetup,
+    old: StepSetup,
+    xfade: bool,
+    xstep: f32,
+    base_inc: f64,
+    dbase: f64,
+    hermite: bool,
+    g0: f32,
+    dg: f32,
+    j: usize,
+}
+
+impl WtSteps {
+    /// Advance every phase by `radians` (offset continuity when the modulation mode changes).
+    pub fn shift_phase(&mut self, radians: f64) {
+        let d = radians * (FRAME_SIZE as f64 / std::f64::consts::TAU);
+        for s in [&mut self.new, &mut self.old] {
+            for p in s.phase.iter_mut() {
+                *p = wrap_phase(*p + d);
+            }
+        }
+    }
+}
+
+/// Waveform of setup `s` at table phase `p` (table samples) and morph `m`.
+#[inline(always)]
+fn sample_at<const HERMITE: bool>(frames: &[Frame], s: &StepSetup, p: f64, m: f32) -> f32 {
+    let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
+    let pe = wrap_phase(p);
+    let xi = pe as usize;
+    let t = (pe - xi as f64) as f32;
+    let i = xi & (FRAME_SIZE - 1);
+    let tap = |f: &Frame| {
+        if HERMITE {
+            hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+        } else {
+            f[i + 1] + (f[i + 2] - f[i + 1]) * t
+        }
+    };
+    let a = tap(fa);
+    if s.morph {
+        a + (tap(fb) - a) * m
+    } else {
+        a
+    }
+}
+
+/// Hard-sync reset of every lane of `s` (see [`WavetableEngine::sync_reset`]): the phases were
+/// already advanced past sample `j`; the reset happened `t` samples after it. Returns the
+/// jumps (left, right, mono) before level.
+#[inline(always)]
+fn sync_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, inc: f64, pm: f64, t: f32) -> [f32; 3] {
+    let m = s.m0 + s.dm * (j + t);
+    let lanes = s.lanes;
+    let n = lanes.count;
+    let (mut l, mut r, mut mono) = (0.0f32, 0.0f32, 0.0f32);
+    let after = 1.0 - t as f64;
+    for u in 0..n {
+        let li = inc * lanes.ratio[u] as f64;
+        // Phase at the reset instant without sync, and the restarted phase one sample later.
+        let old = s.phase[u] - after * li;
+        let jump = sample_at::<HERMITE>(frames, s, pm, m) - sample_at::<HERMITE>(frames, s, old + pm, m);
+        s.phase[u] = wrap_phase(after * li);
+        l += jump * lanes.gl[u];
+        r += jump * lanes.gr[u];
+        mono += jump;
+    }
+    [l, r, mono * lanes.gm]
+}
+
+#[inline(always)]
+fn wrap_phase(x: f64) -> f64 {
+    const N: f64 = FRAME_SIZE as f64;
+    x - (x * (1.0 / N)).floor() * N
+}
+
+/// One sample of all lanes of `s`; advances their phases by `inc` (table samples, before the
+/// lane's detune ratio). `pm` in table samples.
+#[inline(always)]
+fn step_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, inc: f64, pm: f64) -> [f32; 3] {
+    let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
+    let m = s.m0 + s.dm * j;
+    let lanes = &s.lanes;
+    let n = lanes.count;
+    let (mut l, mut r, mut mono) = (0.0f32, 0.0f32, 0.0f32);
+    for (((ph, ratio), gl), gr) in
+        s.phase[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
+    {
+        let pe = wrap_phase(*ph + pm);
+        let xi = pe as usize;
+        let t = (pe - xi as f64) as f32;
+        let i = xi & (FRAME_SIZE - 1);
+        let tap = |f: &Frame| {
+            if HERMITE {
+                hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+            } else {
+                f[i + 1] + (f[i + 2] - f[i + 1]) * t
+            }
+        };
+        let a = tap(fa);
+        let x = if s.morph { a + (tap(fb) - a) * m } else { a };
+        l += x * gl;
+        r += x * gr;
+        mono += x;
+        *ph = wrap_phase(*ph + inc * *ratio as f64);
+    }
+    [l, r, mono * lanes.gm]
 }
 
 impl Engine for WavetableEngine {
@@ -367,75 +724,54 @@ impl Engine for WavetableEngine {
 
     fn note_off(&mut self, _voice: usize) {}
 
-    fn process(&mut self, voice: usize, out: [&mut [f32]; 2], mf: &ModFrame, pm: Option<&[f32]>) {
+    fn process(
+        &mut self,
+        voice: usize,
+        out: [&mut [f32]; 2],
+        mf: &ModFrame,
+        pm: Option<&[f32]>,
+        mono: Option<&mut [f32]>,
+    ) {
         let [out_l, out_r] = out;
-        let n = out_l.len().min(out_r.len()).min(CONTROL_BLOCK);
+        let mut n = out_l.len().min(out_r.len()).min(CONTROL_BLOCK);
+        if let Some(pm) = pm {
+            n = n.min(pm.len());
+        }
         if n == 0 || voice >= MAX_VOICES {
             return;
         }
-        self.lanes.update(mf.unison, mf.detune_cents, mf.width, mf.pan);
+        let plan = self.plan(voice, mf, n);
         let lanes = &self.lanes;
         let table = &*self.table;
-        let sr = self.sample_rate;
-        let f0 = mf.freq_hz[0].clamp(0.0, 0.45 * sr);
-        let f1 = mf.freq_hz[1].clamp(0.0, 0.45 * sr);
-
-        // Frame pairs at block start (i0) and end (i1), each with its morph ramp. Within one pair
-        // the morph ramps exactly; when the position leaves the pair during the block (fast sweeps,
-        // slide), the block crossfades from the start pair to the end pair below, so the position
-        // is exact at both block edges and never stalls or jumps.
-        let nf = table.num_frames();
-        let last = (nf - 1) as f32;
-        let fpos0 = mf.position[0].clamp(0.0, 1.0) * last;
-        let fpos1 = mf.position[1].clamp(0.0, 1.0) * last;
-        let i0 = (fpos0 as usize).min(nf.saturating_sub(2));
-        let i1 = (fpos1 as usize).min(nf.saturating_sub(2));
-        let morph_ramp = |i: usize| {
-            let m0 = (fpos0 - i as f32).clamp(0.0, 1.0);
-            let m1 = (fpos1 - i as f32).clamp(0.0, 1.0);
-            (m0, (m1 - m0) / n as f32, nf > 1 && !(m0 == 0.0 && m1 == 0.0))
-        };
-        let (m0, dm, morph) = morph_ramp(i1);
         let v = &mut self.voices[voice];
-        let level = choose_level(f0.max(f1) * lanes.max_ratio, sr, v.level);
-        let fa = table.frame(level, i1);
-        let fb = table.frame(level, i1 + 1);
-
         let mut tl = [0.0f32; CONTROL_BLOCK];
         let mut tr = [0.0f32; CONTROL_BLOCK];
+        let mut tm = [0.0f32; CONTROL_BLOCK];
         let (tl, tr) = (&mut tl[..n], &mut tr[..n]);
-        let to_inc = FRAME_SIZE as f64 / sr as f64;
-        let base_inc = f0 as f64 * to_inc;
+        let want_mono = mono.is_some();
+        let tm = &mut tm[..if want_mono { n } else { 0 }];
+        let (m0, dm, morph) = plan.morph;
         let p = LaneParams {
-            fa,
-            fb,
-            base_inc,
-            dbase: (f1 as f64 * to_inc - base_inc) / n as f64,
+            fa: table.frame(plan.level, plan.i1),
+            fb: table.frame(plan.level, plan.i1 + 1),
+            base_inc: plan.base_inc,
+            dbase: plan.dbase,
             m0,
             dm,
-            hermite: mf.interp == InterpMode::Hermite,
+            hermite: plan.hermite,
             morph,
             pm: pm.map(|x| &x[..n.min(x.len())]),
         };
-        let old_count = v.count as usize;
-        let old_level = v.level;
-        v.count = lanes.count as u8;
-        v.level = level as u8;
-        let count_changed = old_count != 0 && old_count != lanes.count;
-        let level_changed = old_level != NO_LEVEL && old_level as usize != level;
-        let pair_changed = i0 != i1;
-        if count_changed || level_changed || pair_changed {
+        if plan.xfade {
             // Unison count, mipmap level or frame pair changed: render the old setup (block-start
             // pair) and the new one from the same phases and crossfade over this block, so neither
             // adding/removing lanes, a band-limit switch during a pitch glide nor a fast position
             // sweep ever clicks.
-            let old =
-                if count_changed { Lanes::with(old_count as u8, mf.detune_cents, mf.width, mf.pan) } else { *lanes };
-            let ol_level = if level_changed { old_level as usize } else { level };
-            let (om0, odm, omorph) = morph_ramp(i0);
+            let old = plan.old_lanes;
+            let (om0, odm, omorph) = plan.old_morph;
             let po = LaneParams {
-                fa: table.frame(ol_level, i0),
-                fb: table.frame(ol_level, i0 + 1),
+                fa: table.frame(plan.old_level, plan.i0),
+                fb: table.frame(plan.old_level, plan.i0 + 1),
                 m0: om0,
                 dm: odm,
                 morph: omorph,
@@ -444,10 +780,12 @@ impl Engine for WavetableEngine {
             let saved = v.phase;
             let mut ol = [0.0f32; CONTROL_BLOCK];
             let mut or = [0.0f32; CONTROL_BLOCK];
+            let mut om = [0.0f32; CONTROL_BLOCK];
             let (ol, or) = (&mut ol[..n], &mut or[..n]);
-            render_lanes(&old, &mut v.phase, &po, ol, or);
+            let om = &mut om[..tm.len()];
+            render_lanes(&old, &mut v.phase, &po, ol, or, want_mono.then_some(&mut *om));
             v.phase = saved;
-            render_lanes(lanes, &mut v.phase, &p, tl, tr);
+            render_lanes(lanes, &mut v.phase, &p, tl, tr, want_mono.then_some(&mut *tm));
             let step = 1.0 / n as f32;
             let mut x = 0.0f32;
             for ((l, r), (a, b)) in tl.iter_mut().zip(tr.iter_mut()).zip(ol.iter().zip(or.iter())) {
@@ -455,8 +793,17 @@ impl Engine for WavetableEngine {
                 *l = *a + (*l - *a) * x;
                 *r = *b + (*r - *b) * x;
             }
+            let mut x = 0.0f32;
+            for (m, a) in tm.iter_mut().zip(om.iter()) {
+                x += step;
+                *m = *a + (*m - *a) * x;
+            }
         } else {
-            render_lanes(lanes, &mut v.phase, &p, tl, tr);
+            render_lanes(lanes, &mut v.phase, &p, tl, tr, want_mono.then_some(&mut *tm));
+        }
+        if let Some(mo) = mono {
+            let k = n.min(mo.len());
+            mo[..k].copy_from_slice(&tm[..k]);
         }
 
         // Output level ramp.
@@ -467,6 +814,16 @@ impl Engine for WavetableEngine {
             *ol += l * g;
             *or += r * g;
             g += dg;
+        }
+    }
+
+    fn shift_phase(&mut self, voice: usize, radians: f64) {
+        const N: f64 = FRAME_SIZE as f64;
+        let Some(v) = self.voices.get_mut(voice) else { return };
+        let d = radians * (N / std::f64::consts::TAU);
+        for p in v.phase.iter_mut() {
+            let x = *p + d;
+            *p = x - (x * (1.0 / N)).floor() * N;
         }
     }
 
@@ -490,6 +847,7 @@ mod tests {
             detune_cents: 0.0,
             width: 0.0,
             interp: InterpMode::Hermite,
+            fm_hz: 0.0,
         }
     }
 
@@ -499,7 +857,7 @@ mod tests {
         for _ in 0..blocks {
             let mut l = [0.0f32; CONTROL_BLOCK];
             let mut r = [0.0f32; CONTROL_BLOCK];
-            e.process(0, [&mut l, &mut r], m, if pm { Some(&zeros) } else { None });
+            e.process(0, [&mut l, &mut r], m, if pm { Some(&zeros) } else { None }, None);
             outl.extend_from_slice(&l);
         }
         outl
@@ -535,7 +893,21 @@ mod tests {
                 let (a, b) = (&mut l1[..len], &mut r1[..len]);
                 render_lane::<true, true>(fa, fb, &mut p1, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
                 let (a, b) = (&mut l2[..len], &mut r2[..len]);
-                render_lane_simd::<true, true, true>(fa, fb, &mut p2, inc_b, dinc, 0.2, 0.01, 0.7, 0.3, a, b);
+                render_lane_simd::<true, true, true, false>(
+                    fa,
+                    fb,
+                    &mut p2,
+                    inc_b,
+                    dinc,
+                    0.2,
+                    0.01,
+                    0.7,
+                    0.3,
+                    1.0,
+                    a,
+                    b,
+                    &mut [],
+                );
             }
             assert!((p1 - p2).abs() < 1e-6, "phase drift {p1} {p2}");
             for i in 0..len {
@@ -565,8 +937,36 @@ mod tests {
         let (mut p1, mut p2) = (3.5f64, 3.5f64);
         let (mut l1, mut r1, mut l2, mut r2) = ([0.0f32; 32], [0.0f32; 32], [0.0f32; 32], [0.0f32; 32]);
         for _ in 0..20 {
-            render_lane_simd::<true, true, false>(fa, fb, &mut p1, 37.1, 0.0, 0.1, 0.02, 0.6, 0.4, &mut l1, &mut r1);
-            render_lane_simd::<true, true, true>(fa, fb, &mut p2, 37.1, 0.0, 0.1, 0.02, 0.6, 0.4, &mut l2, &mut r2);
+            render_lane_simd::<true, true, false, false>(
+                fa,
+                fb,
+                &mut p1,
+                37.1,
+                0.0,
+                0.1,
+                0.02,
+                0.6,
+                0.4,
+                1.0,
+                &mut l1,
+                &mut r1,
+                &mut [],
+            );
+            render_lane_simd::<true, true, true, false>(
+                fa,
+                fb,
+                &mut p2,
+                37.1,
+                0.0,
+                0.1,
+                0.02,
+                0.6,
+                0.4,
+                1.0,
+                &mut l2,
+                &mut r2,
+                &mut [],
+            );
         }
         assert_eq!(p1, p2);
         assert_eq!((l1, r1), (l2, r2));
@@ -588,17 +988,62 @@ mod tests {
             let s0 = k * CONTROL_BLOCK;
             let mut l = [0.0f32; CONTROL_BLOCK];
             let mut r = [0.0f32; CONTROL_BLOCK];
-            a.process(0, [&mut l, &mut r], &mf(f, [pos(s0), pos(s0 + CONTROL_BLOCK)]), None);
+            a.process(0, [&mut l, &mut r], &mf(f, [pos(s0), pos(s0 + CONTROL_BLOCK)]), None, None);
             blk.extend_from_slice(&l);
             for i in s0..s0 + CONTROL_BLOCK {
                 let (mut l1, mut r1) = ([0.0f32; 1], [0.0f32; 1]);
-                b.process(0, [&mut l1, &mut r1], &mf(f, [pos(i), pos(i)]), None);
+                b.process(0, [&mut l1, &mut r1], &mf(f, [pos(i), pos(i)]), None, None);
                 refx.push(l1[0]);
             }
         }
         let err = blk.iter().zip(&refx).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
         let peak = refx.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         assert!(err < 0.02 * peak, "max error {err} vs peak {peak}");
+    }
+
+    #[test]
+    fn stepped_rendering_matches_block_rendering() {
+        // Unison 3 → 2, a position sweep across frame pairs (crossfade path), a pitch sweep across
+        // two mipmap boundaries (375 and 750 Hz at 48 kHz), phase modulation, Hermite and linear:
+        // the per-sample stepper (interleaved FM path) renders what the block kernels render.
+        for interp in [InterpMode::Hermite, InterpMode::Linear] {
+            for with_pm in [false, true] {
+                let table = Arc::new(basic_shapes());
+                let (mut a, mut b) = (WavetableEngine::new(table.clone()), WavetableEngine::new(table));
+                a.note_on(3, 60, 1.0, 7);
+                b.note_on(3, 60, 1.0, 7);
+                for k in 0..40 {
+                    let x = k as f32 / 40.0;
+                    let m = ModFrame {
+                        freq_hz: [300.0 + 600.0 * x, 300.0 + 600.0 * (x + 0.025)],
+                        level: [0.5, 0.6],
+                        pan: 0.2,
+                        position: [x, x + 0.025],
+                        unison: if k < 20 { 3 } else { 2 },
+                        detune_cents: 15.0,
+                        width: 0.7,
+                        interp,
+                        fm_hz: 0.0,
+                    };
+                    let pm: [f32; CONTROL_BLOCK] =
+                        std::array::from_fn(|j| if with_pm { 2.0 * ((k * 32 + j) as f32 * 0.05).sin() } else { 0.0 });
+                    let (mut l, mut r, mut mo) =
+                        ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    a.process(3, [&mut l, &mut r], &m, with_pm.then_some(&pm[..]), Some(&mut mo));
+                    let mut st = b.begin_steps(3, &m, CONTROL_BLOCK);
+                    for j in 0..CONTROL_BLOCK {
+                        let [sl, sr, sm] = b.step(&mut st, pm[j]);
+                        let close = |p: f32, q: f32| (p - q).abs() < 2e-4;
+                        assert!(
+                            close(l[j], sl) && close(r[j], sr) && close(mo[j], sm),
+                            "{interp:?} pm {with_pm} block {k} sample {j}: {} vs {sl}",
+                            l[j]
+                        );
+                    }
+                    b.end_steps(&st);
+                }
+            }
+        }
     }
 
     #[test]

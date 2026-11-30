@@ -1,8 +1,8 @@
 //! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1).
 //! 48 kHz, 128-sample blocks, one core. CPU % = time per block / (128 / 48000 s).
 //!
-//! Rows not benchmarked yet (feature not built): PM matrix, Spectral, Stretch, LFO/env matrix,
-//! FX rack, Convolve. They get a bench in the milestone that adds the feature.
+//! Rows not benchmarked yet (feature not built): Spectral, Stretch, LFO/env matrix, FX rack,
+//! Convolve. They get a bench in the milestone that adds the feature.
 
 use std::time::Instant;
 
@@ -69,6 +69,63 @@ const ROWS: &[Row] = &[
         name: "16v x 3 wt osc, unison 4, sub + noise",
         budget_pct: 12.0,
         setup: |s| all_sources(s, 4.0),
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same + PM matrix (3>1, 2>1)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fm3To1, 0.3);
+            s.set_param(Pid::Fm2To1, 0.3);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same + PM matrix, High (2x on all)",
+        budget_pct: 40.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fm3To1, 0.3);
+            s.set_param(Pid::Fm2To1, 0.3);
+            s.set_param(Pid::Quality, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, per-sample path (3>1 + O1 FB)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fm3To1, 0.3);
+            s.set_param(Pid::Fb1, 0.3);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, only a little O3 FB (worst case)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fb3, 0.05);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same + hard sync Osc 2/3 (no FM)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Osc2Sync, 1.0);
+            s.set_param(Pid::Osc3Sync, 1.0);
+            s.set_param(Pid::Osc2Semi, 7.0);
+            s.set_param(Pid::Osc3Semi, 12.0);
+        },
         notes: 16,
         mpe: false,
     },

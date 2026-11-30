@@ -4,7 +4,7 @@ Polyphonic, MPE-ready software synthesizer in Rust: 3 oscillators + sub + noise 
 Main product: a **CLAP plugin** (VST3/AU via clap-wrapper later) and a **standalone app**, both thin
 front ends over `schachtel-core`. A Max for Live edition follows on the same core.
 
-Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone), P1 (VST3/AU via clap-wrapper), M1c (MPE). See `CLAUDE.md`.
+Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone), P1 (VST3/AU via clap-wrapper), M1c (MPE), M1b (FM / PM / AM matrix, feedback, hard sync, FM oversampling). See `CLAUDE.md`.
 
 ## Build
 
@@ -51,6 +51,15 @@ Standalone (no editor window yet; pick devices with flags, see `--help`):
 
 ```bash
 cargo run -p schachtel-plugin --release --bin schachtel-standalone -- --help
+```
+
+## Presets
+
+Factory presets live in `assets/presets/*.schachtel` (JSON, same format in every front end). The
+plugin can't load them from a menu yet (comes with the editor, P3); for now render them offline:
+
+```bash
+cargo run -p schachtel-render --release -- --patch assets/presets/02_fm_glass_bell.schachtel --out bell.wav
 ```
 
 ## Develop

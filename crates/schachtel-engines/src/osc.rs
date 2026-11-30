@@ -10,6 +10,23 @@ pub enum OscEngine {
     Wavetable(WavetableEngine),
 }
 
+impl OscEngine {
+    /// The wavetable engine of this slot. Only wavetable slots are FM/PM carriers with a
+    /// per-sample path; when other engines arrive this returns `Option`.
+    pub fn wavetable_mut(&mut self) -> &mut WavetableEngine {
+        match self {
+            OscEngine::Wavetable(e) => e,
+        }
+    }
+
+    /// Read-only access to the wavetable engine (see [`wavetable_mut`](Self::wavetable_mut)).
+    pub fn wavetable_ref(&self) -> &WavetableEngine {
+        match self {
+            OscEngine::Wavetable(e) => e,
+        }
+    }
+}
+
 impl Engine for OscEngine {
     fn prepare(&mut self, sample_rate: f32, max_block: usize) {
         match self {
@@ -30,9 +47,22 @@ impl Engine for OscEngine {
     }
 
     #[inline]
-    fn process(&mut self, voice: usize, out: [&mut [f32]; 2], mods: &ModFrame, pm: Option<&[f32]>) {
+    fn process(
+        &mut self,
+        voice: usize,
+        out: [&mut [f32]; 2],
+        mods: &ModFrame,
+        pm: Option<&[f32]>,
+        mono: Option<&mut [f32]>,
+    ) {
         match self {
-            OscEngine::Wavetable(e) => e.process(voice, out, mods, pm),
+            OscEngine::Wavetable(e) => e.process(voice, out, mods, pm, mono),
+        }
+    }
+
+    fn shift_phase(&mut self, voice: usize, radians: f64) {
+        match self {
+            OscEngine::Wavetable(e) => e.shift_phase(voice, radians),
         }
     }
 

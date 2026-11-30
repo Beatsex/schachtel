@@ -1,0 +1,28 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "FM Glass Bell",
+    "author": "schachtel factory",
+    "comment": "Glocke: Osc 3 (Ratio ~3,5, nicht hoerbar) moduliert Osc 1 per PM. Lange Ausklingzeit."
+  },
+  "params": {
+    "gain": 0.4,
+    "osc1_pos": 0.0,
+    "osc1_level": 0.6,
+    "osc3_oct": 1.0,
+    "osc3_semi": 9.0,
+    "osc3_fine": 14.0,
+    "fm_osc3_osc1": 0.22,
+    "osc2_semi": 0.0,
+    "osc2_fine": 7.0,
+    "osc2_on": 1.0,
+    "osc2_level": 0.18,
+    "osc2_oct": 2.0,
+    "amp_attack": 0.001,
+    "amp_decay": 4.0,
+    "amp_sustain": 0.0,
+    "amp_release": 2.5,
+    "amp_vel": 0.8
+  }
+}

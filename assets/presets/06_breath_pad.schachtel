@@ -1,0 +1,27 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Breath Pad",
+    "author": "schachtel factory",
+    "comment": "Langsamer Pad: 16-fach Unison-Sinus, rosa Rauschen moduliert die Phase leicht (Atem)."
+  },
+  "params": {
+    "gain": 0.4,
+    "osc1_pos": 0.08,
+    "osc1_unison": 16.0,
+    "osc1_detune": 14.0,
+    "osc1_width": 1.0,
+    "osc1_level": 0.55,
+    "noise_on": 1.0,
+    "noise_color": 1.0,
+    "noise_tone": -0.3,
+    "noise_level": 0.06,
+    "fm_noise_osc1": 0.04,
+    "amp_attack": 1.6,
+    "amp_decay": 3.0,
+    "amp_sustain": 0.9,
+    "amp_release": 3.5,
+    "amp_vel": 0.3
+  }
+}

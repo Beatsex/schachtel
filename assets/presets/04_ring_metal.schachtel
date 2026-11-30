@@ -1,0 +1,23 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Ring Metal",
+    "author": "schachtel factory",
+    "comment": "Ringmodulation: Osc 2 (Quarte drueber) moduliert Osc 1 per AM. Metallisch, unharmonisch."
+  },
+  "params": {
+    "gain": 0.7,
+    "osc1_pos": 0.75,
+    "osc1_level": 0.5,
+    "osc2_semi": 5.0,
+    "osc2_fine": -11.0,
+    "osc2_pos": 0.0,
+    "fm_osc2_osc1": 1.0,
+    "osc1_fm_mode": 2.0,
+    "amp_attack": 0.003,
+    "amp_decay": 1.5,
+    "amp_sustain": 0.4,
+    "amp_release": 0.8
+  }
+}

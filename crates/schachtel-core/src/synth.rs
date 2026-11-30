@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::interp::InterpMode;
-use schachtel_dsp::math::{fast_exp2, note_to_hz};
+use schachtel_dsp::math::{fast_exp2, flush_tiny, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
+use schachtel_dsp::oversample::Decimator2x;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::rng::hash_seed;
 use schachtel_dsp::smooth::LinearSmoother;
@@ -20,7 +21,7 @@ use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{Engine, ModFrame, NoteOnResult, OscEngine, VoiceAllocator, VoiceState, WavetableEngine};
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
-use crate::params::{Pid, NUM_PARAMS, OSC_PIDS, PARAMS};
+use crate::params::{Pid, FM_MODE_PIDS, FM_ROUTES, FM_SRC_NOISE, FM_SRC_SUB, NUM_PARAMS, OSC_PIDS, PARAMS};
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, TableLoader, Worker};
 use crate::transport::Transport;
@@ -40,8 +41,24 @@ const MIN_GATE_S: f32 = 0.003;
 /// Fade time of the source on/off switches.
 const SOURCE_FADE_S: f32 = 0.005;
 /// Source on/off gains: osc 1–3, sub, noise.
-const SRC_SUB: usize = 3;
-const SRC_NOISE: usize = 4;
+const SRC_SUB: usize = FM_SRC_SUB;
+const SRC_NOISE: usize = FM_SRC_NOISE;
+/// Modulation index (radians) of an FM route at amount 1.
+const FM_INDEX: f32 = 10.0;
+/// Modulation index of self-feedback at amount 1 (DX-style range: saw-like, then noise).
+const FB_INDEX: f32 = std::f32::consts::PI;
+/// Cutoff of the one-pole lowpass in the self-feedback path.
+const FB_LOWPASS_HZ: f32 = 5_000.0;
+
+/// Modulation index of the route `src` → `dst` at amount 1.
+fn route_index(src: usize, dst: usize) -> f32 {
+    if src == dst {
+        FB_INDEX
+    } else {
+        FM_INDEX
+    }
+}
+const TAU: f32 = std::f32::consts::TAU;
 
 #[derive(Copy, Clone, Debug, Default)]
 struct Event {
@@ -106,6 +123,27 @@ struct VoiceDsp {
     pressure: f32,
     /// Release velocity of the note-off, 0..1.
     lift: f32,
+    /// Phase offset (radians) applied by FM/PM at the last sample, per osc slot. In FM mode it
+    /// is also the integrator state (kept in [-π, π)).
+    last_off: [f64; 3],
+    /// Modulation mode of the last block per osc slot (`None` = no active route).
+    last_mode: [Option<FmMode>; 3],
+    /// Last mono output per osc slot (upward routes read it one sample late).
+    fm_prev: [f32; 3],
+    /// Lowpassed last output per osc slot (self-feedback path).
+    fb_lp: [f32; 3],
+    /// Hard-sync master phase in cycles [0, 1): Osc 1's fundamental, no unison, no FM.
+    sync_phase: f64,
+    /// PolyBLEP correction for the next sample of a synced osc (left, right, mono).
+    sync_pend: [[f32; 3]; 3],
+    /// Oscs render 2× oversampled (sticky until the next note: no switching back mid-note).
+    os: bool,
+    /// The voice rendered at least one block of this note.
+    rendered: bool,
+    /// 2× decimators, left and right.
+    dec: [Decimator2x; 2],
+    /// Last sub and noise sample, for upsampling them as 2× modulators.
+    os_ext: [f32; 2],
 }
 
 impl Default for VoiceDsp {
@@ -123,6 +161,16 @@ impl Default for VoiceDsp {
             slide: 0.5,
             pressure: 0.0,
             lift: LIFT_NEUTRAL,
+            last_off: [0.0; 3],
+            last_mode: [None; 3],
+            fm_prev: [0.0; 3],
+            fb_lp: [0.0; 3],
+            sync_phase: 0.0,
+            sync_pend: [[0.0; 3]; 3],
+            os: false,
+            rendered: false,
+            dec: [Decimator2x::default(); 2],
+            os_ext: [0.0; 2],
         }
     }
 }
@@ -160,6 +208,9 @@ pub struct Synth {
     sustain: bool,
     note_counter: u32,
     tilt_coef: f32,
+    /// One-pole coefficient of the self-feedback lowpass (at 1× and at 2× the sample rate).
+    fb_coef: f32,
+    fb_coef_2x: f32,
     fade_step: f32,
     min_gate: u32,
     /// Smoothed on/off gain per source (osc 1–3, sub, noise) so switching never clicks.
@@ -204,6 +255,8 @@ impl Synth {
             sustain: false,
             note_counter: 0,
             tilt_coef: Tilt::coef(48_000.0),
+            fb_coef: 0.0,
+            fb_coef_2x: 0.0,
             fade_step: 1.0 / (STEAL_FADE_S * 48_000.0),
             min_gate: (MIN_GATE_S * 48_000.0) as u32,
             src_on: [LinearSmoother::new(0.0); 5],
@@ -223,6 +276,8 @@ impl Synth {
             s.prepare(self.sample_rate, max_block);
         }
         self.tilt_coef = Tilt::coef(self.sample_rate);
+        self.fb_coef = 1.0 - (-TAU * FB_LOWPASS_HZ / self.sample_rate).exp();
+        self.fb_coef_2x = 1.0 - (-TAU * FB_LOWPASS_HZ / (2.0 * self.sample_rate)).exp();
         self.fade_step = 1.0 / (STEAL_FADE_S * self.sample_rate).max(1.0);
         self.min_gate = (MIN_GATE_S * self.sample_rate) as u32;
         self.expr_decay = (-1.0 / (EXPR_SMOOTH_S * self.sample_rate)).exp();
@@ -547,6 +602,16 @@ impl Synth {
         d.tilt[0].reset();
         d.tilt[1].reset();
         d.velocity.reset(velocity);
+        d.last_off = [0.0; 3];
+        d.last_mode = [None; 3];
+        d.fm_prev = [0.0; 3];
+        d.fb_lp = [0.0; 3];
+        d.sync_phase = 0.0;
+        d.sync_pend = [[0.0; 3]; 3];
+        d.os = false;
+        d.rendered = false;
+        d.dec = [Decimator2x::default(); 2];
+        d.os_ext = [0.0; 2];
         d.gate_left = self.min_gate;
         d.release_deferred = false;
         for (i, s) in self.slots.iter_mut().enumerate() {
@@ -611,6 +676,15 @@ impl Synth {
             sb.width = val(ids.width);
             sb.offset_semis = val(ids.oct) * 12.0 + val(ids.semi) + val(ids.fine) * 0.01;
         }
+        // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
+        // An osc that only modulates (not heard) stays synced too, so its timbre doesn't change
+        // when its level reaches 0.
+        let used = |s: usize| FM_ROUTES.iter().any(|r| r.src == s && self.values[r.pid as usize] != 0.0);
+        let sync = [
+            false,
+            val(Pid::Osc2Sync) >= 0.5 && (slot[1].on || used(1)),
+            val(Pid::Osc3Sync) >= 0.5 && (slot[2].on || used(2)),
+        ];
         let sub_level = gated(ramp(Pid::SubLevel), on[SRC_SUB]);
         let sub_on = sub_level[0] > 0.0 || sub_level[1] > 0.0;
         let sub_shape = SubShape::from_index(val(Pid::SubShape) as u32);
@@ -624,10 +698,31 @@ impl Synth {
         let (noise_gl, noise_gr) = pan_gains(val(Pid::NoisePan));
         let gain = ramp(Pid::Gain);
 
+        // FM / PM / AM routes: amount ramps per [modulator][carrier]; which modulators are used.
+        let mut fm = FmBlock::default();
+        for r in FM_ROUTES {
+            let a = ramp(r.pid);
+            if a[0] != 0.0 || a[1] != 0.0 {
+                fm.amt[r.src][r.dst] = a;
+                fm.used[r.src] = true;
+                fm.any = true;
+                // Upward routes and feedback read an osc that renders later in the 3 → 2 → 1
+                // order: only the per-sample path can feed them.
+                fm.interleave |= r.src < 3 && r.src <= r.dst;
+            }
+        }
+        for (m, pid) in fm.mode.iter_mut().zip(FM_MODE_PIDS) {
+            *m = FmMode::from_index(val(pid) as u32);
+        }
+        fm.sync = sync;
+        if sync[1] || sync[2] {
+            fm.any = true;
+            fm.interleave = true;
+        }
+
         // --- voices --------------------------------------------------------------------------
         let mut vl = [0.0f32; CONTROL_BLOCK];
         let mut vr = [0.0f32; CONTROL_BLOCK];
-        let mut tmp = [0.0f32; CONTROL_BLOCK];
         let mut tmp2 = [0.0f32; CONTROL_BLOCK];
         for v in 0..MAX_VOICES {
             let info = *self.voices.voice(v);
@@ -677,37 +772,77 @@ impl Synth {
                 vl.fill(0.0);
                 vr.fill(0.0);
                 let note = info.note as f32;
+                // Mono signals of osc 1–3 (before level/pan), sub and noise: FM modulators.
+                let mut mods = [[0.0f32; CONTROL_BLOCK]; 5];
 
-                for (s, sb) in slot.iter().enumerate() {
-                    if !sb.on {
-                        continue;
-                    }
-                    let mf = ModFrame {
-                        freq_hz: [note_to_hz(note + p0 + sb.offset_semis), note_to_hz(note + p1 + sb.offset_semis)],
-                        level: sb.level,
-                        pan: sb.pan,
-                        position: [(sb.pos[0] + pos_off[0]).clamp(0.0, 1.0), (sb.pos[1] + pos_off[1]).clamp(0.0, 1.0)],
-                        unison: sb.unison,
-                        detune_cents: sb.detune,
-                        width: sb.width,
-                        interp,
-                    };
-                    self.slots[s].process(v, [&mut *vl, &mut *vr], &mf, None);
-                }
-
-                if sub_on {
+                // Sub and noise first: they can modulate the oscillators. Mixed after them.
+                if sub_on || fm.used[SRC_SUB] {
                     let to_inc = 1.0 / (sub_div * sr) as f64;
                     let inc0 = (note_to_hz(note + p0 + slot[0].offset_semis) as f64 * to_inc).min(0.45);
                     let inc1 = (note_to_hz(note + p1 + slot[0].offset_semis) as f64 * to_inc).min(0.45);
-                    let t = &mut tmp[..len];
+                    let t = &mut mods[SRC_SUB][..len];
                     d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, self.sine.frame(0, 0), t);
-                    add_panned(t, vl, vr, sub_level, sub_gl, sub_gr);
+                }
+                if noise_on || fm.used[SRC_NOISE] {
+                    let t = &mut mods[SRC_NOISE][..len];
+                    d.noise[0].fill(noise_color, t);
+                    d.tilt[0].process(t, self.tilt_coef, noise_tone[0], noise_tone[1]);
+                }
+
+                // Oscillators: direct, or 2× oversampled when FM would alias (Quality).
+                let c = OscCtx {
+                    fm: &fm,
+                    slot: &slot,
+                    note,
+                    pitch: [p0, p1],
+                    pos_off,
+                    interp,
+                    sr,
+                    sub_div,
+                    fb_coef: self.fb_coef,
+                    fb_coef_2x: self.fb_coef_2x,
+                    freq_scale: 1.0,
+                    force_step: false,
+                };
+                // Entering 2× mid-note needs a crossfade long enough to hide the decimator's
+                // delay: in a short block (split by a MIDI event) wait for the next one.
+                let want = d.os || needs_oversampling(&fm, &slot, note, p0.max(p1), sub_div, sr, quality);
+                let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
+                if os && !d.os && d.rendered {
+                    // Entering 2× mid-note: render this block both ways from the same state and
+                    // crossfade, so the decimator's delay doesn't click.
+                    let (saved, eng) = (*d, self.slots.each_ref().map(|e| e.wavetable_ref().voice_state(v)));
+                    let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    let mut m = mods;
+                    render_oscs(&c, &mut self.slots, v, d, &mut m, len, &mut al[..len], &mut ar[..len]);
+                    *d = saved;
+                    for (e, st) in self.slots.iter_mut().zip(eng) {
+                        e.wavetable_mut().set_voice_state(v, st);
+                    }
+                    let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, &mut bl[..len], &mut br[..len], true);
+                    let step = 1.0 / len as f32;
+                    for (i, (l, r)) in vl.iter_mut().zip(vr.iter_mut()).enumerate() {
+                        let x = (i + 1) as f32 * step;
+                        *l += al[i] + (bl[i] - al[i]) * x;
+                        *r += ar[i] + (br[i] - ar[i]) * x;
+                    }
+                } else if os {
+                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false);
+                } else {
+                    render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr);
+                    // Sub / noise history for upsampling them should the voice enter 2×.
+                    d.os_ext = [mods[SRC_SUB][len - 1], mods[SRC_NOISE][len - 1]];
+                }
+                d.os = os;
+                d.rendered = true;
+
+                if sub_on {
+                    add_panned(&mods[SRC_SUB][..len], vl, vr, sub_level, sub_gl, sub_gr);
                 }
 
                 if noise_on {
-                    let t = &mut tmp[..len];
-                    d.noise[0].fill(noise_color, t);
-                    d.tilt[0].process(t, self.tilt_coef, noise_tone[0], noise_tone[1]);
+                    let t = &mods[SRC_NOISE][..len];
                     if noise_stereo {
                         let t2 = &mut tmp2[..len];
                         d.noise[1].fill(noise_color, t2);
@@ -792,6 +927,605 @@ fn add_stereo(sl: &[f32], sr: &[f32], l: &mut [f32], r: &mut [f32], level: [f32;
         g += dg;
     }
 }
+
+/// How a carrier osc is modulated by its incoming routes.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+enum FmMode {
+    /// Phase modulation (DX-style, pitch stays stable).
+    #[default]
+    Pm,
+    /// Linear through-zero frequency modulation.
+    Fm,
+    /// Amplitude modulation: `carrier × (1 − d + d·mod)`, ring modulation at d = 1.
+    Am,
+}
+
+impl FmMode {
+    fn from_index(i: u32) -> Self {
+        match i {
+            1 => FmMode::Fm,
+            2 => FmMode::Am,
+            _ => FmMode::Pm,
+        }
+    }
+}
+
+/// FM / PM / AM routes of one control block.
+#[derive(Default, Clone, Copy)]
+struct FmBlock {
+    /// Amount ramp (start, end) per [modulator][carrier]; 0 when the route is off.
+    amt: [[[f32; 2]; 3]; 5],
+    /// Modulator has at least one active route (it must run even when not heard).
+    used: [bool; 5],
+    /// Any route active.
+    any: bool,
+    /// An upward route, self-feedback or hard sync is active: voices render sample by sample.
+    interleave: bool,
+    /// Osc slot is hard-synced to Osc 1.
+    sync: [bool; 3],
+    mode: [FmMode; 3],
+}
+
+impl FmBlock {
+    /// The routes of the first (`h` = 0) or second half of the block (amount ramps split).
+    fn half(&self, h: usize) -> Self {
+        let mut b = *self;
+        for a in b.amt.iter_mut().flatten() {
+            *a = half(*a, h);
+        }
+        b
+    }
+
+    /// Whether carrier `dst` has an active route.
+    fn has_input(&self, dst: usize) -> bool {
+        self.amt.iter().any(|a| a[dst] != [0.0, 0.0])
+    }
+
+    /// Active routes into `dst`: (modulator, amount at block start, change per sample).
+    fn routes(&self, dst: usize, len: usize) -> impl Iterator<Item = (usize, f32, f32)> + '_ {
+        let n = len.max(1) as f32;
+        self.amt.iter().enumerate().filter(move |(_, a)| a[dst] != [0.0, 0.0]).map(move |(src, a)| {
+            let a = a[dst];
+            (src, a[0], (a[1] - a[0]) / n)
+        })
+    }
+
+    /// Σ amount · modulator into `out` (overwritten), amounts ramped per sample.
+    fn sum_input(&self, dst: usize, mods: &[[f32; CONTROL_BLOCK]; 5], out: &mut [f32]) {
+        out.fill(0.0);
+        for (src, a0, da) in self.routes(dst, out.len()) {
+            let mut w = a0;
+            for (o, x) in out.iter_mut().zip(&mods[src]) {
+                *o += w * x;
+                w += da;
+            }
+        }
+    }
+
+    /// AM gain Π (1 − d + d·mod) over the routes into `dst` (overwritten): every factor stays in
+    /// [−1, 1] for modulators in [−1, 1], so stacking routes never boosts the level.
+    fn am_gain(&self, dst: usize, mods: &[[f32; CONTROL_BLOCK]; 5], out: &mut [f32]) {
+        out.fill(1.0);
+        for (src, a0, da) in self.routes(dst, out.len()) {
+            let mut w = a0;
+            for (o, x) in out.iter_mut().zip(&mods[src]) {
+                *o *= 1.0 - w + w * x;
+                w += da;
+            }
+        }
+    }
+
+    /// Peak frequency deviation in Hz of carrier `dst`: Σ index · `rate(modulator)`.
+    fn deviation(&self, dst: usize, rate: impl Fn(usize) -> f32) -> f32 {
+        self.amt.iter().enumerate().map(|(src, a)| route_index(src, dst) * a[dst][0].max(a[dst][1]) * rate(src)).sum()
+    }
+}
+
+impl SlotBlock {
+    /// Level and position ramps of the first (`h` = 0) or second half of the block.
+    fn half(self, h: usize) -> Self {
+        Self { level: half(self.level, h), pos: half(self.pos, h), ..self }
+    }
+}
+
+/// Above this share of the sample rate the estimated FM bandwidth of a carrier (Carson:
+/// carrier + peak deviation + highest modulator) aliases audibly: Normal quality oversamples.
+const OS_BANDWIDTH: f32 = 0.33;
+
+/// Whether a voice needs 2× oversampling this block: never in Eco, whenever PM/FM (or
+/// feedback) is active in High, in Normal when a carrier's FM bandwidth reaches
+/// [`OS_BANDWIDTH`].
+fn needs_oversampling(
+    fm: &FmBlock,
+    slot: &[SlotBlock; 3],
+    note: f32,
+    pitch: f32,
+    sub_div: f32,
+    sr: f32,
+    quality: u32,
+) -> bool {
+    if quality == 0 || !fm.any {
+        return false;
+    }
+    let f = |s: usize| note_to_hz(note + pitch + slot[s].offset_semis);
+    let rate = |src: usize| match src {
+        0..=2 => f(src),
+        SRC_SUB => f(0) / sub_div,
+        _ => 0.0,
+    };
+    (0..3).any(|s| {
+        if !fm.has_input(s) || fm.mode[s] == FmMode::Am {
+            return false;
+        }
+        if quality >= 2 {
+            return true;
+        }
+        let fc = f(s);
+        let dev = match fm.mode[s] {
+            FmMode::Fm => fm.deviation(s, |_| fc),
+            _ => fm.deviation(s, rate),
+        };
+        let fmax =
+            fm.amt.iter().enumerate().filter(|(_, a)| a[s] != [0.0, 0.0]).map(|(src, _)| rate(src)).fold(0.0, f32::max);
+        fc + dev + fmax > OS_BANDWIDTH * sr
+    })
+}
+
+/// Block-constant inputs of the oscillator section of one voice.
+#[derive(Clone, Copy)]
+struct OscCtx<'a> {
+    fm: &'a FmBlock,
+    slot: &'a [SlotBlock; 3],
+    note: f32,
+    /// Expression pitch offset (semitones) at block start and end.
+    pitch: [f32; 2],
+    pos_off: [f32; 2],
+    interp: InterpMode,
+    sr: f32,
+    sub_div: f32,
+    /// Self-feedback lowpass coefficient at the rate this block renders at, and at 2×.
+    fb_coef: f32,
+    fb_coef_2x: f32,
+    /// 1, or 0.5 when rendering at twice the sample rate (all frequencies halved).
+    freq_scale: f32,
+    /// Render on the per-sample path even without upward routes / feedback / sync.
+    force_step: bool,
+}
+
+/// Render osc 1–3 of voice `v` for `len` samples into `vl`/`vr` (added). Sub and noise must
+/// already be in `mods`; the oscs' mono signals are written there.
+#[allow(clippy::too_many_arguments)]
+fn render_oscs(
+    c: &OscCtx,
+    slots: &mut [OscEngine; 3],
+    v: usize,
+    d: &mut VoiceDsp,
+    mods: &mut [[f32; CONTROL_BLOCK]; 5],
+    len: usize,
+    vl: &mut [f32],
+    vr: &mut [f32],
+) {
+    let (fm, slot, sr, scale) = (c.fm, c.slot, c.sr, c.freq_scale);
+    // The block path doesn't scale carrier frequencies: 2× always renders per sample.
+    debug_assert!(c.force_step || scale == 1.0);
+    // Hard-sync master: Osc 1's fundamental (pitch ramp across the block).
+    // Clamped below Nyquist: extreme transposition + bend never wraps more than once.
+    let master = [
+        (note_to_hz(c.note + c.pitch[0] + slot[0].offset_semis) as f64 * scale as f64 / sr as f64).min(0.45),
+        (note_to_hz(c.note + c.pitch[1] + slot[0].offset_semis) as f64 * scale as f64 / sr as f64).min(0.45),
+    ];
+
+    // Fundamental of every modulator, for the band limit of the carriers (noise: none,
+    // its phase noise is not tonal aliasing).
+    let mut f_mod = [0.0f32; 5];
+    for (f, sb) in f_mod.iter_mut().zip(slot.iter()) {
+        *f = note_to_hz(c.note + c.pitch[0].max(c.pitch[1]) + sb.offset_semis) * scale;
+    }
+    f_mod[SRC_SUB] = f_mod[0] / c.sub_div;
+
+    // Carriers in the fixed order 3 → 2 → 1, so every modulator of a route is ready.
+    // With routes active each osc renders into its own buffer and they are summed in
+    // the order 1, 2, 3 below, so an osc without input stays bit-identical.
+    let order = if fm.any { [2, 1, 0] } else { [0, 1, 2] };
+    let mut osc_out = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+    let mut ran = [false; 3];
+    let stepped = fm.interleave || c.force_step;
+    if stepped {
+        let ctx = StepCtx {
+            fm,
+            slot,
+            note: c.note,
+            pitch: c.pitch,
+            pos_off: c.pos_off,
+            interp: c.interp,
+            sr,
+            freq_scale: scale,
+            f_mod,
+            fb_coef: c.fb_coef,
+            master,
+        };
+        render_interleaved(&ctx, slots, v, d, mods, len, &mut osc_out, &mut ran);
+    }
+    for s in order {
+        if stepped {
+            break;
+        }
+        let sb = &slot[s];
+        let is_mod = fm.used[s];
+        if !sb.on && !is_mod {
+            continue;
+        }
+        ran[s] = true;
+        let freq_hz =
+            [note_to_hz(c.note + c.pitch[0] + sb.offset_semis), note_to_hz(c.note + c.pitch[1] + sb.offset_semis)];
+        let mode = fm.has_input(s).then_some(fm.mode[s]);
+        // Per sample: phase offset in radians (PM, FM) or gain (AM).
+        let mut buf = [0.0f32; CONTROL_BLOCK];
+        let buf = &mut buf[..len];
+        let mut fm_hz = 0.0f32;
+        match mode {
+            Some(FmMode::Pm) => {
+                fm.sum_input(s, mods, buf);
+                for b in buf.iter_mut() {
+                    *b *= FM_INDEX;
+                }
+                // Peak deviation, assuming each modulator's energy at its fundamental.
+                fm_hz = fm.deviation(s, |src| f_mod[src]);
+            }
+            Some(FmMode::Fm) => {
+                // Linear through-zero FM = PM by the integrated modulator. Frequency
+                // deviation at index 1 equals the carrier frequency.
+                fm.sum_input(s, mods, buf);
+                let w0 = (TAU * freq_hz[0] / sr) as f64;
+                let dw = (TAU * (freq_hz[1] - freq_hz[0]) / sr) as f64 / len as f64;
+                let mut x = if d.last_mode[s] == Some(FmMode::Fm) { d.last_off[s] } else { 0.0 };
+                for (i, b) in buf.iter_mut().enumerate() {
+                    x += (FM_INDEX * *b) as f64 * (w0 + dw * i as f64);
+                    x -= (x * (1.0 / std::f64::consts::TAU)).round() * std::f64::consts::TAU;
+                    *b = x as f32;
+                }
+                fm_hz = fm.deviation(s, |_| freq_hz[0].max(freq_hz[1]));
+            }
+            Some(FmMode::Am) => fm.am_gain(s, mods, buf),
+            None => {}
+        }
+        // Phase offset continuity: when the mode changes (route on/off, PM ↔ FM ↔ AM),
+        // move the offset difference into the oscillator phase instead of jumping.
+        let off = |m: Option<FmMode>, x: f32| {
+            if matches!(m, Some(FmMode::Pm | FmMode::Fm)) {
+                x as f64
+            } else {
+                0.0
+            }
+        };
+        let first = off(mode, buf.first().copied().unwrap_or(0.0));
+        if mode != d.last_mode[s] && d.last_off[s] != first {
+            slots[s].shift_phase(v, d.last_off[s] - first);
+        }
+        d.last_off[s] = off(mode, buf.last().copied().unwrap_or(0.0));
+        d.last_mode[s] = mode;
+
+        let mf = ModFrame {
+            freq_hz,
+            level: sb.level,
+            pan: sb.pan,
+            position: [(sb.pos[0] + c.pos_off[0]).clamp(0.0, 1.0), (sb.pos[1] + c.pos_off[1]).clamp(0.0, 1.0)],
+            unison: sb.unison,
+            detune_cents: sb.detune,
+            width: sb.width,
+            interp: c.interp,
+            fm_hz,
+        };
+        let pm = matches!(mode, Some(FmMode::Pm | FmMode::Fm)).then_some(&buf[..]);
+        let mono = if is_mod { Some(&mut mods[s][..len]) } else { None };
+        if !fm.any {
+            slots[s].process(v, [&mut *vl, &mut *vr], &mf, pm, mono);
+            continue;
+        }
+        let [ol, or] = &mut osc_out[s];
+        let (ol, or) = (&mut ol[..len], &mut or[..len]);
+        slots[s].process(v, [&mut *ol, &mut *or], &mf, pm, mono);
+        if mode == Some(FmMode::Am) {
+            for ((l, r), g) in ol.iter_mut().zip(or.iter_mut()).zip(buf.iter()) {
+                *l *= g;
+                *r *= g;
+            }
+            if is_mod {
+                for (m, g) in mods[s][..len].iter_mut().zip(buf.iter()) {
+                    *m *= g;
+                }
+            }
+        }
+    }
+    if !stepped {
+        // The sync master keeps running, so sync switched on later is in phase.
+        let n = len as f64;
+        let p = d.sync_phase + master[0] * n + (master[1] - master[0]) / n * (n * (n - 1.0) * 0.5);
+        d.sync_phase = p - p.floor();
+        d.sync_pend = [[0.0; 3]; 3];
+        // Upward routes / feedback switching on next block start from real values.
+        for s in 0..3 {
+            let last = if ran[s] && fm.used[s] { mods[s][len - 1] } else { 0.0 };
+            d.fm_prev[s] = last;
+            d.fb_lp[s] = last;
+        }
+    }
+    if fm.any {
+        for (s, [ol, or]) in osc_out.iter().enumerate() {
+            if ran[s] {
+                for ((a, b), (l, r)) in vl.iter_mut().zip(vr.iter_mut()).zip(ol.iter().zip(or.iter())) {
+                    *a += l;
+                    *b += r;
+                }
+            }
+        }
+    }
+}
+
+/// Render osc 1–3 of voice `v` at twice the sample rate (two halves of `len` oversampled
+/// samples on the per-sample path) and decimate into `vl`/`vr` (added). `enter`: first 2×
+/// block of a voice that was already sounding (decimators start primed).
+#[allow(clippy::too_many_arguments)]
+fn render_oscs_2x(
+    c: &OscCtx,
+    slots: &mut [OscEngine; 3],
+    v: usize,
+    d: &mut VoiceDsp,
+    mods: &[[f32; CONTROL_BLOCK]; 5],
+    len: usize,
+    vl: &mut [f32],
+    vr: &mut [f32],
+    enter: bool,
+) {
+    // Sub and noise as modulators, upsampled (linear interpolation; the odd samples land on
+    // the 1× samples, so they lag the direct path by half a 1× sample — harmless).
+    let mut up = [[0.0f32; 2 * CONTROL_BLOCK]; 2];
+    for (k, src) in [SRC_SUB, SRC_NOISE].into_iter().enumerate() {
+        if !c.fm.used[src] {
+            d.os_ext[k] = mods[src][len - 1];
+            continue;
+        }
+        let mut prev = d.os_ext[k];
+        for (pair, x) in up[k][..2 * len].chunks_exact_mut(2).zip(&mods[src][..len]) {
+            pair[0] = 0.5 * (prev + x);
+            pair[1] = *x;
+            prev = *x;
+        }
+        d.os_ext[k] = prev;
+    }
+    let mut out = [[0.0f32; 2 * CONTROL_BLOCK]; 2];
+    for h in 0..2 {
+        let fm = c.fm.half(h);
+        let slot = c.slot.map(|sb| sb.half(h));
+        let hc = OscCtx {
+            fm: &fm,
+            slot: &slot,
+            pitch: half(c.pitch, h),
+            pos_off: half(c.pos_off, h),
+            freq_scale: 0.5 * c.freq_scale,
+            force_step: true,
+            fb_coef: c.fb_coef_2x,
+            ..*c
+        };
+        let mut m = [[0.0f32; CONTROL_BLOCK]; 5];
+        let r = h * len..(h + 1) * len;
+        m[SRC_SUB][..len].copy_from_slice(&up[0][r.clone()]);
+        m[SRC_NOISE][..len].copy_from_slice(&up[1][r.clone()]);
+        let [ol, or] = &mut out;
+        render_oscs(&hc, slots, v, d, &mut m, len, &mut ol[r.clone()], &mut or[r]);
+    }
+    if enter {
+        d.dec[0].prime(out[0][0]);
+        d.dec[1].prime(out[1][0]);
+    }
+    d.dec[0].process_add(&out[0][..2 * len], vl);
+    d.dec[1].process_add(&out[1][..2 * len], vr);
+}
+
+/// First (`h` = 0) or second half of a linear ramp.
+fn half(r: [f32; 2], h: usize) -> [f32; 2] {
+    let mid = 0.5 * (r[0] + r[1]);
+    if h == 0 {
+        [r[0], mid]
+    } else {
+        [mid, r[1]]
+    }
+}
+
+/// Block-constant inputs of the per-sample FM path.
+struct StepCtx<'a> {
+    fm: &'a FmBlock,
+    slot: &'a [SlotBlock; 3],
+    note: f32,
+    /// Expression pitch offset (semitones) at block start and end.
+    pitch: [f32; 2],
+    pos_off: [f32; 2],
+    interp: InterpMode,
+    sr: f32,
+    /// 1, or 0.5 at twice the sample rate.
+    freq_scale: f32,
+    /// Fundamental of every modulator (band limit estimate, already scaled).
+    f_mod: [f32; 5],
+    fb_coef: f32,
+    /// Hard-sync master increment (cycles per sample) at block start and end.
+    master: [f64; 2],
+}
+
+/// Render osc 1–3 of voice `v` sample by sample (any upward route or self-feedback active):
+/// per sample the oscs run 3 → 2 → 1; a modulator later in that order (upward route) and an
+/// osc's own output (feedback, lowpassed) are read one sample late. Output goes to `osc_out`
+/// (level and pan applied), `ran` marks the oscs that ran.
+#[allow(clippy::too_many_arguments)]
+fn render_interleaved(
+    ctx: &StepCtx,
+    slots: &mut [OscEngine; 3],
+    v: usize,
+    d: &mut VoiceDsp,
+    mods: &[[f32; CONTROL_BLOCK]; 5],
+    len: usize,
+    osc_out: &mut [[[f32; CONTROL_BLOCK]; 2]; 3],
+    ran: &mut [bool; 3],
+) {
+    let fm = ctx.fm;
+    let [e0, e1, e2] = slots;
+    let eng: [&mut WavetableEngine; 3] = [e0.wavetable_mut(), e1.wavetable_mut(), e2.wavetable_mut()];
+
+    // Block setup per osc: stepper, mode, routes (modulator, amount, change per sample, index),
+    // FM integrator and carrier phase increment for FM mode.
+    let mut steps = [None, None, None];
+    let mut mode = [None; 3];
+    // Per route: slot in `vals` below to read, amount, change per sample, index.
+    let mut routes = [[(0usize, 0.0f32, 0.0f32, 0.0f32); 5]; 3];
+    let mut nroutes = [0usize; 3];
+    let mut x = [0.0f64; 3];
+    let mut w = [(0.0f64, 0.0f64); 3];
+    for s in 0..3 {
+        let sb = &ctx.slot[s];
+        if !sb.on && !fm.used[s] {
+            continue;
+        }
+        ran[s] = true;
+        let freq_hz = [
+            note_to_hz(ctx.note + ctx.pitch[0] + sb.offset_semis) * ctx.freq_scale,
+            note_to_hz(ctx.note + ctx.pitch[1] + sb.offset_semis) * ctx.freq_scale,
+        ];
+        mode[s] = fm.has_input(s).then_some(fm.mode[s]);
+        let fm_hz = match mode[s] {
+            Some(FmMode::Pm) => fm.deviation(s, |src| ctx.f_mod[src]),
+            Some(FmMode::Fm) => fm.deviation(s, |_| freq_hz[0].max(freq_hz[1])),
+            _ => 0.0,
+        };
+        for (src, a0, da) in fm.routes(s, len) {
+            // Which value the route reads, decided once per block (see `vals`).
+            let slot = match src {
+                k if k == s => V_FB + s,
+                k if k < 3 && k > s => V_CUR + k,
+                k if k < 3 => V_PREV + k,
+                k => V_EXT + k - 3,
+            };
+            routes[s][nroutes[s]] = (slot, a0, da, route_index(src, s));
+            nroutes[s] += 1;
+        }
+        x[s] = if d.last_mode[s] == Some(FmMode::Fm) && mode[s] == Some(FmMode::Fm) { d.last_off[s] } else { 0.0 };
+        w[s] = ((TAU * freq_hz[0] / ctx.sr) as f64, (TAU * (freq_hz[1] - freq_hz[0]) / ctx.sr) as f64 / len as f64);
+        let mf = ModFrame {
+            freq_hz,
+            level: sb.level,
+            pan: sb.pan,
+            position: [(sb.pos[0] + ctx.pos_off[0]).clamp(0.0, 1.0), (sb.pos[1] + ctx.pos_off[1]).clamp(0.0, 1.0)],
+            unison: sb.unison,
+            detune_cents: sb.detune,
+            width: sb.width,
+            interp: ctx.interp,
+            fm_hz,
+        };
+        steps[s] = Some(eng[s].begin_steps(v, &mf, len));
+    }
+
+    // Modulator values of the current sample: this sample's osc outputs (oscs 3 → 2 already
+    // rendered), last sample's, the lowpassed feedback per osc, sub and noise.
+    let mut vals = [0.0f32; V_LEN];
+    vals[V_PREV..V_PREV + 3].copy_from_slice(&d.fm_prev);
+    vals[V_FB..V_FB + 3].copy_from_slice(&d.fb_lp);
+    let am = mode.map(|m| m == Some(FmMode::Am));
+    let mut last_off = [0.0f64; 3];
+    let sync = [false, fm.sync[1] && steps[1].is_some(), fm.sync[2] && steps[2].is_some()];
+    let dmaster = (ctx.master[1] - ctx.master[0]) / len as f64;
+    for j in 0..len {
+        vals[V_EXT] = mods[SRC_SUB][j];
+        vals[V_EXT + 1] = mods[SRC_NOISE][j];
+        // Master wrap between this sample and the next: `t` samples after this one.
+        let inc = ctx.master[0] + dmaster * j as f64;
+        let next = d.sync_phase + inc;
+        let wrap = if next >= 1.0 {
+            d.sync_phase = next - next.floor();
+            ((1.0 - (next - inc)) / inc).clamp(0.0, 1.0) as f32
+        } else {
+            d.sync_phase = next;
+            -1.0
+        };
+        for s in [2, 1, 0] {
+            let Some(st) = steps[s].as_mut() else { continue };
+            // Σ amount · index · modulator (PM/FM) or Π (1 − d + d·mod) (AM).
+            let rs = &routes[s][..nroutes[s]];
+            let jf = j as f32;
+            let (mut acc, mut gain) = (0.0f32, 1.0f32);
+            if am[s] {
+                for &(slot, a0, da, _) in rs {
+                    let a = a0 + da * jf;
+                    gain *= 1.0 - a + a * vals[slot];
+                }
+            } else {
+                for &(slot, a0, da, index) in rs {
+                    acc += (a0 + da * jf) * index * vals[slot];
+                }
+            }
+            let pm = match mode[s] {
+                Some(FmMode::Pm) => acc as f64,
+                Some(FmMode::Fm) => {
+                    x[s] += acc as f64 * (w[s].0 + w[s].1 * j as f64);
+                    x[s] -= (x[s] * (1.0 / std::f64::consts::TAU)).round() * std::f64::consts::TAU;
+                    x[s]
+                }
+                _ => 0.0,
+            };
+            if j == 0 && mode[s] != d.last_mode[s] && d.last_off[s] != pm {
+                // Mode changed (route on/off, PM ↔ FM ↔ AM): keep the phase offset continuous.
+                st.shift_phase(d.last_off[s] - pm);
+            }
+            last_off[s] = pm;
+            let [mut l, mut r, mut m] = eng[s].step(st, pm as f32);
+            // Band-limited hard sync: 2-point PolyBLEP around the reset. The correction of the
+            // sample after the reset is applied when that sample renders (also if sync was just
+            // switched off, so it never lingers).
+            let p = d.sync_pend[s];
+            l += p[0];
+            r += p[1];
+            m += p[2];
+            d.sync_pend[s] = [0.0; 3];
+            if sync[s] && wrap >= 0.0 {
+                let jump = eng[s].sync_reset(st, wrap, pm as f32);
+                let (before, after) = (0.5 * (1.0 - wrap) * (1.0 - wrap), -0.5 * wrap * wrap);
+                l += jump[0] * before;
+                r += jump[1] * before;
+                m += jump[2] * before;
+                d.sync_pend[s] = jump.map(|x| x * after);
+            }
+            if am[s] {
+                l *= gain;
+                r *= gain;
+                m *= gain;
+            }
+            osc_out[s][0][j] = l;
+            osc_out[s][1][j] = r;
+            vals[V_CUR + s] = m;
+        }
+        for s in 0..3 {
+            if ran[s] {
+                let fb = vals[V_FB + s];
+                vals[V_FB + s] = flush_tiny(fb + ctx.fb_coef * (vals[V_CUR + s] - fb));
+            }
+        }
+        vals.copy_within(V_CUR..V_CUR + 3, V_PREV);
+    }
+    for s in 0..3 {
+        if let Some(st) = steps[s].as_ref() {
+            eng[s].end_steps(st);
+        }
+        d.last_off[s] = if matches!(mode[s], Some(FmMode::Pm | FmMode::Fm)) { last_off[s] } else { 0.0 };
+        d.last_mode[s] = mode[s];
+    }
+    d.fm_prev.copy_from_slice(&vals[V_PREV..V_PREV + 3]);
+    d.fb_lp.copy_from_slice(&vals[V_FB..V_FB + 3]);
+}
+
+/// Layout of the per-sample modulator values in [`render_interleaved`]: osc outputs of this
+/// sample, of the last sample, lowpassed feedback per osc, then sub and noise.
+const V_CUR: usize = 0;
+const V_PREV: usize = 3;
+const V_FB: usize = 6;
+const V_EXT: usize = 9;
+const V_LEN: usize = 11;
 
 /// What a release needs to turn the note's lift (release velocity) into a release time.
 #[derive(Copy, Clone)]

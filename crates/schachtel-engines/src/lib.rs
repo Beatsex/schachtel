@@ -9,4 +9,4 @@ pub mod wavetable;
 pub use engine::{Engine, ModFrame};
 pub use osc::OscEngine;
 pub use voice::{NoteOnResult, VoiceAllocator, VoiceState};
-pub use wavetable::WavetableEngine;
+pub use wavetable::{WavetableEngine, WtVoice};
