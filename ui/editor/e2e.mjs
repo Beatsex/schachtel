@@ -85,7 +85,7 @@ try {
       await page.waitForTimeout(100);
       check((await page.textContent('#preset-name')) === presets[1], `next loads ${presets[1]}`);
       const sent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset').at(-1));
-      check(sent && sent.name === presets[1], 'preset request reaches the host');
+      check(sent && sent.key === (await page.evaluate(() => window.SCHACHTEL_MOCK_PRESETS[1].key)), 'preset request reaches the host');
       await page.locator('[data-param="amp_release"]').focus();
       await page.keyboard.press('ArrowUp');
       await page.waitForTimeout(100);
@@ -102,7 +102,24 @@ try {
       await page.click('#preset-prev');
       await page.waitForTimeout(100);
       check((await page.textContent('#preset-name')) === presets[2], 'previous steps back');
-      await page.evaluate(() => window.ipc.postMessage(JSON.stringify({ t: 'preset', name: 'Init' })));
+      // Save as a user preset; a second save under the same name asks to replace.
+      await page.keyboard.press('Control+s');
+      check(await page.locator('#save-box').isVisible(), 'Ctrl+S opens the save box');
+      await page.fill('#save-name', 'My Pad');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(100);
+      check(!(await page.locator('#save-box').isVisible()) && (await page.textContent('#preset-name')) === 'My Pad', 'save names the current preset');
+      await page.click('#preset-name');
+      check((await page.locator('#preset-menu .group').allTextContents()).join('|') === 'Factory|User', 'menu groups factory and user presets');
+      await page.keyboard.press('Escape');
+      await page.click('#preset-save');
+      await page.click('#save-ok');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#save-ok')) === 'Replace' && (await page.locator('#save-msg').textContent()).includes('exists'), 'saving over a name asks to replace');
+      await page.click('#save-ok');
+      await page.waitForTimeout(100);
+      check(!(await page.locator('#save-box').isVisible()), 'replace saves');
+      await page.evaluate(() => window.ipc.postMessage(JSON.stringify({ t: 'preset', key: 'init' })));
       await page.waitForTimeout(100);
 
       // Host → page: automation moves the knob.

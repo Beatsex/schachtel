@@ -226,7 +226,10 @@ impl Editor for WebEditor {
                             let ed = params.editor.read().map(|e| e.clone()).unwrap_or_default();
                             let mut out = outbox.borrow_mut();
                             out.push_back(json!({"t": "params", "list": list, "theme": ed.theme}));
-                            if let Some(m) = page::preset_msg(&ed.preset).or_else(|| page::preset_msg("")) {
+                            let dir = presets::user_dir();
+                            let pm = page::preset_msg(&ed.preset, dir.as_deref())
+                                .or_else(|| page::preset_msg(presets::INIT_KEY, dir.as_deref()));
+                            if let Some(m) = pm {
                                 out.push_back(m);
                             }
                         }
@@ -235,12 +238,13 @@ impl Editor for WebEditor {
                                 ed.theme = if msg["name"] == "vellum" { "vellum" } else { "dark" }.to_string();
                             }
                         }
-                        // Load a factory preset (or Init): one host gesture per parameter that
-                        // changes, so hosts record it like a knob move and nothing is restored on
-                        // the audio thread.
+                        // Load a preset (Init, factory or user): one host gesture per parameter
+                        // that changes, so hosts record it like a knob move and nothing is
+                        // restored on the audio thread.
                         Some("preset") => {
-                            let name = msg["name"].as_str().unwrap_or("");
-                            let Some(patch) = presets::by_name(name) else { return };
+                            let key = msg["key"].as_str().unwrap_or("");
+                            let dir = presets::user_dir();
+                            let Some((_, patch)) = presets::load(key, dir.as_deref()) else { return };
                             let target = page::patch_normalized(&patch);
                             for (p, r) in ptrs.iter().zip(&shared.registry) {
                                 let Some(r) = *r else { continue };
@@ -266,10 +270,48 @@ impl Editor for WebEditor {
                                 context.set_state(state);
                             }
                             if let Ok(mut ed) = params.editor.write() {
-                                ed.preset = if name == presets::INIT { String::new() } else { name.to_string() };
+                                ed.preset = presets::canonical_key(key);
                             }
-                            if let Some(m) = page::preset_msg(name) {
+                            if let Some(m) = page::preset_msg(key, dir.as_deref()) {
                                 outbox.borrow_mut().push_back(m);
+                            }
+                        }
+                        // Save the current sound as a user preset (GUI thread file I/O).
+                        Some("save") => {
+                            let name = msg["name"].as_str().unwrap_or("");
+                            let overwrite = msg["overwrite"].as_bool().unwrap_or(false);
+                            let patch = crate::adapter::patch_from_state(&context.get_state());
+                            let dir = presets::user_dir();
+                            let result = match &dir {
+                                Some(d) => presets::save(d, name, patch, overwrite),
+                                None => Err(presets::SaveError::NoFolder),
+                            };
+                            let mut out = outbox.borrow_mut();
+                            match result {
+                                Ok(key) => {
+                                    if let Ok(mut ed) = params.editor.write() {
+                                        ed.preset = key.clone();
+                                    }
+                                    out.push_back(json!({"t": "saved", "ok": true, "key": key}));
+                                    if let Some(m) = page::preset_msg(&key, dir.as_deref()) {
+                                        out.push_back(m);
+                                    }
+                                }
+                                Err(e) => {
+                                    let (code, text) = match e {
+                                        presets::SaveError::BadName => {
+                                            ("name", "Use letters or digits in the name.".to_string())
+                                        }
+                                        presets::SaveError::Exists => {
+                                            ("exists", "A preset with this name exists.".to_string())
+                                        }
+                                        presets::SaveError::NoFolder => {
+                                            ("folder", "No Documents folder found.".to_string())
+                                        }
+                                        presets::SaveError::Io(t) => ("io", t),
+                                    };
+                                    out.push_back(json!({"t": "saved", "ok": false, "error": code, "text": text}));
+                                }
                             }
                         }
                         // A typed value: parsed by the registry, applied as one host gesture.

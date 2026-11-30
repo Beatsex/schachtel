@@ -2,9 +2,11 @@
 // The page talks to its host only through two calls (the bridge):
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} (normalized,
 //                gestures so hosts record automation and undo) · {t:"text", id, text} (typed value) ·
-//                {t:"theme", name} · {t:"preset", name} (load a factory preset, "Init" = defaults)
+//                {t:"theme", name} · {t:"preset", key} (load Init / factory / user preset) ·
+//                {t:"save", name, overwrite} (save the current sound as a user preset)
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme} · {t:"param", id, v, text} ·
-//                {t:"preset", name, list, comment, values} (loaded preset and its normalized values) ·
+//                {t:"preset", key, name, list:[{key,name,group}], comment, values} (loaded preset and its
+//                normalized values) · {t:"saved", ok, key | error, text} ·
 //                {t:"viz", pts} · {t:"meters", voices, cpu}
 // The plugin (editor.rs) and the browser mock (mock.js) implement the host side.
 (function () {
@@ -163,7 +165,7 @@
   }
 
   // ---- presets -------------------------------------------------------------------------------
-  var preset = { name: 'Init', list: [], values: {} };
+  var preset = { key: 'init', name: 'Init', list: [], values: {} };
   function presetModified() {
     for (var id in preset.values) {
       var p = params[id];
@@ -182,24 +184,62 @@
       $('#preset-name').setAttribute('aria-label', 'Preset ' + preset.name + (mod ? ', modified' : ''));
     });
   }
-  function loadPreset(name) { closeMenu(); send({ t: 'preset', name: name }); }
+  function loadPreset(key) { closeMenu(); send({ t: 'preset', key: key }); }
   function stepPreset(d) {
     var n = preset.list.length;
     if (!n) return;
-    var i = preset.list.indexOf(preset.name);
-    loadPreset(preset.list[((i < 0 ? 0 : i) + d + n) % n]);
+    var i = preset.list.findIndex(function (e) { return e.key === preset.key; });
+    loadPreset(preset.list[((i < 0 ? 0 : i) + d + n) % n].key);
   }
   function buildMenu() {
-    var menu = $('#preset-menu');
+    var menu = $('#preset-menu'), group = null;
     menu.innerHTML = '';
-    preset.list.forEach(function (name) {
+    preset.list.forEach(function (e) {
+      if (e.group !== group) {
+        group = e.group;
+        var h = document.createElement('div');
+        h.className = 'group';
+        h.setAttribute('role', 'presentation');
+        h.textContent = group === 'user' ? 'User' : 'Factory';
+        menu.appendChild(h);
+      }
       var b = document.createElement('button');
       b.setAttribute('role', 'option');
-      b.setAttribute('aria-selected', String(name === preset.name));
-      b.textContent = name;
-      b.addEventListener('click', function () { loadPreset(name); });
+      b.setAttribute('aria-selected', String(e.key === preset.key));
+      b.textContent = e.name;
+      b.addEventListener('click', function () { loadPreset(e.key); });
       menu.appendChild(b);
     });
+    if (!preset.list.some(function (e) { return e.group === 'user'; })) {
+      var none = document.createElement('div');
+      none.className = 'group';
+      none.textContent = 'User · none saved yet';
+      menu.appendChild(none);
+    }
+  }
+
+  // Save: a small box with the name; the host writes Documents/schachtel/Presets/<name>.schachtel.
+  var saveOverwrite = false;
+  function openSave() {
+    closeMenu();
+    var box = $('#save-box'), inp = $('#save-name');
+    saveOverwrite = false;
+    $('#save-ok').textContent = 'Save';
+    setSaveMsg('', false);
+    inp.value = preset.key === 'init' ? '' : preset.name;
+    box.hidden = false;
+    $('#preset-save').setAttribute('aria-expanded', 'true');
+    inp.focus(); inp.select();
+  }
+  function closeSave() {
+    $('#save-box').hidden = true;
+    $('#preset-save').setAttribute('aria-expanded', 'false');
+  }
+  function setSaveMsg(t, err) { var m = $('#save-msg'); m.textContent = t; m.classList.toggle('is-error', !!err); }
+  function doSave() {
+    var name = $('#save-name').value.trim();
+    if (!name) { setSaveMsg('Name the preset.', true); return; }
+    send({ t: 'save', name: name, overwrite: saveOverwrite });
   }
   function openMenu() {
     buildMenu();
@@ -242,8 +282,13 @@
           render(m.id);
           break;
         }
+        case 'saved':
+          if (m.ok) { closeSave(); $('#status').textContent = 'Preset saved'; }
+          else if (m.error === 'exists') { saveOverwrite = true; $('#save-ok').textContent = 'Replace'; setSaveMsg(m.text, true); }
+          else setSaveMsg(m.text, true);
+          break;
         case 'preset':
-          preset = { name: m.name, list: m.list || [], values: m.values || {}, comment: m.comment || '' };
+          preset = { key: m.key, name: m.name, list: m.list || [], values: m.values || {}, comment: m.comment || '' };
           $('#preset-name').title = preset.comment || 'Presets';
           markPreset();
           break;
@@ -277,6 +322,22 @@
     });
     document.addEventListener('pointerdown', function (e) {
       if (!box.hidden && !box.contains(e.target) && !btn.contains(e.target)) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    });
+    $('#preset-save').addEventListener('click', function () { if ($('#save-box').hidden) openSave(); else closeSave(); });
+    $('#save-ok').addEventListener('click', doSave);
+    $('#save-cancel').addEventListener('click', closeSave);
+    $('#save-name').addEventListener('input', function () { saveOverwrite = false; $('#save-ok').textContent = 'Save'; setSaveMsg('', false); });
+    $('#save-name').addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Enter') doSave();
+      if (e.key === 'Escape') { closeSave(); $('#preset-save').focus(); }
+    });
+    window.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); openSave(); }
+    });
+    document.addEventListener('pointerdown', function (e) {
+      var box = $('#save-box');
+      if (!box.hidden && !box.contains(e.target) && !$('#preset-save').contains(e.target)) closeSave();
     });
     $('#preset-prev').addEventListener('click', function () { stepPreset(-1); });
     $('#preset-next').addEventListener('click', function () { stepPreset(1); });

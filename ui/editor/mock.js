@@ -28,13 +28,28 @@
           recv({ t: 'param', id: p.id, v: p.v, text: text(p) });
           break;
         case 'preset': {
-          var pm = (window.SCHACHTEL_MOCK_PRESETS || []).filter(function (x) { return x.name === m.name; })[0];
+          var pm = (window.SCHACHTEL_MOCK_PRESETS || []).filter(function (x) { return x.key === m.key; })[0];
           if (!pm) break;
           Object.keys(pm.values).forEach(function (id) {
             var q = byId[id];
             if (q && Math.abs(q.v - pm.values[id]) > 1e-6) { q.v = pm.values[id]; recv({ t: 'param', id: id, v: q.v, text: text(q) }); }
           });
           recv(pm);
+          break;
+        }
+        case 'save': {
+          var all = window.SCHACHTEL_MOCK_PRESETS;
+          var key = 'user/' + m.name + '.schachtel';
+          var exists = all.some(function (x) { return x.key === key; });
+          if (exists && !m.overwrite) { recv({ t: 'saved', ok: false, error: 'exists', text: 'A preset with this name exists.' }); break; }
+          var values = {};
+          list.forEach(function (q) { values[q.id] = q.v; });
+          var entry = { t: 'preset', key: key, name: m.name, comment: '', values: values };
+          if (!exists) all.push(entry); else all[all.findIndex(function (x) { return x.key === key; })] = entry;
+          var l = all.map(function (x) { return { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory' }; });
+          all.forEach(function (x) { x.list = l; });
+          recv({ t: 'saved', ok: true, key: key });
+          recv(entry);
           break;
         }
         case 'text': {
