@@ -54,6 +54,9 @@ pub const MIN_LOOP: f64 = 16.0;
 /// Frames faded out at the end of an unlooped sample (no click if it doesn't end at zero).
 const END_FADE: f64 = 64.0;
 
+/// Fastest playback in frames per output sample (a 192 kHz sample at 48 kHz, 6 octaves up).
+const MAX_INC: f64 = 256.0;
+
 /// Loop/region geometry in frames, derived once per block from the settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Region {
@@ -70,15 +73,24 @@ impl Region {
         let end = len as f64;
         let frac = |x: f32| (x.clamp(0.0, 1.0) as f64) * end;
         let mut mode = s.loop_mode;
-        let ls = frac(s.loop_start).min(end - MIN_LOOP).max(0.0);
-        let le = frac(s.loop_end).max(ls + MIN_LOOP).min(end);
-        if le - ls < MIN_LOOP {
-            mode = LoopMode::Off; // sample shorter than a loop
-        }
+        // Points given in the wrong order mean the same loop.
+        let (a, b) = if s.loop_start <= s.loop_end { (s.loop_start, s.loop_end) } else { (s.loop_end, s.loop_start) };
+        let mut ls = frac(a).min(end - MIN_LOOP).max(0.0);
+        let mut le = frac(b).max(ls + MIN_LOOP).min(end);
         let xf = match mode {
             LoopMode::Forward => (s.crossfade.clamp(0.0, 0.5) as f64 * (le - ls)).min(ls).floor(),
             _ => 0.0,
         };
+        // A turn or an uncrossfaded jump at the very end would interpolate into the zero guards
+        // (a dip or bump per pass); Hermite reads two frames ahead, so keep such a loop end two
+        // frames inside the sample.
+        if mode == LoopMode::PingPong || xf == 0.0 {
+            le = le.min(end - 2.0);
+            ls = ls.min(le - MIN_LOOP).max(0.0);
+        }
+        if le - ls < MIN_LOOP {
+            mode = LoopMode::Off; // sample shorter than a loop
+        }
         let mut start = frac(s.start).min(end - 1.0).max(0.0);
         if mode != LoopMode::Off && start >= le {
             start = ls;
@@ -96,6 +108,31 @@ struct SVoice {
     back: bool,
     /// Still producing sound.
     active: bool,
+}
+
+/// Brings a playing voice back into the region after the loop points or mode changed under it,
+/// so the per-sample loop logic only ever sees positions it can handle.
+fn fit(v: &mut SVoice, r: &Region) {
+    if r.mode != LoopMode::PingPong {
+        v.back = false;
+    }
+    match r.mode {
+        LoopMode::Off => {}
+        LoopMode::Forward => {
+            if v.pos >= r.le {
+                v.pos = r.ls + (v.pos - r.le) % (r.le - r.ls);
+            }
+        }
+        LoopMode::PingPong => {
+            if v.pos >= r.le {
+                v.pos = r.le;
+                v.back = true;
+            } else if v.back && v.pos < r.ls {
+                v.pos = r.ls;
+                v.back = false;
+            }
+        }
+    }
 }
 
 /// Quarter sine for t in 0..1 (equal-power crossfade gains), max error ~1e-4, no `sin` per sample.
@@ -176,7 +213,9 @@ impl SamplerEngine {
     ) {
         let (bl, br) = (sample.guarded(0), sample.guarded(1));
         let mut inc = inc0;
-        let fade_from = r.end - END_FADE;
+        // The end fade lasts at least END_FADE output samples, however fast the sample plays.
+        let fade_len = END_FADE * inc0.max(inc0 + dinc * sl.len() as f64).max(1.0);
+        let fade_from = r.end - fade_len;
         for (ol, or) in sl.iter_mut().zip(sr.iter_mut()) {
             if !v.active {
                 *ol = 0.0;
@@ -190,7 +229,7 @@ impl SamplerEngine {
                 LoopMode::Forward if r.xf > 0.0 && p >= r.le - r.xf => {
                     // Equal-power crossfade from the loop tail into the audio before the loop start,
                     // which continues seamlessly at the loop start after the jump.
-                    let t = ((p - (r.le - r.xf)) / r.xf) as f32;
+                    let t = (((p - (r.le - r.xf)) / r.xf) as f32).clamp(0.0, 1.0);
                     let (ga, gb) = (qsin(1.0 - t), qsin(t));
                     let q = p - (r.le - r.ls);
                     let l2 = read::<HERMITE>(bl, q);
@@ -199,7 +238,7 @@ impl SamplerEngine {
                     rr = rr * ga + r2 * gb;
                 }
                 LoopMode::Off if p >= fade_from => {
-                    let g = (((r.end - p) / END_FADE) as f32).clamp(0.0, 1.0);
+                    let g = (((r.end - p) / fade_len) as f32).clamp(0.0, 1.0);
                     l *= g;
                     rr *= g;
                 }
@@ -228,8 +267,8 @@ impl SamplerEngine {
                     if !v.back && np >= r.le {
                         np = (2.0 * r.le - np).max(r.ls);
                         v.back = true;
-                    } else if v.back && np <= r.ls && p >= r.ls {
-                        np = (2.0 * r.ls - np).min(r.le);
+                    } else if v.back && np <= r.ls {
+                        np = (2.0 * r.ls - np).clamp(r.ls, r.le);
                         v.back = false;
                     }
                 }
@@ -276,12 +315,13 @@ impl Engine for SamplerEngine {
             return;
         }
         let r = Region::new(&self.settings, sample.len());
+        fit(v, &r);
         // Frames per output sample: note frequency over root frequency, times the rate ratio.
         // Control rate only (powf once per block).
         let root_hz = 440.0 * 2f64.powf((self.settings.root as f64 - 69.0) / 12.0);
         let k = sample.rate() as f64 / self.sample_rate as f64 / root_hz;
-        let inc0 = (mf.freq_hz[0].max(0.0) as f64 * k).min(64.0);
-        let inc1 = (mf.freq_hz[1].max(0.0) as f64 * k).min(64.0);
+        let inc0 = (mf.freq_hz[0].max(0.0) as f64 * k).min(MAX_INC);
+        let inc1 = (mf.freq_hz[1].max(0.0) as f64 * k).min(MAX_INC);
         let dinc = (inc1 - inc0) / n as f64;
         let mut sl = [0.0f32; CONTROL_BLOCK];
         let mut sr = [0.0f32; CONTROL_BLOCK];
@@ -497,6 +537,58 @@ mod tests {
         e.process(0, [x, z], &mf(midi_hz(60.0)), None, None);
         assert!(!e.is_active(0));
         assert!(ol.iter().chain(or.iter()).all(|x| x.is_finite()));
+    }
+
+    /// Loop points and modes changing under a playing voice: no spike, no stuck voice, no escape
+    /// from the loop; a ping-pong turn at the very end of the sample has no dip.
+    #[test]
+    fn settings_changes_while_playing() {
+        let mut e = SamplerEngine::new(sine(440.0, SR, 1.0));
+        e.prepare(SR, CONTROL_BLOCK);
+        let fwd = SampleSettings {
+            root: 69.0,
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.5,
+            loop_end: 0.9,
+            crossfade: 0.2,
+            ..Default::default()
+        };
+        e.set_settings(fwd);
+        e.note_on(0, 69, 1.0, 0);
+        render(&mut e, 440.0, 40_000); // inside the loop, beyond 0.6
+        e.set_settings(SampleSettings { loop_start: 0.1, loop_end: 0.3, ..fwd }); // loop moves below the voice
+        let y = render(&mut e, 440.0, 20_000);
+        assert!(y.iter().all(|x| x.abs() < 1.5), "no crossfade spike (equal power peaks at most √2)");
+        assert!(e.voices[0].pos >= 0.1 * 48_000.0 - 1.0 && e.voices[0].pos <= 0.3 * 48_000.0 + 1.0);
+
+        // Ping-pong backwards, then switch to forward: it must keep moving, not stick at frame 0.
+        e.set_settings(SampleSettings { loop_mode: LoopMode::PingPong, ..fwd });
+        e.note_on(0, 69, 1.0, 0);
+        render(&mut e, 440.0, 46_000);
+        assert!(e.voices[0].back, "test needs a voice moving backwards");
+        e.set_settings(fwd);
+        render(&mut e, 440.0, 48_000);
+        assert!(!e.voices[0].back && e.voices[0].pos >= 0.5 * 48_000.0 - 1.0);
+
+        // Backwards below a loop start that just moved up: it re-enters the loop.
+        e.set_settings(SampleSettings { loop_mode: LoopMode::PingPong, loop_start: 0.2, ..fwd });
+        e.note_on(0, 69, 1.0, 0);
+        render(&mut e, 440.0, 47_000);
+        assert!(e.voices[0].back);
+        e.set_settings(SampleSettings { loop_mode: LoopMode::PingPong, loop_start: 0.85, ..fwd });
+        render(&mut e, 440.0, 48_000);
+        let p = e.voices[0].pos;
+        assert!(e.is_active(0) && (0.85 * 48_000.0 - 1.0..=0.9 * 48_000.0).contains(&p), "pos {p}");
+
+        // Ping-pong to the very end of a constant sample: never dips toward the zero guards.
+        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&vec![0.5; 2_000]], SR).unwrap()));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.set_settings(SampleSettings { loop_mode: LoopMode::PingPong, loop_start: 0.5, ..Default::default() });
+        e.note_on(0, 60, 1.0, 0);
+        let y = render(&mut e, midi_hz(67.0), 20_000);
+        // (Skip the onset: between frames 0 and 1 Hermite also sees the zero guard before the sample.)
+        let worst = y[64..].iter().fold(0.0f32, |m, x| m.max((x - 0.5).abs()));
+        assert!(worst < 1e-4, "dip/overshoot {worst}");
     }
 
     #[test]
