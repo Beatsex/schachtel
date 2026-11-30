@@ -253,3 +253,109 @@ fn switching_fm_mode_off_does_not_click() {
 }
 
 const TAU_F: f32 = std::f32::consts::TAU;
+
+fn render_lr(s: &mut Synth, samples: usize) -> (Vec<f32>, Vec<f32>) {
+    let mut l = vec![0.0; samples];
+    let mut r = vec![0.0; samples];
+    let mut start = 0;
+    while start < samples {
+        let end = (start + BLOCK).min(samples);
+        s.process(&mut l[start..end], &mut r[start..end]);
+        start = end;
+    }
+    (l, r)
+}
+
+#[test]
+fn per_sample_path_matches_block_path() {
+    // 2 > 1 PM renders on the block path. Adding feedback on Osc 3 (which runs, but is neither
+    // heard nor modulating anything) switches the voice to the per-sample path: the output must
+    // stay the same up to float rounding.
+    let run = |fb3: bool| {
+        let mut s = synth();
+        with_modulator(&mut s);
+        s.set_param(Pid::Osc1Unison, 3.0);
+        s.set_param(Pid::Osc1Pos, 0.4);
+        s.set_param(Pid::Fm2To1, 0.2);
+        if fb3 {
+            s.set_param(Pid::Fb3, 0.5);
+        }
+        s.prepare(SR, BLOCK);
+        note_on(&mut s);
+        render_lr(&mut s, 24_000)
+    };
+    let (a, b) = (run(false), run(true));
+    let err = a.0.iter().chain(&a.1).zip(b.0.iter().chain(&b.1)).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+    assert!(err < 1e-4, "per-sample path differs by {err}");
+}
+
+#[test]
+fn upward_route_sidebands_follow_bessel() {
+    // Osc 1 (not heard) modulates Osc 2 a fifth below it: one sample late, same spectrum.
+    let mut s = synth();
+    s.set_param(Pid::Osc1On, 0.0);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc1Semi, 7.0);
+    s.set_param(Pid::Fm1To2, 0.15);
+    s.prepare(SR, BLOCK);
+    let (m, n) = spectrum(&mut s);
+    let fm = 2f64.powf(7.0 / 12.0) * FC;
+    assert_bessel(&m, n, fm, 10.0 * 0.15 * sine_amp());
+    assert!(db(level_at(&m, n, fm) / level_at(&m, n, FC)) < -60.0, "modulator heard");
+}
+
+#[test]
+fn feedback_turns_a_sine_into_a_saw_like_spectrum_and_stays_bounded() {
+    let harmonics = |fb: f32| {
+        let mut s = synth();
+        s.set_param(Pid::Fb1, fb);
+        s.prepare(SR, BLOCK);
+        let (m, n) = spectrum(&mut s);
+        let h1 = level_at(&m, n, FC);
+        [2.0, 3.0, 4.0].map(|k| db(level_at(&m, n, k * FC) / h1))
+    };
+    let dry = harmonics(0.0);
+    assert!(dry.iter().all(|h| *h < -80.0), "sine has harmonics: {dry:?}");
+    let fb = harmonics(0.5);
+    // Every harmonic present, falling with order (saw-like), not noise.
+    assert!(fb[0] > -30.0 && fb[0] > fb[1] && fb[1] > fb[2] && fb[2] > -60.0, "feedback harmonics {fb:?}");
+    // Full feedback in every mode stays finite and bounded.
+    for mode in 0..3 {
+        let mut s = synth();
+        s.set_param(Pid::Fb1, 1.0);
+        s.set_param(Pid::Fm1To2, 1.0);
+        s.set_param(Pid::Fm2To3, 1.0);
+        s.set_param(Pid::Fm3To1, 1.0);
+        s.set_param(Pid::Osc2On, 1.0);
+        s.set_param(Pid::Osc3On, 1.0);
+        for p in [Pid::Osc1FmMode, Pid::Osc2FmMode, Pid::Osc3FmMode] {
+            s.set_param(p, mode as f32);
+        }
+        s.prepare(SR, BLOCK);
+        for (i, k) in [36u8, 72, 108].iter().enumerate() {
+            s.queue_midi(i as u32, [0x90, *k, 127]);
+        }
+        let x = render(&mut s, 24_000);
+        let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak < 2.0, "mode {mode}: peak {peak}");
+    }
+}
+
+#[test]
+fn feedback_on_and_off_does_not_click() {
+    let mut s = synth();
+    s.set_param(Pid::Osc1Pos, 0.5);
+    s.prepare(SR, BLOCK);
+    note_on(&mut s);
+    let steady = render(&mut s, 9600);
+    let typical = steady[4800..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    // The voice switches to the per-sample path in the first block after feedback goes on, and
+    // back once the 10 ms ramp to 0 has ended (sample 480). At both points the amount is ~0, so
+    // the waveform must continue like the dry one.
+    for (fb, window) in [(0.4, 0..64), (0.0, 448..544)] {
+        s.set_param(Pid::Fb1, fb);
+        let x = render(&mut s, 4800);
+        let worst = x[window].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(worst < typical * 1.2, "feedback {fb}: step {worst} vs typical {typical}");
+    }
+}

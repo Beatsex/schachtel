@@ -84,6 +84,17 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, per-sample path (3>1 + O1 FB)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fm3To1, 0.3);
+            s.set_param(Pid::Fb1, 0.3);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 wt osc, unison 16",
         budget_pct: 15.0,
         setup: |s| {

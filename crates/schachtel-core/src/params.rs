@@ -475,6 +475,18 @@ registry! {
         "Noise modulates Osc 2."),
     FmNoiseTo3 => float("fm_noise_osc3", "FM Noise > Osc3", "FM Nse>3", Unit::Percent, FM_AMT, SMOOTH,
         "Noise modulates Osc 3."),
+    Fm1To2 => float("fm_osc1_osc2", "FM Osc1 > Osc2", "FM 1>2", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 1 modulates Osc 2 (one sample later; per-sample path)."),
+    Fm1To3 => float("fm_osc1_osc3", "FM Osc1 > Osc3", "FM 1>3", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 1 modulates Osc 3 (one sample later; per-sample path)."),
+    Fm2To3 => float("fm_osc2_osc3", "FM Osc2 > Osc3", "FM 2>3", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 2 modulates Osc 3 (one sample later; per-sample path)."),
+    Fb1 => float("fm_osc1_osc1", "Osc 1 Feedback", "O1 FB", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 1 modulates itself (one-sample delay, lowpassed; index up to π). Saw-like, then noisy."),
+    Fb2 => float("fm_osc2_osc2", "Osc 2 Feedback", "O2 FB", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 2 modulates itself (one-sample delay, lowpassed; index up to π). Saw-like, then noisy."),
+    Fb3 => float("fm_osc3_osc3", "Osc 3 Feedback", "O3 FB", Unit::Percent, FM_AMT, SMOOTH,
+        "Osc 3 modulates itself (one-sample delay, lowpassed; index up to π). Saw-like, then noisy."),
     Osc1FmMode => choice("osc1_fm_mode", "Osc 1 FM Mode", "O1 FM", FM_MODE_OPTIONS, 0,
         "How Osc 1 is modulated: PM (phase, stable pitch), FM (linear through-zero), AM (ring at full depth)."),
     Osc2FmMode => choice("osc2_fm_mode", "Osc 2 FM Mode", "O2 FM", FM_MODE_OPTIONS, 0,
@@ -507,6 +519,12 @@ pub const FM_ROUTES: &[FmRoute] = &[
     FmRoute { src: FM_SRC_NOISE, dst: 0, pid: Pid::FmNoiseTo1 },
     FmRoute { src: FM_SRC_NOISE, dst: 1, pid: Pid::FmNoiseTo2 },
     FmRoute { src: FM_SRC_NOISE, dst: 2, pid: Pid::FmNoiseTo3 },
+    FmRoute { src: 0, dst: 1, pid: Pid::Fm1To2 },
+    FmRoute { src: 0, dst: 2, pid: Pid::Fm1To3 },
+    FmRoute { src: 1, dst: 2, pid: Pid::Fm2To3 },
+    FmRoute { src: 0, dst: 0, pid: Pid::Fb1 },
+    FmRoute { src: 1, dst: 1, pid: Pid::Fb2 },
+    FmRoute { src: 2, dst: 2, pid: Pid::Fb3 },
 ];
 
 /// `osc*_fm_mode` per osc slot.
@@ -678,6 +696,12 @@ mod tests {
             "osc1_fm_mode",
             "osc2_fm_mode",
             "osc3_fm_mode",
+            "fm_osc1_osc2",
+            "fm_osc1_osc3",
+            "fm_osc2_osc3",
+            "fm_osc1_osc1",
+            "fm_osc2_osc2",
+            "fm_osc3_osc3",
         ];
         for id in expected {
             assert!(Pid::from_id(id).is_some(), "missing released id {id}");
