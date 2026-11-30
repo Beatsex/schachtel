@@ -1,8 +1,19 @@
 name: CI
 
+# Minutes are a budget (macOS counts 10x, Windows 2x): Linux checks every push; the Windows and
+# macOS builds (bundles, pluginval, auval, downloadable artifacts) run only for v* tags or when
+# started by hand (Actions → CI → Run workflow). Push events cover PR heads too, so there is no
+# separate pull_request trigger that would run everything twice.
 on:
   push:
-  pull_request:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+# A newer push to the same branch/tag cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -12,6 +23,7 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -63,7 +75,9 @@ jobs:
         run: cargo bench -p schachtel-core --bench budgets -- --warm-up-time 1 --measurement-time 2
 
   windows:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -114,7 +128,9 @@ jobs:
             target/release/schachtel-standalone.exe
 
   macos:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
