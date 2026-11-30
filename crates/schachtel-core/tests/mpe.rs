@@ -135,6 +135,41 @@ fn second_note_on_the_same_channel_steals() {
 }
 
 #[test]
+fn zone_size_zero_keeps_channels_polyphonic() {
+    let mut s = synth(true);
+    // RPN 6 on ch 1 with 0 members (lower zone off), then a chord on ch 1: all three notes sound.
+    let mut ev: Vec<Ev> = [[0xB0, 101, 0], [0xB0, 100, 6], [0xB0, 6, 0]].iter().map(|m| (0, *m)).collect();
+    ev.extend([(0, [0x90, 60, 100]), (0, [0x90, 64, 100]), (0, [0x90, 67, 100])]);
+    render(&mut s, &ev, 4800);
+    assert_eq!(s.active_voices(), 3);
+}
+
+#[test]
+fn pressure_starts_at_zero_on_a_reused_channel() {
+    let mut s = synth(true);
+    // Full pressure, key up without a final pressure 0, then the next note on the same channel.
+    let ev = [(0, [0x91, 60, 100]), (0, [0xD1, 127, 0]), (2400, [0x81, 60, 64]), (4800, [0x91, 62, 100])];
+    render(&mut s, &ev, 4800 + 64);
+    let v = s.voice_expressions()[1].expect("new note on voice 1");
+    assert!(v.pressure < 1e-3, "pressure {}", v.pressure);
+}
+
+#[test]
+fn stolen_voice_ignores_the_next_notes_initial_expression() {
+    let mut s = synth(true);
+    render(&mut s, &[(0, [0x91, 57, 100])], 4800);
+    // The controller sends the next note's initial bend (+24 st) on the same channel, then the
+    // note-on. The old note fades out (2 ms) at its own pitch; only the new note is bent.
+    let (b, semis) = bend(1, 24.0, 48.0);
+    render(&mut s, &[(0, b), (0, [0x91, 60, 100])], 32);
+    let ex = s.voice_expressions();
+    let old = ex[0].expect("old note still fading");
+    let new = ex[1].expect("new note");
+    assert_eq!(old.pitch, 0.0, "fading note followed the new bend");
+    assert!((new.pitch - semis).abs() < 1e-3);
+}
+
+#[test]
 fn bend_keeps_tracking_during_release() {
     let mut s = synth(true);
     let (b, semis) = bend(1, 12.0, 48.0);

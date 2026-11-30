@@ -139,6 +139,19 @@ impl VoiceAllocator {
     /// (held or releasing) gives up the channel: it fades out (~2 ms) while the new note starts on
     /// a free voice, or, with no voice free, it is the voice that gets stolen.
     pub fn note_on_exclusive(&mut self, channel: u8, note: u8, velocity: f32) -> NoteOnResult {
+        // A note for this channel is still waiting for a steal fade: the new note replaces it, so
+        // the channel never ends up with two notes.
+        if let Some(i) = self
+            .voices
+            .iter()
+            .position(|v| v.state == VoiceState::Stealing && v.pending.is_some_and(|p| p.channel == channel))
+        {
+            let age = self.next_age();
+            let v = &mut self.voices[i];
+            v.age = age;
+            v.pending = Some(PendingNote { channel, note, velocity, released: false, sustained: false });
+            return NoteOnResult::Steal(i);
+        }
         let owner = self.voices.iter().position(|v| {
             matches!(v.state, VoiceState::Held | VoiceState::Released) && v.channel == channel && v.note != note
         });
@@ -314,6 +327,21 @@ mod tests {
         a.note_on(0, 30, 1.0);
         assert!(a.voices().iter().all(|v| v.state != VoiceState::Free));
         assert_eq!(a.note_on_exclusive(2, 70, 1.0), NoteOnResult::Steal(1));
+    }
+
+    #[test]
+    fn mpe_second_note_replaces_a_pending_note_on_the_same_channel() {
+        let mut a = VoiceAllocator::default();
+        for ch in 0..16 {
+            a.note_on_exclusive(ch, 40 + ch, 1.0);
+        }
+        // All busy: a new note on ch 2 steals ch 2's own voice (voice 2) …
+        assert_eq!(a.note_on_exclusive(2, 70, 1.0), NoteOnResult::Steal(2));
+        // … and another ch 2 note within the fade replaces the pending one instead of stealing.
+        assert_eq!(a.note_on_exclusive(2, 72, 0.5), NoteOnResult::Steal(2));
+        assert_eq!(a.voices().iter().filter(|v| v.state == VoiceState::Stealing).count(), 1);
+        let p = a.finish_steal(2).unwrap();
+        assert_eq!((p.note, p.velocity), (72, 0.5));
     }
 
     #[test]

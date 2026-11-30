@@ -4,7 +4,7 @@ Polyphonic, MPE-ready software synthesizer in Rust: 3 oscillators + sub + noise 
 Main product: a **CLAP plugin** (VST3/AU via clap-wrapper later) and a **standalone app**, both thin
 front ends over `schachtel-core`. A Max for Live edition follows on the same core.
 
-Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone). See `CLAUDE.md`.
+Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone), P1 (VST3/AU via clap-wrapper), M1c (MPE). See `CLAUDE.md`.
 
 ## Build
 

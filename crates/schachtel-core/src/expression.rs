@@ -193,14 +193,26 @@ impl Expression {
     }
 
     /// In MPE mode, whether notes on `channel` own the channel's expression (one note per
-    /// channel: member channels and channels outside any zone, not zone masters).
+    /// channel). Only zone member channels do; zone masters and channels outside every zone (e.g.
+    /// after RPN 6 with zone size 0) play polyphonically like a normal keyboard channel.
     pub fn is_per_note_channel(&self, channel: u8) -> bool {
-        self.mpe && self.role(channel as usize & 15) != Role::Master
+        self.mpe && matches!(self.role(channel as usize & 15), Role::Member(_))
+    }
+
+    /// A note on `channel` was released. Pressure belongs to the note: a per-note channel and the
+    /// key's poly aftertouch drop to 0 so the next note there starts at 0 (CLAUDE.md "MPE": initial
+    /// pressure 0) even if the controller never sent a final pressure 0. Bend keeps tracking in
+    /// the release and slide keeps the last CC74, so both stay.
+    pub fn note_off(&mut self, channel: u8, note: u8) {
+        if self.is_per_note_channel(channel) {
+            self.ch[channel as usize & 15].pressure = 0.0;
+        }
+        self.poly[note as usize & 127] = 0.0;
     }
 
     fn reset_ranges(&mut self) {
         for i in 0..16 {
-            let member = self.mpe && self.role(i) != Role::Master;
+            let member = self.mpe && matches!(self.role(i), Role::Member(_));
             self.ch[i].range = if member { self.member_range } else { self.master_range };
         }
         self.range = self.master_range;
@@ -266,6 +278,7 @@ impl Expression {
                 self.slide = None;
                 self.mod_wheel = 0.0;
                 self.pressure = 0.0;
+                self.poly = [0.0; 128];
             }
             _ => {}
         }
@@ -416,6 +429,55 @@ mod tests {
         let v = e.voice(1, 60);
         assert_eq!(v.slide, 1.0);
         assert!((v.pressure - 64.0 / 127.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn zone_size_zero_turns_the_zone_off() {
+        let mut e = mpe();
+        // RPN 6 on ch 1 with 0 members: no zone left, every channel is a normal channel.
+        send(&mut e, &[[0xB0, 101, 0], [0xB0, 100, 6], [0xB0, 6, 0]]);
+        assert_eq!(e.zones(), (0, 0));
+        for ch in 0..16 {
+            assert_eq!(e.role(ch), Role::Free);
+            assert!(!e.is_per_note_channel(ch as u8), "ch {ch} must stay polyphonic");
+        }
+        // Normal channels get the master (keyboard) bend range, not ±48.
+        send(&mut e, &[[0xE0, 0x7F, 0x7F]]);
+        assert!((e.voice(0, 60).pitch - 2.0 * 8191.0 / 8192.0).abs() < 1e-3);
+        // A 7-member lower zone leaves ch 9–16 outside every zone.
+        send(&mut e, &[[0xB0, 6, 7]]);
+        assert!(e.is_per_note_channel(7));
+        assert!(!e.is_per_note_channel(8));
+    }
+
+    #[test]
+    fn null_rpn_and_cents() {
+        let mut e = mpe();
+        // RPN 0 with 12 semitones + 50 cents (CC 38) on member ch 2.
+        send(&mut e, &[[0xB1, 101, 0], [0xB1, 100, 0], [0xB1, 6, 12], [0xB1, 38, 50]]);
+        send(&mut e, &[[0xE1, 0x7F, 0x7F]]);
+        assert!((e.voice(1, 60).pitch - 12.5 * 8191.0 / 8192.0).abs() < 1e-3);
+        // Null RPN (127/127): later data entry changes nothing.
+        send(&mut e, &[[0xB1, 101, 127], [0xB1, 100, 127], [0xB1, 6, 3]]);
+        assert!((e.voice(1, 60).pitch - 12.5 * 8191.0 / 8192.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn note_off_resets_pressure_but_keeps_bend_and_slide() {
+        let mut e = mpe();
+        send(&mut e, &[[0xE1, 0x00, 0x50], [0xB1, 74, 100], [0xD1, 90, 0]]);
+        e.note_off(1, 60);
+        let v = e.voice(1, 62);
+        assert_eq!(v.pressure, 0.0);
+        assert_eq!(v.slide, 100.0 / 127.0);
+        assert!(v.pitch != 0.0);
+        // Without any CC74, slide starts at the neutral 0.5.
+        assert_eq!(e.voice(2, 60).slide, 0.5);
+        // Poly aftertouch of a released key is gone too (non-MPE).
+        let mut e = Expression::default();
+        send(&mut e, &[[0xA0, 60, 100]]);
+        e.note_off(0, 60);
+        assert_eq!(e.voice(0, 60).pressure, 0.0);
     }
 
     #[test]
