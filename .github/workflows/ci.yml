@@ -54,7 +54,8 @@ jobs:
       - name: pluginval (VST3, strictness 5)
         run: |
           sudo apt-get install -y xvfb
-          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          # --fail: an error page must not be saved as the zip; retries ride out GitHub download hiccups.
+          curl -sSL --fail --retry 5 --retry-all-errors --retry-delay 10 -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -o pluginval.zip
           xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate ~/.vst3/schachtel.vst3
 
@@ -87,7 +88,10 @@ jobs:
       - name: pluginval (VST3, strictness 5)
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          for ($i = 1; $i -le 5; $i++) {
+            try { Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip; break }
+            catch { if ($i -eq 5) { throw }; Start-Sleep -Seconds 10 }
+          }
           Expand-Archive -Force pluginval.zip -DestinationPath pluginval
           $vst3 = Join-Path ([Environment]::GetFolderPath("CommonProgramFiles")) "VST3\schachtel.vst3"
           # pluginval.exe is a GUI-subsystem program: called directly, PowerShell does not wait for it and

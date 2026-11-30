@@ -9,8 +9,14 @@ Set-Location (Join-Path $PSScriptRoot "..")
 
 cargo xtask bundle schachtel-plugin --release
 if ($LASTEXITCODE -ne 0) { throw "cargo xtask bundle failed" }
-cmake -S wrapper -B target\wrapper
-if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
+# Configure fetches clap-wrapper and its SDKs from GitHub; retry a failed download.
+for ($attempt = 1; $attempt -le 3; $attempt++) {
+    cmake -S wrapper -B target\wrapper
+    if ($LASTEXITCODE -eq 0) { break }
+    if ($attempt -eq 3) { throw "cmake configure failed" }
+    Write-Warning "cmake configure failed (attempt $attempt), retrying in 15 s"
+    Start-Sleep -Seconds 15
+}
 cmake --build target\wrapper --config Release --parallel
 if ($LASTEXITCODE -ne 0) { throw "cmake build failed" }
 
