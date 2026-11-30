@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::interp::InterpMode;
-use schachtel_dsp::math::{fast_exp2, note_to_hz};
+use schachtel_dsp::math::{fast_exp2, flush_tiny, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::rng::hash_seed;
@@ -1095,6 +1095,7 @@ fn render_interleaved(
     // FM integrator and carrier phase increment for FM mode.
     let mut steps = [None, None, None];
     let mut mode = [None; 3];
+    // Per route: slot in `vals` below to read, amount, change per sample, index.
     let mut routes = [[(0usize, 0.0f32, 0.0f32, 0.0f32); 5]; 3];
     let mut nroutes = [0usize; 3];
     let mut x = [0.0f64; 3];
@@ -1116,7 +1117,14 @@ fn render_interleaved(
             _ => 0.0,
         };
         for (src, a0, da) in fm.routes(s, len) {
-            routes[s][nroutes[s]] = (src, a0, da, route_index(src, s));
+            // Which value the route reads, decided once per block (see `vals`).
+            let slot = match src {
+                k if k == s => V_FB + s,
+                k if k < 3 && k > s => V_CUR + k,
+                k if k < 3 => V_PREV + k,
+                k => V_EXT + k - 3,
+            };
+            routes[s][nroutes[s]] = (slot, a0, da, route_index(src, s));
             nroutes[s] += 1;
         }
         x[s] = if d.last_mode[s] == Some(FmMode::Fm) && mode[s] == Some(FmMode::Fm) { d.last_off[s] } else { 0.0 };
@@ -1135,25 +1143,31 @@ fn render_interleaved(
         steps[s] = Some(eng[s].begin_steps(v, &mf, len));
     }
 
-    let mut prev = d.fm_prev;
-    let mut fb = d.fb_lp;
+    // Modulator values of the current sample: this sample's osc outputs (oscs 3 → 2 already
+    // rendered), last sample's, the lowpassed feedback per osc, sub and noise.
+    let mut vals = [0.0f32; V_LEN];
+    vals[V_PREV..V_PREV + 3].copy_from_slice(&d.fm_prev);
+    vals[V_FB..V_FB + 3].copy_from_slice(&d.fb_lp);
+    let am = mode.map(|m| m == Some(FmMode::Am));
     let mut last_off = [0.0f64; 3];
     for j in 0..len {
-        let mut cur = [0.0f32; 3];
+        vals[V_EXT] = mods[SRC_SUB][j];
+        vals[V_EXT + 1] = mods[SRC_NOISE][j];
         for s in [2, 1, 0] {
             let Some(st) = steps[s].as_mut() else { continue };
-            // Σ amount · modulator (PM/FM, index applied) or Π (1 − d + d·mod) (AM).
+            // Σ amount · index · modulator (PM/FM) or Π (1 − d + d·mod) (AM).
+            let rs = &routes[s][..nroutes[s]];
+            let jf = j as f32;
             let (mut acc, mut gain) = (0.0f32, 1.0f32);
-            for &(src, a0, da, index) in &routes[s][..nroutes[s]] {
-                let a = a0 + da * j as f32;
-                let m = match src {
-                    k if k == s => fb[s],
-                    k if k < 3 && k > s => cur[k],
-                    k if k < 3 => prev[k],
-                    k => mods[k][j],
-                };
-                acc += a * index * m;
-                gain *= 1.0 - a + a * m;
+            if am[s] {
+                for &(slot, a0, da, _) in rs {
+                    let a = a0 + da * jf;
+                    gain *= 1.0 - a + a * vals[slot];
+                }
+            } else {
+                for &(slot, a0, da, index) in rs {
+                    acc += (a0 + da * jf) * index * vals[slot];
+                }
             }
             let pm = match mode[s] {
                 Some(FmMode::Pm) => acc as f64,
@@ -1170,19 +1184,22 @@ fn render_interleaved(
             }
             last_off[s] = pm;
             let [mut l, mut r, mut m] = eng[s].step(st, pm as f32);
-            if mode[s] == Some(FmMode::Am) {
+            if am[s] {
                 l *= gain;
                 r *= gain;
                 m *= gain;
             }
             osc_out[s][0][j] = l;
             osc_out[s][1][j] = r;
-            cur[s] = m;
+            vals[V_CUR + s] = m;
         }
         for s in 0..3 {
-            fb[s] += ctx.fb_coef * (cur[s] - fb[s]);
+            if ran[s] {
+                let fb = vals[V_FB + s];
+                vals[V_FB + s] = flush_tiny(fb + ctx.fb_coef * (vals[V_CUR + s] - fb));
+            }
         }
-        prev = cur;
+        vals.copy_within(V_CUR..V_CUR + 3, V_PREV);
     }
     for s in 0..3 {
         if let Some(st) = steps[s].as_ref() {
@@ -1191,9 +1208,17 @@ fn render_interleaved(
         d.last_off[s] = if matches!(mode[s], Some(FmMode::Pm | FmMode::Fm)) { last_off[s] } else { 0.0 };
         d.last_mode[s] = mode[s];
     }
-    d.fm_prev = prev;
-    d.fb_lp = fb;
+    d.fm_prev.copy_from_slice(&vals[V_PREV..V_PREV + 3]);
+    d.fb_lp.copy_from_slice(&vals[V_FB..V_FB + 3]);
 }
+
+/// Layout of the per-sample modulator values in [`render_interleaved`]: osc outputs of this
+/// sample, of the last sample, lowpassed feedback per osc, then sub and noise.
+const V_CUR: usize = 0;
+const V_PREV: usize = 3;
+const V_FB: usize = 6;
+const V_EXT: usize = 9;
+const V_LEN: usize = 11;
 
 /// What a release needs to turn the note's lift (release velocity) into a release time.
 #[derive(Copy, Clone)]

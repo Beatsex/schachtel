@@ -280,10 +280,10 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool, co
     *phase = pe - (pe * INV_N).floor() * N;
 }
 
-/// Phase-modulated lane (scalar, Hermite, always morphing). `pm` in radians, one value per
+/// Phase-modulated lane (scalar, Hermite or linear, always morphing). `pm` in radians, one value per
 /// sample (`pm.len()` samples are rendered). `MONO` as in [`render_lane_simd`].
 #[allow(clippy::too_many_arguments)]
-fn render_lane_pm<const MONO: bool>(
+fn render_lane_pm<const HERMITE: bool, const MONO: bool>(
     fa: &Frame,
     fb: &Frame,
     phase: &mut f64,
@@ -310,9 +310,15 @@ fn render_lane_pm<const MONO: bool>(
         let xi = pe as usize;
         let t = (pe - xi as f64) as f32;
         let i = xi & (FRAME_SIZE - 1);
-        let a = hermite(fa[i], fa[i + 1], fa[i + 2], fa[i + 3], t);
-        let b = hermite(fb[i], fb[i + 1], fb[i + 2], fb[i + 3], t);
-        let s = a + (b - a) * m;
+        let tap = |f: &Frame| {
+            if HERMITE {
+                hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+            } else {
+                f[i + 1] + (f[i + 2] - f[i + 1]) * t
+            }
+        };
+        let a = tap(fa);
+        let s = a + (tap(fb) - a) * m;
         m += dm;
         *l += s * gl;
         *r += s * gr;
@@ -370,8 +376,11 @@ fn render_lanes(
         macro_rules! kernels {
             ($mono:literal, $tm:expr) => {
                 match (p.pm, p.hermite, p.morph) {
-                    (Some(pm), _, _) => {
-                        render_lane_pm::<$mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, pm, tl, tr, $tm)
+                    (Some(pm), true, _) => {
+                        render_lane_pm::<true, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, pm, tl, tr, $tm)
+                    }
+                    (Some(pm), false, _) => {
+                        render_lane_pm::<false, $mono>(fa, fb, ph, inc, di, m0, dm, gl, gr, gm, pm, tl, tr, $tm)
                     }
                     (None, true, true) => simd!(true, true, $mono, $tm),
                     (None, true, false) => simd!(true, false, $mono, $tm),
@@ -464,13 +473,15 @@ impl WavetableEngine {
     /// path, where each sample's phase modulation depends on other oscillators' last output).
     /// Call [`step`](Self::step) `n` times, then [`end_steps`](Self::end_steps).
     pub fn begin_steps(&mut self, voice: usize, mf: &ModFrame, n: usize) -> WtSteps {
+        debug_assert!(voice < MAX_VOICES);
         let voice = voice.min(MAX_VOICES - 1);
         let n = n.clamp(1, CONTROL_BLOCK);
         let p = self.plan(voice, mf, n);
         let phase = self.voices[voice].phase;
+        let table = &*self.table;
         let setup = |level: usize, frame: usize, m: (f32, f32, bool), lanes: Lanes| StepSetup {
-            level,
-            frame,
+            fa: table.frame_index(level, frame),
+            fb: table.frame_index(level, frame + 1),
             m0: m.0,
             dm: m.1,
             morph: m.2,
@@ -499,9 +510,17 @@ impl WavetableEngine {
         let j = st.j as f32;
         let inc = st.base_inc + st.dbase * st.j as f64;
         let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
-        let [mut l, mut r, mut m] = step_setup(&self.table, &mut st.new, j, inc, pm, st.hermite);
+        let frames = self.table.frames();
+        let sample = |s: &mut StepSetup| {
+            if st.hermite {
+                step_setup::<true>(frames, s, j, inc, pm)
+            } else {
+                step_setup::<false>(frames, s, j, inc, pm)
+            }
+        };
+        let [mut l, mut r, mut m] = sample(&mut st.new);
         if st.xfade {
-            let [ol, or, om] = step_setup(&self.table, &mut st.old, j, inc, pm, st.hermite);
+            let [ol, or, om] = sample(&mut st.old);
             let x = (j + 1.0) * st.xstep;
             l = ol + (l - ol) * x;
             r = or + (r - or) * x;
@@ -521,8 +540,9 @@ impl WavetableEngine {
 /// One setup of a stepped block: frame pair, morph ramp, unison lanes and their phases.
 #[derive(Clone, Copy)]
 struct StepSetup {
-    level: usize,
-    frame: usize,
+    /// Indices into the table's frames of the pair (see [`Wavetable::frame_index`]).
+    fa: usize,
+    fb: usize,
     m0: f32,
     dm: f32,
     morph: bool,
@@ -568,9 +588,8 @@ fn wrap_phase(x: f64) -> f64 {
 /// One sample of all lanes of `s`; advances their phases by `inc` (table samples, before the
 /// lane's detune ratio). `pm` in table samples.
 #[inline(always)]
-fn step_setup(table: &Wavetable, s: &mut StepSetup, j: f32, inc: f64, pm: f64, cubic: bool) -> [f32; 3] {
-    let fa = table.frame(s.level, s.frame);
-    let fb = table.frame(s.level, s.frame + 1);
+fn step_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, inc: f64, pm: f64) -> [f32; 3] {
+    let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
     let m = s.m0 + s.dm * j;
     let lanes = &s.lanes;
     let n = lanes.count;
@@ -583,7 +602,7 @@ fn step_setup(table: &Wavetable, s: &mut StepSetup, j: f32, inc: f64, pm: f64, c
         let t = (pe - xi as f64) as f32;
         let i = xi & (FRAME_SIZE - 1);
         let tap = |f: &Frame| {
-            if cubic {
+            if HERMITE {
                 hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
             } else {
                 f[i + 1] + (f[i + 2] - f[i + 1]) * t
@@ -897,34 +916,46 @@ mod tests {
 
     #[test]
     fn stepped_rendering_matches_block_rendering() {
-        // Unison 3, a position sweep across frame pairs (crossfade path) and a pitch ramp: the
-        // per-sample stepper (interleaved FM path) renders what the block kernel renders.
-        let table = Arc::new(basic_shapes());
-        let (mut a, mut b) = (WavetableEngine::new(table.clone()), WavetableEngine::new(table));
-        a.note_on(3, 60, 1.0, 7);
-        b.note_on(3, 60, 1.0, 7);
-        for k in 0..40 {
-            let x = k as f32 / 40.0;
-            let m = ModFrame {
-                freq_hz: [200.0 + 50.0 * x, 200.0 + 50.0 * (x + 0.025)],
-                level: [0.5, 0.6],
-                pan: 0.2,
-                position: [x, x + 0.025],
-                unison: if k < 20 { 3 } else { 2 },
-                detune_cents: 15.0,
-                width: 0.7,
-                interp: InterpMode::Hermite,
-                fm_hz: 0.0,
-            };
-            let (mut l, mut r, mut mo) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-            a.process(3, [&mut l, &mut r], &m, None, Some(&mut mo));
-            let mut st = b.begin_steps(3, &m, CONTROL_BLOCK);
-            for j in 0..CONTROL_BLOCK {
-                let [sl, sr, sm] = b.step(&mut st, 0.0);
-                let close = |p: f32, q: f32| (p - q).abs() < 2e-4;
-                assert!(close(l[j], sl) && close(r[j], sr) && close(mo[j], sm), "block {k} sample {j}");
+        // Unison 3 → 2, a position sweep across frame pairs (crossfade path), a pitch sweep across
+        // two mipmap boundaries (375 and 750 Hz at 48 kHz), phase modulation, Hermite and linear:
+        // the per-sample stepper (interleaved FM path) renders what the block kernels render.
+        for interp in [InterpMode::Hermite, InterpMode::Linear] {
+            for with_pm in [false, true] {
+                let table = Arc::new(basic_shapes());
+                let (mut a, mut b) = (WavetableEngine::new(table.clone()), WavetableEngine::new(table));
+                a.note_on(3, 60, 1.0, 7);
+                b.note_on(3, 60, 1.0, 7);
+                for k in 0..40 {
+                    let x = k as f32 / 40.0;
+                    let m = ModFrame {
+                        freq_hz: [300.0 + 600.0 * x, 300.0 + 600.0 * (x + 0.025)],
+                        level: [0.5, 0.6],
+                        pan: 0.2,
+                        position: [x, x + 0.025],
+                        unison: if k < 20 { 3 } else { 2 },
+                        detune_cents: 15.0,
+                        width: 0.7,
+                        interp,
+                        fm_hz: 0.0,
+                    };
+                    let pm: [f32; CONTROL_BLOCK] =
+                        std::array::from_fn(|j| if with_pm { 2.0 * ((k * 32 + j) as f32 * 0.05).sin() } else { 0.0 });
+                    let (mut l, mut r, mut mo) =
+                        ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    a.process(3, [&mut l, &mut r], &m, with_pm.then_some(&pm[..]), Some(&mut mo));
+                    let mut st = b.begin_steps(3, &m, CONTROL_BLOCK);
+                    for j in 0..CONTROL_BLOCK {
+                        let [sl, sr, sm] = b.step(&mut st, pm[j]);
+                        let close = |p: f32, q: f32| (p - q).abs() < 2e-4;
+                        assert!(
+                            close(l[j], sl) && close(r[j], sr) && close(mo[j], sm),
+                            "{interp:?} pm {with_pm} block {k} sample {j}: {} vs {sl}",
+                            l[j]
+                        );
+                    }
+                    b.end_steps(&st);
+                }
             }
-            b.end_steps(&st);
         }
     }
 

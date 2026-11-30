@@ -95,6 +95,16 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, only a little O3 FB (worst case)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            s.set_param(Pid::Fb3, 0.05);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 wt osc, unison 16",
         budget_pct: 15.0,
         setup: |s| {

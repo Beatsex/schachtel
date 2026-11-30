@@ -154,9 +154,19 @@ impl Wavetable {
     /// Frame `frame` at mipmap `level` (both clamped into range).
     #[inline]
     pub fn frame(&self, level: usize, frame: usize) -> &Frame {
-        let l = level.min(NUM_LEVELS - 1);
-        let f = frame.min(self.num_frames - 1);
-        &self.frames[l * self.num_frames + f]
+        &self.frames[self.frame_index(level, frame)]
+    }
+
+    /// Index into [`frames`](Self::frames) of mipmap `level`, frame `frame` (both clamped).
+    #[inline]
+    pub fn frame_index(&self, level: usize, frame: usize) -> usize {
+        level.min(NUM_LEVELS - 1) * self.num_frames + frame.min(self.num_frames - 1)
+    }
+
+    /// All frames, level-major (see [`frame_index`](Self::frame_index)).
+    #[inline]
+    pub fn frames(&self) -> &[Frame] {
+        &self.frames
     }
 
     /// Mipmap level for a fundamental `freq_hz` at `sample_rate`: the richest level whose highest
