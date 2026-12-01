@@ -2,10 +2,10 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "AT Glass FM Chimes",
+    "name": "IDM Glass FM Chimes",
     "author": "beatsexuell",
-    "category": "Aphex Twin",
-    "comment": "Delicate glassy inharmonic FM chimes (Drukqs/Flim character) with subtle Hilbert shimmer and bright plate convolve."
+    "category": "IDM / Acid",
+    "comment": "Delicate glassy inharmonic FM chimes with subtle Hilbert shimmer and bright plate convolve."
   },
   "params": {
     "osc1_on": 1.0,

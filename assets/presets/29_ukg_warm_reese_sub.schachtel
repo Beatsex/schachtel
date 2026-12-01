@@ -2,10 +2,10 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "FA Warm Reese Sub",
+    "name": "UKG Warm Reese Sub",
     "author": "beatsexuell",
-    "category": "Fred again..",
-    "comment": "Deep emotional UKG/house detuned Reese bass + clean sub, warm Ladder LP, Tube saturation, mono-bass, and legato glide."
+    "category": "UKG / House",
+    "comment": "Deep UKG/house detuned Reese bass + clean sub, warm Ladder LP, Tube saturation, mono-bass, and legato glide."
   },
   "params": {
     "osc1_on": 1.0,

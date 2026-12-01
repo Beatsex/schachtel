@@ -2,10 +2,10 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "AT IDM Stretch Ghost",
+    "name": "IDM Stretch Ghost",
     "author": "beatsexuell",
-    "category": "Aphex Twin",
-    "comment": "Haunting Aphex IDM PaulStretch + Spectral shift/blur texture with slow chaos spectral motion and deep FDN reverb."
+    "category": "IDM / Acid",
+    "comment": "Haunting IDM PaulStretch + Spectral shift/blur texture with slow chaos spectral motion and deep FDN reverb."
   },
   "params": {
     "osc1_on": 1.0,

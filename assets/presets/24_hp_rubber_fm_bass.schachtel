@@ -5,7 +5,7 @@
     "name": "HP Rubber FM Bass",
     "author": "beatsexuell",
     "category": "Hyperpop",
-    "comment": "Metallic PC-Music/hyperpop FM rubber bass with Comb resonance, Diode ADAA crunch, and mono legato glide."
+    "comment": "Metallic hyperpop FM rubber bass with Comb resonance, Diode ADAA crunch, and mono legato glide."
   },
   "params": {
     "osc1_on": 1.0,

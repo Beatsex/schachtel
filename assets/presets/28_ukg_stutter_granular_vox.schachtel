@@ -2,10 +2,10 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "FA Granular Stutter Vox",
+    "name": "UKG Granular Stutter Vox",
     "author": "beatsexuell",
-    "category": "Fred again..",
-    "comment": "Emotional Fred again.. style granular stutter vocal-formant cloud with rhythmic LFO gating and warm hall reverb."
+    "category": "UKG / House",
+    "comment": "Emotional granular stutter vocal-formant cloud with rhythmic LFO gating and warm hall reverb."
   },
   "params": {
     "osc1_on": 1.0,

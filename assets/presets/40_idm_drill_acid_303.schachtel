@@ -2,10 +2,10 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "AT Drill Acid 303",
+    "name": "IDM Drill Acid 303",
     "author": "beatsexuell",
-    "category": "Aphex Twin",
-    "comment": "Squelchy Aphex-style resonant 303 acid line with swung 16th-note latched arp, SeqMod1 cutoff accents, and Diode drive."
+    "category": "IDM / Acid",
+    "comment": "Squelchy resonant 303 acid line with swung 16th-note latched arp, SeqMod1 cutoff accents, and Diode drive."
   },
   "params": {
     "osc1_on": 1.0,

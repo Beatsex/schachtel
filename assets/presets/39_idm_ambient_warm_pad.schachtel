@@ -2,10 +2,10 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "AT SAW85 Warm Pad",
+    "name": "IDM Ambient Warm Pad",
     "author": "beatsexuell",
-    "category": "Aphex Twin",
-    "comment": "Selected Ambient Works 85-92 warm lo-fi analog pad with slow chaos pitch drift, soft LP filter, tape delay, and dark hall."
+    "category": "IDM / Acid",
+    "comment": "Warm lo-fi analog ambient pad with slow chaos pitch drift, soft LP filter, tape delay, and dark hall."
   },
   "params": {
     "osc1_on": 1.0,

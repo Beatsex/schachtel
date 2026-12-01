@@ -2,10 +2,10 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "2h Electroclash Rage Lead",
+    "name": "EC Electroclash Rage Lead",
     "author": "beatsexuell",
-    "category": "2hollis",
-    "comment": "Blown-out 2hollis electroclash/rage lead: 12-voice unison saw, HardClip ADAA distortion, OTT smash, and mono glide."
+    "category": "Electroclash",
+    "comment": "Blown-out electroclash/rage lead: 12-voice unison saw, HardClip ADAA distortion, OTT smash, and mono glide."
   },
   "params": {
     "osc1_on": 1.0,

@@ -2,9 +2,9 @@
   "format": "schachtel",
   "version": 1,
   "meta": {
-    "name": "2h Crushed Hyper Arp",
+    "name": "EC Crushed Hyper Arp",
     "author": "beatsexuell",
-    "category": "2hollis",
+    "category": "Electroclash",
     "comment": "16th-note Up-Down latched bitcrushed hyper-arp with sequencer filter accents and stereo ping-pong delay."
   },
   "params": {
