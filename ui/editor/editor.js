@@ -1,16 +1,13 @@
-// schachtel editor: binds the design system's controls (bundle.js) to host parameters.
-// The page talks to its host only through two calls (the bridge):
-//   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} (normalized,
-//                gestures so hosts record automation and undo) · {t:"text", id, text} (typed value) ·
-//                {t:"theme", name} · {t:"preset", key} (load Init / factory / user preset) ·
-//                {t:"save", name, overwrite} (save the current sound as a user preset) ·
-//                {t:"apply", values:{id:v}} (A/B: set these values) · {t:"ab", state} (keep the slots) ·
-//                {t:"zoom", value} (Settings → Size: 0.75 … 1.5)
-//   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} · {t:"param", id, v, text} ·
-//                {t:"preset", key, name, list:[{key,name,group}], comment, values} (loaded preset and its
-//                normalized values) · {t:"saved", ok, key | error, text} · {t:"ab", state} ·
-//                {t:"viz", pts} · {t:"meters", voices, cpu}
-// The plugin (editor.rs) and the browser mock (mock.js) implement the host side.
+// schachtel Studio Grid editor: binds controls (bundle.js) and live displays to host parameters.
+// Bridge protocol:
+//   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} ·
+//                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
+//                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"zone", slot, index, ...}
+//   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
+//                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
+//                {t:"samples", list} · {t:"dropped"} · {t:"sample-error", text} · {t:"viz", pts} ·
+//                {t:"grains", slots} · {t:"spectrum", slots} · {t:"meters", voices, cpu}
 (function () {
   'use strict';
   var params = {};      // id → {id, name, short, info, v, def, steps, text, labels}
@@ -20,10 +17,6 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
-  function step(p, v) {
-    if (!p.steps) return v;
-    return Math.round(v * p.steps) / p.steps;
-  }
   function display(p) { return p.text; }
 
   // ---- gestures -------------------------------------------------------------------------------
@@ -46,9 +39,6 @@
       var v = +el.dataset.value;
       if (dragging) set(p.id, v); else oneShot(p.id, v);
     });
-    // Double-click the value to type one; double-click elsewhere resets (bundle.js).
-    // bundle.js captures the pointer on the knob, so the click is retargeted to the knob itself:
-    // find the value by position instead of by target.
     el.addEventListener('dblclick', function (e) {
       var val = $('.val', el), r = val.getBoundingClientRect();
       if (e.clientY < r.top - 2 || e.clientY > r.bottom + 2) return;
@@ -72,7 +62,6 @@
     inp.focus(); inp.select();
     var closed = false;
     var done = function (commit) {
-      // remove() fires blur synchronously, which would close it a second time.
       if (closed) return;
       closed = true;
       if (commit && inp.value.trim() !== '') send({ t: 'text', id: p.id, text: inp.value.trim() });
@@ -91,6 +80,25 @@
   function bindToggle(el, p) {
     el.title = p.info || p.name;
     el.addEventListener('click', function () { oneShot(p.id, p.v >= 0.5 ? 0 : 1); render(p.id); });
+  }
+
+  // ---- native dropdown selects (Engine selector, Sub shape, Noise color) ----------------------
+  function bindSelect(el, p) {
+    var labels = p.labels || [];
+    el.title = p.info || p.name;
+    el.innerHTML = '';
+    labels.forEach(function (l, i) {
+      var opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = l;
+      el.appendChild(opt);
+    });
+    el.selectedIndex = Math.round(p.v * p.steps);
+    el.addEventListener('change', function () {
+      var idx = Math.max(0, Math.min(p.steps, el.selectedIndex));
+      oneShot(p.id, p.steps ? idx / p.steps : 0);
+      render(p.id);
+    });
   }
 
   // ---- segmented choices ----------------------------------------------------------------------
@@ -119,8 +127,6 @@
   }
 
   // ---- samples & zones ------------------------------------------------------------------------
-  // WAV files (or a folder) dropped on the window: the plugin keeps the paths and tells us the
-  // summary and zone list (basenames only); the page names the slot and edits zones by index.
   var dropSlot = null;
   var sampleSlots = [null, null, null];
   var zonesSlot = null;
@@ -145,7 +151,6 @@
     box.style.setProperty('--sg-accent', 'var(--osc-' + (zonesSlot + 1) + ')');
     $('#zones-title').textContent = 'Osc ' + (zonesSlot + 1) + ' · ' + (zones.length === 1 ? '1 Zone' : zones.length + ' Zones');
 
-    // Mini key (0..127) × velocity (0..127) map.
     var svg = $('#zone-map');
     svg.innerHTML = '';
     for (var oct = 0; oct <= 10; oct++) {
@@ -192,7 +197,6 @@
       svg.appendChild(dot);
     });
 
-    // Editable table rows.
     var tbody = $('#zones-tbody');
     tbody.innerHTML = '';
     var slot = zonesSlot;
@@ -277,19 +281,23 @@
     sampleSlots = [list[0] || null, list[1] || null, list[2] || null];
     $$('.sample').forEach(function (box) {
       var s = sampleSlots[+box.dataset.slot];
-      $('.sample-name', box).textContent = s ? s.name : 'Drop WAVs or a folder here';
-      box.title = s ? s.info : 'Drag WAV files or a folder from your computer onto this box.';
+      $('.sample-name', box).textContent = s ? s.name : 'Drop WAVs or folder';
+      box.title = s ? s.info : 'Drag WAV files or a folder from your computer onto this display.';
       box.classList.toggle('has', !!s);
       $('.sample-zones', box).hidden = !s;
       $('.sample-clear', box).hidden = !s;
     });
+    for (var s = 0; s < 3; s++) drawOscViz(s);
     if (zonesSlot !== null) renderZones();
   }
+
   function initSamples() {
     var over = function (e) {
       var box = e.target.closest && e.target.closest('.sample');
-      $$('.sample').forEach(function (b) { b.classList.toggle('drag', b === box); });
-      dropSlot = box ? +box.dataset.slot : null;
+      var viz = e.target.closest && e.target.closest('[data-drop-slot]');
+      var slot = box ? +box.dataset.slot : (viz ? +viz.dataset.dropSlot : null);
+      $$('.sample').forEach(function (b) { b.classList.toggle('drag', slot !== null && +b.dataset.slot === slot); });
+      dropSlot = slot;
       e.preventDefault();
     };
     document.addEventListener('dragover', over);
@@ -315,9 +323,362 @@
     });
   }
 
-  // ---- host → page ----------------------------------------------------------------------------
+  // ---- live studio displays -------------------------------------------------------------------
+  var grainSlots = [
+    { active: 0, cap: 96, pts: [] },
+    { active: 0, cap: 96, pts: [] },
+    { active: 0, cap: 96, pts: [] },
+  ];
+  var spectrumSlots = [
+    { active: false, bands: [] },
+    { active: false, bands: [] },
+    { active: false, bands: [] },
+  ];
+
+  function paramIdx(id) {
+    var p = params[id];
+    return p && p.steps ? Math.round(p.v * p.steps) : 0;
+  }
+  function paramVal(id, fallback) {
+    return params[id] ? params[id].v : fallback;
+  }
+
+  function updateSampleVis(slot) {
+    var n = slot + 1;
+    var ty = paramIdx('osc' + n + '_type');
+    var show = ty === 1
+      || (ty === 2 && paramIdx('osc' + n + '_gr_src') === 0)
+      || (ty === 3 && paramIdx('osc' + n + '_sp_src') === 0);
+    var box = $('.sample[data-sample-vis="' + slot + '"]');
+    if (box) box.hidden = !show;
+  }
+
+  function gridSvg(w, h, cols, rows) {
+    var out = '';
+    for (var r = 1; r < rows; r++) {
+      var y = (r / rows * h).toFixed(1);
+      out += '<line class="vg" x1="0" y1="' + y + '" x2="' + w + '" y2="' + y + '"/>';
+    }
+    for (var c = 1; c < cols; c++) {
+      var x = (c / cols * w).toFixed(1);
+      out += '<line class="vg" x1="' + x + '" y1="0" x2="' + x + '" y2="' + h + '"/>';
+    }
+    return out;
+  }
+
+  function drawSub() {
+    var svg = $('#sub-viz');
+    if (!svg) return;
+    var shape = paramIdx('sub_shape');
+    var oct = paramIdx('sub_oct');
+    var names = ['SINE', 'TRI', 'SQR', 'SAW'];
+    $('#sub-lbl-shape').textContent = names[shape] || 'SINE';
+    $('#sub-lbl-oct').textContent = oct === 1 ? '-2 OCT' : '-1 OCT';
+    var d = '';
+    for (var i = 0; i <= 64; i++) {
+      var t = i / 64;
+      var yv = 0;
+      if (shape === 0) yv = Math.sin(t * Math.PI * 2);
+      else if (shape === 1) yv = t < 0.25 ? t * 4 : (t < 0.75 ? 2 - t * 4 : t * 4 - 4);
+      else if (shape === 2) yv = t < 0.5 ? 0.85 : -0.85;
+      else yv = (1 - 2 * t) * 0.85;
+      var x = (t * 116).toFixed(1);
+      var y = (56 - yv * 34).toFixed(1);
+      d += (i ? ' L' : 'M') + x + ' ' + y;
+    }
+    svg.innerHTML = gridSvg(116, 112, 4, 4) + '<path class="v-main" d="' + d + '"/>';
+  }
+
+  function drawNoise() {
+    var svg = $('#noise-viz');
+    if (!svg) return;
+    var color = paramIdx('noise_color');
+    var tone = paramVal('noise_tone', 0.5);
+    var st = paramVal('noise_stereo', 1) >= 0.5;
+    var names = ['WHITE', 'PINK', 'BROWN'];
+    $('#noise-lbl-color').textContent = names[color] || 'WHITE';
+    $('#noise-lbl-st').textContent = st ? 'STEREO' : 'MONO';
+    var slope = (tone - 0.5) * 28 - color * 12;
+    var d = '';
+    for (var i = 0; i <= 58; i++) {
+      var t = i / 58;
+      var n = Math.sin(i * 12.9898 + color * 7.3) * 43758.5453;
+      var r = (n - Math.floor(n)) * 2 - 1;
+      var env = 28 * Math.exp(-color * 0.55 * t) * (0.55 + 0.45 * (1 - Math.abs(tone - 0.5)));
+      var x = (t * 116).toFixed(1);
+      var y = Math.max(16, Math.min(96, 56 + r * env)).toFixed(1);
+      d += (i ? ' L' : 'M') + x + ' ' + y;
+    }
+    var yL = Math.max(20, Math.min(92, 56 + slope * 0.5)).toFixed(1);
+    var yR = Math.max(20, Math.min(92, 56 - slope * 0.5)).toFixed(1);
+    svg.innerHTML = gridSvg(116, 112, 4, 4) +
+      '<line class="v-tilt" x1="0" y1="' + yL + '" x2="116" y2="' + yR + '"/>' +
+      '<path class="v-main" d="' + d + '"/>';
+  }
+
+  // Analytic Basic-Shapes morph (Sine -> Triangle -> Saw -> Square) for stacked wavetable preview.
+  function wtSample(pos, phase) {
+    var p = Math.max(0, Math.min(1, pos)) * 3;
+    var s = Math.sin(phase * Math.PI * 2);
+    var tri = phase < 0.25 ? phase * 4 : (phase < 0.75 ? 2 - phase * 4 : phase * 4 - 4);
+    var saw = 1 - 2 * phase;
+    var sqr = phase < 0.5 ? 0.9 : -0.9;
+    if (p < 1) return s + (tri - s) * p;
+    if (p < 2) return tri + (saw - tri) * (p - 1);
+    return saw + (sqr - saw) * (p - 2);
+  }
+
+  function cutNormToX(norm, w) {
+    var hz = 20 + 19980 * Math.pow(Math.max(0, Math.min(1, norm)), 4);
+    var u = Math.log(hz / 20) / Math.log(1000);
+    return Math.max(0, Math.min(w, u * w));
+  }
+
+  function drawOscViz(slot) {
+    var svg = $('.osc-viz[data-slot="' + slot + '"]');
+    if (!svg) return;
+    var n = slot + 1;
+    var ty = paramIdx('osc' + n + '_type');
+    var vtl = $('[data-vtl="' + slot + '"]');
+    var vtr = $('[data-vtr="' + slot + '"]');
+    var vbl = $('[data-vbl="' + slot + '"]');
+    var vbr = $('[data-vbr="' + slot + '"]');
+    var tag = $('[data-deck-tag="' + slot + '"]');
+    var wrap = svg.parentElement;
+    var W = 200, H = 112;
+    var out = gridSvg(W, H, 4, 4);
+    var hasSampleBar = !$('.sample[data-sample-vis="' + slot + '"]').hidden;
+    var bottomPad = hasSampleBar ? 24 : 0;
+
+    if (wrap) wrap.classList.remove('is-frozen');
+    if (vbl) vbl.style.bottom = hasSampleBar ? '25px' : '5px';
+    if (vbr) vbr.style.bottom = hasSampleBar ? '25px' : '5px';
+
+    if (ty === 0) {
+      // WAVETABLE: stacked perspective frames + active bold frame + crimson playhead.
+      var pos = paramVal('osc' + n + '_pos', 0);
+      var uni = params['osc' + n + '_unison'] ? params['osc' + n + '_unison'].text : '1';
+      if (tag) tag.textContent = 'WAVETABLE';
+      if (vtl) vtl.textContent = 'POS ' + Math.round(pos * 100) + ' %';
+      if (vtr) vtr.textContent = (Math.round(pos * 255) + 1) + '/256';
+      if (vbl) vbl.textContent = 'BASIC SHAPES';
+      if (vbr) vbr.textContent = 'UNI ' + uni;
+      for (var layer = 5; layer >= 0; layer--) {
+        var lp = layer / 5;
+        var ox = layer * 6;
+        var oy = -layer * 4.5;
+        var d = '';
+        for (var i = 0; i <= 56; i++) {
+          var t = i / 56;
+          var x = (8 + ox + t * (W - 46)).toFixed(1);
+          var y = (64 + oy - wtSample(lp, t) * 24).toFixed(1);
+          d += (i ? ' L' : 'M') + x + ' ' + y;
+        }
+        out += '<path class="v-ghost" d="' + d + '"/>';
+      }
+      var aox = pos * 30, aoy = -pos * 22.5, ad = '';
+      for (var ai = 0; ai <= 64; ai++) {
+        var at = ai / 64;
+        var ax = (8 + aox + at * (W - 46)).toFixed(1);
+        var ay = (64 + aoy - wtSample(pos, at) * 24).toFixed(1);
+        ad += (ai ? ' L' : 'M') + ax + ' ' + ay;
+      }
+      var phx = (16 + pos * (W - 36)).toFixed(1);
+      out += '<line class="v-playhead" x1="' + phx + '" y1="0" x2="' + phx + '" y2="' + H + '"/>';
+      out += '<path class="v-main" d="' + ad + '"/>';
+    } else if (ty === 1) {
+      // SAMPLER: waveform silhouette + loop region + start cursor.
+      var st = paramVal('osc' + n + '_start', 0);
+      var l0 = paramVal('osc' + n + '_loop_start', 0);
+      var l1 = paramVal('osc' + n + '_loop_end', 1);
+      var lpMode = paramIdx('osc' + n + '_loop');
+      var sm = sampleSlots[slot];
+      if (tag) tag.textContent = 'SAMPLER';
+      if (vtl) vtl.textContent = sm ? sm.name : 'NO SAMPLE';
+      if (vtr) vtr.textContent = ['OFF', 'FWD', 'P-P'][lpMode] || 'OFF';
+      if (vbl) vbl.textContent = 'START ' + Math.round(st * 100) + '%';
+      if (vbr) vbr.textContent = params['osc' + n + '_root'] ? 'ROOT ' + params['osc' + n + '_root'].text : '';
+      var cy = (H - bottomPad) * 0.5;
+      if (lpMode > 0 && l1 > l0) {
+        out += '<rect class="v-spray" x="' + (l0 * W).toFixed(1) + '" y="0" width="' + ((l1 - l0) * W).toFixed(1) + '" height="' + (H - bottomPad) + '"/>';
+      }
+      var wd = 'M0 ' + cy.toFixed(1);
+      for (var wi = 0; wi <= 80; wi++) {
+        var wt = wi / 80;
+        var amp = (sm ? 26 : 12) * Math.sin(wt * Math.PI) * (0.45 + 0.55 * Math.abs(Math.sin(wt * 23 + slot)));
+        wd += ' L' + (wt * W).toFixed(1) + ' ' + (cy - amp).toFixed(1);
+      }
+      for (var wj = 80; wj >= 0; wj--) {
+        var wt2 = wj / 80;
+        var amp2 = (sm ? 26 : 12) * Math.sin(wt2 * Math.PI) * (0.45 + 0.55 * Math.abs(Math.sin(wt2 * 23 + slot)));
+        wd += ' L' + (wt2 * W).toFixed(1) + ' ' + (cy + amp2).toFixed(1);
+      }
+      out += '<path class="v-area" d="' + wd + ' Z"/>';
+      out += '<line class="v-playhead-solid" x1="' + (st * W).toFixed(1) + '" y1="0" x2="' + (st * W).toFixed(1) + '" y2="' + (H - bottomPad) + '"/>';
+    } else if (ty === 2) {
+      // GRANULAR: waveform + spray band + crimson playhead + animated grain envelopes & live dots.
+      var g = grainSlots[slot] || { active: 0, cap: 96, pts: [] };
+      var gpos = paramVal('osc' + n + '_gr_pos', 0.25);
+      var gspr = paramVal('osc' + n + '_gr_spray', 0.05);
+      var gwin = paramIdx('osc' + n + '_gr_win');
+      if (tag) tag.textContent = 'GRANULAR';
+      if (vtl) vtl.textContent = 'GRAIN ' + (params['osc' + n + '_gr_size'] ? params['osc' + n + '_gr_size'].text : '80 ms');
+      if (vtr) vtr.textContent = params['osc' + n + '_gr_density'] ? params['osc' + n + '_gr_density'].text : '20 /s';
+      if (vbl) vbl.textContent = 'SPRAY ±' + Math.round(gspr * 100) + '%';
+      if (vbr) vbr.textContent = g.active + ' / ' + g.cap;
+      var hh = H - bottomPad;
+      var mid = hh * 0.46;
+      var x0 = Math.max(0, gpos - gspr * 0.5) * W;
+      var x1 = Math.min(1, gpos + gspr * 0.5) * W;
+      if (x1 > x0 + 1) {
+        out += '<rect class="v-spray" x="' + x0.toFixed(1) + '" y="0" width="' + (x1 - x0).toFixed(1) + '" height="' + hh + '"/>';
+      }
+      // Synthetic waveform silhouette
+      for (var xi = 0; xi < 72; xi++) {
+        var u = xi / 71;
+        var env = 22 * Math.sin(u * Math.PI) * (0.3 + 0.7 * Math.abs(Math.sin(u * 29 + slot * 2.1)));
+        var bx = (u * W).toFixed(1);
+        out += '<line class="v-ghost" style="stroke-opacity:.5" x1="' + bx + '" y1="' + (mid - env).toFixed(1) + '" x2="' + bx + '" y2="' + (mid + env).toFixed(1) + '"/>';
+      }
+      // Grain window arches at bottom + live active grain dots
+      var pts = g.pts || [];
+      var baseY = hh - 6;
+      for (var gi = 0; gi < Math.min(pts.length, 16); gi++) {
+        var pt = pts[gi];
+        var cx = Math.max(4, Math.min(W - 4, pt[0] * W));
+        var cy2 = Math.max(12, Math.min(hh - 14, (0.46 - pt[1] * 0.28) * hh));
+        var a = Math.max(0, Math.min(1, pt[2]));
+        var gw = 10 + a * 12;
+        var gh = 6 + a * 12;
+        var gd = gwin === 1
+          ? ('M' + (cx - gw).toFixed(1) + ' ' + baseY + ' L' + (cx - gw * 0.45).toFixed(1) + ' ' + (baseY - gh).toFixed(1) + ' L' + (cx + gw * 0.45).toFixed(1) + ' ' + (baseY - gh).toFixed(1) + ' L' + (cx + gw).toFixed(1) + ' ' + baseY)
+          : ('M' + (cx - gw).toFixed(1) + ' ' + baseY + ' Q' + cx.toFixed(1) + ' ' + (baseY - gh * 1.9).toFixed(1) + ' ' + (cx + gw).toFixed(1) + ' ' + baseY);
+        out += '<path class="v-grain" d="' + gd + '" stroke-opacity="' + (0.3 + a * 0.7).toFixed(2) + '"/>';
+        out += '<circle class="v-dot" cx="' + cx.toFixed(1) + '" cy="' + cy2.toFixed(1) + '" r="' + (1.6 + a * 2).toFixed(1) + '" fill-opacity="' + (0.35 + a * 0.65).toFixed(2) + '"/>';
+      }
+      out += '<line class="v-playhead-solid" x1="' + (gpos * W).toFixed(1) + '" y1="0" x2="' + (gpos * W).toFixed(1) + '" y2="' + hh + '"/>';
+    } else {
+      // SPECTRAL: crisp 64-band vertical bar spectrum (matching OSC 3 in IMG_4253.jpeg) + Lo/Hi Cut & Tilt.
+      var sp = spectrumSlots[slot] || { active: false, bands: [] };
+      var loV = paramVal('osc' + n + '_sp_lo_cut', 0);
+      var hiV = paramVal('osc' + n + '_sp_hi_cut', 1);
+      var tiltV = paramVal('osc' + n + '_sp_tilt', 0.5);
+      var frozen = paramVal('osc' + n + '_sp_freeze', 0) >= 0.5;
+      if (wrap) wrap.classList.toggle('is-frozen', frozen);
+      if (tag) tag.textContent = frozen ? 'SPECTRAL · FRZ' : 'SPECTRAL';
+      if (vtl) vtl.textContent = frozen ? 'FROZEN' : 'SPECTRUM';
+      if (vtr) vtr.textContent = 'TILT ' + (params['osc' + n + '_sp_tilt'] ? params['osc' + n + '_sp_tilt'].text : '0 dB');
+      if (vbl) vbl.textContent = '20 Hz';
+      if (vbr) vbr.textContent = '20 kHz';
+      var sh = H - bottomPad;
+      var loX = cutNormToX(loV, W);
+      var hiX = cutNormToX(hiV, W);
+      if (loV > 0.005 && loX > 1) out += '<rect class="v-cut-shade" x="0" y="0" width="' + loX.toFixed(1) + '" height="' + sh + '"/>';
+      if (hiV < 0.995 && hiX < W - 1) out += '<rect class="v-cut-shade" x="' + hiX.toFixed(1) + '" y="0" width="' + (W - hiX).toFixed(1) + '" height="' + sh + '"/>';
+      if (Math.abs(tiltV - 0.5) > 0.02) {
+        var sl = (tiltV - 0.5) * 38;
+        out += '<line class="v-tilt" x1="0" y1="' + Math.max(12, Math.min(sh - 12, sh * 0.5 + sl)).toFixed(1) + '" x2="' + W + '" y2="' + Math.max(12, Math.min(sh - 12, sh * 0.5 - sl)).toFixed(1) + '"/>';
+      }
+      var bands = sp.bands || [];
+      if (sp.active && bands.length > 0) {
+        var nb = bands.length;
+        var bw = Math.max(1.5, W / nb - 0.8);
+        for (var bi = 0; bi < nb; bi++) {
+          var bh = (Math.max(0, Math.min(255, bands[bi])) / 255) * (sh - 26);
+          if (bh < 0.8) continue;
+          var bx2 = (bi / nb) * W + 0.4;
+          out += '<rect class="v-bar" x="' + bx2.toFixed(1) + '" y="' + (sh - 16 - bh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '"/>';
+        }
+      }
+      if (loV > 0.005 && loX > 1) out += '<line class="v-cut" x1="' + loX.toFixed(1) + '" y1="0" x2="' + loX.toFixed(1) + '" y2="' + sh + '"/>';
+      if (hiV < 0.995 && hiX < W - 1) out += '<line class="v-cut" x1="' + hiX.toFixed(1) + '" y1="0" x2="' + hiX.toFixed(1) + '" y2="' + sh + '"/>';
+    }
+    svg.innerHTML = out;
+  }
+
+  function drawEnv() {
+    var v = function (id) { return params[id] ? params[id].v : 0; };
+    var a = 12 + v('amp_attack') * 72, d = 14 + v('amp_decay') * 78, r = 14 + v('amp_release') * 82;
+    var s = v('amp_sustain'), hold = Math.max(24, 308 - a - d - r);
+    var y = function (l) { return 110 - l * 96; };
+    var x1 = a, x2 = x1 + d, x3 = x2 + hold, x4 = Math.min(314, x3 + r);
+    var ys = y(s);
+    var line = 'M4 110 L' + x1.toFixed(1) + ' 14 L' + x2.toFixed(1) + ' ' + ys.toFixed(1) + ' L' + x3.toFixed(1) + ' ' + ys.toFixed(1) + ' L' + x4.toFixed(1) + ' 110';
+    $('#env-path').setAttribute('d', line);
+    $('#env-fill').setAttribute('d', line + ' L4 110 Z');
+    var nodes = $('#env-nodes');
+    if (nodes) {
+      nodes.innerHTML =
+        '<rect class="env-node" x="' + (x1 - 3).toFixed(1) + '" y="11" width="6" height="6"/>' +
+        '<rect class="env-node" x="' + (x2 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>' +
+        '<rect class="env-node" x="' + (x3 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>';
+    }
+    var tot = $('#env-total');
+    if (tot && params.amp_attack && params.amp_decay && params.amp_release) {
+      tot.textContent = params.amp_attack.text + ' · ' + params.amp_release.text;
+    }
+  }
+
+  function drawScope(pts) {
+    var n = pts.length, d = '';
+    for (var i = 0; i < n; i++) {
+      var x = (i / (n - 1)) * 120, y = 16 - Math.max(-1, Math.min(1, pts[i])) * 13;
+      d += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+    $('#scope-path').setAttribute('d', d);
+  }
+
+  function updateFooter() {
+    var qLabels = ['ECO', 'NORMAL', 'HIGH'];
+    var q = qLabels[paramIdx('quality')] || 'NORMAL';
+    var srEl = $('#foot-sr');
+    if (srEl) srEl.textContent = '48.0 kHz · ' + q;
+    $$('.mix-cell').forEach(function (cell) {
+      var lvlId = cell.dataset.mixLevel;
+      var onId = cell.dataset.mixOn;
+      var lp = params[lvlId];
+      var isOn = !onId || !params[onId] || params[onId].v >= 0.5;
+      cell.classList.toggle('is-off', !isOn);
+      var valEl = $('[data-mix-val="' + lvlId + '"]', cell);
+      var fillEl = $('[data-mix-fill="' + lvlId + '"]', cell);
+      if (valEl && lp) valEl.textContent = isOn ? lp.text.replace(' dB', '') : 'OFF';
+      if (fillEl && lp) fillEl.style.width = (Math.max(0, Math.min(1, lp.v)) * 100).toFixed(1) + '%';
+    });
+  }
+
+  function initMixerFooter() {
+    $$('.mix-cell').forEach(function (cell) {
+      var id = cell.dataset.mixLevel;
+      var dragging = false, x0 = 0, v0 = 0;
+      cell.addEventListener('pointerdown', function (e) {
+        var p = params[id];
+        if (!p) return;
+        cell.setPointerCapture(e.pointerId);
+        dragging = true; x0 = e.clientX; v0 = p.v;
+        begin(id);
+      });
+      cell.addEventListener('pointermove', function (e) {
+        if (!dragging) return;
+        var nv = Math.max(0, Math.min(1, v0 + (e.clientX - x0) / (e.shiftKey ? 500 : 120)));
+        set(id, nv);
+        render(id);
+      });
+      var stop = function () { if (dragging) { dragging = false; end(id); } };
+      cell.addEventListener('pointerup', stop);
+      cell.addEventListener('pointercancel', stop);
+      cell.addEventListener('dblclick', function () {
+        var p = params[id];
+        if (p) { oneShot(id, p.def); render(id); }
+      });
+    });
+  }
+
+  // ---- host → page render ---------------------------------------------------------------------
+  var auxView = 'sub';
+
   function render(id) {
     var p = params[id];
+    if (!p) return;
     (controls[id] || []).forEach(function (el) {
       if (el.hasAttribute('data-knob')) {
         if (active !== id) el.dataset.value = p.v;
@@ -327,178 +688,60 @@
         var on = p.v >= 0.5;
         el.setAttribute('aria-pressed', String(on));
         el.textContent = on ? (el.dataset.onText || 'On') : (el.dataset.offText || 'Off');
+      } else if (el.hasAttribute('data-select')) {
+        var si = Math.round(p.v * p.steps);
+        if (el.selectedIndex !== si) el.selectedIndex = si;
       } else if (el.hasAttribute('data-seg')) {
         var i = Math.round(p.v * p.steps);
         var btns = $$('button', el);
         if (btns[i] && btns[i].getAttribute('aria-pressed') !== 'true') {
           btns.forEach(function (b, j) { b.setAttribute('aria-pressed', String(j === i)); });
-          var th = $('.seg-thumb', el);
-          if (th) { th.style.width = btns[i].offsetWidth + 'px'; th.style.transform = 'translateX(' + btns[i].offsetLeft + 'px)'; }
+          placeThumb(el);
         }
       }
     });
     $$('[data-on="' + id + '"]').forEach(function (panel) { panel.classList.toggle('off', p.v < 0.5); });
-    // Engine-specific controls: only the selected engine's block shows.
+    if (id === 'sub_on' || id === 'noise_on') {
+      var aux = $('#mod-aux');
+      if (aux) {
+        var key = auxView === 'sub' ? 'sub_on' : 'noise_on';
+        aux.classList.toggle('off', params[key] ? params[key].v < 0.5 : false);
+      }
+    }
     $$('[data-engine="' + id + '"]').forEach(function (block) {
       var show = Math.round(p.v * p.steps) === +block.dataset.when;
       if (block.hidden === !show) return;
       block.hidden = !show;
-      // Segmented thumbs measured while hidden have no width: place them again.
       if (show) $$('[data-seg]', block).forEach(placeThumb);
     });
-    // Granular & Spectral sample box: visible only when Source = Sample (0).
-    $$('[data-gr-source="' + id + '"], [data-sp-source="' + id + '"]').forEach(function (box) {
-      box.hidden = Math.round(p.v * p.steps) !== 0;
-    });
-    var grMatch = /^osc([123])_gr_(pos|spray)$/.exec(id);
-    if (grMatch) drawCloud(+grMatch[1] - 1);
-    var spMatch = /^osc([123])_sp_(lo_cut|hi_cut|tilt|freeze)$/.exec(id);
-    if (spMatch) drawSpectrum(+spMatch[1] - 1);
+    var oscM = /^osc([123])_/.exec(id);
+    if (oscM) {
+      var slot = +oscM[1] - 1;
+      updateSampleVis(slot);
+      drawOscViz(slot);
+    }
+    if (/^sub_/.test(id)) drawSub();
+    if (/^noise_/.test(id)) drawNoise();
     if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
+    if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
     markPreset();
   }
 
-  var grainSlots = [
-    { active: 0, cap: 96, pts: [] },
-    { active: 0, cap: 96, pts: [] },
-    { active: 0, cap: 96, pts: [] },
-  ];
-
-  var spectrumSlots = [
-    { active: false, bands: [] },
-    { active: false, bands: [] },
-    { active: false, bands: [] },
-  ];
-
-  function drawCloud(slot) {
-    var svg = $('.gr-cloud[data-slot="' + slot + '"]');
-    if (!svg) return;
-    var g = grainSlots[slot] || { active: 0, cap: 96, pts: [] };
-    var n = slot + 1;
-    var pos = params['osc' + n + '_gr_pos'] ? params['osc' + n + '_gr_pos'].v : 0.25;
-    var spray = params['osc' + n + '_gr_spray'] ? params['osc' + n + '_gr_spray'].v : 0.05;
-    var x0 = Math.max(0, pos - spray * 0.5) * 280;
-    var x1 = Math.min(1, pos + spray * 0.5) * 280;
-    var px = pos * 280;
-    var out = '<line class="gc-mid" x1="0" y1="14" x2="280" y2="14"/>';
-    if (x1 > x0 + 0.5) {
-      out += '<rect class="gc-spray" x="' + x0.toFixed(1) + '" y="0" width="' + (x1 - x0).toFixed(1) + '" height="28"/>';
-    }
-    out += '<line class="gc-pos" x1="' + px.toFixed(1) + '" y1="0" x2="' + px.toFixed(1) + '" y2="28"/>';
-    var pts = g.pts || [];
-    for (var i = 0; i < pts.length; i++) {
-      var pt = pts[i];
-      var cx = Math.max(2, Math.min(278, pt[0] * 280));
-      var cy = Math.max(3, Math.min(25, (0.5 - pt[1] * 0.42) * 28));
-      var a = Math.max(0, Math.min(1, pt[2]));
-      var r = 1.5 + a * 2.2;
-      var op = 0.25 + a * 0.75;
-      out += '<circle class="gc-dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r.toFixed(2) + '" fill-opacity="' + op.toFixed(2) + '"/>';
-    }
-    svg.innerHTML = out;
-    var cnt = $('.gr-count[data-slot="' + slot + '"]');
-    if (cnt) {
-      cnt.textContent = g.active + ' / ' + g.cap;
-      cnt.classList.toggle('is-cap', g.cap > 0 && g.active >= g.cap);
-    }
-  }
-
-  // Maps a FreqHz parameter's normalized value (20..20000 Hz, skew 0.25 -> norm^4) onto the
-  // 20 Hz..20 kHz log axis of the 64-band live spectrum display (0..280 px).
-  function cutNormToX(norm) {
-    var hz = 20 + 19980 * Math.pow(Math.max(0, Math.min(1, norm)), 4);
-    var u = Math.log(hz / 20) / Math.log(1000);
-    return Math.max(0, Math.min(280, u * 280));
-  }
-
-  function drawSpectrum(slot) {
-    var svg = $('.sp-viz[data-slot="' + slot + '"]');
-    if (!svg) return;
-    var n = slot + 1;
-    var s = spectrumSlots[slot] || { active: false, bands: [] };
-    var loV = params['osc' + n + '_sp_lo_cut'] ? params['osc' + n + '_sp_lo_cut'].v : 0;
-    var hiV = params['osc' + n + '_sp_hi_cut'] ? params['osc' + n + '_sp_hi_cut'].v : 1;
-    var tiltV = params['osc' + n + '_sp_tilt'] ? params['osc' + n + '_sp_tilt'].v : 0.5;
-    var frozen = !!(params['osc' + n + '_sp_freeze'] && params['osc' + n + '_sp_freeze'].v >= 0.5);
-    var wrap = svg.parentElement;
-    if (wrap) wrap.classList.toggle('is-frozen', frozen);
-
-    // Subtle log frequency grid at 100 Hz, 1 kHz, 10 kHz.
-    var out = '<line class="sp-grid" x1="65.2" y1="0" x2="65.2" y2="22"/>' +
-              '<line class="sp-grid" x1="158.6" y1="0" x2="158.6" y2="22"/>' +
-              '<line class="sp-grid" x1="251.9" y1="0" x2="251.9" y2="22"/>';
-
-    var loX = cutNormToX(loV);
-    var hiX = cutNormToX(hiV);
-    if (loV > 0.005 && loX > 1) {
-      out += '<rect class="sp-shade" x="0" y="0" width="' + loX.toFixed(1) + '" height="22"/>';
-    }
-    if (hiV < 0.995 && hiX < 279) {
-      out += '<rect class="sp-shade" x="' + hiX.toFixed(1) + '" y="0" width="' + (280 - hiX).toFixed(1) + '" height="22"/>';
-    }
-    if (Math.abs(tiltV - 0.5) > 0.02) {
-      var slope = (tiltV - 0.5) * 14;
-      var yL = Math.max(2, Math.min(20, 11 + slope));
-      var yR = Math.max(2, Math.min(20, 11 - slope));
-      out += '<line class="sp-tilt" x1="0" y1="' + yL.toFixed(1) + '" x2="280" y2="' + yR.toFixed(1) + '"/>';
-    }
-
-    var bands = s.bands || [];
-    if (s.active && bands.length > 1) {
-      var nb = bands.length;
-      var line = '';
-      for (var i = 0; i < nb; i++) {
-        var x = (i / (nb - 1)) * 280;
-        var y = 21 - (Math.max(0, Math.min(255, bands[i])) / 255) * 19;
-        line += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
-      }
-      out += '<path class="sp-area" d="' + line + ' L280 22 L0 22 Z"/>';
-      out += '<path class="sp-line" d="' + line + '"/>';
-    }
-    if (loV > 0.005 && loX > 1) {
-      out += '<line class="sp-cut" x1="' + loX.toFixed(1) + '" y1="0" x2="' + loX.toFixed(1) + '" y2="22"/>';
-    }
-    if (hiV < 0.995 && hiX < 279) {
-      out += '<line class="sp-cut" x1="' + hiX.toFixed(1) + '" y1="0" x2="' + hiX.toFixed(1) + '" y2="22"/>';
-    }
-    svg.innerHTML = out;
-  }
-
-  function drawEnv() {
-    var v = function (id) { return params[id] ? params[id].v : 0; };
-    // Normalized times are already skewed (perceptual), so they map straight to widths.
-    var a = 8 + v('amp_attack') * 72, d = 8 + v('amp_decay') * 72, r = 8 + v('amp_release') * 72;
-    var s = v('amp_sustain'), hold = 320 - a - d - r, y = function (l) { return (70 - l * 64).toFixed(1); };
-    var x1 = a, x2 = x1 + d, x3 = x2 + Math.max(hold, 20), x4 = Math.min(320, x3 + r);
-    $('#env-path').setAttribute('d', 'M0 70 L' + x1.toFixed(1) + ' 6 L' + x2.toFixed(1) + ' ' + y(s) + ' L' + x3.toFixed(1) + ' ' + y(s) + ' L' + x4.toFixed(1) + ' 70');
-  }
-
-  function drawScope(pts) {
-    var n = pts.length, d = '';
-    for (var i = 0; i < n; i++) {
-      var x = (i / (n - 1)) * 120, y = 16 - Math.max(-1, Math.min(1, pts[i])) * 14;
-      d += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
-    }
-    $('#scope-path').setAttribute('d', d);
-  }
-
   function setTheme(name, tell) {
-    // Bone is the default (older projects' "monolith" too); the other themes are kept.
     name = ['obsidian', 'dark', 'vellum'].indexOf(name) >= 0 ? name : 'bone';
     document.documentElement.dataset.theme = name;
     var seg = $('#theme-seg');
     $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeName === name)); });
+    requestAnimationFrame(function () { $$('[data-seg]').forEach(placeThumb); });
     if (tell) send({ t: 'theme', name: name });
   }
 
-  // Settings → Size: the host resizes the window and zooms the page; the layout stays 1100 × 700.
   function setZoom(z) {
     $$('#zoom-seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.zoom - z) < 1e-3)); });
-    var seg = $('#zoom-seg'), on = $('#zoom-seg button[aria-pressed="true"]'), th = $('.seg-thumb', seg);
-    if (on && th) { th.style.width = on.offsetWidth + 'px'; th.style.transform = 'translateX(' + on.offsetLeft + 'px)'; }
+    placeThumb($('#zoom-seg'));
   }
 
-  // ---- presets -------------------------------------------------------------------------------
+  // ---- presets --------------------------------------------------------------------------------
   var preset = { key: 'init', name: 'Init', list: [], values: {} };
   function presetModified() {
     for (var id in preset.values) {
@@ -552,7 +795,6 @@
     }
   }
 
-  // Save: a small box with the name; the host writes Documents/schachtel/Presets/<name>.schachtel.
   var saveOverwrite = false;
   function openSave() {
     closeMenu();
@@ -587,9 +829,7 @@
     $('#preset-name').setAttribute('aria-expanded', 'false');
   }
 
-  // ---- A/B compare ---------------------------------------------------------------------------
-  // Two full sets of values; switching stores the current one in its slot and applies the other
-  // (the first switch copies A to B). The host keeps the slots while the plugin instance lives.
+  // ---- A/B compare ----------------------------------------------------------------------------
   var ab = { active: 'A', slots: { A: null, B: null } };
   function snapshot() {
     var o = {};
@@ -623,11 +863,15 @@
       (controls[p.id] = controls[p.id] || []).push(el);
       if (el.hasAttribute('data-knob')) { el.dataset.value = p.v; el.dataset.display = p.text; Schachtel.knob(el); bindKnob(el, p); }
       else if (el.classList.contains('tog')) bindToggle(el, p);
+      else if (el.hasAttribute('data-select')) bindSelect(el, p);
       else if (el.hasAttribute('data-seg')) bindSeg(el, p);
     });
     Object.keys(params).forEach(render);
+    drawSub();
+    drawNoise();
     drawEnv();
-    for (var s = 0; s < 3; s++) { drawCloud(s); drawSpectrum(s); }
+    for (var s = 0; s < 3; s++) { updateSampleVis(s); drawOscViz(s); }
+    updateFooter();
   }
 
   window.schachtel = {
@@ -661,10 +905,9 @@
           break;
         case 'samples': samples(m.list || []); break;
         case 'dropped':
-          // Files arrived; assign the first to the osc under the pointer, if any.
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
           if (dropSlot !== null) send({ t: 'sample', slot: dropSlot });
-          else $('#status').textContent = 'Drop the file on an oscillator\'s sample box';
+          else $('#status').textContent = 'Drop the file on an oscillator\'s display';
           dropSlot = null;
           break;
         case 'sample-error': $('#status').textContent = m.text; break;
@@ -672,14 +915,20 @@
         case 'grains':
           if (m.slots) {
             for (var gi = 0; gi < 3; gi++) {
-              if (m.slots[gi]) { grainSlots[gi] = m.slots[gi]; drawCloud(gi); }
+              if (m.slots[gi]) {
+                grainSlots[gi] = m.slots[gi];
+                if (paramIdx('osc' + (gi + 1) + '_type') === 2) drawOscViz(gi);
+              }
             }
           }
           break;
         case 'spectrum':
           if (m.slots) {
             for (var si = 0; si < 3; si++) {
-              if (m.slots[si]) { spectrumSlots[si] = m.slots[si]; drawSpectrum(si); }
+              if (m.slots[si]) {
+                spectrumSlots[si] = m.slots[si];
+                if (paramIdx('osc' + (si + 1) + '_type') === 3) drawOscViz(si);
+              }
             }
           }
           break;
@@ -692,18 +941,57 @@
         }
       }
     },
-    // For tests and the mock: current state of one parameter.
     param: function (id) { return params[id]; },
   };
 
-  // ---- page chrome ----------------------------------------------------------------------------
+  // ---- page chrome & studio controls ----------------------------------------------------------
   function initChrome() {
     Schachtel.init(document.querySelector('.top'));
     Schachtel.init(document.querySelector('#settings'));
     $('#tabs').addEventListener('change', function (e) {
       var page = e.detail.button.dataset.page;
-      $$('.page').forEach(function (s) { s.hidden = s.dataset.page !== page; });
+      $$('.page').forEach(function (s) {
+        s.hidden = s.dataset.page !== page;
+        if (!s.hidden) $$('[data-seg]', s).forEach(placeThumb);
+      });
     });
+
+    // Col 1 Sub / Noise switcher.
+    function setAuxView(view) {
+      auxView = view;
+      var isSub = view === 'sub';
+      $('#aux-btn-sub').classList.toggle('is-active', isSub);
+      $('#aux-btn-sub').setAttribute('aria-pressed', String(isSub));
+      $('#aux-btn-noise').classList.toggle('is-active', !isSub);
+      $('#aux-btn-noise').setAttribute('aria-pressed', String(!isSub));
+      $('#aux-pane-sub').hidden = !isSub;
+      $('#aux-pane-noise').hidden = isSub;
+      $('#aux-on-sub').hidden = !isSub;
+      $('#aux-on-noise').hidden = isSub;
+      var aux = $('#mod-aux');
+      aux.style.setProperty('--sg-accent', isSub ? 'var(--sub)' : 'var(--ink-2)');
+      var onKey = isSub ? 'sub_on' : 'noise_on';
+      aux.classList.toggle('off', params[onKey] ? params[onKey].v < 0.5 : false);
+      if (isSub) { $$('[data-seg]', $('#aux-pane-sub')).forEach(placeThumb); drawSub(); }
+      else drawNoise();
+    }
+    $('#aux-btn-sub').addEventListener('click', function () { setAuxView('sub'); });
+    $('#aux-btn-noise').addEventListener('click', function () { setAuxView('noise'); });
+
+    // Per-Osc MAIN / MORE knob deck toggle.
+    $$('[data-more]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var slot = btn.dataset.more;
+        var open = btn.getAttribute('aria-pressed') !== 'true';
+        btn.setAttribute('aria-pressed', String(open));
+        btn.textContent = open ? 'MAIN' : 'MORE';
+        $('[data-deck-main="' + slot + '"]').hidden = open;
+        var more = $('[data-deck-more="' + slot + '"]');
+        more.hidden = !open;
+        if (open) $$('[data-seg]', more).forEach(placeThumb);
+      });
+    });
+
     var btn = $('#settings-btn'), box = $('#settings');
     btn.addEventListener('click', function () {
       box.hidden = !box.hidden;
@@ -747,12 +1035,12 @@
     });
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
-    // Hosts swallow some keys; keep Space/arrows inside the editor from scrolling anything.
     window.addEventListener('keydown', function (e) { if (e.key === ' ' && e.target === document.body) e.preventDefault(); });
   }
 
   initChrome();
   initSamples();
+  initMixerFooter();
   setTheme('bone', false);
   send({ t: 'hello' });
 })();

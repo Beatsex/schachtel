@@ -62,13 +62,13 @@ try {
       const after = await page.evaluate(() => window.schachtel.param('osc2_detune').v);
       check(Math.abs(after - before - 0.01) < 1e-6, 'arrow key steps 1 %');
 
-      // Toggle and segmented control.
+      // Toggle and dropdown control.
       await page.click('.tog[data-param="osc2_on"]');
       check(await page.evaluate(() => window.schachtel.param('osc2_on').v === 1), 'toggle turns Osc 2 on');
       check(!(await page.locator('[data-on="osc2_on"]').getAttribute('class')).includes('off'), 'Osc 2 panel no longer dimmed');
-      await page.click('[data-param="sub_shape"] button:nth-child(3)');
+      await page.selectOption('select[data-param="sub_shape"]', '2');
       const shape = await page.evaluate(() => window.schachtel.param('sub_shape'));
-      check(Math.round(shape.v * shape.steps) === 2, `segmented picks ${shape.labels[2]}`);
+      check(Math.round(shape.v * shape.steps) === 2, `select picks ${shape.labels[2]}`);
 
       // Typed value.
       await page.dblclick('[data-param="osc1_level"] .val');
@@ -142,13 +142,12 @@ try {
       await page.click('#ab button[data-slot="A"]');
       await page.waitForTimeout(100);
 
-      // Engine type: Sampler shows the sampler block; a WAV dropped on its box loads into that slot.
-      await page.click('[data-param="osc2_type"] button:nth-child(2)');
+      // Engine type: Sampler shows the sampler controls & display drop bar; a WAV dropped loads into that slot.
+      await page.selectOption('select[data-param="osc2_type"]', '1');
       await page.waitForTimeout(100);
-      const smpBlock = page.locator('[data-engine="osc2_type"][data-when="1"]');
-      const smpBox = smpBlock.locator('.sample[data-slot="1"]');
-      check(await smpBlock.isVisible() && !(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible()), 'Sampler type shows the sampler controls');
-      check(await page.locator('[data-param="osc2_loop"] .seg-thumb').evaluate((t) => t.offsetWidth > 0), 'loop selector laid out after showing');
+      const smpBlock = page.locator('[data-deck-main="1"] [data-engine="osc2_type"][data-when="1"]');
+      const smpBox = page.locator('.sample[data-sample-vis="1"]');
+      check(await smpBlock.isVisible() && await smpBox.isVisible(), 'Sampler type shows the sampler controls and drop bar');
       await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'kick.wav'; });
       await smpBox.locator('.sample-name').dispatchEvent('dragover');
       await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
@@ -192,44 +191,43 @@ try {
       check((await smpBox.locator('.sample-name').textContent()).startsWith('Drop'), 'the sample can be removed');
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-sampler.png') });
 
-      // Engine type: Granular shows source/window, grain cloud + count, 2x4 knobs; Sample source reveals sample box.
-      await page.click('[data-param="osc2_type"] button:nth-child(3)');
+      // Engine type: Granular shows live grain display + 2x3 main knobs; MORE reveals Source/Window.
+      await page.selectOption('select[data-param="osc2_type"]', '2');
       await page.waitForTimeout(200);
-      const grBlock = page.locator('[data-engine="osc2_type"][data-when="2"]');
-      const grBox = grBlock.locator('.sample[data-slot="1"]');
-      check(await grBlock.isVisible() && !(await grBox.isVisible()), 'Granular defaults to Wavetable source (sample box hidden)');
-      check((await grBlock.locator('.gr-cloud .gc-dot').count()) > 0, 'live grain cloud renders active dots');
-      check((await grBlock.locator('.gr-count').textContent()).includes('/ 96'), 'grain count readout shows active / cap');
-      await grBlock.locator('[data-param="osc2_gr_src"] button:nth-child(1)').click();
+      check(!(await smpBox.isVisible()), 'Granular defaults to Wavetable source (sample bar hidden)');
+      check((await page.locator('.osc-viz[data-slot="1"] .v-dot').count()) > 0, 'live granular display renders active dots');
+      await page.click('[data-more="1"]');
+      await page.locator('[data-deck-more="1"] [data-param="osc2_gr_src"] button:nth-child(1)').click();
       await page.waitForTimeout(100);
-      check(await grBox.isVisible(), 'switching Granular Source to Sample shows the shared sample box');
+      check(await smpBox.isVisible(), 'switching Granular Source to Sample shows the shared sample bar');
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-granular.png') });
-      await grBlock.locator('[data-param="osc2_gr_src"] button:nth-child(2)').click();
+      await page.locator('[data-deck-more="1"] [data-param="osc2_gr_src"] button:nth-child(2)').click();
+      await page.click('[data-more="1"]');
       await page.waitForTimeout(100);
-      check(!(await grBox.isVisible()), 'switching Granular Source back to Wavetable hides the sample box');
+      check(!(await smpBox.isVisible()), 'switching Granular Source back to Wavetable hides the sample bar');
 
-      // Engine type: Spectral shows source/freeze, 64-band live spectrum, 2x4 knobs; Sample source reveals sample box.
-      await page.click('[data-param="osc2_type"] button:nth-child(4)');
+      // Engine type: Spectral shows 64-band bar spectrum + Freeze toggle; MORE reveals Source/Lo/Hi Cut.
+      await page.selectOption('select[data-param="osc2_type"]', '3');
       await page.waitForTimeout(200);
-      const spBlock = page.locator('[data-engine="osc2_type"][data-when="3"]');
-      const spBox = spBlock.locator('.sample[data-slot="1"]');
-      check(await spBlock.isVisible() && !(await spBox.isVisible()), 'Spectral defaults to Wavetable source (sample box hidden)');
-      check((await spBlock.locator('.sp-viz .sp-line').count()) === 1, 'live 64-band spectrum curve renders');
-      await spBlock.locator('.sp-freeze').click();
+      check(!(await smpBox.isVisible()), 'Spectral defaults to Wavetable source (sample bar hidden)');
+      check((await page.locator('.osc-viz[data-slot="1"] .v-bar').count()) > 10, 'live 64-band spectrum bars render');
+      await page.locator('[data-deck-main="1"] .sp-freeze').click();
       await page.waitForTimeout(100);
-      check(await spBlock.locator('.sp-viz-wrap').evaluate((el) => el.classList.contains('is-frozen')), 'Freeze highlights spectrum frame');
-      await spBlock.locator('[data-param="osc2_sp_src"] button:nth-child(1)').click();
+      check(await page.locator('.mod-osc[data-osc="1"] .mod-viz').evaluate((el) => el.classList.contains('is-frozen')), 'Freeze highlights spectrum frame');
+      await page.click('[data-more="1"]');
+      await page.locator('[data-deck-more="1"] [data-param="osc2_sp_src"] button:nth-child(1)').click();
       await page.waitForTimeout(100);
-      check(await spBox.isVisible(), 'switching Spectral Source to Sample shows the shared sample box');
+      check(await smpBox.isVisible(), 'switching Spectral Source to Sample shows the shared sample bar');
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-spectral.png') });
-      await spBlock.locator('[data-param="osc2_sp_src"] button:nth-child(2)').click();
-      await spBlock.locator('.sp-freeze').click();
+      await page.locator('[data-deck-more="1"] [data-param="osc2_sp_src"] button:nth-child(2)').click();
+      await page.click('[data-more="1"]');
+      await page.locator('[data-deck-main="1"] .sp-freeze').click();
       await page.waitForTimeout(100);
-      check(!(await spBox.isVisible()), 'switching Spectral Source back to Wavetable hides the sample box');
+      check(!(await smpBox.isVisible()), 'switching Spectral Source back to Wavetable hides the sample bar');
 
-      await page.click('[data-param="osc2_type"] button:nth-child(1)');
+      await page.selectOption('select[data-param="osc2_type"]', '0');
       await page.waitForTimeout(100);
-      check(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows the wavetable controls again');
+      check(await page.locator('[data-deck-main="1"] [data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows wavetable controls again');
 
       // Host → page: automation moves the knob.
       await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'gain', v: 0.25, text: '-12.0 dB' }));

@@ -1,6 +1,5 @@
 <div class="sg-stage app" id="app">
-  <span class="sg-blob is-graphite blob-a" aria-hidden="true"></span>
-  <span class="sg-blob is-concrete blob-b" aria-hidden="true"></span>
+  <div class="blobs" aria-hidden="true"><span class="sg-blob is-graphite blob-a"></span><span class="sg-blob is-concrete blob-b"></span></div>
 
   <header class="top">
     <span class="wordmark">schachtel</span>
@@ -11,7 +10,7 @@
       <button aria-pressed="true" data-slot="A">A</button><button aria-pressed="false" data-slot="B">B</button>
     </div>
     <div class="sg-seg is-flat tabs" id="tabs" data-seg role="tablist" aria-label="Editor pages">
-      <button aria-pressed="true" data-page="osc">Oscillators</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="global">Global</button>
+      <button aria-pressed="true" data-page="osc">Osc</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="global">Global</button>
     </div>
     <span class="grow"></span>
     <span class="meter" id="m-voices" title="Sounding voices of 16">VOICES <b>0</b> / 16</span>
@@ -42,7 +41,7 @@
     <div class="zones-head">
       <span class="title" id="zones-title">Osc 1 · Zones</span>
       <span class="grow"></span>
-      <span class="body zones-hint">Drop WAVs or a folder on the osc box to map · click a cell to edit</span>
+      <span class="body zones-hint">Drop WAVs or a folder on the osc display to map · click a cell to edit</span>
       <button class="ib" id="zones-close" aria-label="Close zones" title="Close">×</button>
     </div>
     <svg class="zone-map" id="zone-map" viewBox="0 0 640 84" preserveAspectRatio="none" role="img" aria-label="Key and velocity zone map"></svg>
@@ -59,295 +58,546 @@
   </div>
 
   <main>
-    <!-- OSCILLATORS -->
-    <section class="page" data-page="osc">
-      <div class="row3">
-        <section class="panel" style="--sg-accent: var(--osc-1)" data-on="osc1_on" aria-label="Oscillator 1">
-          <h3>Osc 1<span class="grow"></span><button class="tog" data-param="osc1_on">On</button></h3>
-          <div class="knobs">
-            <div data-knob tabindex="0" data-param="osc1_level" data-label="Level"></div>
-            <div data-knob tabindex="0" data-param="osc1_pan" data-label="Pan"></div>
-            <div data-knob tabindex="0" data-param="osc1_oct" data-label="Octave"></div>
-            <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
-            <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+    <!-- MAIN STUDIO PAGE (OSC RACK + MODULATION BAY) -->
+    <section class="page page-studio" data-page="osc">
+      <div class="rack">
+        <!-- COL 1: SUB / NOISE -->
+        <section class="mod mod-aux" id="mod-aux" style="--sg-accent: var(--sub)" data-on="sub_on" aria-label="Sub and Noise">
+          <div class="mod-h">
+            <button class="aux-tab is-active" id="aux-btn-sub" aria-pressed="true" title="Sub oscillator"><span class="sq" style="background: var(--sub)"></span>SUB</button>
+            <button class="aux-tab" id="aux-btn-noise" aria-pressed="false" title="Noise generator"><span class="sq" style="background: var(--ink-2)"></span>NSE</button>
+            <button class="tog mod-on" id="aux-on-sub" data-param="sub_on">On</button>
+            <button class="tog mod-on" id="aux-on-noise" data-param="noise_on" hidden>On</button>
           </div>
-          <div class="engine-row"><div class="sg-seg is-flat" data-seg data-param="osc1_type" aria-label="Osc 1 engine"></div></div>
-          <div data-engine="osc1_type" data-when="0">
-            <div class="knobs">
-              <div data-knob tabindex="0" data-param="osc1_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc1_unison" data-label="Unison"></div>
-              <div data-knob tabindex="0" data-param="osc1_detune" data-label="Detune"></div>
-              <div data-knob tabindex="0" data-param="osc1_width" data-label="Width"></div>
+          <!-- SUB VIEW -->
+          <div class="aux-pane" id="aux-pane-sub">
+            <div class="mod-viz">
+              <svg class="viz-svg" id="sub-viz" viewBox="0 0 116 112" preserveAspectRatio="none" role="img" aria-label="Sub waveform"></svg>
+              <span class="viz-tl" id="sub-lbl-shape">SINE</span>
+              <span class="viz-bl" id="sub-lbl-oct">-1 OCT</span>
             </div>
-          </div>
-          <div data-engine="osc1_type" data-when="1" hidden>
-            <div class="sample" data-slot="0">
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 1's sample" hidden>×</button>
-            </div>
-            <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc1_loop" aria-label="Osc 1 loop"></div></div>
-            <div class="knobs">
-              <div data-knob tabindex="0" data-param="osc1_root" data-label="Root"></div>
-              <div data-knob tabindex="0" data-param="osc1_start" data-label="Start"></div>
-              <div data-knob tabindex="0" data-param="osc1_loop_start" data-label="Loop In"></div>
-              <div data-knob tabindex="0" data-param="osc1_loop_end" data-label="Loop Out"></div>
-              <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
+            <div class="mod-deck aux-deck">
+              <div class="deck-bar">
+                <select class="eng-sel aux-sel" data-select data-param="sub_shape" aria-label="Sub shape"></select>
+              </div>
+              <div class="knobs2">
+                <div data-knob tabindex="0" data-param="sub_level" data-label="Level"></div>
+                <div data-knob tabindex="0" data-param="sub_pan" data-label="Pan"></div>
+              </div>
+              <div class="aux-row">
+                <div class="sg-seg is-flat" data-seg data-param="sub_oct" aria-label="Sub octave"></div>
+              </div>
             </div>
           </div>
-          <div data-engine="osc1_type" data-when="2" hidden>
-            <div class="gr-bar">
-              <div class="sg-seg is-flat" data-seg data-param="osc1_gr_src" aria-label="Osc 1 granular source"></div>
-              <div class="sg-seg is-flat" data-seg data-param="osc1_gr_win" aria-label="Osc 1 grain window"></div>
+          <!-- NOISE VIEW -->
+          <div class="aux-pane" id="aux-pane-noise" hidden>
+            <div class="mod-viz">
+              <svg class="viz-svg" id="noise-viz" viewBox="0 0 116 112" preserveAspectRatio="none" role="img" aria-label="Noise color"></svg>
+              <span class="viz-tl" id="noise-lbl-color">WHITE</span>
+              <span class="viz-bl" id="noise-lbl-st">STEREO</span>
             </div>
-            <div class="sample" data-slot="0" data-gr-source="osc1_gr_src" hidden>
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 1's sample" hidden>×</button>
-            </div>
-            <div class="gr-cloud-wrap">
-              <svg class="gr-cloud" data-slot="0" viewBox="0 0 280 28" preserveAspectRatio="none" role="img" aria-label="Osc 1 grain cloud"></svg>
-              <span class="gr-count" data-slot="0" title="Active grains / pool cap">0 / 96</span>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc1_gr_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc1_gr_spray" data-label="Spray"></div>
-              <div data-knob tabindex="0" data-param="osc1_gr_size" data-label="Size"></div>
-              <div data-knob tabindex="0" data-param="osc1_gr_density" data-label="Density"></div>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc1_gr_scan" data-label="Scan"></div>
-              <div data-knob tabindex="0" data-param="osc1_gr_pitch_spread" data-label="Pitch Spr"></div>
-              <div data-knob tabindex="0" data-param="osc1_gr_pan_spread" data-label="Pan Spr"></div>
-              <div data-knob tabindex="0" data-param="osc1_gr_reverse" data-label="Reverse"></div>
-            </div>
-          </div>
-          <div data-engine="osc1_type" data-when="3" hidden>
-            <div class="sp-bar">
-              <div class="sg-seg is-flat" data-seg data-param="osc1_sp_src" aria-label="Osc 1 spectral source"></div>
-              <button class="tog sp-freeze" data-param="osc1_sp_freeze" data-on-text="Freeze" data-off-text="Freeze">Freeze</button>
-            </div>
-            <div class="sample" data-slot="0" data-sp-source="osc1_sp_src" hidden>
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 1's sample" hidden>×</button>
-            </div>
-            <div class="sp-viz-wrap">
-              <svg class="sp-viz" data-slot="0" viewBox="0 0 280 22" preserveAspectRatio="none" role="img" aria-label="Osc 1 live spectrum"></svg>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc1_sp_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc1_sp_speed" data-label="Speed"></div>
-              <div data-knob tabindex="0" data-param="osc1_sp_blur" data-label="Blur"></div>
-              <div data-knob tabindex="0" data-param="osc1_sp_shift" data-label="Bin Shift"></div>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc1_sp_tilt" data-label="Tilt"></div>
-              <div data-knob tabindex="0" data-param="osc1_sp_lo_cut" data-label="Lo Cut"></div>
-              <div data-knob tabindex="0" data-param="osc1_sp_hi_cut" data-label="Hi Cut"></div>
-              <div data-knob tabindex="0" data-param="osc1_sp_phase" data-label="Phase"></div>
+            <div class="mod-deck aux-deck">
+              <div class="deck-bar">
+                <select class="eng-sel aux-sel" data-select data-param="noise_color" aria-label="Noise color"></select>
+                <button class="tog mini-tog" data-param="noise_stereo" data-on-text="ST" data-off-text="MN" title="Noise stereo">ST</button>
+              </div>
+              <div class="knobs2">
+                <div data-knob tabindex="0" data-param="noise_level" data-label="Level"></div>
+                <div data-knob tabindex="0" data-param="noise_pan" data-label="Pan"></div>
+              </div>
+              <div class="knobs1">
+                <div data-knob tabindex="0" data-param="noise_tone" data-label="Tone"></div>
+              </div>
             </div>
           </div>
         </section>
-        <section class="panel" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Oscillator 2">
-          <h3>Osc 2<span class="grow"></span><button class="tog" data-param="osc2_on">On</button></h3>
-          <div class="knobs">
-            <div data-knob tabindex="0" data-param="osc2_level" data-label="Level"></div>
-            <div data-knob tabindex="0" data-param="osc2_pan" data-label="Pan"></div>
-            <div data-knob tabindex="0" data-param="osc2_oct" data-label="Octave"></div>
-            <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
-            <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+
+        <!-- COL 2: OSC 1 -->
+        <section class="mod mod-osc" data-osc="0" style="--sg-accent: var(--osc-1)" data-on="osc1_on" aria-label="Oscillator 1">
+          <div class="mod-h">
+            <span class="mod-title"><span class="sq"></span>OSC 1</span>
+            <select class="eng-sel" data-select data-param="osc1_type" aria-label="Osc 1 engine"></select>
+            <button class="tog mod-on" data-param="osc1_on">On</button>
           </div>
-          <div class="engine-row"><div class="sg-seg is-flat" data-seg data-param="osc2_type" aria-label="Osc 2 engine"></div></div>
-          <div data-engine="osc2_type" data-when="0">
-            <div class="knobs">
-              <div data-knob tabindex="0" data-param="osc2_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc2_unison" data-label="Unison"></div>
-              <div data-knob tabindex="0" data-param="osc2_detune" data-label="Detune"></div>
-              <div data-knob tabindex="0" data-param="osc2_width" data-label="Width"></div>
-            </div>
-          </div>
-          <div data-engine="osc2_type" data-when="1" hidden>
-            <div class="sample" data-slot="1">
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 2's sample" hidden>×</button>
-            </div>
-            <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc2_loop" aria-label="Osc 2 loop"></div></div>
-            <div class="knobs">
-              <div data-knob tabindex="0" data-param="osc2_root" data-label="Root"></div>
-              <div data-knob tabindex="0" data-param="osc2_start" data-label="Start"></div>
-              <div data-knob tabindex="0" data-param="osc2_loop_start" data-label="Loop In"></div>
-              <div data-knob tabindex="0" data-param="osc2_loop_end" data-label="Loop Out"></div>
-              <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
+          <div class="mod-viz" data-drop-slot="0">
+            <svg class="viz-svg osc-viz" data-slot="0" viewBox="0 0 200 112" preserveAspectRatio="none" role="img" aria-label="Osc 1 display"></svg>
+            <span class="viz-tl" data-vtl="0">POS 0 %</span>
+            <span class="viz-tr" data-vtr="0"></span>
+            <span class="viz-bl" data-vbl="0">BASIC SHAPES</span>
+            <span class="viz-br" data-vbr="0">UNI 1</span>
+            <div class="sample viz-sample" data-slot="0" data-sample-vis="0" hidden>
+              <span class="sample-name">Drop WAVs or folder</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-clear" title="Remove sample" aria-label="Remove Osc 1's sample" hidden>×</button>
             </div>
           </div>
-          <div data-engine="osc2_type" data-when="2" hidden>
-            <div class="gr-bar">
-              <div class="sg-seg is-flat" data-seg data-param="osc2_gr_src" aria-label="Osc 2 granular source"></div>
-              <div class="sg-seg is-flat" data-seg data-param="osc2_gr_win" aria-label="Osc 2 grain window"></div>
+          <div class="mod-deck" data-deck="0">
+            <div class="deck-bar">
+              <span class="deck-tag" data-deck-tag="0">WAVETABLE</span>
+              <button class="more-btn" data-more="0" aria-pressed="false" title="Show secondary parameters">MORE</button>
             </div>
-            <div class="sample" data-slot="1" data-gr-source="osc2_gr_src" hidden>
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 2's sample" hidden>×</button>
+            <!-- MAIN PAGE (2x3) -->
+            <div class="deck-main" data-deck-main="0">
+              <div class="knobs3">
+                <div data-knob tabindex="0" data-param="osc1_level" data-label="Level"></div>
+                <div data-knob tabindex="0" data-param="osc1_pan" data-label="Pan"></div>
+                <div class="eng-cells" data-engine="osc1_type" data-when="0">
+                  <div data-knob tabindex="0" data-param="osc1_pos" data-label="Pos"></div>
+                  <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+                  <div data-knob tabindex="0" data-param="osc1_detune" data-label="Detune"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc1_type" data-when="1" hidden>
+                  <div data-knob tabindex="0" data-param="osc1_root" data-label="Root"></div>
+                  <div data-knob tabindex="0" data-param="osc1_start" data-label="Start"></div>
+                  <div data-knob tabindex="0" data-param="osc1_loop_start" data-label="Loop In"></div>
+                  <div data-knob tabindex="0" data-param="osc1_loop_end" data-label="Loop Out"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc1_type" data-when="2" hidden>
+                  <div data-knob tabindex="0" data-param="osc1_gr_size" data-label="Grain"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_density" data-label="Density"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_spray" data-label="Spray"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_pos" data-label="Pos"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc1_type" data-when="3" hidden>
+                  <div data-knob tabindex="0" data-param="osc1_sp_blur" data-label="Blur"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_shift" data-label="Shift"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_tilt" data-label="Tilt"></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc1_sp_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                </div>
+              </div>
             </div>
-            <div class="gr-cloud-wrap">
-              <svg class="gr-cloud" data-slot="1" viewBox="0 0 280 28" preserveAspectRatio="none" role="img" aria-label="Osc 2 grain cloud"></svg>
-              <span class="gr-count" data-slot="1" title="Active grains / pool cap">0 / 96</span>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc2_gr_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc2_gr_spray" data-label="Spray"></div>
-              <div data-knob tabindex="0" data-param="osc2_gr_size" data-label="Size"></div>
-              <div data-knob tabindex="0" data-param="osc2_gr_density" data-label="Density"></div>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc2_gr_scan" data-label="Scan"></div>
-              <div data-knob tabindex="0" data-param="osc2_gr_pitch_spread" data-label="Pitch Spr"></div>
-              <div data-knob tabindex="0" data-param="osc2_gr_pan_spread" data-label="Pan Spr"></div>
-              <div data-knob tabindex="0" data-param="osc2_gr_reverse" data-label="Reverse"></div>
-            </div>
-          </div>
-          <div data-engine="osc2_type" data-when="3" hidden>
-            <div class="sp-bar">
-              <div class="sg-seg is-flat" data-seg data-param="osc2_sp_src" aria-label="Osc 2 spectral source"></div>
-              <button class="tog sp-freeze" data-param="osc2_sp_freeze" data-on-text="Freeze" data-off-text="Freeze">Freeze</button>
-            </div>
-            <div class="sample" data-slot="1" data-sp-source="osc2_sp_src" hidden>
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 2's sample" hidden>×</button>
-            </div>
-            <div class="sp-viz-wrap">
-              <svg class="sp-viz" data-slot="1" viewBox="0 0 280 22" preserveAspectRatio="none" role="img" aria-label="Osc 2 live spectrum"></svg>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc2_sp_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc2_sp_speed" data-label="Speed"></div>
-              <div data-knob tabindex="0" data-param="osc2_sp_blur" data-label="Blur"></div>
-              <div data-knob tabindex="0" data-param="osc2_sp_shift" data-label="Bin Shift"></div>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc2_sp_tilt" data-label="Tilt"></div>
-              <div data-knob tabindex="0" data-param="osc2_sp_lo_cut" data-label="Lo Cut"></div>
-              <div data-knob tabindex="0" data-param="osc2_sp_hi_cut" data-label="Hi Cut"></div>
-              <div data-knob tabindex="0" data-param="osc2_sp_phase" data-label="Phase"></div>
+            <!-- MORE PAGE (Secondary engine & pitch parameters) -->
+            <div class="deck-more" data-deck-more="0" hidden>
+              <div data-engine="osc1_type" data-when="0">
+                <div class="knobs3">
+                  <div data-knob tabindex="0" data-param="osc1_oct" data-label="Octave"></div>
+                  <div data-knob tabindex="0" data-param="osc1_unison" data-label="Unison"></div>
+                  <div data-knob tabindex="0" data-param="osc1_width" data-label="Width"></div>
+                </div>
+              </div>
+              <div data-engine="osc1_type" data-when="1" hidden>
+                <div class="more-seg"><div class="sg-seg is-flat" data-seg data-param="osc1_loop" aria-label="Osc 1 loop"></div></div>
+                <div class="knobs4">
+                  <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
+                  <div data-knob tabindex="0" data-param="osc1_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+                </div>
+              </div>
+              <div data-engine="osc1_type" data-when="2" hidden>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_src" aria-label="Osc 1 granular source"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_win" aria-label="Osc 1 grain window"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_gr_scan" data-label="Scan"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_pitch_spread" data-label="Pitch"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_pan_spread" data-label="Pan"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_reverse" data-label="Rev"></div>
+                  <div data-knob tabindex="0" data-param="osc1_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+                </div>
+              </div>
+              <div data-engine="osc1_type" data-when="3" hidden>
+                <div class="more-seg">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_sp_src" aria-label="Osc 1 spectral source"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_sp_pos" data-label="Pos"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_speed" data-label="Speed"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_lo_cut" data-label="Lo Cut"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_hi_cut" data-label="Hi Cut"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_phase" data-label="Phase"></div>
+                  <div data-knob tabindex="0" data-param="osc1_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
-        <section class="panel" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Oscillator 3">
-          <h3>Osc 3<span class="grow"></span><button class="tog" data-param="osc3_on">On</button></h3>
-          <div class="knobs">
-            <div data-knob tabindex="0" data-param="osc3_level" data-label="Level"></div>
-            <div data-knob tabindex="0" data-param="osc3_pan" data-label="Pan"></div>
-            <div data-knob tabindex="0" data-param="osc3_oct" data-label="Octave"></div>
-            <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
-            <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+
+        <!-- COL 3: OSC 2 -->
+        <section class="mod mod-osc" data-osc="1" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Oscillator 2">
+          <div class="mod-h">
+            <span class="mod-title"><span class="sq"></span>OSC 2</span>
+            <select class="eng-sel" data-select data-param="osc2_type" aria-label="Osc 2 engine"></select>
+            <button class="tog mod-on" data-param="osc2_on">On</button>
           </div>
-          <div class="engine-row"><div class="sg-seg is-flat" data-seg data-param="osc3_type" aria-label="Osc 3 engine"></div></div>
-          <div data-engine="osc3_type" data-when="0">
-            <div class="knobs">
-              <div data-knob tabindex="0" data-param="osc3_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc3_unison" data-label="Unison"></div>
-              <div data-knob tabindex="0" data-param="osc3_detune" data-label="Detune"></div>
-              <div data-knob tabindex="0" data-param="osc3_width" data-label="Width"></div>
+          <div class="mod-viz" data-drop-slot="1">
+            <svg class="viz-svg osc-viz" data-slot="1" viewBox="0 0 200 112" preserveAspectRatio="none" role="img" aria-label="Osc 2 display"></svg>
+            <span class="viz-tl" data-vtl="1">POS 0 %</span>
+            <span class="viz-tr" data-vtr="1"></span>
+            <span class="viz-bl" data-vbl="1">BASIC SHAPES</span>
+            <span class="viz-br" data-vbr="1">UNI 1</span>
+            <div class="sample viz-sample" data-slot="1" data-sample-vis="1" hidden>
+              <span class="sample-name">Drop WAVs or folder</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-clear" title="Remove sample" aria-label="Remove Osc 2's sample" hidden>×</button>
             </div>
           </div>
-          <div data-engine="osc3_type" data-when="1" hidden>
-            <div class="sample" data-slot="2">
-              <span class="sample-name">Drop WAVs or a folder here</span>
+          <div class="mod-deck" data-deck="1">
+            <div class="deck-bar">
+              <span class="deck-tag" data-deck-tag="1">WAVETABLE</span>
+              <button class="more-btn" data-more="1" aria-pressed="false" title="Show secondary parameters">MORE</button>
+            </div>
+            <div class="deck-main" data-deck-main="1">
+              <div class="knobs3">
+                <div data-knob tabindex="0" data-param="osc2_level" data-label="Level"></div>
+                <div data-knob tabindex="0" data-param="osc2_pan" data-label="Pan"></div>
+                <div class="eng-cells" data-engine="osc2_type" data-when="0">
+                  <div data-knob tabindex="0" data-param="osc2_pos" data-label="Pos"></div>
+                  <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+                  <div data-knob tabindex="0" data-param="osc2_detune" data-label="Detune"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc2_type" data-when="1" hidden>
+                  <div data-knob tabindex="0" data-param="osc2_root" data-label="Root"></div>
+                  <div data-knob tabindex="0" data-param="osc2_start" data-label="Start"></div>
+                  <div data-knob tabindex="0" data-param="osc2_loop_start" data-label="Loop In"></div>
+                  <div data-knob tabindex="0" data-param="osc2_loop_end" data-label="Loop Out"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc2_type" data-when="2" hidden>
+                  <div data-knob tabindex="0" data-param="osc2_gr_size" data-label="Grain"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_density" data-label="Density"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_spray" data-label="Spray"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_pos" data-label="Pos"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc2_type" data-when="3" hidden>
+                  <div data-knob tabindex="0" data-param="osc2_sp_blur" data-label="Blur"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_shift" data-label="Shift"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_tilt" data-label="Tilt"></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc2_sp_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="deck-more" data-deck-more="1" hidden>
+              <div data-engine="osc2_type" data-when="0">
+                <div class="knobs3">
+                  <div data-knob tabindex="0" data-param="osc2_oct" data-label="Octave"></div>
+                  <div data-knob tabindex="0" data-param="osc2_unison" data-label="Unison"></div>
+                  <div data-knob tabindex="0" data-param="osc2_width" data-label="Width"></div>
+                </div>
+              </div>
+              <div data-engine="osc2_type" data-when="1" hidden>
+                <div class="more-seg"><div class="sg-seg is-flat" data-seg data-param="osc2_loop" aria-label="Osc 2 loop"></div></div>
+                <div class="knobs4">
+                  <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
+                  <div data-knob tabindex="0" data-param="osc2_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+                </div>
+              </div>
+              <div data-engine="osc2_type" data-when="2" hidden>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_src" aria-label="Osc 2 granular source"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_win" aria-label="Osc 2 grain window"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_gr_scan" data-label="Scan"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_pitch_spread" data-label="Pitch"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_pan_spread" data-label="Pan"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_reverse" data-label="Rev"></div>
+                  <div data-knob tabindex="0" data-param="osc2_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+                </div>
+              </div>
+              <div data-engine="osc2_type" data-when="3" hidden>
+                <div class="more-seg">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_sp_src" aria-label="Osc 2 spectral source"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_sp_pos" data-label="Pos"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_speed" data-label="Speed"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_lo_cut" data-label="Lo Cut"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_hi_cut" data-label="Hi Cut"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_phase" data-label="Phase"></div>
+                  <div data-knob tabindex="0" data-param="osc2_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- COL 4: OSC 3 -->
+        <section class="mod mod-osc" data-osc="2" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Oscillator 3">
+          <div class="mod-h">
+            <span class="mod-title"><span class="sq"></span>OSC 3</span>
+            <select class="eng-sel" data-select data-param="osc3_type" aria-label="Osc 3 engine"></select>
+            <button class="tog mod-on" data-param="osc3_on">On</button>
+          </div>
+          <div class="mod-viz" data-drop-slot="2">
+            <svg class="viz-svg osc-viz" data-slot="2" viewBox="0 0 200 112" preserveAspectRatio="none" role="img" aria-label="Osc 3 display"></svg>
+            <span class="viz-tl" data-vtl="2">POS 0 %</span>
+            <span class="viz-tr" data-vtr="2"></span>
+            <span class="viz-bl" data-vbl="2">BASIC SHAPES</span>
+            <span class="viz-br" data-vbr="2">UNI 1</span>
+            <div class="sample viz-sample" data-slot="2" data-sample-vis="2" hidden>
+              <span class="sample-name">Drop WAVs or folder</span>
               <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 3 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 3's sample" hidden>×</button>
-            </div>
-            <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc3_loop" aria-label="Osc 3 loop"></div></div>
-            <div class="knobs">
-              <div data-knob tabindex="0" data-param="osc3_root" data-label="Root"></div>
-              <div data-knob tabindex="0" data-param="osc3_start" data-label="Start"></div>
-              <div data-knob tabindex="0" data-param="osc3_loop_start" data-label="Loop In"></div>
-              <div data-knob tabindex="0" data-param="osc3_loop_end" data-label="Loop Out"></div>
-              <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
+              <button class="sample-clear" title="Remove sample" aria-label="Remove Osc 3's sample" hidden>×</button>
             </div>
           </div>
-          <div data-engine="osc3_type" data-when="2" hidden>
-            <div class="gr-bar">
-              <div class="sg-seg is-flat" data-seg data-param="osc3_gr_src" aria-label="Osc 3 granular source"></div>
-              <div class="sg-seg is-flat" data-seg data-param="osc3_gr_win" aria-label="Osc 3 grain window"></div>
+          <div class="mod-deck" data-deck="2">
+            <div class="deck-bar">
+              <span class="deck-tag" data-deck-tag="2">WAVETABLE</span>
+              <button class="more-btn" data-more="2" aria-pressed="false" title="Show secondary parameters">MORE</button>
             </div>
-            <div class="sample" data-slot="2" data-gr-source="osc3_gr_src" hidden>
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 3 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 3's sample" hidden>×</button>
+            <div class="deck-main" data-deck-main="2">
+              <div class="knobs3">
+                <div data-knob tabindex="0" data-param="osc3_level" data-label="Level"></div>
+                <div data-knob tabindex="0" data-param="osc3_pan" data-label="Pan"></div>
+                <div class="eng-cells" data-engine="osc3_type" data-when="0">
+                  <div data-knob tabindex="0" data-param="osc3_pos" data-label="Pos"></div>
+                  <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+                  <div data-knob tabindex="0" data-param="osc3_detune" data-label="Detune"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc3_type" data-when="1" hidden>
+                  <div data-knob tabindex="0" data-param="osc3_root" data-label="Root"></div>
+                  <div data-knob tabindex="0" data-param="osc3_start" data-label="Start"></div>
+                  <div data-knob tabindex="0" data-param="osc3_loop_start" data-label="Loop In"></div>
+                  <div data-knob tabindex="0" data-param="osc3_loop_end" data-label="Loop Out"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc3_type" data-when="2" hidden>
+                  <div data-knob tabindex="0" data-param="osc3_gr_size" data-label="Grain"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_density" data-label="Density"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_spray" data-label="Spray"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_pos" data-label="Pos"></div>
+                </div>
+                <div class="eng-cells" data-engine="osc3_type" data-when="3" hidden>
+                  <div data-knob tabindex="0" data-param="osc3_sp_blur" data-label="Blur"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_shift" data-label="Shift"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_tilt" data-label="Tilt"></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc3_sp_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                </div>
+              </div>
             </div>
-            <div class="gr-cloud-wrap">
-              <svg class="gr-cloud" data-slot="2" viewBox="0 0 280 28" preserveAspectRatio="none" role="img" aria-label="Osc 3 grain cloud"></svg>
-              <span class="gr-count" data-slot="2" title="Active grains / pool cap">0 / 96</span>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc3_gr_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc3_gr_spray" data-label="Spray"></div>
-              <div data-knob tabindex="0" data-param="osc3_gr_size" data-label="Size"></div>
-              <div data-knob tabindex="0" data-param="osc3_gr_density" data-label="Density"></div>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc3_gr_scan" data-label="Scan"></div>
-              <div data-knob tabindex="0" data-param="osc3_gr_pitch_spread" data-label="Pitch Spr"></div>
-              <div data-knob tabindex="0" data-param="osc3_gr_pan_spread" data-label="Pan Spr"></div>
-              <div data-knob tabindex="0" data-param="osc3_gr_reverse" data-label="Reverse"></div>
+            <div class="deck-more" data-deck-more="2" hidden>
+              <div data-engine="osc3_type" data-when="0">
+                <div class="knobs3">
+                  <div data-knob tabindex="0" data-param="osc3_oct" data-label="Octave"></div>
+                  <div data-knob tabindex="0" data-param="osc3_unison" data-label="Unison"></div>
+                  <div data-knob tabindex="0" data-param="osc3_width" data-label="Width"></div>
+                </div>
+              </div>
+              <div data-engine="osc3_type" data-when="1" hidden>
+                <div class="more-seg"><div class="sg-seg is-flat" data-seg data-param="osc3_loop" aria-label="Osc 3 loop"></div></div>
+                <div class="knobs4">
+                  <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
+                  <div data-knob tabindex="0" data-param="osc3_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+                </div>
+              </div>
+              <div data-engine="osc3_type" data-when="2" hidden>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_src" aria-label="Osc 3 granular source"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_win" aria-label="Osc 3 grain window"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_gr_scan" data-label="Scan"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_pitch_spread" data-label="Pitch"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_pan_spread" data-label="Pan"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_reverse" data-label="Rev"></div>
+                  <div data-knob tabindex="0" data-param="osc3_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+                </div>
+              </div>
+              <div data-engine="osc3_type" data-when="3" hidden>
+                <div class="more-seg">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_sp_src" aria-label="Osc 3 spectral source"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_sp_pos" data-label="Pos"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_speed" data-label="Speed"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_lo_cut" data-label="Lo Cut"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_hi_cut" data-label="Hi Cut"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_phase" data-label="Phase"></div>
+                  <div data-knob tabindex="0" data-param="osc3_oct" data-label="Oct"></div>
+                  <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
+                  <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+                </div>
+              </div>
             </div>
           </div>
-          <div data-engine="osc3_type" data-when="3" hidden>
-            <div class="sp-bar">
-              <div class="sg-seg is-flat" data-seg data-param="osc3_sp_src" aria-label="Osc 3 spectral source"></div>
-              <button class="tog sp-freeze" data-param="osc3_sp_freeze" data-on-text="Freeze" data-off-text="Freeze">Freeze</button>
+        </section>
+
+        <!-- COL 5: FILTER 1 (M5 reserved preview slot) -->
+        <section class="mod mod-flt is-preview" style="--sg-accent: var(--flt-1)" aria-label="Filter 1 (coming in M5)" title="Filter 1 — planned for milestone M5">
+          <div class="mod-h">
+            <span class="mod-title"><span class="sq"></span>FILTER 1</span>
+            <span class="prev-sel">Ladder LP</span>
+            <span class="prev-badge">M5</span>
+          </div>
+          <div class="mod-viz">
+            <svg class="viz-svg prev-flt-svg" viewBox="0 0 180 112" preserveAspectRatio="none" aria-hidden="true">
+              <line class="vg" x1="0" y1="28" x2="180" y2="28"/><line class="vg" x1="0" y1="56" x2="180" y2="56"/><line class="vg" x1="0" y1="84" x2="180" y2="84"/>
+              <line class="vg" x1="60" y1="0" x2="60" y2="112"/><line class="vg" x1="120" y1="0" x2="120" y2="112"/>
+              <line class="vp-cut" x1="112" y1="0" x2="112" y2="112"/>
+              <path class="vp-curve" d="M0 58 L92 58 Q106 58 112 45 Q118 55 128 66 L180 110"/>
+            </svg>
+            <span class="viz-tl">1.8 kHz</span>
+            <span class="viz-tr">Q 2.2</span>
+            <span class="viz-bl">20 Hz</span>
+            <span class="viz-br">20 kHz</span>
+          </div>
+          <div class="mod-deck prev-deck">
+            <div class="deck-bar"><span class="deck-tag">PLANNED · M5</span></div>
+            <div class="prev-grid">
+              <div class="pk"><span class="pk-d"></span><b>CUTOFF</b><i>1.8 kHz</i></div>
+              <div class="pk"><span class="pk-d"></span><b>RES</b><i>38 %</i></div>
+              <div class="pk"><span class="pk-d"></span><b>DRIVE</b><i>2.5 dB</i></div>
+              <div class="pk"><span class="pk-d"></span><b>ENV</b><i>+40 %</i></div>
+              <div class="pk"><span class="pk-d"></span><b>KEYTRK</b><i>0 %</i></div>
+              <div class="pk"><span class="pk-d"></span><b>MIX</b><i>100 %</i></div>
             </div>
-            <div class="sample" data-slot="2" data-sp-source="osc3_sp_src" hidden>
-              <span class="sample-name">Drop WAVs or a folder here</span>
-              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 3 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
-              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 3's sample" hidden>×</button>
-            </div>
-            <div class="sp-viz-wrap">
-              <svg class="sp-viz" data-slot="2" viewBox="0 0 280 22" preserveAspectRatio="none" role="img" aria-label="Osc 3 live spectrum"></svg>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc3_sp_pos" data-label="Pos"></div>
-              <div data-knob tabindex="0" data-param="osc3_sp_speed" data-label="Speed"></div>
-              <div data-knob tabindex="0" data-param="osc3_sp_blur" data-label="Blur"></div>
-              <div data-knob tabindex="0" data-param="osc3_sp_shift" data-label="Bin Shift"></div>
-            </div>
-            <div class="knobs gr-knobs">
-              <div data-knob tabindex="0" data-param="osc3_sp_tilt" data-label="Tilt"></div>
-              <div data-knob tabindex="0" data-param="osc3_sp_lo_cut" data-label="Lo Cut"></div>
-              <div data-knob tabindex="0" data-param="osc3_sp_hi_cut" data-label="Hi Cut"></div>
-              <div data-knob tabindex="0" data-param="osc3_sp_phase" data-label="Phase"></div>
+          </div>
+        </section>
+
+        <!-- COL 6: FILTER 2 (M5 reserved preview slot) -->
+        <section class="mod mod-flt is-preview" style="--sg-accent: var(--flt-1)" aria-label="Filter 2 (coming in M5)" title="Filter 2 — planned for milestone M5">
+          <div class="mod-h">
+            <span class="mod-title"><span class="sq"></span>FILTER 2</span>
+            <span class="prev-sel">State Var</span>
+            <span class="prev-badge">M5</span>
+          </div>
+          <div class="mod-viz">
+            <svg class="viz-svg prev-flt-svg" viewBox="0 0 180 112" preserveAspectRatio="none" aria-hidden="true">
+              <line class="vg" x1="0" y1="28" x2="180" y2="28"/><line class="vg" x1="0" y1="56" x2="180" y2="56"/><line class="vg" x1="0" y1="84" x2="180" y2="84"/>
+              <line class="vg" x1="60" y1="0" x2="60" y2="112"/><line class="vg" x1="120" y1="0" x2="120" y2="112"/>
+              <line class="vp-cut" x1="56" y1="0" x2="56" y2="112"/>
+              <path class="vp-curve" d="M0 110 L44 64 Q54 50 62 56 Q70 58 84 58 L180 58"/>
+            </svg>
+            <span class="viz-tl">180 Hz</span>
+            <span class="viz-tr">Q 1.1</span>
+            <span class="viz-bl">20 Hz</span>
+            <span class="viz-br">20 kHz</span>
+          </div>
+          <div class="mod-deck prev-deck">
+            <div class="deck-bar"><span class="deck-tag">PLANNED · M5</span></div>
+            <div class="prev-grid">
+              <div class="pk"><span class="pk-d"></span><b>CUTOFF</b><i>180 Hz</i></div>
+              <div class="pk"><span class="pk-d"></span><b>RES</b><i>12 %</i></div>
+              <div class="pk"><span class="pk-d"></span><b>DRIVE</b><i>0 dB</i></div>
+              <div class="pk"><span class="pk-d"></span><b>ENV</b><i>0 %</i></div>
+              <div class="pk"><span class="pk-d"></span><b>KEYTRK</b><i>50 %</i></div>
+              <div class="pk"><span class="pk-d"></span><b>MIX</b><i>100 %</i></div>
             </div>
           </div>
         </section>
       </div>
-      <div class="row2">
-        <section class="panel" style="--sg-accent: var(--sub)" data-on="sub_on" aria-label="Sub oscillator">
-          <h3>Sub<span class="grow"></span><button class="tog" data-param="sub_on">On</button></h3>
-          <div class="inline">
-            <label class="field"><span>Shape</span><div class="sg-seg is-flat" data-seg data-param="sub_shape"></div></label>
-            <label class="field"><span>Octave</span><div class="sg-seg is-flat" data-seg data-param="sub_oct"></div></label>
-            <div data-knob tabindex="0" data-param="sub_level" data-label="Level"></div>
-            <div data-knob tabindex="0" data-param="sub_pan" data-label="Pan"></div>
+
+      <!-- LOWER HALF: MODULATION BAY (MACROS M6 | ENV 1 ACTIVE + LFO 1 M6 | MATRIX M6) -->
+      <section class="mod-bay" aria-label="Modulation bay">
+        <!-- LEFT: MACROS (M6 preview) -->
+        <div class="bay-macros is-preview" title="Macros — planned for milestone M6">
+          <div class="bay-h"><span>MACROS</span><span class="prev-badge">M6</span></div>
+          <div class="macro-grid">
+            <div class="pk"><span class="pk-d"></span><b>M1</b><i>0 %</i></div>
+            <div class="pk"><span class="pk-d"></span><b>M2</b><i>0 %</i></div>
+            <div class="pk"><span class="pk-d"></span><b>M3</b><i>0 %</i></div>
+            <div class="pk"><span class="pk-d"></span><b>M4</b><i>0 %</i></div>
+            <div class="pk"><span class="pk-d"></span><b>M5</b><i>0 %</i></div>
+            <div class="pk"><span class="pk-d"></span><b>M6</b><i>0 %</i></div>
+            <div class="pk"><span class="pk-d"></span><b>M7</b><i>0 %</i></div>
+            <div class="pk"><span class="pk-d"></span><b>M8</b><i>0 %</i></div>
           </div>
-        </section>
-        <section class="panel" data-on="noise_on" aria-label="Noise">
-          <h3>Noise<span class="grow"></span><button class="tog" data-param="noise_stereo" data-on-text="Stereo" data-off-text="Mono">Stereo</button><button class="tog" data-param="noise_on">On</button></h3>
-          <div class="inline">
-            <label class="field"><span>Color</span><div class="sg-seg is-flat" data-seg data-param="noise_color"></div></label>
-            <div data-knob tabindex="0" data-param="noise_tone" data-label="Tone"></div>
-            <div data-knob tabindex="0" data-param="noise_level" data-label="Level"></div>
-            <div data-knob tabindex="0" data-param="noise_pan" data-label="Pan"></div>
+        </div>
+
+        <!-- CENTER: ENV 1 (ACTIVE!) + LFO 1 (M6 preview) -->
+        <div class="bay-center">
+          <div class="bay-tabs">
+            <button class="btab is-active" aria-pressed="true">ENV 1 <span class="cnt">AMP</span></button>
+            <span class="btab is-prev" title="Coming in M6">ENV 2</span>
+            <span class="btab is-prev" title="Coming in M6">ENV 3</span>
+            <span class="btab is-prev" title="Coming in M6">LFO 1</span>
+            <span class="btab is-prev" title="Coming in M6">LFO 2</span>
+            <span class="btab is-prev" title="Coming in M6">LFO 3</span>
+            <span class="btab is-prev" title="Coming in M6">LFO 4</span>
+            <span class="btab is-prev" title="Coming in M6">VELO</span>
+            <span class="btab is-prev" title="Coming in M6">NOTE</span>
+            <span class="grow"></span>
+            <span class="bay-hint">MODULATION · M6</span>
           </div>
-        </section>
-      </div>
+          <div class="bay-split">
+            <!-- ACTIVE AMP ENVELOPE -->
+            <div class="bay-env" style="--sg-accent: var(--osc-1)">
+              <div class="env-viz-wrap">
+                <svg class="curve" id="env-svg" viewBox="0 0 320 120" preserveAspectRatio="none" role="img" aria-label="Amp envelope">
+                  <line class="vg" x1="0" y1="30" x2="320" y2="30"/><line class="vg" x1="0" y1="60" x2="320" y2="60"/><line class="vg" x1="0" y1="90" x2="320" y2="90"/>
+                  <line class="vg" x1="80" y1="0" x2="80" y2="120"/><line class="vg" x1="160" y1="0" x2="160" y2="120"/><line class="vg" x1="240" y1="0" x2="240" y2="120"/>
+                  <path id="env-fill" d="M0 112 L320 112 Z"/>
+                  <path id="env-path" d="M0 112 L320 112"/>
+                  <g id="env-nodes"></g>
+                </svg>
+                <span class="viz-tl">ENV 1 · AMP</span>
+                <span class="viz-tr" id="env-total">0.50 s</span>
+              </div>
+              <div class="env-knobs">
+                <div data-knob tabindex="0" data-param="amp_attack" data-label="Atk"></div>
+                <div data-knob tabindex="0" data-param="amp_decay" data-label="Dec"></div>
+                <div data-knob tabindex="0" data-param="amp_sustain" data-label="Sus"></div>
+                <div data-knob tabindex="0" data-param="amp_release" data-label="Rel"></div>
+                <div data-knob tabindex="0" data-param="amp_vel" data-label="Vel"></div>
+              </div>
+            </div>
+
+            <!-- LFO 1 PREVIEW (M6) -->
+            <div class="bay-lfo is-preview" style="--sg-accent: var(--mod)" title="LFOs — planned for milestone M6">
+              <div class="lfo-top">
+                <div class="lfo-viz-wrap">
+                  <svg class="lfo-svg" viewBox="0 0 220 120" preserveAspectRatio="none" aria-hidden="true">
+                    <line class="vg" x1="0" y1="60" x2="220" y2="60"/>
+                    <line class="vg" x1="55" y1="0" x2="55" y2="120"/><line class="vg" x1="110" y1="0" x2="110" y2="120"/><line class="vg" x1="165" y1="0" x2="165" y2="120"/>
+                    <path class="lfo-curve" d="M0 60 C18 12, 37 12, 55 60 C73 108, 92 108, 110 60 C128 12, 147 12, 165 60 C183 108, 202 108, 220 60"/>
+                  </svg>
+                  <span class="viz-tl">LFO 1 · M6</span>
+                  <span class="viz-tr">SINE</span>
+                  <span class="viz-bl">1/4 SYNC</span>
+                  <span class="viz-br">2 BARS</span>
+                </div>
+                <div class="lfo-modes">
+                  <div class="lm-row"><span>FREE</span><span class="is-on">RETRIG</span></div>
+                  <div class="lm-grid"><span class="is-on">SIN</span><span>TRI</span><span>SQR</span><span>SAW</span><span>S&amp;H</span><span>RND</span></div>
+                </div>
+              </div>
+              <div class="lfo-knobs">
+                <div class="pk"><span class="pk-d"></span><b>RATE</b><i>1/4</i></div>
+                <div class="pk"><span class="pk-d"></span><b>DEPTH</b><i>60 %</i></div>
+                <div class="pk"><span class="pk-d"></span><b>PHASE</b><i>0°</i></div>
+                <div class="pk"><span class="pk-d"></span><b>DELAY</b><i>0 ms</i></div>
+                <div class="pk"><span class="pk-d"></span><b>RISE</b><i>120 ms</i></div>
+                <div class="pk"><span class="pk-d"></span><b>SMOOTH</b><i>0 %</i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: MATRIX (M6 preview) -->
+        <div class="bay-matrix is-preview" style="--sg-accent: var(--mod)" title="Modulation matrix — planned for milestone M6">
+          <div class="bay-h"><span><span class="sq" style="background: var(--mod)"></span>MATRIX</span><span class="prev-badge">M6 · 0/64</span></div>
+          <div class="mx-head"><span>SRC</span><span>DEST</span><span>AMT</span></div>
+          <div class="mx-rows">
+            <div class="mx-row"><span>LFO 1</span><span><i class="sq" style="background: var(--osc-1)"></i>OSC 1 POS</span><span class="mx-bar"><b style="width:40%;left:50%"></b></span></div>
+            <div class="mx-row"><span>ENV 2</span><span><i class="sq" style="background: var(--osc-2)"></i>OSC 2 DENS</span><span class="mx-bar"><b style="width:25%;left:25%"></b></span></div>
+            <div class="mx-row"><span>LFO 2</span><span><i class="sq" style="background: var(--flt-1)"></i>F1 CUTOFF</span><span class="mx-bar"><b style="width:15%;left:50%"></b></span></div>
+            <div class="mx-row"><span>VELO</span><span><i class="sq" style="background: var(--ink)"></i>AMP LEVEL</span><span class="mx-bar"><b style="width:30%;left:50%"></b></span></div>
+            <div class="mx-row"><span>ENV 1</span><span><i class="sq" style="background: var(--flt-1)"></i>F1 CUTOFF</span><span class="mx-bar"><b style="width:45%;left:50%"></b></span></div>
+            <div class="mx-row"><span>NOTE</span><span><i class="sq" style="background: var(--flt-1)"></i>F2 KEYTRK</span><span class="mx-bar"><b style="width:20%;left:50%"></b></span></div>
+          </div>
+        </div>
+      </section>
     </section>
 
-    <!-- FM -->
-    <section class="page" data-page="fm" hidden>
+    <!-- FM PAGE -->
+    <section class="page page-sub" data-page="fm" hidden>
       <section class="panel fm" aria-label="FM, PM and AM matrix">
         <h3>Modulation matrix<span class="grow"></span><span class="hint body">Row modulates column · diagonal = feedback</span></h3>
         <div class="matrix">
@@ -394,8 +644,8 @@
       </section>
     </section>
 
-    <!-- GLOBAL -->
-    <section class="page" data-page="global" hidden>
+    <!-- GLOBAL PAGE -->
+    <section class="page page-sub" data-page="global" hidden>
       <div class="row-global">
         <section class="panel" aria-label="Output">
           <h3>Output</h3>
@@ -425,18 +675,36 @@
     </section>
   </main>
 
-  <section class="modbar" aria-label="Amp envelope">
-    <div class="mtabs" role="tablist" aria-orientation="vertical"><button aria-pressed="true">Amp env</button></div>
-    <div class="mbody">
-      <svg class="curve" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="Amp envelope"><path id="env-path" d="M0 70 L320 70"/></svg>
-      <div class="knobs" style="--sg-accent: var(--osc-1)">
-        <div data-knob tabindex="0" data-param="amp_attack" data-label="Attack"></div>
-        <div data-knob tabindex="0" data-param="amp_decay" data-label="Decay"></div>
-        <div data-knob tabindex="0" data-param="amp_sustain" data-label="Sustain"></div>
-        <div data-knob tabindex="0" data-param="amp_release" data-label="Release"></div>
-        <div data-knob tabindex="0" data-param="amp_vel" data-label="Vel"></div>
-      </div>
+  <!-- BOTTOM STATUS + LIVE MIXER FOOTER -->
+  <footer class="foot" aria-label="Status and output mixer">
+    <div class="foot-info">
+      <div id="foot-lat">LATENCY 0 SMP</div>
+      <div id="foot-sr">48.0 kHz · NORMAL</div>
     </div>
-  </section>
+    <div class="mix-cell" data-mix-level="osc1_level" data-mix-on="osc1_on" style="--sg-accent: var(--osc-1)" title="Drag to adjust Osc 1 level">
+      <div class="mix-top"><span>OSC 1</span><b data-mix-val="osc1_level">-6.0</b></div>
+      <div class="mix-track"><span class="mix-fill" data-mix-fill="osc1_level"></span></div>
+    </div>
+    <div class="mix-cell" data-mix-level="osc2_level" data-mix-on="osc2_on" style="--sg-accent: var(--osc-2)" title="Drag to adjust Osc 2 level">
+      <div class="mix-top"><span>OSC 2</span><b data-mix-val="osc2_level">OFF</b></div>
+      <div class="mix-track"><span class="mix-fill" data-mix-fill="osc2_level"></span></div>
+    </div>
+    <div class="mix-cell" data-mix-level="osc3_level" data-mix-on="osc3_on" style="--sg-accent: var(--osc-3)" title="Drag to adjust Osc 3 level">
+      <div class="mix-top"><span>OSC 3</span><b data-mix-val="osc3_level">OFF</b></div>
+      <div class="mix-track"><span class="mix-fill" data-mix-fill="osc3_level"></span></div>
+    </div>
+    <div class="mix-cell" data-mix-level="sub_level" data-mix-on="sub_on" style="--sg-accent: var(--sub)" title="Drag to adjust Sub level">
+      <div class="mix-top"><span>SUB</span><b data-mix-val="sub_level">OFF</b></div>
+      <div class="mix-track"><span class="mix-fill" data-mix-fill="sub_level"></span></div>
+    </div>
+    <div class="mix-cell" data-mix-level="noise_level" data-mix-on="noise_on" style="--sg-accent: var(--ink-2)" title="Drag to adjust Noise level">
+      <div class="mix-top"><span>NOISE</span><b data-mix-val="noise_level">OFF</b></div>
+      <div class="mix-track"><span class="mix-fill" data-mix-fill="noise_level"></span></div>
+    </div>
+    <div class="mix-cell mix-out" data-mix-level="gain" style="--sg-accent: var(--flt-1)" title="Drag to adjust Master Output Gain">
+      <div class="mix-top"><span>OUT</span><b data-mix-val="gain">-6.0</b></div>
+      <div class="mix-track"><span class="mix-fill" data-mix-fill="gain"></span></div>
+    </div>
+  </footer>
   <div class="sr-only" id="status" aria-live="polite"></div>
 </div>
