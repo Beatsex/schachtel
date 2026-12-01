@@ -30,10 +30,11 @@ use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    Engine, GranularSettings, GranularSource, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind,
-    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SpectralModMode, SpectralModSource, SpectralSettings,
-    SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve,
-    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine,
+    ArpEngine, ArpEvent, ArpMode, ArpParams, Engine, GranularSettings, GranularSource, LoopMode, ModFrame,
+    NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SeqStep,
+    SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod, SpectralWarpMode,
+    StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack, VoiceAllocator,
+    VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
@@ -280,6 +281,8 @@ pub struct Synth {
     fx_rack: FxRack,
     /// Remaining tail samples while FX tails (Delay/Reverb/Convolve) ring out after notes end.
     fx_tail_samples: u32,
+    /// Arpeggiator & 32-step Sequencer (M5e).
+    arp: ArpEngine,
     audio_side: AudioSide,
     loader: TableLoader,
     // Declared last: dropped after everything else, joins the worker thread.
@@ -334,6 +337,7 @@ impl Synth {
             last_note_midi: None,
             fx_rack: FxRack::new(48_000.0),
             fx_tail_samples: 0,
+            arp: ArpEngine::new(),
             audio_side,
             loader,
             _worker: worker,
@@ -483,6 +487,7 @@ impl Synth {
         }
         self.fx_rack.reset();
         self.fx_tail_samples = 0;
+        self.arp.reset();
         for s in self.slots.iter_mut() {
             s.reset();
         }
@@ -767,8 +772,34 @@ impl Synth {
         self.fx_rack.set_convolve_ir(ir)
     }
 
-    /// Apply every parameter, modulation route, and custom FX order of a patch (smoothed like
-    /// automation). Table sources in the patch are loaded separately through
+    /// Replace sequencer step definitions (up to 32 steps). Real-time safe.
+    pub fn set_seq_steps(&mut self, steps: &[SeqStep]) {
+        self.arp.set_steps(steps);
+    }
+
+    /// Inspect all 32 sequencer steps.
+    pub fn seq_steps(&self) -> &[SeqStep; SEQ_STEPS] {
+        self.arp.steps()
+    }
+
+    fn arp_params(&self) -> ArpParams {
+        let v = |p: Pid| self.values[p as usize];
+        ArpParams {
+            on: v(Pid::ArpOn) >= 0.5,
+            mode: ArpMode::from_index(v(Pid::ArpMode) as u32),
+            rate_div: v(Pid::ArpRate) as usize,
+            octaves: (v(Pid::ArpOctaves) as u8).clamp(1, 4),
+            gate: v(Pid::ArpGate),
+            swing: v(Pid::ArpSwing),
+            latch: v(Pid::ArpLatch) >= 0.5,
+            retrigger: v(Pid::ArpRetrig) >= 0.5,
+            seq_on: v(Pid::SeqOn) >= 0.5,
+            seq_len: (v(Pid::SeqLen) as u8).clamp(1, 32),
+        }
+    }
+
+    /// Apply every parameter, modulation route, custom FX order, and sequencer steps of a patch
+    /// (smoothed like automation). Table sources in the patch are loaded separately through
     /// [`table_loader`](Self::table_loader).
     pub fn apply_patch_params(&mut self, patch: &Patch) {
         for (i, v) in patch.values().iter().enumerate() {
@@ -791,6 +822,13 @@ impl Synth {
             }
         } else {
             self.fx_rack.set_order(DEFAULT_FX_ORDER);
+        }
+        if !patch.blobs.seq_steps.is_empty() {
+            let mut steps = [SeqStep::default(); SEQ_STEPS];
+            for (dst, src) in steps.iter_mut().zip(patch.blobs.seq_steps.iter()) {
+                *dst = (*src).into();
+            }
+            self.arp.set_steps(&steps);
         }
     }
 
@@ -845,8 +883,8 @@ impl Synth {
         }
         self.configure_expression();
 
-        // Idle early-out: nothing sounding, no FX tail ringing, and nothing to start.
-        if self.events.len == 0 && !self.voices.any_active() && self.fx_tail_samples == 0 {
+        // Idle early-out: nothing sounding, no FX tail ringing, no arp active, and nothing to start.
+        if self.events.len == 0 && !self.voices.any_active() && self.fx_tail_samples == 0 && !self.arp.is_active() {
             for s in self.smooth.iter_mut() {
                 s.reset(s.target());
             }
@@ -866,6 +904,7 @@ impl Synth {
         self.events.sort();
         let mut ev = 0;
         let mut pos = 0usize;
+        let mut arp_evs = [ArpEvent { offset: 0, is_note_on: false, channel: 0, note: 0, velocity: 0 }; 32];
         while pos < n {
             while ev < self.events.len && self.events.events[ev].offset as usize <= pos {
                 let e = self.events.events[ev];
@@ -876,7 +915,48 @@ impl Synth {
             // Control blocks follow a global 32-sample grid (split only by events), so the output
             // does not depend on how the host slices its buffers.
             let end = (pos + CONTROL_BLOCK - self.grid).min(next_event).min(n).max(pos + 1);
-            self.render_block(&mut out_l[pos..end], &mut out_r[pos..end], pos);
+            let ap = self.arp_params();
+            if ap.on || self.arp.is_active() {
+                let bpm = if self.transport.tempo_bpm.is_finite() && self.transport.tempo_bpm > 0.0 {
+                    self.transport.tempo_bpm
+                } else {
+                    120.0
+                };
+                let k = self.arp.advance(end - pos, self.sample_rate, bpm, &ap, &mut arp_evs);
+                if k == 0 {
+                    self.render_block(&mut out_l[pos..end], &mut out_r[pos..end], pos);
+                } else {
+                    let mut sub = pos;
+                    let mut ai = 0usize;
+                    while sub < end {
+                        while ai < k && pos + arp_evs[ai].offset <= sub {
+                            let ae = arp_evs[ai];
+                            if ae.is_note_on {
+                                self.dispatch_note_on(ae.channel, ae.note, ae.velocity);
+                            } else {
+                                self.dispatch_note_off(ae.channel, ae.note, 0);
+                            }
+                            ai += 1;
+                        }
+                        let sub_end = if ai < k { (pos + arp_evs[ai].offset).min(end) } else { end };
+                        if sub_end > sub {
+                            self.render_block(&mut out_l[sub..sub_end], &mut out_r[sub..sub_end], sub);
+                            sub = sub_end;
+                        }
+                    }
+                    while ai < k {
+                        let ae = arp_evs[ai];
+                        if ae.is_note_on {
+                            self.dispatch_note_on(ae.channel, ae.note, ae.velocity);
+                        } else {
+                            self.dispatch_note_off(ae.channel, ae.note, 0);
+                        }
+                        ai += 1;
+                    }
+                }
+            } else {
+                self.render_block(&mut out_l[pos..end], &mut out_r[pos..end], pos);
+            }
             self.advance_sample_swaps(end - pos);
             self.grid = (self.grid + end - pos) % CONTROL_BLOCK;
             pos = end;
@@ -961,95 +1041,19 @@ impl Synth {
         let Some(msg) = midi::parse(bytes) else { return };
         match msg {
             MidiMessage::NoteOn { channel, note, velocity } => {
-                let vel = velocity as f32 / 127.0;
-                let was_held = self.voices.any_held();
-                let result = if self.expr.is_per_note_channel(channel) {
-                    self.voices.note_on_exclusive(channel, note, vel)
+                let ap = self.arp_params();
+                if ap.on {
+                    self.arp.note_on(channel, note, velocity, &ap);
                 } else {
-                    self.voices.note_on(channel, note, vel)
-                };
-                match result {
-                    NoteOnResult::Start(v) => {
-                        self.start_voice(v, note, vel);
-                        self.start_glide(v, note as f32, was_held, false);
-                    }
-                    NoteOnResult::Retrigger(v) => {
-                        self.note_counter = self.note_counter.wrapping_add(1);
-                        let seed = hash_seed(self.note_counter, note as u32);
-                        let lfo_cfgs = [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
-                        let d = &mut self.dsp[v];
-                        d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
-                        d.env.note_on();
-                        for env in &mut d.mod_envs {
-                            env.note_on();
-                        }
-                        for (i, lfo) in d.lfos.iter_mut().enumerate() {
-                            if lfo_cfgs[i].mode != LfoMode::Free {
-                                lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
-                            }
-                        }
-                        d.gate_left = self.min_gate;
-                        d.release_deferred = false;
-                        self.start_glide(v, note as f32, was_held, true);
-                    }
-                    NoteOnResult::Legato(v) => {
-                        let d = &mut self.dsp[v];
-                        d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
-                        d.gate_left = self.min_gate;
-                        d.release_deferred = false;
-                        self.start_glide(v, note as f32, true, true);
-                    }
-                    // The voice fades out (from wherever an earlier steal left it), then starts the
-                    // pending note: see the lifecycle step in `render_block`.
-                    NoteOnResult::Steal(_) => {}
+                    self.dispatch_note_on(channel, note, velocity);
                 }
             }
             MidiMessage::NoteOff { channel, note, velocity } => {
-                match self.voices.note_off_ex(channel, note, self.sustain) {
-                    NoteOffAction::None => {}
-                    NoteOffAction::Release(v) => {
-                        // Release velocity 0 ("not sent", common in hosts) and 64 (the MIDI default, also
-                        // what a note-on with velocity 0 becomes) are neutral.
-                        self.dsp[v].lift =
-                            if velocity == 0 || velocity == 64 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
-                        self.release_voice(v);
-                    }
-                    NoteOffAction::ReturnTo { voice: v, note: prev_note, velocity: prev_vel, retrigger, .. } => {
-                        if retrigger {
-                            self.note_counter = self.note_counter.wrapping_add(1);
-                            let seed = hash_seed(self.note_counter, prev_note as u32);
-                            let lfo_cfgs =
-                                [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
-                            let d = &mut self.dsp[v];
-                            d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
-                            d.env.note_on();
-                            for env in &mut d.mod_envs {
-                                env.note_on();
-                            }
-                            for (i, lfo) in d.lfos.iter_mut().enumerate() {
-                                if lfo_cfgs[i].mode != LfoMode::Free {
-                                    lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
-                                }
-                            }
-                            d.gate_left = self.min_gate;
-                            d.release_deferred = false;
-                        } else {
-                            let d = &mut self.dsp[v];
-                            d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
-                            d.gate_left = self.min_gate;
-                            d.release_deferred = false;
-                        }
-                        self.start_glide(v, prev_note as f32, true, true);
-                    }
-                }
-                // Unless a newer note already owns the channel (its note-on came first).
-                let newer = self
-                    .voices
-                    .voices()
-                    .iter()
-                    .any(|v| v.state == VoiceState::Held && !v.sustained && v.channel == channel && v.note != note);
-                if !newer || !self.expr.is_per_note_channel(channel) {
-                    self.expr.note_off(channel, note);
+                let ap = self.arp_params();
+                if ap.on {
+                    self.arp.note_off(channel, note, &ap);
+                } else {
+                    self.dispatch_note_off(channel, note, velocity);
                 }
             }
             MidiMessage::ControlChange { controller, value, .. } => match controller {
@@ -1064,6 +1068,7 @@ impl Synth {
                     let dsp = &mut self.dsp;
                     let slots = &mut self.slots;
                     self.voices.release_all(|v| release(&mut dsp[v], slots, v, rel));
+                    self.arp.reset();
                     self.sustain = false;
                 }
                 midi::CC_ALL_SOUND_OFF => self.kill_all(),
@@ -1071,6 +1076,98 @@ impl Synth {
             },
             // Bend, pressure, poly pressure: per channel (MPE) or global (fallback).
             _ => self.expr.handle(msg),
+        }
+    }
+
+    fn dispatch_note_on(&mut self, channel: u8, note: u8, velocity: u8) {
+        let vel = velocity as f32 / 127.0;
+        let was_held = self.voices.any_held();
+        let result = if self.expr.is_per_note_channel(channel) {
+            self.voices.note_on_exclusive(channel, note, vel)
+        } else {
+            self.voices.note_on(channel, note, vel)
+        };
+        match result {
+            NoteOnResult::Start(v) => {
+                self.start_voice(v, note, vel);
+                self.start_glide(v, note as f32, was_held, false);
+            }
+            NoteOnResult::Retrigger(v) => {
+                self.note_counter = self.note_counter.wrapping_add(1);
+                let seed = hash_seed(self.note_counter, note as u32);
+                let lfo_cfgs = [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
+                let d = &mut self.dsp[v];
+                d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                d.env.note_on();
+                for env in &mut d.mod_envs {
+                    env.note_on();
+                }
+                for (i, lfo) in d.lfos.iter_mut().enumerate() {
+                    if lfo_cfgs[i].mode != LfoMode::Free {
+                        lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
+                    }
+                }
+                d.gate_left = self.min_gate;
+                d.release_deferred = false;
+                self.start_glide(v, note as f32, was_held, true);
+            }
+            NoteOnResult::Legato(v) => {
+                let d = &mut self.dsp[v];
+                d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                d.gate_left = self.min_gate;
+                d.release_deferred = false;
+                self.start_glide(v, note as f32, true, true);
+            }
+            // The voice fades out (from wherever an earlier steal left it), then starts the
+            // pending note: see the lifecycle step in `render_block`.
+            NoteOnResult::Steal(_) => {}
+        }
+    }
+
+    fn dispatch_note_off(&mut self, channel: u8, note: u8, velocity: u8) {
+        match self.voices.note_off_ex(channel, note, self.sustain) {
+            NoteOffAction::None => {}
+            NoteOffAction::Release(v) => {
+                // Release velocity 0 ("not sent", common in hosts) and 64 (the MIDI default, also
+                // what a note-on with velocity 0 becomes) are neutral.
+                self.dsp[v].lift = if velocity == 0 || velocity == 64 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
+                self.release_voice(v);
+            }
+            NoteOffAction::ReturnTo { voice: v, note: prev_note, velocity: prev_vel, retrigger, .. } => {
+                if retrigger {
+                    self.note_counter = self.note_counter.wrapping_add(1);
+                    let seed = hash_seed(self.note_counter, prev_note as u32);
+                    let lfo_cfgs = [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
+                    let d = &mut self.dsp[v];
+                    d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                    d.env.note_on();
+                    for env in &mut d.mod_envs {
+                        env.note_on();
+                    }
+                    for (i, lfo) in d.lfos.iter_mut().enumerate() {
+                        if lfo_cfgs[i].mode != LfoMode::Free {
+                            lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
+                        }
+                    }
+                    d.gate_left = self.min_gate;
+                    d.release_deferred = false;
+                } else {
+                    let d = &mut self.dsp[v];
+                    d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                    d.gate_left = self.min_gate;
+                    d.release_deferred = false;
+                }
+                self.start_glide(v, prev_note as f32, true, true);
+            }
+        }
+        // Unless a newer note already owns the channel (its note-on came first).
+        let newer = self
+            .voices
+            .voices()
+            .iter()
+            .any(|v| v.state == VoiceState::Held && !v.sustained && v.channel == channel && v.note != note);
+        if !newer || !self.expr.is_per_note_channel(channel) {
+            self.expr.note_off(channel, note);
         }
     }
 
@@ -1471,6 +1568,9 @@ impl Synth {
                     init_src.v[ModSource::Aftertouch as usize] = q0;
                     init_src.v[ModSource::Slide as usize] = s0;
                     init_src.v[ModSource::Lift as usize] = d.lift;
+                    let seq_m = self.arp.mod_lanes();
+                    init_src.v[ModSource::SeqMod1 as usize] = seq_m[0];
+                    init_src.v[ModSource::SeqMod2 as usize] = seq_m[1];
                     self.mod_matrix.evaluate(&init_src)
                 } else {
                     d.prev_mod
@@ -1509,6 +1609,9 @@ impl Synth {
                 src.v[ModSource::Aftertouch as usize] = q1;
                 src.v[ModSource::Slide as usize] = s1;
                 src.v[ModSource::Lift as usize] = d.lift;
+                let seq_m = self.arp.mod_lanes();
+                src.v[ModSource::SeqMod1 as usize] = seq_m[0];
+                src.v[ModSource::SeqMod2 as usize] = seq_m[1];
 
                 let cur = self.mod_matrix.evaluate(&src);
                 d.prev_mod = cur;
@@ -2147,6 +2250,9 @@ impl Synth {
                 gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
                 gsrc.v[ModSource::Lfo1 as usize..ModSource::Lfo1 as usize + 4].copy_from_slice(&global_lfo_val);
                 gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
+                let seq_m = self.arp.mod_lanes();
+                gsrc.v[ModSource::SeqMod1 as usize] = seq_m[0];
+                gsrc.v[ModSource::SeqMod2 as usize] = seq_m[1];
                 self.mod_matrix.evaluate(&gsrc)
             } else {
                 ModOffsets::default()

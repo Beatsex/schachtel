@@ -1,0 +1,61 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Arp Acid Sequence",
+    "author": "beatsexuell",
+    "category": "Arp",
+    "comment": "16th-note latched Up-Down arpeggiator with step-sequencer modulation driving a resonant ladder filter and tape delay."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_type": 0.0,
+    "osc1_level": 0.72,
+    "osc1_pos": 0.67,
+    "osc1_unison": 2.0,
+    "osc1_detune": 8.0,
+    "flt1_on": 1.0,
+    "flt1_type": 0.0,
+    "flt1_cutoff": 520.0,
+    "flt1_res": 0.58,
+    "flt1_drive": 6.0,
+    "flt1_env": 0.45,
+    "amp_attack": 0.002,
+    "amp_decay": 0.16,
+    "amp_sustain": 0.15,
+    "amp_release": 0.14,
+    "arp_on": 1.0,
+    "arp_mode": 2.0,
+    "arp_rate": 2.0,
+    "arp_octaves": 2.0,
+    "arp_gate": 0.62,
+    "arp_swing": 0.18,
+    "arp_latch": 1.0,
+    "seq_on": 1.0,
+    "seq_len": 16.0,
+    "fx_dist_on": 1.0,
+    "fx_dist_mode": 3.0,
+    "fx_dist_drive": 10.0,
+    "fx_dist_mix": 0.35,
+    "fx_dly_on": 1.0,
+    "fx_dly_mode": 2.0,
+    "fx_dly_sync": 1.0,
+    "fx_dly_div": 6.0,
+    "fx_dly_fb": 0.42,
+    "fx_dly_mix": 0.28,
+    "gain": 0.42
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "seq_mod1",
+        "aux": "none",
+        "dst": "flt1_cutoff",
+        "amount": 0.55,
+        "curve": "exp",
+        "bipolar": false,
+        "muted": false
+      }
+    ]
+  }
+}

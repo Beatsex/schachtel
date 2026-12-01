@@ -69,11 +69,15 @@ pub enum ModSource {
     Slide = 22,
     /// Note-off release velocity (Lift), `0..1`.
     Lift = 23,
+    /// Step sequencer modulation lane 1 (M5e), `0..1`.
+    SeqMod1 = 24,
+    /// Step sequencer modulation lane 2 (M5e), `0..1`.
+    SeqMod2 = 25,
 }
 
 impl ModSource {
     /// Total number of source variants.
-    pub const COUNT: usize = 24;
+    pub const COUNT: usize = 26;
 
     /// All source variants in UI dropdown order.
     pub const ALL: [ModSource; Self::COUNT] = [
@@ -101,6 +105,8 @@ impl ModSource {
         Self::Aftertouch,
         Self::Slide,
         Self::Lift,
+        Self::SeqMod1,
+        Self::SeqMod2,
     ];
 
     /// Short display label for the Studio Grid Matrix UI.
@@ -130,6 +136,8 @@ impl ModSource {
             Self::Aftertouch => "PRESS",
             Self::Slide => "SLIDE",
             Self::Lift => "LIFT",
+            Self::SeqMod1 => "SEQ 1",
+            Self::SeqMod2 => "SEQ 2",
         }
     }
 

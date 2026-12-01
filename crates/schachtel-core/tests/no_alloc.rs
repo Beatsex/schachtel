@@ -325,3 +325,34 @@ fn fx_rack_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible M5d FX rack output in no_alloc test, peak={peak}");
 }
+
+#[test]
+fn arp_seq_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.set_param(Pid::ArpOn, 1.0);
+    s.set_param(Pid::ArpMode, 2.0);
+    s.set_param(Pid::ArpRate, 0.0); // 1/32 fast rate to trigger many steps
+    s.set_param(Pid::ArpOctaves, 3.0);
+    s.set_param(Pid::ArpSwing, 0.3);
+    s.set_param(Pid::SeqOn, 1.0);
+    s.set_param(Pid::SeqLen, 16.0);
+    s.prepare(48_000.0, 128);
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 48, 110]);
+    s.queue_midi(0, [0x90, 55, 110]);
+    s.queue_midi(0, [0x90, 60, 110]);
+
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for _ in 0..80u32 {
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible M5e arp/seq output in no_alloc test, peak={peak}");
+}

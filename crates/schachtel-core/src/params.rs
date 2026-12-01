@@ -1174,7 +1174,22 @@ registry! {
     FxSplitA => float("fx_split_a", "FX Splitter Lane A", "Spl A", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "Lane A gain in dB."),
     FxSplitB => float("fx_split_b", "FX Splitter Lane B", "Spl B", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "Lane B gain in dB."),
     FxSplitMix => float("fx_split_mix", "FX Splitter Mix", "Spl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Splitter dry/wet mix."),
+
+    // Arpeggiator & 32-step Sequencer (M5e).
+    ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
+    ArpMode => choice("arp_mode", "Arp Mode", "Arp Mod", ARP_MODE_OPTIONS, 0, "Arpeggiator note order mode."),
+    ArpRate => choice("arp_rate", "Arp Rate", "Arp Rt", LFO_DIV_OPTIONS, 2, "Arpeggiator tempo-synced step rate."),
+    ArpOctaves => int("arp_octaves", "Arp Octaves", "Arp Oct", Unit::None, (1, 4, 1), "Arpeggiator octave span (1..4)."),
+    ArpGate => float("arp_gate", "Arp Gate", "Arp Gt", Unit::Percent, (0.05, 1.0, 0.65, 1.0), 0.0, "Arpeggiator base note gate length."),
+    ArpSwing => float("arp_swing", "Arp Swing", "Arp Swg", Unit::Percent, (0.0, 0.75, 0.0, 1.0), 0.0, "Arpeggiator swing amount on odd steps."),
+    ArpLatch => boolean("arp_latch", "Arp Latch", "Arp Ltc", false, "Keep playing last chord after keys are released."),
+    ArpRetrig => boolean("arp_retrig", "Arp Retrigger", "Arp Rtr", true, "Reset step index on new chord."),
+    SeqOn => boolean("seq_on", "Sequencer On", "Seq On", false, "Enable per-step sequencer modulation (on/vel/transpose/gate/tie/prob)."),
+    SeqLen => int("seq_len", "Sequencer Length", "Seq Len", Unit::None, (1, 32, 16), "Active step sequencer pattern length (1..32)."),
 }
+
+/// Arpeggiator mode names (`arp_mode`). Order matches [`schachtel_engines::ArpMode`].
+pub const ARP_MODE_OPTIONS: &[&str] = &["Up", "Down", "Up-Down", "As Played", "Random", "Chord"];
 
 /// Distortion mode names (`fx_dist_mode`).
 pub const FX_DIST_OPTIONS: &[&str] = &["Tube", "Soft", "Hard", "Diode", "Fold", "Crush"];

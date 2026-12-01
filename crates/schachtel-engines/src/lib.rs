@@ -1,5 +1,6 @@
 //! Oscillator engines, the voice allocator and the raw MIDI parser. No host or framework types.
 
+pub mod arp;
 pub mod engine;
 pub mod granular;
 pub mod midi;
@@ -11,6 +12,7 @@ pub mod voice;
 pub mod wavetable;
 pub mod wt_warp;
 
+pub use arp::{ArpEngine, ArpEvent, ArpMode, ArpParams, SeqStep, SEQ_STEPS};
 pub use engine::{Engine, ModFrame};
 pub use granular::{
     pack_grain_point, unpack_grain_point, GranularEngine, GranularSettings, GranularSource, GranularVoice, MAX_GRAINS,

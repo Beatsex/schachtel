@@ -1198,6 +1198,36 @@ pub struct SchachtelParams {
     /// Splitter dry/wet mix.
     #[id = "fx_split_mix"]
     pub fx_split_mix: FloatParam,
+    /// Enable arpeggiator / step sequencer before voice allocation.
+    #[id = "arp_on"]
+    pub arp_on: BoolParam,
+    /// Arpeggiator note order mode.
+    #[id = "arp_mode"]
+    pub arp_mode: IntParam,
+    /// Arpeggiator tempo-synced step rate.
+    #[id = "arp_rate"]
+    pub arp_rate: IntParam,
+    /// Arpeggiator octave span (1..4).
+    #[id = "arp_octaves"]
+    pub arp_octaves: IntParam,
+    /// Arpeggiator base note gate length.
+    #[id = "arp_gate"]
+    pub arp_gate: FloatParam,
+    /// Arpeggiator swing amount on odd steps.
+    #[id = "arp_swing"]
+    pub arp_swing: FloatParam,
+    /// Keep playing last chord after keys are released.
+    #[id = "arp_latch"]
+    pub arp_latch: BoolParam,
+    /// Reset step index on new chord.
+    #[id = "arp_retrig"]
+    pub arp_retrig: BoolParam,
+    /// Enable per-step sequencer modulation (on/vel/transpose/gate/tie/prob).
+    #[id = "seq_on"]
+    pub seq_on: BoolParam,
+    /// Active step sequencer pattern length (1..32).
+    #[id = "seq_len"]
+    pub seq_len: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -2316,6 +2346,28 @@ impl Default for SchachtelParams {
             fx_split_mix: FloatParam::new("FX Splitter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(392))
                 .with_string_to_value(s2v(392)),
+            arp_on: BoolParam::new("Arp On", false),
+            arp_mode: IntParam::new("Arp Mode", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(394))
+                .with_string_to_value(s2v_int(394)),
+            arp_rate: IntParam::new("Arp Rate", 2, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(395))
+                .with_string_to_value(s2v_int(395)),
+            arp_octaves: IntParam::new("Arp Octaves", 1, IntRange::Linear { min: 1, max: 4 })
+                .with_value_to_string(v2s_int(396))
+                .with_string_to_value(s2v_int(396)),
+            arp_gate: FloatParam::new("Arp Gate", 0.65_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(397))
+                .with_string_to_value(s2v(397)),
+            arp_swing: FloatParam::new("Arp Swing", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.75_f32 })
+                .with_value_to_string(v2s(398))
+                .with_string_to_value(s2v(398)),
+            arp_latch: BoolParam::new("Arp Latch", false),
+            arp_retrig: BoolParam::new("Arp Retrigger", true),
+            seq_on: BoolParam::new("Sequencer On", false),
+            seq_len: IntParam::new("Sequencer Length", 16, IntRange::Linear { min: 1, max: 32 })
+                .with_value_to_string(v2s_int(402))
+                .with_string_to_value(s2v_int(402)),
         }
     }
 }
@@ -2716,5 +2768,15 @@ impl SchachtelParams {
         out[390] = self.fx_split_a.value();
         out[391] = self.fx_split_b.value();
         out[392] = self.fx_split_mix.value();
+        out[393] = if self.arp_on.value() { 1.0 } else { 0.0 };
+        out[394] = self.arp_mode.value() as f32;
+        out[395] = self.arp_rate.value() as f32;
+        out[396] = self.arp_octaves.value() as f32;
+        out[397] = self.arp_gate.value();
+        out[398] = self.arp_swing.value();
+        out[399] = if self.arp_latch.value() { 1.0 } else { 0.0 };
+        out[400] = if self.arp_retrig.value() { 1.0 } else { 0.0 };
+        out[401] = if self.seq_on.value() { 1.0 } else { 0.0 };
+        out[402] = self.seq_len.value() as f32;
     }
 }

@@ -979,6 +979,17 @@
             <label class="field"><span>Glide Type</span><div class="sg-seg is-flat" data-seg data-param="glide_type"></div></label>
           </div>
         </section>
+        <section class="panel wide" data-on="arp_on" aria-label="Arpeggiator and Step Sequencer">
+          <h3>Arp &amp; Sequencer<span class="grow"></span><button class="tog" data-param="seq_on">Seq</button><button class="tog" data-param="arp_latch">Latch</button><button class="tog" data-param="arp_retrig">Retrig</button><button class="tog" data-param="arp_on">On</button></h3>
+          <div class="inline">
+            <select class="st-win-sel" data-select data-param="arp_mode" aria-label="Arp mode"></select>
+            <select class="st-win-sel" data-select data-param="arp_rate" aria-label="Arp rate"></select>
+            <div data-knob tabindex="0" data-param="arp_octaves" data-label="Oct"></div>
+            <div data-knob tabindex="0" data-param="arp_gate" data-label="Gate"></div>
+            <div data-knob tabindex="0" data-param="arp_swing" data-label="Swing"></div>
+            <div data-knob tabindex="0" data-param="seq_len" data-label="Steps"></div>
+          </div>
+        </section>
         <section class="panel" data-on="mpe" aria-label="MPE">
           <h3>MPE<span class="grow"></span><button class="tog" data-param="mpe">On</button></h3>
           <div class="inline">

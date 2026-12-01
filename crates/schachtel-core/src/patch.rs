@@ -105,6 +105,67 @@ impl From<PathBuf> for SampleSource {
     }
 }
 
+/// Serializable step of the 32-step sequencer (M5e).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeqStepSpec {
+    #[serde(default = "default_true")]
+    pub on: bool,
+    #[serde(default = "default_one")]
+    pub velocity: f32,
+    #[serde(default)]
+    pub transpose: i8,
+    #[serde(default = "default_one")]
+    pub gate: f32,
+    #[serde(default)]
+    pub tie: bool,
+    #[serde(default = "default_one")]
+    pub probability: f32,
+    #[serde(default = "default_half")]
+    pub mod1: f32,
+    #[serde(default = "default_half")]
+    pub mod2: f32,
+}
+
+fn default_true() -> bool {
+    true
+}
+fn default_one() -> f32 {
+    1.0
+}
+fn default_half() -> f32 {
+    0.5
+}
+
+impl From<SeqStepSpec> for schachtel_engines::SeqStep {
+    fn from(s: SeqStepSpec) -> Self {
+        Self {
+            on: s.on,
+            velocity: s.velocity,
+            transpose: s.transpose,
+            gate: s.gate,
+            tie: s.tie,
+            probability: s.probability,
+            mod1: s.mod1,
+            mod2: s.mod2,
+        }
+    }
+}
+
+impl From<schachtel_engines::SeqStep> for SeqStepSpec {
+    fn from(s: schachtel_engines::SeqStep) -> Self {
+        Self {
+            on: s.on,
+            velocity: s.velocity,
+            transpose: s.transpose,
+            gate: s.gate,
+            tie: s.tie,
+            probability: s.probability,
+            mod1: s.mod1,
+            mod2: s.mod2,
+        }
+    }
+}
+
 /// Non-numeric patch state.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PatchBlobs {
@@ -121,6 +182,9 @@ pub struct PatchBlobs {
     /// Custom 10-slot FX rack order (M5d). Omitted from files using the default order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fx_order: Vec<String>,
+    /// Custom 32-step sequencer pattern (M5e). Omitted from files using the default pattern.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seq_steps: Vec<SeqStepSpec>,
 }
 
 fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {
