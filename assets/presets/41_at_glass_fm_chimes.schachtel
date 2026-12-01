@@ -1,0 +1,47 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "AT Glass FM Chimes",
+    "author": "beatsexuell",
+    "category": "Aphex Twin",
+    "comment": "Delicate glassy inharmonic FM chimes (Drukqs/Flim character) with subtle Hilbert shimmer and bright plate convolve."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.0,
+    "osc1_level": 0.65,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.0,
+    "osc2_oct": 1.0,
+    "osc2_semi": 7.0,
+    "osc2_fine": 14.0,
+    "osc2_level": 0.18,
+    "fm_osc2_osc1": 0.36,
+    "amp_attack": 0.002,
+    "amp_decay": 0.75,
+    "amp_sustain": 0.08,
+    "amp_release": 0.95,
+    "fx_fsh_on": 1.0,
+    "fx_fsh_hz": 3.5,
+    "fx_fsh_mix": 0.25,
+    "fx_conv_on": 1.0,
+    "fx_conv_ir": 1.0,
+    "fx_conv_tone": 13500.0,
+    "fx_conv_mix": 0.35,
+    "gain": 0.32
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "env2",
+        "aux": "none",
+        "dst": "fm2_to1",
+        "amount": 0.3,
+        "curve": "exp",
+        "bipolar": false,
+        "muted": false
+      }
+    ]
+  }
+}

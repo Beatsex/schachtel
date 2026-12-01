@@ -1,0 +1,40 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "AT IDM Stretch Ghost",
+    "author": "beatsexuell",
+    "category": "Aphex Twin",
+    "comment": "Haunting Aphex IDM PaulStretch + Spectral shift/blur texture with slow chaos spectral motion and deep FDN reverb."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_type": 4.0,
+    "osc1_st_src": 1.0,
+    "osc1_st_stretch": 32.0,
+    "osc1_st_oct_sub": 0.35,
+    "osc1_st_oct_hi": 0.25,
+    "osc1_st_spread": 0.55,
+    "osc1_level": 0.55,
+    "osc2_on": 1.0,
+    "osc2_type": 3.0,
+    "osc2_sp_src": 1.0,
+    "osc2_sp_pos": 0.4,
+    "osc2_sp_blur": 0.55,
+    "osc2_sp_shift": -45.0,
+    "osc2_sp_phase": 0.8,
+    "osc2_sp_motion": 0.65,
+    "osc2_sp_motion_rate": 0.45,
+    "osc2_level": 0.35,
+    "amp_attack": 0.6,
+    "amp_decay": 1.0,
+    "amp_sustain": 0.85,
+    "amp_release": 1.6,
+    "fx_rev_on": 1.0,
+    "fx_rev_size": 0.92,
+    "fx_rev_decay": 7.5,
+    "fx_rev_damp": 5200.0,
+    "fx_rev_mix": 0.45,
+    "gain": 0.3
+  }
+}

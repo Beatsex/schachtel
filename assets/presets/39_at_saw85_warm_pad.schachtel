@@ -1,0 +1,69 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "AT SAW85 Warm Pad",
+    "author": "beatsexuell",
+    "category": "Aphex Twin",
+    "comment": "Selected Ambient Works 85-92 warm lo-fi analog pad with slow chaos pitch drift, soft LP filter, tape delay, and dark hall."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.42,
+    "osc1_level": 0.58,
+    "osc1_unison": 4.0,
+    "osc1_detune": 16.0,
+    "osc1_width": 0.72,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.22,
+    "osc2_semi": 7.0,
+    "osc2_level": 0.24,
+    "flt1_on": 1.0,
+    "flt1_type": 1.0,
+    "flt1_cutoff": 1450.0,
+    "flt1_res": 0.22,
+    "flt1_drive": 3.0,
+    "lfo4_shape": 6.0,
+    "lfo4_rate": 0.28,
+    "lfo4_smooth": 0.7,
+    "amp_attack": 0.42,
+    "amp_decay": 0.7,
+    "amp_sustain": 0.85,
+    "amp_release": 1.5,
+    "fx_dly_on": 1.0,
+    "fx_dly_mode": 2.0,
+    "fx_dly_sync": 1.0,
+    "fx_dly_div": 6.0,
+    "fx_dly_fb": 0.48,
+    "fx_dly_damp": 2800.0,
+    "fx_dly_mix": 0.3,
+    "fx_rev_on": 1.0,
+    "fx_rev_size": 0.86,
+    "fx_rev_decay": 5.8,
+    "fx_rev_damp": 3800.0,
+    "fx_rev_mix": 0.42,
+    "gain": 0.3
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "lfo4",
+        "aux": "none",
+        "dst": "osc1_pitch",
+        "amount": 0.014,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      },
+      {
+        "src": "lfo4",
+        "aux": "none",
+        "dst": "flt1_cutoff",
+        "amount": 0.18,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      }
+    ]
+  }
+}

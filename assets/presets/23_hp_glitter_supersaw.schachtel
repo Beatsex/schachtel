@@ -1,0 +1,69 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "HP Glitter Supersaw",
+    "author": "beatsexuell",
+    "category": "Hyperpop",
+    "comment": "16-voice exponential Power-Stack supersaw with Sync + Bend phase warp, OTT multiband, chorus, and bright plate."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.67,
+    "osc1_level": 0.68,
+    "osc1_unison": 16.0,
+    "osc1_detune": 28.0,
+    "osc1_width": 1.0,
+    "osc1_uni_stack": 4.0,
+    "osc1_uni_curve": 1.0,
+    "osc1_uni_blend": 0.65,
+    "osc1_uni_phase": 0.4,
+    "osc1_warp1_mode": 1.0,
+    "osc1_warp1_amt": 0.25,
+    "osc1_warp2_mode": 4.0,
+    "osc1_warp2_amt": 0.2,
+    "flt1_on": 1.0,
+    "flt1_type": 3.0,
+    "flt1_cutoff": 40.0,
+    "flt1_res": 0.0,
+    "osc2_on": 1.0,
+    "osc2_pos": 1.0,
+    "osc2_oct": 1.0,
+    "osc2_level": 0.28,
+    "osc2_unison": 8.0,
+    "osc2_detune": 20.0,
+    "amp_attack": 0.004,
+    "amp_decay": 0.3,
+    "amp_sustain": 0.85,
+    "amp_release": 0.25,
+    "voice_mode": 0.0,
+    "glide_time": 0.04,
+    "glide_mode": 1.0,
+    "fx_mb_on": 1.0,
+    "fx_mb_amt": 0.65,
+    "fx_mb_high": 3.0,
+    "fx_mb_mix": 0.65,
+    "fx_chr_on": 1.0,
+    "fx_chr_rate": 0.9,
+    "fx_chr_depth": 0.55,
+    "fx_chr_mix": 0.35,
+    "fx_conv_on": 1.0,
+    "fx_conv_ir": 1.0,
+    "fx_conv_tone": 15000.0,
+    "fx_conv_mix": 0.22,
+    "gain": 0.26
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "lfo1",
+        "aux": "none",
+        "dst": "osc1_warp1_amt",
+        "amount": 0.22,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      }
+    ]
+  }
+}

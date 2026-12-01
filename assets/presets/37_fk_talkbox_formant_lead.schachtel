@@ -1,0 +1,58 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "FK Talkbox Formant Lead",
+    "author": "beatsexuell",
+    "category": "Funk",
+    "comment": "Expressive funk Talkbox/Wah Formant lead with envelope + LFO vowel articulation, mono legato glide, and chorus."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.67,
+    "osc1_level": 0.72,
+    "osc1_unison": 2.0,
+    "osc1_detune": 6.0,
+    "flt1_on": 1.0,
+    "flt1_type": 10.0,
+    "flt1_cutoff": 700.0,
+    "flt1_res": 0.52,
+    "flt1_drive": 5.0,
+    "flt1_env": 0.45,
+    "lfo1_shape": 0.0,
+    "lfo1_rate": 4.8,
+    "lfo1_delay": 0.2,
+    "lfo1_rise": 0.25,
+    "amp_attack": 0.006,
+    "amp_decay": 0.3,
+    "amp_sustain": 0.85,
+    "amp_release": 0.18,
+    "voice_mode": 2.0,
+    "glide_time": 0.08,
+    "glide_mode": 1.0,
+    "fx_chr_on": 1.0,
+    "fx_chr_rate": 0.7,
+    "fx_chr_depth": 0.4,
+    "fx_chr_mix": 0.3,
+    "fx_dly_on": 1.0,
+    "fx_dly_mode": 0.0,
+    "fx_dly_sync": 1.0,
+    "fx_dly_div": 5.0,
+    "fx_dly_fb": 0.25,
+    "fx_dly_mix": 0.2,
+    "gain": 0.32
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "lfo1",
+        "aux": "none",
+        "dst": "osc1_pitch",
+        "amount": 0.02,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      }
+    ]
+  }
+}

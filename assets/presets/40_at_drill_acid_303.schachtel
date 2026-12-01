@@ -1,0 +1,63 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "AT Drill Acid 303",
+    "author": "beatsexuell",
+    "category": "Aphex Twin",
+    "comment": "Squelchy Aphex-style resonant 303 acid line with swung 16th-note latched arp, SeqMod1 cutoff accents, and Diode drive."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.67,
+    "osc1_oct": -1.0,
+    "osc1_level": 0.72,
+    "flt1_on": 1.0,
+    "flt1_type": 0.0,
+    "flt1_cutoff": 340.0,
+    "flt1_res": 0.76,
+    "flt1_drive": 9.0,
+    "flt1_env": 0.58,
+    "amp_attack": 0.001,
+    "amp_decay": 0.14,
+    "amp_sustain": 0.08,
+    "amp_release": 0.1,
+    "voice_mode": 2.0,
+    "glide_time": 0.045,
+    "glide_mode": 1.0,
+    "arp_on": 1.0,
+    "arp_mode": 3.0,
+    "arp_rate": 2.0,
+    "arp_octaves": 2.0,
+    "arp_gate": 0.58,
+    "arp_swing": 0.24,
+    "arp_latch": 1.0,
+    "seq_on": 1.0,
+    "seq_len": 16.0,
+    "fx_dist_on": 1.0,
+    "fx_dist_mode": 3.0,
+    "fx_dist_drive": 14.0,
+    "fx_dist_tone": 6500.0,
+    "fx_dist_mix": 0.5,
+    "fx_dly_on": 1.0,
+    "fx_dly_mode": 2.0,
+    "fx_dly_sync": 1.0,
+    "fx_dly_div": 3.0,
+    "fx_dly_fb": 0.4,
+    "fx_dly_mix": 0.24,
+    "gain": 0.28
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "seq_mod1",
+        "aux": "none",
+        "dst": "flt1_cutoff",
+        "amount": 0.6,
+        "curve": "exp",
+        "bipolar": false,
+        "muted": false
+      }
+    ]
+  }
+}

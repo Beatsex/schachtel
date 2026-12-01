@@ -1,0 +1,43 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "FK Snappy Clav Keys",
+    "author": "beatsexuell",
+    "category": "Funk",
+    "comment": "Percussive funk Clavinet with PWM + Bend phase warp, nasal resonant peak filter, stereo phaser, and tight room."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 1.0,
+    "osc1_level": 0.7,
+    "osc1_warp1_mode": 6.0,
+    "osc1_warp1_amt": 0.52,
+    "osc1_warp2_mode": 2.0,
+    "osc1_warp2_amt": 0.25,
+    "flt1_on": 1.0,
+    "flt1_type": 7.0,
+    "flt1_cutoff": 1450.0,
+    "flt1_res": 0.48,
+    "flt1_drive": 4.0,
+    "flt1_env": 0.38,
+    "flt2_on": 1.0,
+    "flt2_type": 3.0,
+    "flt2_cutoff": 60.0,
+    "flt2_res": 0.0,
+    "amp_attack": 0.001,
+    "amp_decay": 0.22,
+    "amp_sustain": 0.12,
+    "amp_release": 0.1,
+    "fx_phs_on": 1.0,
+    "fx_phs_rate": 0.75,
+    "fx_phs_depth": 0.65,
+    "fx_phs_freq": 1100.0,
+    "fx_phs_fb": 0.45,
+    "fx_phs_mix": 0.42,
+    "fx_conv_on": 1.0,
+    "fx_conv_ir": 0.0,
+    "fx_conv_mix": 0.16,
+    "gain": 0.32
+  }
+}

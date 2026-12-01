@@ -1,0 +1,59 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "FA Nostalgic Drift Pad",
+    "author": "beatsexuell",
+    "category": "Fred again..",
+    "comment": "Warm nostalgic PaulStretch + drifting wavetable pad with subtle chaos pitch wow, chorus, and lush hall reverb."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_type": 4.0,
+    "osc1_st_src": 1.0,
+    "osc1_st_stretch": 12.0,
+    "osc1_st_spread": 0.35,
+    "osc1_st_hi_cut": 5200.0,
+    "osc1_level": 0.52,
+    "osc2_on": 1.0,
+    "osc2_type": 0.0,
+    "osc2_pos": 0.35,
+    "osc2_unison": 4.0,
+    "osc2_detune": 14.0,
+    "osc2_level": 0.32,
+    "flt1_on": 1.0,
+    "flt1_type": 1.0,
+    "flt1_cutoff": 2400.0,
+    "flt1_res": 0.15,
+    "lfo4_shape": 6.0,
+    "lfo4_rate": 0.35,
+    "lfo4_smooth": 0.65,
+    "amp_attack": 0.55,
+    "amp_decay": 0.8,
+    "amp_sustain": 0.85,
+    "amp_release": 1.4,
+    "fx_chr_on": 1.0,
+    "fx_chr_rate": 0.35,
+    "fx_chr_depth": 0.48,
+    "fx_chr_mix": 0.35,
+    "fx_rev_on": 1.0,
+    "fx_rev_size": 0.88,
+    "fx_rev_decay": 5.5,
+    "fx_rev_damp": 4800.0,
+    "fx_rev_mix": 0.42,
+    "gain": 0.3
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "lfo4",
+        "aux": "none",
+        "dst": "osc2_pitch",
+        "amount": 0.012,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      }
+    ]
+  }
+}

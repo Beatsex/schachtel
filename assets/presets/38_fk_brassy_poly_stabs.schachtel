@@ -1,0 +1,42 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "FK Brassy Poly Stabs",
+    "author": "beatsexuell",
+    "category": "Funk",
+    "comment": "Punchy analog brassy poly synth stabs with 6-voice unison saw, Ladder LP brass swell, stereo chorus, and plate."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.67,
+    "osc1_level": 0.62,
+    "osc1_unison": 6.0,
+    "osc1_detune": 14.0,
+    "osc1_width": 0.8,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.67,
+    "osc2_fine": -9.0,
+    "osc2_level": 0.35,
+    "flt1_on": 1.0,
+    "flt1_type": 0.0,
+    "flt1_cutoff": 780.0,
+    "flt1_res": 0.28,
+    "flt1_drive": 4.0,
+    "flt1_env": 0.55,
+    "flt1_keytrk": 0.5,
+    "amp_attack": 0.018,
+    "amp_decay": 0.32,
+    "amp_sustain": 0.62,
+    "amp_release": 0.26,
+    "fx_chr_on": 1.0,
+    "fx_chr_rate": 0.6,
+    "fx_chr_depth": 0.45,
+    "fx_chr_mix": 0.32,
+    "fx_conv_on": 1.0,
+    "fx_conv_ir": 1.0,
+    "fx_conv_tone": 9000.0,
+    "fx_conv_mix": 0.22,
+    "gain": 0.3
+  }
+}

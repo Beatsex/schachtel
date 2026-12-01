@@ -1,0 +1,62 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "FA UKG House Keys",
+    "author": "beatsexuell",
+    "category": "Fred again..",
+    "comment": "Emotional UKG/house detuned chord keys through a warm ladder LP filter, subtle tape delay, and studio room convolve."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.55,
+    "osc1_level": 0.62,
+    "osc1_unison": 4.0,
+    "osc1_detune": 11.0,
+    "osc1_width": 0.65,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.18,
+    "osc2_oct": 1.0,
+    "osc2_level": 0.25,
+    "flt1_on": 1.0,
+    "flt1_type": 0.0,
+    "flt1_cutoff": 950.0,
+    "flt1_res": 0.22,
+    "flt1_drive": 3.0,
+    "flt1_env": 0.42,
+    "flt1_keytrk": 0.5,
+    "amp_attack": 0.005,
+    "amp_decay": 0.38,
+    "amp_sustain": 0.28,
+    "amp_release": 0.45,
+    "fx_chr_on": 1.0,
+    "fx_chr_rate": 0.45,
+    "fx_chr_depth": 0.35,
+    "fx_chr_mix": 0.28,
+    "fx_dly_on": 1.0,
+    "fx_dly_mode": 2.0,
+    "fx_dly_sync": 1.0,
+    "fx_dly_div": 6.0,
+    "fx_dly_fb": 0.38,
+    "fx_dly_damp": 3600.0,
+    "fx_dly_mix": 0.26,
+    "fx_conv_on": 1.0,
+    "fx_conv_ir": 0.0,
+    "fx_conv_tone": 7000.0,
+    "fx_conv_mix": 0.22,
+    "gain": 0.32
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "lfo3",
+        "aux": "none",
+        "dst": "osc1_pitch",
+        "amount": 0.008,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      }
+    ]
+  }
+}

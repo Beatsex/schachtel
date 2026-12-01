@@ -1,0 +1,55 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "2h Blown Sub 808",
+    "author": "beatsexuell",
+    "category": "2hollis",
+    "comment": "Blown-out rage 808 bass: wavefolded sine + sub, HardClip ADAA, OTT, mono-bass, and punchy Env2 pitch drop."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.0,
+    "osc1_oct": -1.0,
+    "osc1_level": 0.72,
+    "sub_on": 1.0,
+    "sub_shape": 0.0,
+    "sub_level": 0.5,
+    "env2_attack": 0.001,
+    "env2_decay": 0.055,
+    "env2_sustain": 0.0,
+    "env2_release": 0.05,
+    "amp_attack": 0.001,
+    "amp_decay": 0.45,
+    "amp_sustain": 0.45,
+    "amp_release": 0.18,
+    "voice_mode": 1.0,
+    "glide_time": 0.05,
+    "glide_mode": 1.0,
+    "fx_dist_on": 1.0,
+    "fx_dist_mode": 4.0,
+    "fx_dist_drive": 20.0,
+    "fx_dist_tone": 3800.0,
+    "fx_dist_mix": 0.78,
+    "fx_mb_on": 1.0,
+    "fx_mb_amt": 0.6,
+    "fx_mb_low": 3.0,
+    "fx_mb_mix": 0.55,
+    "fx_util_on": 1.0,
+    "fx_util_mono": 160.0,
+    "gain": 0.26
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "env2",
+        "aux": "none",
+        "dst": "osc1_pitch",
+        "amount": 0.5,
+        "curve": "exp",
+        "bipolar": false,
+        "muted": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "BT Dewdrop Crystal Bells",
+    "author": "beatsexuell",
+    "category": "Botanica",
+    "comment": "Delicate Botanica crystalline FM + Spectral sparkle plucks with dotted-eighth ping-pong delay and bright plate."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.12,
+    "osc1_level": 0.62,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.0,
+    "osc2_oct": 2.0,
+    "osc2_level": 0.2,
+    "fm_osc2_osc1": 0.22,
+    "osc3_on": 1.0,
+    "osc3_type": 3.0,
+    "osc3_sp_src": 1.0,
+    "osc3_sp_pos": 0.6,
+    "osc3_sp_tilt": 6.0,
+    "osc3_sp_phase": 0.5,
+    "osc3_level": 0.25,
+    "amp_attack": 0.002,
+    "amp_decay": 0.48,
+    "amp_sustain": 0.06,
+    "amp_release": 0.72,
+    "fx_dly_on": 1.0,
+    "fx_dly_mode": 1.0,
+    "fx_dly_sync": 1.0,
+    "fx_dly_div": 6.0,
+    "fx_dly_fb": 0.44,
+    "fx_dly_damp": 9000.0,
+    "fx_dly_mix": 0.32,
+    "fx_conv_on": 1.0,
+    "fx_conv_ir": 1.0,
+    "fx_conv_tone": 14500.0,
+    "fx_conv_mix": 0.28,
+    "gain": 0.32
+  }
+}

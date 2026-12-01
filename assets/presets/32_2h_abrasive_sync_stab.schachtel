@@ -1,0 +1,53 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "2h Abrasive Sync Stab",
+    "author": "beatsexuell",
+    "category": "2hollis",
+    "comment": "Aggressive hard-sync + FM metallic rave stab with Diode saturation and tight room ambience."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_pos": 0.67,
+    "osc1_level": 0.5,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.67,
+    "osc2_semi": 19.0,
+    "osc2_sync": 1.0,
+    "osc2_level": 0.65,
+    "fm_osc2_osc1": 0.32,
+    "flt1_on": 1.0,
+    "flt1_type": 2.0,
+    "flt1_cutoff": 2600.0,
+    "flt1_res": 0.42,
+    "flt1_drive": 10.0,
+    "flt1_env": 0.45,
+    "amp_attack": 0.001,
+    "amp_decay": 0.16,
+    "amp_sustain": 0.12,
+    "amp_release": 0.12,
+    "fx_dist_on": 1.0,
+    "fx_dist_mode": 3.0,
+    "fx_dist_drive": 18.0,
+    "fx_dist_tone": 12000.0,
+    "fx_dist_mix": 0.7,
+    "fx_conv_on": 1.0,
+    "fx_conv_ir": 0.0,
+    "fx_conv_mix": 0.18,
+    "gain": 0.26
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "env2",
+        "aux": "none",
+        "dst": "osc2_pitch",
+        "amount": 0.35,
+        "curve": "exp",
+        "bipolar": false,
+        "muted": false
+      }
+    ]
+  }
+}
