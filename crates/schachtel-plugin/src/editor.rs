@@ -73,12 +73,14 @@ struct Shared {
 pub struct WebEditor {
     params: Arc<SchachtelParams>,
     viz: Arc<VizTap>,
+    /// Loads dropped samples on the synth's worker thread.
+    loader: schachtel_core::TableLoader,
     shared: Arc<Shared>,
 }
 
 impl WebEditor {
-    /// Editor over `params`, showing output from `viz`.
-    pub fn new(params: Arc<SchachtelParams>, viz: Arc<VizTap>) -> Self {
+    /// Editor over `params`, showing output from `viz`; samples load through `loader`.
+    pub fn new(params: Arc<SchachtelParams>, viz: Arc<VizTap>, loader: schachtel_core::TableLoader) -> Self {
         let ids: Vec<String> = params.param_map().into_iter().map(|(id, _, _)| id).collect();
         let index = ids.iter().enumerate().map(|(i, id)| (id.clone(), i)).collect();
         let dirty = ids.iter().map(|_| AtomicBool::new(false)).collect();
@@ -94,7 +96,7 @@ impl WebEditor {
             zoom: AtomicU32::new(params.editor.read().map(|e| e.zoom()).unwrap_or(1.0).to_bits()),
             resized: AtomicBool::new(false),
         };
-        Self { params, viz, shared: Arc::new(shared) }
+        Self { params, viz, loader, shared: Arc::new(shared) }
     }
 }
 
@@ -235,11 +237,8 @@ fn sample_entry(path: Option<&Path>) -> Value {
 }
 
 fn samples_msg(params: &SchachtelParams) -> Value {
-    let list: Vec<Value> = params
-        .blobs
-        .read()
-        .map(|b| b.samples.iter().map(|p| sample_entry(p.as_deref())).collect())
-        .unwrap_or_default();
+    let list: Vec<Value> =
+        params.blobs.read().map(|b| b.samples.iter().map(|p| sample_entry(p.as_deref())).collect()).unwrap_or_default();
     json!({"t": "samples", "list": list})
 }
 
@@ -271,6 +270,7 @@ impl Editor for WebEditor {
         let viz = self.viz.clone();
         let ptrs: Vec<ParamPtr> = self.params.param_map().into_iter().map(|(_, p, _)| p).collect();
         let params = self.params.clone();
+        let loader = self.loader.clone();
         let scale = f32::from_bits(shared.scale.load(Ordering::Relaxed));
         let zoom = f32::from_bits(shared.zoom.load(Ordering::Relaxed));
         let (win_w, win_h) = scaled(zoom);
@@ -294,16 +294,17 @@ impl Editor for WebEditor {
                 let (outbox, dropped) = (outbox.clone(), dropped.clone());
                 move |e: wry::DragDropEvent| {
                     if let wry::DragDropEvent::Drop { paths, .. } = e {
-                        let wav = paths.into_iter().find(|p| {
-                            p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"))
-                        });
+                        let wav =
+                            paths.into_iter().find(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav")));
                         let mut out = outbox.borrow_mut();
                         match wav {
                             Some(p) => {
                                 *dropped.borrow_mut() = Some(p);
                                 out.push_back(json!({"t": "dropped"}));
                             }
-                            None => out.push_back(json!({"t": "sample-error", "text": "Only WAV files can be loaded."})),
+                            None => {
+                                out.push_back(json!({"t": "sample-error", "text": "Only WAV files can be loaded."}))
+                            }
                         }
                     }
                     // Let the page see the drag too: it tracks which osc is under the pointer.
@@ -313,7 +314,7 @@ impl Editor for WebEditor {
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
                 let dropped = dropped.clone();
-                let params = params.clone();
+                let (params, loader) = (params.clone(), loader.clone());
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
                     let param = || msg["id"].as_str().and_then(|id| shared.index.get(id)).map(|&i| ptrs[i]);
@@ -347,10 +348,12 @@ impl Editor for WebEditor {
                             }
                             out.push_back(samples_msg(&params));
                         }
-                        // Give osc `slot` the dropped file (or remove its sample). The audio side
-                        // picks the change up from the persisted blobs and loads it on the worker.
+                        // Give osc `slot` the dropped file (or remove its sample): saved in the
+                        // persisted blobs, loaded now on the worker, installed at the next block.
                         Some("sample") => {
-                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else { return };
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
                             let path = if msg["clear"].as_bool() == Some(true) {
                                 None
                             } else {
@@ -361,6 +364,7 @@ impl Editor for WebEditor {
                                 }
                                 Some(p)
                             };
+                            loader.load_sample_detached(slot, path.clone());
                             if let Ok(mut b) = params.blobs.write() {
                                 b.samples[slot] = path;
                             }
@@ -368,7 +372,11 @@ impl Editor for WebEditor {
                         }
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
-                                ed.theme = if msg["name"] == "vellum" { "vellum" } else { "dark" }.to_string();
+                                ed.theme = match msg["name"].as_str() {
+                                    Some(t @ ("dark" | "vellum")) => t,
+                                    _ => "monolith",
+                                }
+                                .to_string();
                             }
                         }
                         // Load a preset (Init, factory or user): one host gesture per parameter

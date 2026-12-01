@@ -24,7 +24,12 @@ fn tmp_dir(name: &str) -> PathBuf {
 /// Mono float WAV of a sine at `hz`, `secs` long, at `rate`.
 fn sine_wav(dir: &std::path::Path, name: &str, hz: f32, rate: u32, secs: f32) -> PathBuf {
     let path = dir.join(name);
-    let spec = hound::WavSpec { channels: 1, sample_rate: rate, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: rate,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
     let mut w = hound::WavWriter::create(&path, spec).unwrap();
     for i in 0..(rate as f32 * secs) as usize {
         w.write_sample(0.5 * (std::f32::consts::TAU * hz * i as f32 / rate as f32).sin()).unwrap();

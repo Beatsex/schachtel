@@ -201,7 +201,8 @@
   }
 
   function setTheme(name, tell) {
-    name = name === 'vellum' ? 'vellum' : 'dark';
+    // Monolith is the default; projects that saved Dark or Vellum keep them.
+    name = name === 'vellum' || name === 'dark' ? name : 'monolith';
     document.documentElement.dataset.theme = name;
     var seg = $('#theme-seg');
     $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeName === name)); });
@@ -455,6 +456,6 @@
 
   initChrome();
   initSamples();
-  setTheme('dark', false);
+  setTheme('monolith', false);
   send({ t: 'hello' });
 })();

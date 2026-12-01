@@ -21,7 +21,7 @@
       var p = byId[m.id];
       switch (m.t) {
         case 'hello':
-          recv({ t: 'params', list: JSON.parse(JSON.stringify(list)), theme: window.SCHACHTEL_MOCK_THEME || 'dark' });
+          recv({ t: 'params', list: JSON.parse(JSON.stringify(list)), theme: window.SCHACHTEL_MOCK_THEME || '' });
           if (window.SCHACHTEL_MOCK_PRESETS) recv(window.SCHACHTEL_MOCK_PRESETS[0]);
           recv({ t: 'samples', list: samples.slice() });
           break;

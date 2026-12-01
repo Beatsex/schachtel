@@ -81,7 +81,11 @@ impl Plugin for Schachtel {
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
-            Some(Box::new(editor::WebEditor::new(self.params.clone(), self.viz.clone())))
+            Some(Box::new(editor::WebEditor::new(
+                self.params.clone(),
+                self.viz.clone(),
+                self.core.synth.table_loader(),
+            )))
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {

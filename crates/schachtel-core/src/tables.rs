@@ -45,9 +45,17 @@ pub(crate) struct AudioSide {
 type Done = Option<mpsc::Sender<Result<(), String>>>;
 
 enum Request {
-    Load { slot: usize, source: TableRef, done: Done },
+    Load {
+        slot: usize,
+        source: TableRef,
+        done: Done,
+    },
     /// `None` = no sample (silence).
-    LoadSample { slot: usize, path: Option<PathBuf>, done: Done },
+    LoadSample {
+        slot: usize,
+        path: Option<PathBuf>,
+        done: Done,
+    },
     Shutdown,
 }
 
@@ -266,7 +274,11 @@ pub fn probe_wav(path: &Path) -> Result<(u16, u32, u32), String> {
 pub fn load_sample_wav(path: &Path) -> Result<SampleData, String> {
     let (interleaved, ch, rate) = read_wav(path)?;
     SampleData::from_interleaved(&interleaved, ch, rate as f32).ok_or_else(|| {
-        format!("{}: longer than {} minutes or invalid sample rate", path.display(), schachtel_dsp::sample::MAX_FRAMES / 48_000 / 60)
+        format!(
+            "{}: longer than {} minutes or invalid sample rate",
+            path.display(),
+            schachtel_dsp::sample::MAX_FRAMES / 48_000 / 60
+        )
     })
 }
 

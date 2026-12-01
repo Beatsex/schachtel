@@ -405,9 +405,10 @@ impl Synth {
             self.adsr_dirty = true;
         }
         let pid = Pid::ALL[index];
-        if let Some(i) = OSC_PIDS.iter().position(|o| {
-            [o.kind, o.root, o.start, o.looping, o.loop_start, o.loop_end, o.xfade].contains(&pid)
-        }) {
+        if let Some(i) = OSC_PIDS
+            .iter()
+            .position(|o| [o.kind, o.root, o.start, o.looping, o.loop_start, o.loop_end, o.xfade].contains(&pid))
+        {
             self.apply_slot_settings(i);
         }
     }
@@ -770,6 +771,8 @@ impl Synth {
                 continue;
             }
             let stealing = info.state == VoiceState::Stealing;
+            let sampler = [0, 1, 2].map(|s| self.slots[s].voice_kind(v) == OscKind::Sampler);
+            let fm = if sampler.iter().any(|x| *x) { fm.for_voice(sampler) } else { fm };
             let d = &mut self.dsp[v];
             let e0 = d.env.value();
             let e1 = d.env.advance(&self.adsr, len);
@@ -1007,6 +1010,37 @@ struct FmBlock {
 }
 
 impl FmBlock {
+    /// The routes as heard by a voice whose slots marked in `sampler` play the sampler: those
+    /// have no phase, so PM/FM routes into them and hard sync do nothing and are dropped here,
+    /// so they don't force the per-sample path or 2× oversampling.
+    fn for_voice(&self, sampler: [bool; 3]) -> Self {
+        let mut b = *self;
+        for (s, &smp) in sampler.iter().enumerate() {
+            if !smp {
+                continue;
+            }
+            b.sync[s] = false;
+            if b.mode[s] != FmMode::Am {
+                for src in b.amt.iter_mut() {
+                    src[s] = [0.0; 2];
+                }
+            }
+        }
+        let on = |a: [f32; 2]| a[0] != 0.0 || a[1] != 0.0;
+        b.used = [false; 5];
+        b.interleave = b.sync[1] || b.sync[2];
+        for (src, row) in b.amt.iter().enumerate() {
+            for (dst, a) in row.iter().enumerate() {
+                if on(*a) {
+                    b.used[src] = true;
+                    b.interleave |= src < 3 && src <= dst;
+                }
+            }
+        }
+        b.any = b.used.iter().any(|u| *u) || b.sync[1] || b.sync[2];
+        b
+    }
+
     /// The routes of the first (`h` = 0) or second half of the block (amount ramps split).
     fn half(&self, h: usize) -> Self {
         let mut b = *self;

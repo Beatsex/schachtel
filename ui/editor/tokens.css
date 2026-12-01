@@ -77,6 +77,45 @@
   --shadow-glass: inset 0 1px 0 rgba(255,255,255,.55), 0 0 0 1.5px #111111;
   --shadow-glass-sm: 0 0 3px -1.5px #111111;
 }
+[data-theme="monolith"] {
+  --ground-000: #e8e2d8;
+  --ground-100: #ddd5c8;
+  --ground-200: #d0c7b8;
+  --line: #141312;
+  --track: rgba(20,19,18,.15);
+  --field-graphite: #ddd5c8;
+  --field-concrete: #e8e2d8;
+  --ink: #141312;
+  --ink-2: #3f3b36;
+  --ink-3: #57524b;
+  --ink-disabled: #7d766c;
+  --accent-ink: #e8e2d8;
+  --glass-tint: rgba(221,213,200,.7);
+  --glass-tint-clear: rgba(221,213,200,.15);
+  --glass-tint-strong: rgba(221,213,200,.9);
+  --glass-rim: rgba(255,255,255,.4);
+  --glass-rim-low: rgba(20,19,18,.12);
+  --osc-1: #1f3fae;
+  --osc-2: #465f00;
+  --osc-3: #006a50;
+  --sub: #5c3fb0;
+  --flt-1: #c03d00;
+  --flt-2: #94103f;
+  --mod: #a8001c;
+  --warn: #735000;
+  --clip: #c03d00;
+  --bg-base: var(--ground-000);
+  --bg-panel: var(--ground-100);
+  --bg-elevated: var(--ground-200);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-disabled: var(--ink-disabled);
+  --accent-primary: var(--mod);
+  --accent-warning: var(--warn);
+  --accent-error: var(--clip);
+  --shadow-glass: 0 0 0 1.5px #141312;
+  --shadow-glass-sm: 0 0 0 1.5px #141312;
+}
 :root {
   --space-1: 4px; /* The grid unit: meter bar gaps, slider label-to-rail. */
   --space-2: 8px; /* Button icon gap, row gaps between editor zones, compact panel padding. */

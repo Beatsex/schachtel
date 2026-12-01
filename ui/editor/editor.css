@@ -128,3 +128,67 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .sample-clear { border: 0; background: none; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; }
 .sample-clear:hover { color: var(--ink); }
 .panel.off .sample, .panel.off .engine-row { opacity: .45; }
+
+/* Monolith (design system theme "monolith"): brutalist minimalism on sand. Square corners,
+   structure drawn by 1.5px ink rules (no gaps between regions), no glass, no blobs, labels in
+   mono capitals, a heavy sans wordmark, pressed states as solid blocks, hard cuts (≤120 ms linear).
+   Radii are not per theme in tokens.json yet, so the square corners are set here. */
+[data-theme="monolith"] { --radius-sm: 0; --radius-md: 0; --radius-lg: 0; --radius-pill: 0;
+  /* Lighter paper than the design system's sand, as in the user's Monolith reference (Dec 2026). */
+  --ground-000: #f1f0ec; --ground-100: #e8e7e2; --ground-200: #dcdbd5; --accent-ink: #f1f0ec; }
+[data-theme="monolith"] .app *:not(.dial):not(.k-dot) { border-radius: 0; }
+[data-theme="monolith"] .app .sg-knob .cap { border-radius: 50%; }
+[data-theme="monolith"] .sg-blob { display: none; }
+[data-theme="monolith"] .sg-glass { background: var(--ground-100); -webkit-backdrop-filter: none; backdrop-filter: none !important; box-shadow: var(--shadow-glass); }
+[data-theme="monolith"] .sg-glass::after { display: none; }
+[data-theme="monolith"] .sg-seg .seg-thumb { transition: transform 120ms linear, width 120ms linear; }
+[data-theme="monolith"] .sg-seg .seg-thumb.sg-glass { background: var(--ink); }
+[data-theme="monolith"] .ib, [data-theme="monolith"] .sg-btn, [data-theme="monolith"] .sg-seg button { transition: none; }
+
+/* Frame and header: one ruled grid edge to edge. */
+[data-theme="monolith"] .app { gap: 0; padding: 0; box-shadow: inset 0 0 0 1.5px var(--line); }
+[data-theme="monolith"] .top { min-height: 56px; gap: 0; align-items: stretch; border-bottom: 1.5px solid var(--line); }
+[data-theme="monolith"] .top > :not(.grow) { display: flex; align-items: center; border-right: 1.5px solid var(--line); }
+[data-theme="monolith"] .top > .ib { width: 52px; height: auto; justify-content: center; }
+[data-theme="monolith"] .top > .meter { padding: 0 var(--space-3); column-gap: .6ch; }
+[data-theme="monolith"] .wordmark { padding: 0 var(--space-4) 0 20px; font: 800 34px/1 var(--font-sans); font-style: normal; letter-spacing: -.035em; }
+[data-theme="monolith"] .preset { height: auto; min-width: 260px; padding: 0; background: transparent; }
+[data-theme="monolith"] .preset .ib { height: 100%; width: 44px; }
+[data-theme="monolith"] .preset #preset-prev { border-right: 1.5px solid var(--line); }
+[data-theme="monolith"] .preset #preset-next { border-left: 1.5px solid var(--line); }
+[data-theme="monolith"] .pname { height: 100%; padding: 0 var(--space-4); font: 500 16px/20px var(--font-sans); }
+[data-theme="monolith"] .ab { padding: 0; gap: 0; background: transparent; }
+[data-theme="monolith"] .ab button { width: 44px; height: 100%; font: 600 12px/1 var(--font-mono); }
+[data-theme="monolith"] .ab button + button { border-left: 1.5px solid var(--line); }
+[data-theme="monolith"] .tabs, [data-theme="monolith"] .tabs.sg-seg.is-flat { padding: 0; gap: 0; background: transparent; box-shadow: none; }
+[data-theme="monolith"] .tabs button + button { border-left: 1.5px solid var(--line); }
+[data-theme="monolith"] .tabs button { height: 100%; padding: 0 var(--space-3); font: 600 11px/1 var(--font-mono); letter-spacing: .08em; }
+[data-theme="monolith"] .tabs .seg-thumb { top: 0; bottom: 0; }
+[data-theme="monolith"] .meter { font: 500 11px/14px var(--font-mono); letter-spacing: .08em; }
+[data-theme="monolith"] .scope { width: 140px; height: auto; background: var(--ground-000); }
+[data-theme="monolith"] .scope path { stroke: var(--ink); }
+
+/* Pages: panels butt against each other, separated by rules. */
+[data-theme="monolith"] main { overflow: auto; }
+[data-theme="monolith"] .page { gap: 0; }
+[data-theme="monolith"] .row3, [data-theme="monolith"] .row2, [data-theme="monolith"] .row-global { gap: 1.5px; background: var(--line); align-items: stretch; border-bottom: 1.5px solid var(--line); }
+[data-theme="monolith"] .panel { background: var(--ground-000); padding: 0 var(--space-3) var(--space-3); }
+[data-theme="monolith"] .page > .panel { border-bottom: 1.5px solid var(--line); }
+[data-theme="monolith"] .panel h3 { margin: 0 calc(-1 * var(--space-3)) var(--space-3); padding-left: var(--space-3); min-height: 44px; gap: var(--space-2); border-bottom: 1.5px solid var(--line); background: var(--ground-100); font: 700 13px/16px var(--font-sans); letter-spacing: .1em; color: var(--ink); }
+[data-theme="monolith"] .panel h3::before { content: ""; width: 10px; height: 10px; flex: none; background: var(--sg-accent, var(--ink)); }
+[data-theme="monolith"] .panel h3 .tog { align-self: stretch; height: auto; min-width: 64px; border-left: 1.5px solid var(--line); background: transparent; color: var(--ink-3); font: 600 11px/1 var(--font-mono); }
+[data-theme="monolith"] .panel h3 .tog[aria-pressed="true"] { background: var(--sg-accent, var(--ink)); color: var(--accent-ink); }
+[data-theme="monolith"] .sg-knob .lbl, [data-theme="monolith"] .sub-h, [data-theme="monolith"] .field > span,
+[data-theme="monolith"] .section, [data-theme="monolith"] .fm .row-h { font-family: var(--font-mono); letter-spacing: .06em; }
+[data-theme="monolith"] .panel .sg-seg button, [data-theme="monolith"] .settings .sg-seg button { font-family: var(--font-mono); letter-spacing: .04em; }
+[data-theme="monolith"] .sg-seg.is-flat { background: var(--ground-100); box-shadow: inset 0 0 0 1.5px var(--line); }
+[data-theme="monolith"] .sg-seg .seg-thumb { background: var(--sg-accent, var(--ink)); }
+[data-theme="monolith"] .sample { border-width: 1.5px; }
+[data-theme="monolith"] .fm .cell.fb { background: var(--ground-100); }
+
+/* Mod bar and overlays */
+[data-theme="monolith"] .modbar { padding: var(--space-2) var(--space-3); background: var(--ground-100); border-top: 1.5px solid var(--line); }
+[data-theme="monolith"] .curve { background: var(--ground-000); box-shadow: inset 0 0 0 1.5px var(--line); }
+[data-theme="monolith"] .curve path { stroke: var(--osc-1); }
+[data-theme="monolith"] .app > .settings, [data-theme="monolith"] .app > .preset-menu, [data-theme="monolith"] .app > .save-box { top: 57px; }
+[data-theme="monolith"] .preset-menu button[aria-selected="true"], [data-theme="monolith"] .sg-btn.is-filled { background: var(--ink); color: var(--accent-ink); }

@@ -28,7 +28,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
 const browser = await chromium.launch();
 try {
-  for (const theme of ['dark', 'vellum']) {
+  for (const theme of ['monolith', 'dark', 'vellum']) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: shots ? 2 : 1 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
