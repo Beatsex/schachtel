@@ -42,7 +42,7 @@ fn process_path_does_not_allocate() {
     w.finalize().unwrap();
     s.table_loader().load_blocking(2, TableRef::File { path: path.clone() }).unwrap();
     // The same file as a sampler sample on Osc 2 (installed inside process() too), ping-pong.
-    s.table_loader().load_sample_blocking(1, Some(path)).unwrap();
+    s.table_loader().load_sample_blocking(1, Some(path.into())).unwrap();
     s.set_param(Pid::Osc2Type, 1.0);
     s.set_param(Pid::Osc2Loop, 2.0);
     s.set_param(Pid::Fm2To1, 0.3);
@@ -83,5 +83,5 @@ fn process_path_does_not_allocate() {
     });
     assert!(peak > 0.0);
     assert_eq!(s.table(2).name(), "t");
-    assert_eq!(s.sample(1).len(), 2048);
+    assert_eq!(s.sample_map(1).zone(0).sample.len(), 2048);
 }

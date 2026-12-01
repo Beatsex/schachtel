@@ -32,6 +32,7 @@ use std::sync::{Arc, Mutex};
 use baseview::{Event, EventStatus, Size, Window, WindowHandler, WindowOpenOptions, WindowScalePolicy};
 use nih_plug::prelude::*;
 use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
+use schachtel_core::SampleSource;
 use serde_json::{json, Value};
 
 use crate::page::{self, PAGE};
@@ -219,9 +220,53 @@ impl WindowHandler for Handler {
     }
 }
 
-/// One line about a sample file for the page (name and a tooltip), or null if the slot has none.
-fn sample_entry(path: Option<&Path>) -> Value {
-    let Some(path) = path else { return Value::Null };
+/// Most files one drop maps into zones.
+const MAX_DROP: usize = 128;
+
+/// The WAV files among dropped paths; a dropped folder contributes the WAVs directly inside it.
+fn dropped_wavs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let is_wav = |p: &Path| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"));
+    let mut out = Vec::new();
+    for p in paths {
+        if p.is_dir() {
+            if let Ok(rd) = std::fs::read_dir(&p) {
+                let mut inner: Vec<PathBuf> =
+                    rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_wav(p)).collect();
+                inner.sort();
+                out.extend(inner);
+            }
+        } else if is_wav(&p) {
+            out.push(p);
+        }
+    }
+    out.truncate(MAX_DROP);
+    out
+}
+
+/// One line about a slot's sample source for the page (name and a tooltip), or null if none.
+fn sample_entry(source: Option<&SampleSource>) -> Value {
+    let Some(source) = source else { return Value::Null };
+    let path = match source {
+        SampleSource::File(p) => p.as_path(),
+        SampleSource::Zones(z) => {
+            let lines: Vec<String> = z
+                .iter()
+                .map(|z| {
+                    let missing = if z.path.is_file() { "" } else { " (missing)" };
+                    format!(
+                        "{}  root {}  keys {}–{}  vel {}–{}{missing}",
+                        z.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        note_name(z.root),
+                        note_name(z.keys[0]),
+                        note_name(z.keys[1]),
+                        z.vels[0],
+                        z.vels[1]
+                    )
+                })
+                .collect();
+            return json!({"name": format!("{} zones", z.len()), "info": lines.join("\n"), "zones": z.len()});
+        }
+    };
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let info = match schachtel_core::tables::probe_wav(path) {
         Ok((ch, rate, frames)) => format!(
@@ -236,9 +281,15 @@ fn sample_entry(path: Option<&Path>) -> Value {
     json!({"name": name, "info": info})
 }
 
+/// MIDI note as a name, C3 = 60 (as in Live).
+fn note_name(n: u8) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    format!("{}{}", NAMES[(n % 12) as usize], n as i32 / 12 - 2)
+}
+
 fn samples_msg(params: &SchachtelParams) -> Value {
     let list: Vec<Value> =
-        params.blobs.read().map(|b| b.samples.iter().map(|p| sample_entry(p.as_deref())).collect()).unwrap_or_default();
+        params.blobs.read().map(|b| b.samples.iter().map(|p| sample_entry(p.as_ref())).collect()).unwrap_or_default();
     json!({"t": "samples", "list": list})
 }
 
@@ -288,21 +339,21 @@ impl Editor for WebEditor {
         let viz_w = viz.clone();
         let window = Window::open_parented(&parent, options, move |window: &mut Window| {
             let outbox: Rc<RefCell<VecDeque<Value>>> = Rc::default();
-            // WAV files dropped on the window, waiting for the page to name the osc slot.
-            let dropped: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+            // WAV files dropped on the window (a folder counts as its WAVs), waiting for the page
+            // to name the osc slot.
+            let dropped: Rc<RefCell<Option<Vec<PathBuf>>>> = Rc::default();
             let on_drop = {
                 let (outbox, dropped) = (outbox.clone(), dropped.clone());
                 move |e: wry::DragDropEvent| {
                     if let wry::DragDropEvent::Drop { paths, .. } = e {
-                        let wav =
-                            paths.into_iter().find(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav")));
+                        let wavs = dropped_wavs(paths);
                         let mut out = outbox.borrow_mut();
-                        match wav {
-                            Some(p) => {
-                                *dropped.borrow_mut() = Some(p);
+                        match wavs.is_empty() {
+                            false => {
+                                *dropped.borrow_mut() = Some(wavs);
                                 out.push_back(json!({"t": "dropped"}));
                             }
-                            None => {
+                            true => {
                                 out.push_back(json!({"t": "sample-error", "text": "Only WAV files can be loaded."}))
                             }
                         }
@@ -354,19 +405,19 @@ impl Editor for WebEditor {
                             let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
                                 return;
                             };
-                            let path = if msg["clear"].as_bool() == Some(true) {
+                            let source = if msg["clear"].as_bool() == Some(true) {
                                 None
                             } else {
-                                let Some(p) = dropped.borrow_mut().take() else { return };
-                                if let Err(e) = schachtel_core::tables::probe_wav(&p) {
+                                let Some(paths) = dropped.borrow_mut().take() else { return };
+                                if let Some(e) = paths.iter().find_map(|p| schachtel_core::tables::probe_wav(p).err()) {
                                     outbox.borrow_mut().push_back(json!({"t": "sample-error", "text": e}));
                                     return;
                                 }
-                                Some(p)
+                                schachtel_core::zones::auto_map(&paths)
                             };
-                            loader.load_sample_detached(slot, path.clone());
+                            loader.load_sample_detached(slot, source.clone());
                             if let Ok(mut b) = params.blobs.write() {
-                                b.samples[slot] = path;
+                                b.samples[slot] = source;
                             }
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }

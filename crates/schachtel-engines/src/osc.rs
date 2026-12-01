@@ -5,12 +5,11 @@
 
 use std::sync::Arc;
 
-use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::wavetable::Wavetable;
 use schachtel_dsp::MAX_VOICES;
 
 use crate::engine::{Engine, ModFrame};
-use crate::sampler::{SamplerEngine, SamplerVoice};
+use crate::sampler::{SampleMap, SamplerEngine, SamplerVoice};
 use crate::wavetable::{WavetableEngine, WtVoice};
 
 /// Engine type of an osc slot. Order = registry option order (`oscN_type`); append only.
@@ -49,13 +48,13 @@ pub struct OscEngine {
 }
 
 impl OscEngine {
-    /// Slot with `table` for the wavetable engine and `sample` for the sampler.
-    pub fn new(table: Arc<Wavetable>, sample: Arc<SampleData>) -> Self {
+    /// Slot with `table` for the wavetable engine and `samples` for the sampler.
+    pub fn new(table: Arc<Wavetable>, samples: Arc<SampleMap>) -> Self {
         Self {
             kind: OscKind::Wavetable,
             voice_kind: [OscKind::Wavetable; MAX_VOICES],
             wt: WavetableEngine::new(table),
-            smp: SamplerEngine::new(sample),
+            smp: SamplerEngine::new(samples),
         }
     }
 

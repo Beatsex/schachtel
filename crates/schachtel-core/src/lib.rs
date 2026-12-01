@@ -7,10 +7,11 @@ pub mod patch;
 pub mod synth;
 pub mod tables;
 pub mod transport;
+pub mod zones;
 
 pub use expression::{VoiceExpr, ZoneMode};
 pub use params::{ParamKind, ParamSpec, Pid, Unit, NUM_PARAMS, PARAMS};
-pub use patch::{Patch, PatchBlobs, TableRef};
+pub use patch::{Patch, PatchBlobs, SampleSource, TableRef, ZoneSpec};
 pub use synth::Synth;
 pub use tables::TableLoader;
 pub use transport::{Clock, InternalClock, Transport};

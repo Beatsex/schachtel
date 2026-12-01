@@ -75,7 +75,7 @@ fn rms(x: &[f32]) -> f32 {
 fn sampler_synth(dir: &std::path::Path) -> Synth {
     let mut s = synth();
     let path = sine_wav(dir, "c4.wav", 261.625_58, 44_100, 1.0);
-    s.table_loader().load_sample_blocking(0, Some(path)).unwrap();
+    s.table_loader().load_sample_blocking(0, Some(path.into())).unwrap();
     s.install_pending_tables();
     for (p, v) in [(Pid::Osc1Type, 1.0), (Pid::Osc1Root, 60.0), (Pid::Osc1Loop, 1.0), (Pid::Osc1Xfade, 0.1)] {
         s.set_param(p, v);
@@ -124,7 +124,7 @@ fn sampler_modulates_a_wavetable_carrier_on_both_paths() {
     let path = sine_wav(&dir, "a.wav", 440.0, 48_000, 1.0);
     let run = |interleave: bool, amount: f32| {
         let mut s = synth();
-        s.table_loader().load_sample_blocking(1, Some(path.clone())).unwrap();
+        s.table_loader().load_sample_blocking(1, Some(path.clone().into())).unwrap();
         s.install_pending_tables();
         for (p, v) in [(Pid::Osc2Type, 1.0), (Pid::Osc2Root, 69.0), (Pid::Osc2Loop, 1.0), (Pid::Fm2To1, amount)] {
             s.set_param(p, v);
@@ -169,16 +169,16 @@ fn slots_loading_the_same_sample_share_it_and_bad_files_fail() {
     let path = sine_wav(&dir, "s.wav", 100.0, 48_000, 0.1);
     let mut s = synth();
     let loader = s.table_loader();
-    loader.load_sample_blocking(0, Some(path.clone())).unwrap();
-    loader.load_sample_blocking(2, Some(path)).unwrap();
+    loader.load_sample_blocking(0, Some(path.clone().into())).unwrap();
+    loader.load_sample_blocking(2, Some(path.into())).unwrap();
     s.install_pending_tables();
-    assert!(Arc::ptr_eq(s.sample(0), s.sample(2)));
-    assert_eq!(s.sample(0).len(), 4_800);
-    assert_eq!(s.sample(1).len(), 1, "unloaded slot holds the silent placeholder");
-    assert!(loader.load_sample_blocking(1, Some(dir.join("missing.wav"))).is_err());
+    assert!(Arc::ptr_eq(&s.sample_map(0).zone(0).sample, &s.sample_map(2).zone(0).sample));
+    assert_eq!(s.sample_map(0).zone(0).sample.len(), 4_800);
+    assert_eq!(s.sample_map(1).zone(0).sample.len(), 1, "unloaded slot holds the silent placeholder");
+    assert!(loader.load_sample_blocking(1, Some(dir.join("missing.wav").into())).is_err());
     loader.load_sample_blocking(0, None).unwrap();
     s.install_pending_tables();
-    assert_eq!(s.sample(0).len(), 1);
+    assert_eq!(s.sample_map(0).zone(0).sample.len(), 1);
 }
 
 /// Loading a new sample while a note of that slot holds: the note fades out (no click), then
@@ -190,12 +190,12 @@ fn sample_swap_while_playing_is_click_free() {
     s.queue_midi(0, [0x90, 60, 100]);
     let before = render(&mut s, 9_600);
     let other = sine_wav(&dir, "b.wav", 330.0, 48_000, 1.0);
-    s.table_loader().load_sample_blocking(0, Some(other)).unwrap();
+    s.table_loader().load_sample_blocking(0, Some(other.into())).unwrap();
     let y = render(&mut s, 4_800); // installs at the start, fades over ~2 ms
     let slope = |x: &[f32]| x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
     assert!(slope(&y) <= slope(&before[4_800..]) * 1.2, "no click: {} vs {}", slope(&y), slope(&before[4_800..]));
     assert!(rms(&y[480..]) < 1e-6, "held note faded out and stopped");
-    assert_eq!(s.sample(0).len(), 48_000, "new sample is in");
+    assert_eq!(s.sample_map(0).zone(0).sample.len(), 48_000, "new sample is in");
     s.queue_midi(0, [0x90, 69, 100]);
     let y = render(&mut s, 9_600);
     assert!(rms(&y[4_800..]) > 0.02, "next note plays the new sample");

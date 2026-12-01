@@ -9,6 +9,6 @@ pub mod wavetable;
 
 pub use engine::{Engine, ModFrame};
 pub use osc::{OscEngine, OscKind, OscVoiceState};
-pub use sampler::{LoopMode, SampleSettings, SamplerEngine, SamplerVoice};
+pub use sampler::{LoopMode, SampleMap, SampleSettings, SamplerEngine, SamplerVoice, Zone};
 pub use voice::{NoteOnResult, VoiceAllocator, VoiceState};
 pub use wavetable::{WavetableEngine, WtVoice};

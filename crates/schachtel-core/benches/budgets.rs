@@ -68,7 +68,7 @@ fn samplers(s: &mut Synth) {
     w.finalize().unwrap();
     let loader = s.table_loader();
     for slot in 0..3 {
-        loader.load_sample_blocking(slot, Some(path.clone())).unwrap();
+        loader.load_sample_blocking(slot, Some(path.clone().into())).unwrap();
     }
     s.install_pending_tables();
     for (ty, lp, ls, le, xf) in [

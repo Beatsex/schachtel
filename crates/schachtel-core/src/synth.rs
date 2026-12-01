@@ -20,8 +20,8 @@ use schachtel_dsp::wavetable::{sine_table, Wavetable};
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    Engine, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleSettings, VoiceAllocator, VoiceState,
-    WavetableEngine,
+    Engine, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleMap, SampleSettings, VoiceAllocator,
+    VoiceState, WavetableEngine,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
@@ -233,7 +233,7 @@ impl Synth {
     pub fn new() -> Self {
         let basic = Arc::new(schachtel_dsp::wavetable::basic_shapes());
         let (worker, audio_side, loader) = tables::spawn(basic.clone());
-        let silent = Arc::new(SampleData::silent());
+        let silent = Arc::new(SampleMap::single(Arc::new(SampleData::silent())));
         let values = default_values();
         let mut smooth = [LinearSmoother::new(0.0); NUM_PARAMS];
         for (s, v) in smooth.iter_mut().zip(values) {
@@ -361,9 +361,9 @@ impl Synth {
         self.slots[slot.min(2)].wavetable_ref().table()
     }
 
-    /// Current sampler sample of osc `slot` (0..3).
-    pub fn sample(&self, slot: usize) -> &Arc<SampleData> {
-        self.slots[slot.min(2)].sampler_ref().sample()
+    /// Current sampler map (zones) of osc `slot` (0..3).
+    pub fn sample_map(&self, slot: usize) -> &Arc<SampleMap> {
+        self.slots[slot.min(2)].sampler_ref().map()
     }
 
     /// Install tables finished by the worker. Called at the start of every [`process`](Self::process);

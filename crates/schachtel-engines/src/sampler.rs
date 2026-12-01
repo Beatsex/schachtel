@@ -49,6 +49,100 @@ impl Default for SampleSettings {
     }
 }
 
+/// One key/velocity zone of a [`SampleMap`].
+#[derive(Clone, Debug)]
+pub struct Zone {
+    /// The audio.
+    pub sample: Arc<SampleData>,
+    /// MIDI note at which the sample plays at its pitch while the slot root is 60 (the slot
+    /// root shifts every zone: effective root = slot root + zone root − 60).
+    pub root: f32,
+    /// Lowest and highest key played by this zone (inclusive, 0..127).
+    pub keys: [u8; 2],
+    /// Lowest and highest note-on velocity (inclusive, 0..127).
+    pub vels: [u8; 2],
+    /// Fine tune in cents (+ = higher).
+    pub tune: f32,
+    /// Linear gain.
+    pub gain: f32,
+}
+
+impl Zone {
+    /// The whole keyboard and velocity range, root 60, no tune, unity gain.
+    pub fn full(sample: Arc<SampleData>) -> Self {
+        Self { sample, root: 60.0, keys: [0, 127], vels: [0, 127], tune: 0.0, gain: 1.0 }
+    }
+
+    fn holds_key(&self, k: u8) -> bool {
+        self.keys[0].min(self.keys[1]) <= k && k <= self.keys[0].max(self.keys[1])
+    }
+
+    fn holds_vel(&self, v: u8) -> bool {
+        self.vels[0].min(self.vels[1]) <= v && v <= self.vels[0].max(self.vels[1])
+    }
+
+    /// Distance from `k` to the key range (0 inside).
+    fn key_dist(&self, k: u8) -> u8 {
+        let (lo, hi) = (self.keys[0].min(self.keys[1]), self.keys[0].max(self.keys[1]));
+        lo.saturating_sub(k).max(k.saturating_sub(hi))
+    }
+
+    fn vel_dist(&self, v: u8) -> u8 {
+        let (lo, hi) = (self.vels[0].min(self.vels[1]), self.vels[0].max(self.vels[1]));
+        lo.saturating_sub(v).max(v.saturating_sub(hi))
+    }
+}
+
+/// What a sampler slot plays: one or more zones (never empty). Built off the audio thread,
+/// shared read-only.
+#[derive(Clone, Debug)]
+pub struct SampleMap {
+    zones: Vec<Zone>,
+}
+
+impl SampleMap {
+    /// From zones; an empty list gives one silent full-range zone.
+    pub fn new(zones: Vec<Zone>) -> Self {
+        if zones.is_empty() {
+            return Self::single(Arc::new(SampleData::silent()));
+        }
+        Self { zones }
+    }
+
+    /// One sample over the whole keyboard (plays at the slot root).
+    pub fn single(sample: Arc<SampleData>) -> Self {
+        Self { zones: vec![Zone::full(sample)] }
+    }
+
+    /// The zones (at least one).
+    pub fn zones(&self) -> &[Zone] {
+        &self.zones
+    }
+
+    /// Zone `i`, clamped to the last one.
+    #[inline]
+    pub fn zone(&self, i: usize) -> &Zone {
+        &self.zones[i.min(self.zones.len() - 1)]
+    }
+
+    /// Zone for a note: the first holding key and velocity; otherwise the nearest by key among
+    /// those holding the velocity, then the nearest by key and velocity (gaps never go silent).
+    pub fn pick(&self, key: u8, vel: u8) -> usize {
+        if let Some(i) = self.zones.iter().position(|z| z.holds_key(key) && z.holds_vel(vel)) {
+            return i;
+        }
+        let near = |only_vel: bool| {
+            self.zones
+                .iter()
+                .enumerate()
+                .filter(|(_, z)| !only_vel || z.holds_vel(vel))
+                .min_by_key(|(_, z)| (z.key_dist(key), z.vel_dist(vel)))
+                .map(|(i, _)| i)
+        };
+        near(true).or_else(|| near(false)).unwrap_or(0)
+    }
+}
+
 /// Shortest loop in frames (shorter loops would buzz at audio rate and make the crossfade moot).
 pub const MIN_LOOP: f64 = 16.0;
 /// Frames faded out at the end of an unlooped sample (no click if it doesn't end at zero).
@@ -118,6 +212,11 @@ pub struct SamplerVoice {
     /// (then the jump), and of the fade-in after it.
     duck_out: u32,
     duck_in: u32,
+    /// Zone of the map this voice plays, picked at note-on from `note` and `vel` (kept so a
+    /// deferred voice can pick again on the new map).
+    zone: u16,
+    note: u8,
+    vel: u8,
 }
 
 /// Length of each half of a region-change duck, in rendered samples (~1.3 ms at 48 kHz; half
@@ -176,9 +275,9 @@ fn read<const HERMITE: bool>(buf: &[f32], p: f64) -> f32 {
 
 /// Sampler for one osc slot (all voices).
 pub struct SamplerEngine {
-    sample: Arc<SampleData>,
-    /// Sample waiting to replace `sample` once the sounding voices have faded out.
-    next: Option<Arc<SampleData>>,
+    map: Arc<SampleMap>,
+    /// Map waiting to replace `map` once the sounding voices have faded out.
+    next: Option<Arc<SampleMap>>,
     /// Samples left of that fade, and its full length (~2 ms).
     swap_left: u32,
     swap_len: u32,
@@ -187,11 +286,18 @@ pub struct SamplerEngine {
     voices: [SamplerVoice; MAX_VOICES],
 }
 
+/// A voice starting `note` at `vel` on `map`.
+fn start(map: &SampleMap, s: &SampleSettings, note: u8, vel: u8) -> SamplerVoice {
+    let zone = map.pick(note, vel);
+    let r = Region::new(s, map.zone(zone).sample.len());
+    SamplerVoice { pos: r.start, active: true, region: r, zone: zone as u16, note, vel, ..SamplerVoice::default() }
+}
+
 impl SamplerEngine {
-    /// New engine playing `sample`.
-    pub fn new(sample: Arc<SampleData>) -> Self {
+    /// New engine playing `map`.
+    pub fn new(map: Arc<SampleMap>) -> Self {
         Self {
-            sample,
+            map,
             next: None,
             swap_left: 0,
             swap_len: 96,
@@ -201,35 +307,40 @@ impl SamplerEngine {
         }
     }
 
-    /// Current sample.
-    pub fn sample(&self) -> &Arc<SampleData> {
-        &self.sample
+    /// New engine playing one sample over the whole keyboard.
+    pub fn with_sample(sample: Arc<SampleData>) -> Self {
+        Self::new(Arc::new(SampleMap::single(sample)))
     }
 
-    /// Swap in a new sample at once; returns the old one. Sounding voices stop (a click), a waiting
+    /// Current map.
+    pub fn map(&self) -> &Arc<SampleMap> {
+        &self.map
+    }
+
+    /// Swap in a new map at once; returns the old one. Sounding voices stop (a click), a waiting
     /// swap is dropped here: not for the audio thread, use [`begin_swap`](Self::begin_swap) there.
-    pub fn swap_sample(&mut self, sample: Arc<SampleData>) -> Arc<SampleData> {
+    pub fn swap_map(&mut self, map: Arc<SampleMap>) -> Arc<SampleMap> {
         for v in &mut self.voices {
             v.active = false;
             v.deferred = false;
         }
         self.swap_left = 0;
         self.next = None;
-        std::mem::replace(&mut self.sample, sample)
+        std::mem::replace(&mut self.map, map)
     }
 
-    /// Replace the sample without a click: sounding voices fade out over ~2 ms first, notes
-    /// started meanwhile begin on the new sample when it is in. Returns a sample to drop off the
-    /// audio thread right away: the old one if nothing was sounding, or a sample that was still
+    /// Replace the map without a click: sounding voices fade out over ~2 ms first, notes
+    /// started meanwhile begin on the new map when it is in. Returns a map to drop off the
+    /// audio thread right away: the old one if nothing was sounding, or a map that was still
     /// waiting and got overtaken. Real-time safe.
-    pub fn begin_swap(&mut self, sample: Arc<SampleData>) -> Option<Arc<SampleData>> {
+    pub fn begin_swap(&mut self, map: Arc<SampleMap>) -> Option<Arc<SampleMap>> {
         if let Some(waiting) = self.next.as_mut() {
-            return Some(std::mem::replace(waiting, sample));
+            return Some(std::mem::replace(waiting, map));
         }
         if !self.voices.iter().any(|v| v.active || v.deferred) {
-            return Some(std::mem::replace(&mut self.sample, sample));
+            return Some(std::mem::replace(&mut self.map, map));
         }
-        self.next = Some(sample);
+        self.next = Some(map);
         self.swap_left = self.swap_len;
         for v in &mut self.voices {
             v.faded = 0;
@@ -239,23 +350,18 @@ impl SamplerEngine {
 
     /// Advance a pending swap by one control block of `n` samples (call once per block, after
     /// rendering the voices). When the fade is done and `can_retire` (the caller has room to hand
-    /// the old sample off the audio thread) the new sample goes in and the old one is returned.
-    pub fn advance_swap(&mut self, n: usize, can_retire: bool) -> Option<Arc<SampleData>> {
+    /// the old map off the audio thread) the new map goes in and the old one is returned.
+    pub fn advance_swap(&mut self, n: usize, can_retire: bool) -> Option<Arc<SampleMap>> {
         let next = self.next.as_ref()?;
         self.swap_left = self.swap_left.saturating_sub(n as u32);
         if self.swap_left > 0 || !can_retire {
             return None;
         }
-        let r = Region::new(&self.settings, next.len());
         for v in &mut self.voices {
-            *v = if v.deferred {
-                SamplerVoice { pos: r.start, active: true, region: r, ..SamplerVoice::default() }
-            } else {
-                SamplerVoice::default()
-            };
+            *v = if v.deferred { start(next, &self.settings, v.note, v.vel) } else { SamplerVoice::default() };
         }
         let next = self.next.take()?;
-        Some(std::mem::replace(&mut self.sample, next))
+        Some(std::mem::replace(&mut self.map, next))
     }
 
     /// A swap is fading out.
@@ -509,15 +615,12 @@ impl Engine for SamplerEngine {
         self.swap_len = ((0.002 * self.sample_rate) as u32).max(1);
     }
 
-    fn note_on(&mut self, voice: usize, _note: u8, _velocity: f32, _seed: u32) {
+    fn note_on(&mut self, voice: usize, note: u8, velocity: f32, _seed: u32) {
+        let vel = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
         let swapping = self.next.is_some();
-        let r = Region::new(&self.settings, self.sample.len());
+        let fresh = start(&self.map, &self.settings, note, vel);
         if let Some(v) = self.voices.get_mut(voice) {
-            *v = if swapping {
-                SamplerVoice { deferred: true, ..SamplerVoice::default() }
-            } else {
-                SamplerVoice { pos: r.start, active: true, region: r, ..SamplerVoice::default() }
-            };
+            *v = if swapping { SamplerVoice { deferred: true, note, vel, ..SamplerVoice::default() } } else { fresh };
         }
     }
 
@@ -536,8 +639,9 @@ impl Engine for SamplerEngine {
         if n == 0 || voice >= MAX_VOICES {
             return;
         }
-        let sample = &*self.sample;
         let v = &mut self.voices[voice];
+        let zone = self.map.zone(v.zone as usize);
+        let sample = &*zone.sample;
         if !v.active {
             if let Some(m) = mono {
                 let k = n.min(m.len());
@@ -578,7 +682,8 @@ impl Engine for SamplerEngine {
         let duck = (v.duck_out, v.duck_in);
         // Frames per output sample: note frequency over root frequency, times the rate ratio.
         // Control rate only (powf once per block).
-        let root_hz = 440.0 * 2f64.powf((self.settings.root as f64 - 69.0) / 12.0);
+        let root = self.settings.root as f64 + zone.root as f64 - 60.0 - zone.tune as f64 / 100.0;
+        let root_hz = 440.0 * 2f64.powf((root - 69.0) / 12.0);
         let k = sample.rate() as f64 / self.sample_rate as f64 / root_hz;
         let inc0 = (mf.freq_hz[0].max(0.0) as f64 * k).min(MAX_INC);
         let inc1 = (mf.freq_hz[1].max(0.0) as f64 * k).min(MAX_INC);
@@ -639,7 +744,7 @@ impl Engine for SamplerEngine {
         let (gl, gr) = pan_gains(mf.pan);
         let (gl, gr) = if stereo { (gl * std::f32::consts::SQRT_2, gr * std::f32::consts::SQRT_2) } else { (gl, gr) };
         let (gl, gr) = if stereo { (gl.min(1.0), gr.min(1.0)) } else { (gl, gr) };
-        let (l0, l1) = (mf.level[0], mf.level[1]);
+        let (l0, l1) = (mf.level[0] * zone.gain, mf.level[1] * zone.gain);
         let dl = (l1 - l0) / n as f32;
         let mut g = l0;
         for i in 0..n {
@@ -727,7 +832,7 @@ mod tests {
     #[test]
     fn root_note_pitch_within_one_cent() {
         for rate in [44_100.0, 48_000.0, 96_000.0] {
-            let mut e = SamplerEngine::new(sine(261.625_58, rate, 2.0));
+            let mut e = SamplerEngine::with_sample(sine(261.625_58, rate, 2.0));
             e.prepare(SR, CONTROL_BLOCK);
             e.set_settings(SampleSettings { root: 60.0, ..Default::default() });
             e.note_on(0, 60, 1.0, 0);
@@ -742,7 +847,7 @@ mod tests {
     /// An unlooped sample ends: fades over the last frames, then the voice is silent and inactive.
     #[test]
     fn unlooped_sample_ends_without_click() {
-        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&vec![0.5; 4_800]], SR).unwrap()));
+        let mut e = SamplerEngine::with_sample(Arc::new(SampleData::from_channels(&[&vec![0.5; 4_800]], SR).unwrap()));
         e.prepare(SR, CONTROL_BLOCK);
         e.note_on(0, 60, 1.0, 0);
         let y = render(&mut e, midi_hz(60.0), 6_000);
@@ -760,7 +865,7 @@ mod tests {
         let hz = 440.0;
         let s = sine(hz, SR, 1.0);
         let len = s.len() as f32;
-        let mut e = SamplerEngine::new(s);
+        let mut e = SamplerEngine::with_sample(s);
         e.prepare(SR, CONTROL_BLOCK);
         // Loop of 0.2537 s: not a whole number of cycles, so an uncrossfaded seam would jump.
         let settings = SampleSettings {
@@ -791,7 +896,7 @@ mod tests {
     #[test]
     fn ping_pong_stays_in_loop() {
         let ramp: Vec<f32> = (0..10_000).map(|i| i as f32 / 10_000.0).collect();
-        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&ramp], SR).unwrap()));
+        let mut e = SamplerEngine::with_sample(Arc::new(SampleData::from_channels(&[&ramp], SR).unwrap()));
         e.prepare(SR, CONTROL_BLOCK);
         e.set_settings(SampleSettings {
             root: 60.0,
@@ -817,7 +922,7 @@ mod tests {
     fn start_point_stereo_and_mono_tap() {
         let l: Vec<f32> = vec![0.25; 1_000];
         let r: Vec<f32> = vec![-0.25; 1_000];
-        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&l, &r], SR).unwrap()));
+        let mut e = SamplerEngine::with_sample(Arc::new(SampleData::from_channels(&[&l, &r], SR).unwrap()));
         e.prepare(SR, CONTROL_BLOCK);
         e.set_settings(SampleSettings { start: 0.5, ..Default::default() });
         e.note_on(0, 60, 1.0, 0);
@@ -839,7 +944,7 @@ mod tests {
     /// from the loop; a ping-pong turn at the very end of the sample has no dip.
     #[test]
     fn settings_changes_while_playing() {
-        let mut e = SamplerEngine::new(sine(440.0, SR, 1.0));
+        let mut e = SamplerEngine::with_sample(sine(440.0, SR, 1.0));
         e.prepare(SR, CONTROL_BLOCK);
         let fwd = SampleSettings {
             root: 69.0,
@@ -877,7 +982,7 @@ mod tests {
         assert!(e.is_active(0) && (0.85 * 48_000.0 - 1.0..=0.9 * 48_000.0).contains(&p), "pos {p}");
 
         // Ping-pong to the very end of a constant sample: never dips toward the zero guards.
-        let mut e = SamplerEngine::new(Arc::new(SampleData::from_channels(&[&vec![0.5; 2_000]], SR).unwrap()));
+        let mut e = SamplerEngine::with_sample(Arc::new(SampleData::from_channels(&[&vec![0.5; 2_000]], SR).unwrap()));
         e.prepare(SR, CONTROL_BLOCK);
         e.set_settings(SampleSettings { loop_mode: LoopMode::PingPong, loop_start: 0.5, ..Default::default() });
         e.note_on(0, 60, 1.0, 0);
@@ -892,7 +997,7 @@ mod tests {
     #[test]
     fn loop_changes_while_playing_are_click_free() {
         let hz = 440.0;
-        let mut e = SamplerEngine::new(sine(hz, SR, 1.0));
+        let mut e = SamplerEngine::with_sample(sine(hz, SR, 1.0));
         e.prepare(SR, CONTROL_BLOCK);
         let set = SampleSettings {
             root: 69.0,
@@ -942,7 +1047,7 @@ mod tests {
     #[test]
     fn duck_during_fade_in_starts_from_current_level() {
         let hz = 440.0;
-        let mut e = SamplerEngine::new(sine(hz, SR, 1.0));
+        let mut e = SamplerEngine::with_sample(sine(hz, SR, 1.0));
         e.prepare(SR, CONTROL_BLOCK);
         let set = SampleSettings {
             root: 69.0,
@@ -974,7 +1079,7 @@ mod tests {
         // 480 Hz at 48 kHz: 100 frames per period, the loop holds whole periods, so the
         // crossfaded seam is in phase and the output is one continuous sine (up to √2 mid-fade).
         let hz = 480.0;
-        let mut e = SamplerEngine::new(sine(hz, SR, 1.0));
+        let mut e = SamplerEngine::with_sample(sine(hz, SR, 1.0));
         e.prepare(SR, CONTROL_BLOCK);
         let set = SampleSettings {
             root: 69.0 + 12.0 * (480.0f32 / 440.0).log2(),
@@ -1004,6 +1109,73 @@ mod tests {
                 first = false;
             }
         }
+    }
+
+    /// Zone choice: key and velocity ranges, gaps fall to the nearest zone, velocity layers.
+    #[test]
+    fn zone_pick() {
+        let s = sine(440.0, SR, 0.01);
+        let z = |keys: [u8; 2], vels: [u8; 2]| Zone { keys, vels, ..Zone::full(s.clone()) };
+        let map = SampleMap::new(vec![
+            z([0, 47], [0, 127]),
+            z([60, 71], [0, 63]),
+            z([60, 71], [64, 127]),
+            z([84, 127], [0, 127]),
+        ]);
+        assert_eq!(map.pick(30, 100), 0);
+        assert_eq!(map.pick(65, 20), 1);
+        assert_eq!(map.pick(65, 64), 2);
+        assert_eq!(map.pick(50, 100), 0, "gap: nearest below");
+        assert_eq!(map.pick(56, 100), 2, "gap: nearest above, velocity layer kept");
+        assert_eq!(map.pick(80, 10), 3);
+        // No zone holds the velocity: nearest by key, then velocity.
+        let layers = SampleMap::new(vec![z([0, 127], [0, 40]), z([0, 127], [90, 127])]);
+        assert_eq!(layers.pick(60, 50), 0);
+        assert_eq!(layers.pick(60, 80), 1);
+        assert_eq!(SampleMap::new(vec![]).zones().len(), 1, "empty map = one silent zone");
+    }
+
+    /// Each zone plays at its own root (shifted by the slot root), tune and gain.
+    #[test]
+    fn zones_play_at_their_root_tune_and_gain() {
+        let low = Zone { root: 57.0, keys: [0, 59], ..Zone::full(sine(220.0, SR, 1.0)) };
+        let high = Zone { root: 81.0, keys: [60, 127], tune: 100.0, gain: 0.5, ..Zone::full(sine(880.0, SR, 1.0)) };
+        let mut e = SamplerEngine::new(Arc::new(SampleMap::new(vec![low, high])));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.note_on(0, 57, 0.8, 0);
+        let y = render(&mut e, midi_hz(57.0), 9_600);
+        assert!(cents(measured_hz(&y[480..], SR), 220.0).abs() < 1.0);
+        e.note_on(0, 81, 0.8, 0);
+        let y = render(&mut e, midi_hz(81.0), 9_600);
+        assert!(cents(measured_hz(&y[480..], SR), 880.0 * 2f32.powf(1.0 / 12.0)).abs() < 1.0, "tune +100 ct");
+        let peak = y[480..].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!((peak - 0.5).abs() < 0.01, "gain: {peak}");
+        // The slot root shifts every zone: slot root 72 = everything an octave lower.
+        e.set_settings(SampleSettings { root: 72.0, ..Default::default() });
+        e.note_on(0, 57, 0.8, 0);
+        let y = render(&mut e, midi_hz(57.0), 9_600);
+        assert!(cents(measured_hz(&y[480..], SR), 110.0).abs() < 1.0);
+    }
+
+    /// A note started during a map swap picks its zone on the new map.
+    #[test]
+    fn deferred_note_picks_zone_on_new_map() {
+        let mut e = SamplerEngine::with_sample(sine(440.0, SR, 1.0));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.note_on(0, 60, 1.0, 0);
+        render(&mut e, 440.0, 64);
+        let a = Zone { keys: [0, 63], ..Zone::full(sine(440.0, SR, 0.5)) };
+        let b = Zone { keys: [64, 127], ..Zone::full(sine(440.0, SR, 0.25)) };
+        assert!(e.begin_swap(Arc::new(SampleMap::new(vec![a, b]))).is_none(), "voice sounding: fade first");
+        e.note_on(1, 70, 1.0, 0);
+        assert!(e.voices[1].deferred);
+        while e.swapping() {
+            render(&mut e, 440.0, CONTROL_BLOCK);
+            e.advance_swap(CONTROL_BLOCK, true);
+        }
+        assert!(e.voices[1].active);
+        assert_eq!(e.voices[1].zone, 1);
+        assert_eq!(e.voices[1].region.end, 12_000.0, "region of the zone's sample");
     }
 
     /// The segmented render equals the plain per-sample loop bit for bit, across loop modes,

@@ -16,8 +16,9 @@ use realfft::RealFftPlanner;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::wavetable::{basic_shapes, Wavetable, FRAME_SIZE, MAX_FRAMES};
+use schachtel_engines::{SampleMap, Zone};
 
-use crate::patch::TableRef;
+use crate::patch::{SampleSource, TableRef};
 
 /// Name of the built-in sine → saw → square table.
 pub const BUILTIN_BASIC: &str = "Basic Shapes";
@@ -27,7 +28,7 @@ const MAX_SINGLE_CYCLE: usize = 8192;
 /// Shared data an osc slot plays: a wavetable or a sample.
 pub(crate) enum Payload {
     Table(Arc<Wavetable>),
-    Sample(Arc<SampleData>),
+    Sample(Arc<SampleMap>),
 }
 
 /// Finished data for an osc slot, travelling to the audio thread.
@@ -53,7 +54,7 @@ enum Request {
     /// `None` = no sample (silence).
     LoadSample {
         slot: usize,
-        path: Option<PathBuf>,
+        source: Option<SampleSource>,
         done: Done,
     },
     Shutdown,
@@ -120,11 +121,11 @@ impl TableLoader {
         self.load(slot, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
     }
 
-    /// Load the sampler sample of osc `slot` (0..3) from a WAV file in the background; `None`
-    /// clears it. Notes still playing the old sample in that slot stop.
-    pub fn load_sample(&self, slot: usize, path: Option<PathBuf>) -> mpsc::Receiver<Result<(), String>> {
+    /// Load the sampler source of osc `slot` (0..3) in the background: a WAV file or key/velocity
+    /// zones; `None` clears it. Notes still playing the old source in that slot fade out (~2 ms).
+    pub fn load_sample(&self, slot: usize, source: Option<SampleSource>) -> mpsc::Receiver<Result<(), String>> {
         let (done, rx) = mpsc::channel();
-        if self.tx.send(Request::LoadSample { slot, path, done: Some(done) }).is_err() {
+        if self.tx.send(Request::LoadSample { slot, source, done: Some(done) }).is_err() {
             let (d, r) = mpsc::channel();
             let _ = d.send(Err("table worker is not running".into()));
             return r;
@@ -133,13 +134,13 @@ impl TableLoader {
     }
 
     /// Fire-and-forget [`load_sample`](Self::load_sample) (never blocks).
-    pub fn load_sample_detached(&self, slot: usize, path: Option<PathBuf>) {
-        let _ = self.tx.send(Request::LoadSample { slot, path, done: None });
+    pub fn load_sample_detached(&self, slot: usize, source: Option<SampleSource>) {
+        let _ = self.tx.send(Request::LoadSample { slot, source, done: None });
     }
 
     /// Like [`load_sample`](Self::load_sample) but waits for the result (never on the audio thread).
-    pub fn load_sample_blocking(&self, slot: usize, path: Option<PathBuf>) -> Result<(), String> {
-        self.load_sample(slot, path).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
+    pub fn load_sample_blocking(&self, slot: usize, source: Option<SampleSource>) -> Result<(), String> {
+        self.load_sample(slot, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
     }
 }
 
@@ -182,7 +183,7 @@ fn worker_loop(
                 Ok(table) => pending.push_back((TableMsg { slot, data: Payload::Table(table) }, done)),
                 Err(e) => fail(e, done),
             },
-            Ok(Request::LoadSample { slot, path, done }) => match cache.sample(path.as_deref()) {
+            Ok(Request::LoadSample { slot, source, done }) => match cache.sample_map(source.as_ref()) {
                 Ok(sample) => pending.push_back((TableMsg { slot, data: Payload::Sample(sample) }, done)),
                 Err(e) => fail(e, done),
             },
@@ -224,8 +225,24 @@ impl TableCache {
         Self { builtin, files: HashMap::new(), samples: HashMap::new(), silent: Arc::new(SampleData::silent()) }
     }
 
-    fn sample(&mut self, path: Option<&Path>) -> Result<Arc<SampleData>, String> {
-        let Some(path) = path else { return Ok(self.silent.clone()) };
+    /// The map for `source` (`None` = silence). Files shared with other slots/zones load once.
+    fn sample_map(&mut self, source: Option<&SampleSource>) -> Result<Arc<SampleMap>, String> {
+        let Some(source) = source else { return Ok(Arc::new(SampleMap::single(self.silent.clone()))) };
+        let mut zones = Vec::new();
+        for z in source.zones() {
+            zones.push(Zone {
+                sample: self.sample(&z.path)?,
+                root: z.root.min(127) as f32,
+                keys: z.keys.map(|k| k.min(127)),
+                vels: z.vels.map(|v| v.min(127)),
+                tune: if z.tune.is_finite() { z.tune.clamp(-1200.0, 1200.0) } else { 0.0 },
+                gain: if z.gain_db.is_finite() { 10f32.powf(z.gain_db.clamp(-96.0, 24.0) / 20.0) } else { 1.0 },
+            });
+        }
+        Ok(Arc::new(SampleMap::new(zones)))
+    }
+
+    fn sample(&mut self, path: &Path) -> Result<Arc<SampleData>, String> {
         let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if let Some(s) = self.samples.get(&key).and_then(Weak::upgrade) {
             return Ok(s);
