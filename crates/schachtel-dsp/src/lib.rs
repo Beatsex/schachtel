@@ -2,6 +2,7 @@
 //! sub-oscillator shapes, noise, envelopes, smoothers. No host or framework types.
 
 pub mod env;
+pub mod filter;
 pub mod interp;
 pub mod math;
 pub mod noise;

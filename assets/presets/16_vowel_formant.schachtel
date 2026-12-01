@@ -1,0 +1,42 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Vowel Formant",
+    "author": "schachtel factory",
+    "comment": "Paralleler Formant-Vokalfilter (F1) + metallischer Comb+ (F2) ueber breiten Saw/Square-Stack."
+  },
+  "params": {
+    "gain": 0.18,
+    "osc1_pos": 0.75,
+    "osc1_unison": 5.0,
+    "osc1_detune": 16.0,
+    "osc1_width": 0.85,
+    "osc1_level": 0.65,
+    "osc1_flt": 2.0,
+    "osc2_on": 1.0,
+    "osc2_pos": 0.33,
+    "osc2_oct": -1.0,
+    "osc2_level": 0.32,
+    "osc2_flt": 3.0,
+    "flt_routing": 1.0,
+    "flt1_on": 1.0,
+    "flt1_type": 10.0,
+    "flt1_cutoff": 620.0,
+    "flt1_res": 0.55,
+    "flt1_drive": 3.0,
+    "flt1_env": 0.25,
+    "flt1_mix": 1.0,
+    "flt2_on": 1.0,
+    "flt2_type": 8.0,
+    "flt2_cutoff": 380.0,
+    "flt2_res": 0.52,
+    "flt2_keytrk": 1.0,
+    "flt2_mix": 0.45,
+    "amp_attack": 0.18,
+    "amp_decay": 0.8,
+    "amp_sustain": 0.75,
+    "amp_release": 0.9,
+    "amp_vel": 0.5
+  }
+}

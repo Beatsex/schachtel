@@ -78,6 +78,13 @@ fn process_path_does_not_allocate() {
     s.set_param(Pid::Osc1SpTilt, 4.0);
     s.set_param(Pid::Osc1SpPhase, 0.6);
 
+    // Filter 1 & 2 active with Serial/Parallel + type switches inside assert_no_alloc.
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Flt2On, 1.0);
+    s.set_param(Pid::Flt1Drive, 6.0);
+    s.set_param(Pid::Flt1Env, 0.5);
+    s.set_param(Pid::Flt2Keytrk, 0.5);
+
     let mut l = vec![0.0f32; 256];
     let mut r = vec![0.0f32; 256];
     let mut cloud = [0u32; 32];
@@ -110,11 +117,16 @@ fn process_path_does_not_allocate() {
             s.set_param(Pid::Quality, (block / 50 % 3) as f32);
             s.set_param(Pid::Osc2LoopStart, (block as f32 * 0.003).fract() * 0.5);
             s.set_param(Pid::Osc3GrPos, (block as f32 * 0.007).fract());
+            s.set_param(Pid::Flt1Cutoff, 120.0 + ((block * 37) % 6000) as f32);
             if block % 40 == 0 {
                 s.set_param(Pid::Osc1SpSrc, (block / 40 % 2) as f32);
                 s.set_param(Pid::Osc1SpFreeze, (block / 80 % 2) as f32);
                 s.set_param(Pid::Osc3GrSrc, (block / 40 % 2) as f32);
                 s.set_param(Pid::Osc3GrWin, (block / 40 % 3) as f32);
+                s.set_param(Pid::Flt1Type, (block / 40 % 12) as f32);
+                s.set_param(Pid::Flt2Type, ((block / 40 + 3) % 12) as f32);
+                s.set_param(Pid::FltRouting, (block / 40 % 2) as f32);
+                s.set_param(Pid::Osc1Flt, (block / 40 % 4) as f32);
             }
             s.process(&mut l, &mut r);
             let _ = s.granular_cloud(2, &mut cloud);

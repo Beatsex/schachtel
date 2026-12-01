@@ -559,7 +559,32 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   letter-spacing: .08em;
   color: var(--ink-3);
   text-transform: uppercase;
+  white-space: nowrap;
 }
+.deck-act { display: inline-flex; align-items: center; gap: 3px; }
+.flt-sel {
+  height: 16px;
+  padding: 0 11px 0 3px;
+  border: 1px solid var(--track);
+  background: transparent;
+  color: var(--ink-2);
+  font: 700 8.5px/14px var(--font-mono);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 6px) 6px, calc(100% - 3px) 6px;
+  background-size: 3px 3px, 3px 3px;
+  background-repeat: no-repeat;
+}
+.flt-sel:hover { border-color: var(--ink); color: var(--ink); }
+.flt-sel option { background: var(--studio-surface); color: var(--ink); }
+.aux-deck .flt-sel { height: 22px; border: 0; border-left: 1px solid var(--studio-rule); padding: 0 10px 0 3px; background-position: calc(100% - 6px) 9px, calc(100% - 3px) 9px; }
+.flt-route-seg button { min-width: 0 !important; height: 16px !important; padding: 0 5px !important; font-size: 8.5px !important; line-height: 16px !important; }
+.flt-knobs .sg-knob { width: 52px; }
+.flt-knobs .sg-knob .dial, .flt-knobs .sg-knob svg { width: 32px; height: 32px; }
+.flt-knobs .sg-knob .lbl { max-width: 52px; font-size: 8.5px; }
+.flt-knobs .sg-knob .val { font-size: 9px; }
 .more-btn {
   border: 1px solid var(--track);
   background: transparent;

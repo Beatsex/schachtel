@@ -1,0 +1,669 @@
+//! Zero-delay-feedback (TPT) stereo voice filters for schachtel (M5b).
+//!
+//! Twelve filter models share one preallocated [`StereoFilter`] struct per voice filter slot:
+//! - `LadderLp`: 4-pole nonlinear TPT transistor ladder (24 dB/oct, self-oscillating)
+//! - `SvfLp12`, `SvfLp24`, `SvfHp12`, `SvfHp24`, `SvfBp12`, `SvfNotch`, `SvfPeak`: TPT Cytomic
+//!   state-variable filters (single or 2× cascaded)
+//! - `CombPos`, `CombNeg`: fractional Hermite feedback comb filters (cutoff = fundamental Hz)
+//! - `Formant`: 3 parallel TPT bandpass resonators morphing across vowels A → E → I → O → U
+//! - `Phaser`: 6-stage TPT allpass network with feedback
+//!
+//! Real-time rules: all state (including the comb delay ring buffer) is allocated once in `new()`,
+//! coefficients are computed at control rate with per-sample `g` ramping across each block, and
+//! every model stays finite and bounded under full-range audio-rate cutoff modulation.
+
+use std::f32::consts::PI;
+
+use crate::interp::hermite;
+use crate::math::{db_to_gain, flush_tiny};
+
+/// Comb delay buffer length (power of two; covers down to ~23 Hz at 48 kHz and ~47 Hz at 96 kHz,
+/// and 4096 covers down to ~11.7 Hz at 48 kHz / ~23.4 Hz at 96 kHz).
+const COMB_BUF_LEN: usize = 4096;
+const COMB_MASK: usize = COMB_BUF_LEN - 1;
+
+/// Filter algorithm selector. Order matches `flt{1,2}_type` in the parameter registry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FilterType {
+    /// Nonlinear 4-pole TPT transistor ladder lowpass (24 dB/oct).
+    #[default]
+    LadderLp,
+    /// 2-pole TPT state-variable lowpass (12 dB/oct).
+    SvfLp12,
+    /// 4-pole cascaded TPT state-variable lowpass (24 dB/oct).
+    SvfLp24,
+    /// 2-pole TPT state-variable highpass (12 dB/oct).
+    SvfHp12,
+    /// 4-pole cascaded TPT state-variable highpass (24 dB/oct).
+    SvfHp24,
+    /// 2-pole TPT state-variable bandpass (12 dB/oct).
+    SvfBp12,
+    /// 2-pole TPT state-variable notch (band-reject).
+    SvfNotch,
+    /// 2-pole TPT state-variable resonant peak.
+    SvfPeak,
+    /// Positive-feedback fractional comb filter (harmonic peaks at multiples of cutoff).
+    CombPos,
+    /// Negative-feedback fractional comb filter (hollow odd-harmonic peaks).
+    CombNeg,
+    /// 3-band parallel formant/vowel filter morphing A → E → I → O → U across cutoff.
+    Formant,
+    /// 6-stage TPT allpass phaser filter with resonant feedback.
+    Phaser,
+}
+
+impl FilterType {
+    /// From the parameter registry's option index (`0..12`).
+    #[inline]
+    pub fn from_index(i: u32) -> Self {
+        match i {
+            0 => FilterType::LadderLp,
+            1 => FilterType::SvfLp12,
+            2 => FilterType::SvfLp24,
+            3 => FilterType::SvfHp12,
+            4 => FilterType::SvfHp24,
+            5 => FilterType::SvfBp12,
+            6 => FilterType::SvfNotch,
+            7 => FilterType::SvfPeak,
+            8 => FilterType::CombPos,
+            9 => FilterType::CombNeg,
+            10 => FilterType::Formant,
+            11 => FilterType::Phaser,
+            _ => FilterType::LadderLp,
+        }
+    }
+}
+
+/// Control-rate parameters for one filter block (start/end ramps over ≤ 32 samples).
+#[derive(Clone, Copy, Debug)]
+pub struct FilterParams {
+    /// Filter algorithm.
+    pub kind: FilterType,
+    /// Cutoff frequency in Hz at block start and end (`20..20_000`).
+    pub cutoff_hz: [f32; 2],
+    /// Normalized resonance (`0..1`).
+    pub res: [f32; 2],
+    /// Pre-filter drive in dB (`0..24`).
+    pub drive_db: [f32; 2],
+    /// Dry/wet mix (`0..1`).
+    pub mix: [f32; 2],
+}
+
+/// Fast smooth saturation (`tanh` rational approximation, `|x| <= 1`, exact 0 at 0, unity slope).
+#[inline(always)]
+fn fast_tanh(x: f32) -> f32 {
+    let x = x.clamp(-4.5, 4.5);
+    let x2 = x * x;
+    x * (27.0 + x2) / (27.0 + 9.0 * x2)
+}
+
+/// Pre-warped TPT integrator gain `g = tan(π · fc / sr)`, clamped safely below Nyquist.
+#[inline(always)]
+fn tpt_g(cutoff_hz: f32, sr: f32) -> f32 {
+    let raw = if cutoff_hz.is_finite() { cutoff_hz } else { 1000.0 };
+    let fc = raw.clamp(16.0, (sr * 0.45).min(20_500.0));
+    (PI * fc / sr).tan()
+}
+
+/// Precomputed per-sample TPT SVF coefficients shared across stereo L/R channels.
+#[derive(Clone, Copy, Debug)]
+struct SvfCoefs {
+    a1: f32,
+    a2: f32,
+    a3: f32,
+    k: f32,
+}
+
+impl SvfCoefs {
+    #[inline(always)]
+    fn new(g: f32, k: f32) -> Self {
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let a3 = g * a2;
+        Self { a1, a2, a3, k }
+    }
+}
+
+/// One TPT Cytomic SVF stage (2-pole, stereo pair uses two of these).
+#[derive(Clone, Copy, Debug, Default)]
+struct SvfStage {
+    ic1eq: f32,
+    ic2eq: f32,
+}
+
+impl SvfStage {
+    #[inline(always)]
+    fn reset(&mut self) {
+        self.ic1eq = 0.0;
+        self.ic2eq = 0.0;
+    }
+
+    /// Process one sample with precomputed coefficients and return `(lp, bp, hp)`.
+    #[inline(always)]
+    fn tick(&mut self, v0: f32, c: SvfCoefs) -> (f32, f32, f32) {
+        let v3 = v0 - self.ic2eq;
+        let v1 = c.a1 * self.ic1eq + c.a2 * v3;
+        let v2 = self.ic2eq + c.a2 * self.ic1eq + c.a3 * v3;
+        self.ic1eq = 2.0 * v1 - self.ic1eq;
+        self.ic2eq = 2.0 * v2 - self.ic2eq;
+        let hp = v0 - c.k * v1 - v2;
+        (v2, v1, hp)
+    }
+
+    #[inline(always)]
+    fn flush(&mut self) {
+        self.ic1eq = flush_tiny(self.ic1eq);
+        self.ic2eq = flush_tiny(self.ic2eq);
+    }
+}
+
+/// 5 classic vowel formant tables `(f1, f2, f3)` in Hz and linear gains `(g1, g2, g3)`:
+/// A ("ah"), E ("eh"), I ("ee"), O ("oh"), U ("oo").
+const VOWEL_FREQS: [[f32; 3]; 5] = [
+    [730.0, 1090.0, 2440.0], // A
+    [530.0, 1840.0, 2480.0], // E
+    [270.0, 2290.0, 3010.0], // I
+    [570.0, 840.0, 2410.0],  // O
+    [300.0, 870.0, 2240.0],  // U
+];
+const VOWEL_GAINS: [[f32; 3]; 5] =
+    [[1.00, 0.72, 0.35], [0.95, 0.78, 0.42], [0.90, 0.68, 0.50], [1.00, 0.65, 0.25], [0.95, 0.55, 0.20]];
+
+/// Compute sample-rate-invariant one-pole LP coefficient for comb HF damping (~10 kHz).
+#[inline]
+fn comb_damp_coef(sr: f32) -> f32 {
+    let fc = (10_000.0f32).min(sr * 0.42);
+    1.0 - (-2.0 * PI * fc / sr.max(8_000.0)).exp()
+}
+
+/// Stereo voice filter holding all per-channel states for all 12 filter models.
+/// Allocated once per voice slot (comb delay lives on the heap so the struct stays small).
+pub struct StereoFilter {
+    sr: f32,
+    comb_damp: f32,
+    last_kind: FilterType,
+    /// True after a dry-bypass reset so re-enabling mix doesn't replay stale resonator state.
+    bypassed: bool,
+    /// 4-pole ladder integrators per channel (`[L, R][0..4]`).
+    ladder: [[f32; 4]; 2],
+    /// Up to 3 SVF stages per channel (1 for 12 dB, 2 for 24 dB, 3 for Formant).
+    svf: [[SvfStage; 3]; 2],
+    /// 6-stage allpass state + 1-sample feedback per channel (Phaser).
+    ap: [[f32; 6]; 2],
+    ap_fb: [f32; 2],
+    /// Heap-allocated comb delay ring buffers (`[L, R][COMB_BUF_LEN]`).
+    comb_buf: Box<[[f32; COMB_BUF_LEN]; 2]>,
+    comb_pos: usize,
+    /// One-pole lowpass damping inside comb feedback loop (prevents harsh Nyquist ringing).
+    comb_lp: [f32; 2],
+}
+
+impl StereoFilter {
+    /// Allocate a new stereo filter initialized for `sr` Hz (off the audio thread).
+    pub fn new(sr: f32) -> Self {
+        let sr = sr.max(8_000.0);
+        Self {
+            sr,
+            comb_damp: comb_damp_coef(sr),
+            last_kind: FilterType::LadderLp,
+            bypassed: true,
+            ladder: [[0.0; 4]; 2],
+            svf: [[SvfStage::default(); 3]; 2],
+            ap: [[0.0; 6]; 2],
+            ap_fb: [0.0; 2],
+            comb_buf: Box::new([[0.0; COMB_BUF_LEN]; 2]),
+            comb_pos: 0,
+            comb_lp: [0.0; 2],
+        }
+    }
+
+    /// Update sample rate and clear states.
+    pub fn prepare(&mut self, sr: f32) {
+        self.sr = sr.max(8_000.0);
+        self.comb_damp = comb_damp_coef(self.sr);
+        self.reset();
+    }
+
+    /// Clear all filter memories (called on `note_on` and `reset`).
+    pub fn reset(&mut self) {
+        self.bypassed = true;
+        self.ladder = [[0.0; 4]; 2];
+        for ch in &mut self.svf {
+            for s in ch {
+                s.reset();
+            }
+        }
+        self.ap = [[0.0; 6]; 2];
+        self.ap_fb = [0.0; 2];
+        self.comb_buf[0].fill(0.0);
+        self.comb_buf[1].fill(0.0);
+        self.comb_pos = 0;
+        self.comb_lp = [0.0; 2];
+    }
+
+    /// Clear only the memory of the newly selected filter family when switching `FilterType` mid-note.
+    fn clear_for_kind(&mut self, kind: FilterType) {
+        match kind {
+            FilterType::LadderLp => self.ladder = [[0.0; 4]; 2],
+            FilterType::SvfLp12
+            | FilterType::SvfLp24
+            | FilterType::SvfHp12
+            | FilterType::SvfHp24
+            | FilterType::SvfBp12
+            | FilterType::SvfNotch
+            | FilterType::SvfPeak
+            | FilterType::Formant => {
+                for ch in &mut self.svf {
+                    for s in ch {
+                        s.reset();
+                    }
+                }
+            }
+            FilterType::CombPos | FilterType::CombNeg => {
+                self.comb_buf[0].fill(0.0);
+                self.comb_buf[1].fill(0.0);
+                self.comb_pos = 0;
+                self.comb_lp = [0.0; 2];
+            }
+            FilterType::Phaser => {
+                self.ap = [[0.0; 6]; 2];
+                self.ap_fb = [0.0; 2];
+            }
+        }
+    }
+
+    /// Process one stereo control block in place (`l` and `r` must have equal length).
+    pub fn process(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams) {
+        let n = l.len().min(r.len());
+        if n == 0 {
+            return;
+        }
+        let (l, r) = (&mut l[..n], &mut r[..n]);
+        if p.kind != self.last_kind {
+            self.clear_for_kind(p.kind);
+            self.last_kind = p.kind;
+        }
+        // Early-out if completely dry; clear state once so re-enabling doesn't replay stale tails.
+        if p.mix[0] <= 1e-5 && p.mix[1] <= 1e-5 {
+            if !self.bypassed {
+                self.clear_for_kind(p.kind);
+                self.bypassed = true;
+            }
+            return;
+        }
+        self.bypassed = false;
+
+        let inv_n = 1.0 / n as f32;
+        let drive_active = p.drive_db[0] > 0.05 || p.drive_db[1] > 0.05;
+        let d0 = if drive_active { db_to_gain(p.drive_db[0].clamp(0.0, 24.0)) } else { 1.0 };
+        let d1 = if drive_active { db_to_gain(p.drive_db[1].clamp(0.0, 24.0)) } else { 1.0 };
+        let dd = (d1 - d0) * inv_n;
+
+        let mix0 = p.mix[0].clamp(0.0, 1.0);
+        let mix1 = p.mix[1].clamp(0.0, 1.0);
+        let dmix = (mix1 - mix0) * inv_n;
+
+        let sr = self.sr;
+        let res0 = p.res[0].clamp(0.0, 0.995);
+        let res1 = p.res[1].clamp(0.0, 0.995);
+        let dres = (res1 - res0) * inv_n;
+
+        match p.kind {
+            FilterType::LadderLp => {
+                let g0 = tpt_g(p.cutoff_hz[0], sr);
+                let g1 = tpt_g(p.cutoff_hz[1], sr);
+                let dg = (g1 - g0) * inv_n;
+                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                for i in 0..n {
+                    // Resonance feedback k in [0..3.92] (self-oscillates smoothly near 1.0).
+                    let k = res * 3.92;
+                    let gp = g / (1.0 + g);
+                    let one_m_gp = 1.0 - gp;
+                    let gp2 = gp * gp;
+                    let gp3 = gp2 * gp;
+                    let gp4 = gp2 * gp2;
+                    let inv_denom = 1.0 / (1.0 + k * gp4);
+                    // Passband bass compensation so raising resonance doesn't thin out the low end.
+                    let comp = 1.0 + 0.35 * k;
+                    for (ch, sample) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                        let dry = *ch;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let s = &mut self.ladder[sample];
+                        let sigma = one_m_gp * (gp3 * s[0] + gp2 * s[1] + gp * s[2] + s[3]);
+                        let u = (x * comp - k * sigma) * inv_denom;
+                        // Nonlinear stage saturation with +6 dB headroom keeps unity passband clean
+                        // while self-oscillation stays bounded and warm.
+                        let u_sat = 2.0 * fast_tanh(u * 0.5);
+                        let mut y = u_sat;
+                        for st in s.iter_mut() {
+                            let v = (y - *st) * gp;
+                            y = v + *st;
+                            *st = y + v;
+                        }
+                        *ch = dry + (y - dry) * mix;
+                    }
+                    g += dg;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in &mut self.ladder {
+                    for st in ch.iter_mut() {
+                        *st = flush_tiny(*st);
+                    }
+                }
+            }
+
+            FilterType::SvfLp12
+            | FilterType::SvfHp12
+            | FilterType::SvfBp12
+            | FilterType::SvfNotch
+            | FilterType::SvfPeak => {
+                let g0 = tpt_g(p.cutoff_hz[0], sr);
+                let g1 = tpt_g(p.cutoff_hz[1], sr);
+                let dg = (g1 - g0) * inv_n;
+                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                let kind = p.kind;
+                for i in 0..n {
+                    // Damping k = 2*(1 - res) clamped >= 0.04 (max Q = 25, always stable).
+                    let k = (2.0 * (1.0 - res)).max(0.04);
+                    let c = SvfCoefs::new(g, k);
+                    // Smoothly crossfade soft saturation in over res 0.75..0.90 (click-free).
+                    let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
+                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let (lp, bp, hp) = self.svf[ch][0].tick(x, c);
+                        let wet = match kind {
+                            FilterType::SvfLp12 => lp,
+                            FilterType::SvfHp12 => hp,
+                            FilterType::SvfBp12 => bp,
+                            FilterType::SvfNotch => lp + hp,
+                            FilterType::SvfPeak => lp - hp,
+                            _ => lp,
+                        };
+                        let wet = if sat_mix > 0.0 {
+                            let sat = fast_tanh(wet * 0.5) * 2.0;
+                            wet + (sat - wet) * sat_mix
+                        } else {
+                            wet
+                        };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                self.svf[0][0].flush();
+                self.svf[1][0].flush();
+            }
+
+            FilterType::SvfLp24 | FilterType::SvfHp24 => {
+                let g0 = tpt_g(p.cutoff_hz[0], sr);
+                let g1 = tpt_g(p.cutoff_hz[1], sr);
+                let dg = (g1 - g0) * inv_n;
+                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                let is_hp = p.kind == FilterType::SvfHp24;
+                for i in 0..n {
+                    // Two cascaded TPT stages: stage 1 Butterworth-ish, stage 2 carries resonance.
+                    let k1 = (1.65 - res * 1.15).max(0.25);
+                    let k2 = (1.9 - res * 1.84).max(0.06);
+                    let c1 = SvfCoefs::new(g, k1);
+                    let c2 = SvfCoefs::new(g, k2);
+                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let (lp1, _, hp1) = self.svf[ch][0].tick(x, c1);
+                        let mid = 2.0 * fast_tanh(0.5 * if is_hp { hp1 } else { lp1 });
+                        let (lp2, _, hp2) = self.svf[ch][1].tick(mid, c2);
+                        let wet = if is_hp { hp2 } else { lp2 };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in 0..2 {
+                    self.svf[ch][0].flush();
+                    self.svf[ch][1].flush();
+                }
+            }
+
+            FilterType::CombPos | FilterType::CombNeg => {
+                let sign = if p.kind == FilterType::CombPos { 1.0f32 } else { -1.0f32 };
+                let del0 = (sr / p.cutoff_hz[0].clamp(20.0, 12_000.0)).clamp(2.0, (COMB_BUF_LEN - 4) as f32);
+                let del1 = (sr / p.cutoff_hz[1].clamp(20.0, 12_000.0)).clamp(2.0, (COMB_BUF_LEN - 4) as f32);
+                let ddel = (del1 - del0) * inv_n;
+                let damp = self.comb_damp;
+                let (mut del, mut res, mut drv, mut mix) = (del0, res0, d0, mix0);
+                for i in 0..n {
+                    let fb = sign * (res * 0.94);
+                    let wp = self.comb_pos;
+                    let int_d = (del as usize).clamp(2, COMB_BUF_LEN - 3);
+                    let frac = (del - int_d as f32).clamp(0.0, 1.0);
+                    // Increasing-delay order so hermite(xm1, x0, x1, x2, frac) interpolates
+                    // smoothly from delay `int_d` (frac=0) to `int_d + 1` (frac=1).
+                    let i0 = wp.wrapping_sub(int_d - 1) & COMB_MASK;
+                    let i1 = wp.wrapping_sub(int_d) & COMB_MASK;
+                    let i2 = wp.wrapping_sub(int_d + 1) & COMB_MASK;
+                    let i3 = wp.wrapping_sub(int_d + 2) & COMB_MASK;
+                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let buf = &mut self.comb_buf[ch];
+                        let delayed = hermite(buf[i0], buf[i1], buf[i2], buf[i3], frac);
+                        // Gentle SR-invariant HF damping in the comb feedback loop.
+                        self.comb_lp[ch] += damp * (delayed - self.comb_lp[ch]);
+                        let wet = 2.0 * fast_tanh(0.5 * (x + fb * self.comb_lp[ch]));
+                        buf[wp] = wet;
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    self.comb_pos = (wp + 1) & COMB_MASK;
+                    del += ddel;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                self.comb_lp[0] = flush_tiny(self.comb_lp[0]);
+                self.comb_lp[1] = flush_tiny(self.comb_lp[1]);
+            }
+
+            FilterType::Formant => {
+                // Map cutoff (20 Hz .. 20 kHz log) to vowel morph 0.0 (A) .. 4.0 (U).
+                let morph = |hz: f32| -> f32 {
+                    ((hz.clamp(20.0, 20_000.0) / 20.0).ln() / 1000.0f32.ln()).clamp(0.0, 1.0) * 4.0
+                };
+                let vowel_fg = |m: f32| -> ([f32; 3], [f32; 3]) {
+                    let i0 = (m as usize).min(3);
+                    let f = (m - i0 as f32).clamp(0.0, 1.0);
+                    let mut gs = [0.0; 3];
+                    let mut amps = [0.0; 3];
+                    for b in 0..3 {
+                        let hz = VOWEL_FREQS[i0][b] + (VOWEL_FREQS[i0 + 1][b] - VOWEL_FREQS[i0][b]) * f;
+                        gs[b] = tpt_g(hz, sr);
+                        amps[b] = VOWEL_GAINS[i0][b] + (VOWEL_GAINS[i0 + 1][b] - VOWEL_GAINS[i0][b]) * f;
+                    }
+                    (gs, amps)
+                };
+                let (g0, a0) = vowel_fg(morph(p.cutoff_hz[0]));
+                let (g1, a1) = vowel_fg(morph(p.cutoff_hz[1]));
+                let dg = [(g1[0] - g0[0]) * inv_n, (g1[1] - g0[1]) * inv_n, (g1[2] - g0[2]) * inv_n];
+                let da = [(a1[0] - a0[0]) * inv_n, (a1[1] - a0[1]) * inv_n, (a1[2] - a0[2]) * inv_n];
+                let (mut gs, mut amps, mut res, mut drv, mut mix) = (g0, a0, res0, d0, mix0);
+                for i in 0..n {
+                    // Formant Q from ~3.5 (res=0) to ~16 (res=1).
+                    let k = (0.32 - res * 0.26).max(0.06);
+                    let cs = [SvfCoefs::new(gs[0], k), SvfCoefs::new(gs[1], k), SvfCoefs::new(gs[2], k)];
+                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let mut sum = 0.0f32;
+                        for b in 0..3 {
+                            let (_, bp, _) = self.svf[ch][b].tick(x, cs[b]);
+                            sum += bp * amps[b];
+                        }
+                        let wet = fast_tanh(sum * 0.75);
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    for b in 0..3 {
+                        gs[b] += dg[b];
+                        amps[b] += da[b];
+                    }
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in 0..2 {
+                    for b in 0..3 {
+                        self.svf[ch][b].flush();
+                    }
+                }
+            }
+
+            FilterType::Phaser => {
+                let g0 = tpt_g(p.cutoff_hz[0], sr);
+                let g1 = tpt_g(p.cutoff_hz[1], sr);
+                let dg = (g1 - g0) * inv_n;
+                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                for i in 0..n {
+                    let gp = g / (1.0 + g);
+                    let fb = res * 0.88;
+                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let mut y = fast_tanh(x - fb * self.ap_fb[ch]);
+                        for st in &mut self.ap[ch] {
+                            let v = (y - *st) * gp;
+                            let lp = v + *st;
+                            *st = lp + v;
+                            y = 2.0 * lp - y;
+                        }
+                        self.ap_fb[ch] = y;
+                        // 50/50 sum with dry creates 3 deep phaser notches.
+                        let wet = 0.5 * (x + y);
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in 0..2 {
+                    for st in &mut self.ap[ch] {
+                        *st = flush_tiny(*st);
+                    }
+                    self.ap_fb[ch] = flush_tiny(self.ap_fb[ch]);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f32::consts::TAU;
+
+    const SR: f32 = 48_000.0;
+
+    fn sine_gain(kind: FilterType, cutoff: f32, res: f32, test_hz: f32) -> f32 {
+        let mut f = StereoFilter::new(SR);
+        let n = 4096;
+        let mut l: Vec<f32> = (0..n).map(|i| (TAU * test_hz * i as f32 / SR).sin()).collect();
+        let mut r = l.clone();
+        let params = FilterParams { kind, cutoff_hz: [cutoff; 2], res: [res; 2], drive_db: [0.0; 2], mix: [1.0; 2] };
+        let mut i = 0;
+        while i < n {
+            let k = (n - i).min(32);
+            f.process(&mut l[i..i + k], &mut r[i..i + k], &params);
+            i += k;
+        }
+        let tail = &l[2048..];
+        let rms = (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt();
+        rms * std::f32::consts::SQRT_2
+    }
+
+    #[test]
+    fn lp_hp_bp_notch_and_ladder_shapes_match_theory() {
+        // Ladder LP 24 dB/oct at 1 kHz: passes 200 Hz, strongly attenuates 4 kHz (~-24 dB/oct -> -48 dB at 4 kHz).
+        assert!(sine_gain(FilterType::LadderLp, 1000.0, 0.0, 200.0) > 0.85);
+        assert!(sine_gain(FilterType::LadderLp, 1000.0, 0.0, 4000.0) < 0.03);
+
+        // SVF LP 24 steeper than SVF LP 12 two octaves above cutoff.
+        let lp12 = sine_gain(FilterType::SvfLp12, 1000.0, 0.1, 4000.0);
+        let lp24 = sine_gain(FilterType::SvfLp24, 1000.0, 0.1, 4000.0);
+        assert!(lp12 < 0.12 && lp24 < lp12 * 0.25, "lp12={lp12} lp24={lp24}");
+
+        // SVF HP 12 & 24: attenuate 200 Hz, pass 4 kHz.
+        assert!(sine_gain(FilterType::SvfHp12, 1000.0, 0.0, 200.0) < 0.1);
+        assert!(sine_gain(FilterType::SvfHp12, 1000.0, 0.0, 4000.0) > 0.9);
+        assert!(sine_gain(FilterType::SvfHp24, 1000.0, 0.0, 200.0) < 0.02);
+
+        // SVF BP 12 peaks at cutoff and rejects far-away frequencies.
+        let bp_c = sine_gain(FilterType::SvfBp12, 1000.0, 0.6, 1000.0);
+        let bp_lo = sine_gain(FilterType::SvfBp12, 1000.0, 0.6, 120.0);
+        assert!(bp_c > bp_lo * 5.0, "bp_c={bp_c} bp_lo={bp_lo}");
+
+        // SVF Notch rejects cutoff and passes sides.
+        assert!(sine_gain(FilterType::SvfNotch, 1000.0, 0.6, 1000.0) < 0.05);
+        assert!(sine_gain(FilterType::SvfNotch, 1000.0, 0.6, 200.0) > 0.9);
+    }
+
+    #[test]
+    fn comb_formant_and_phaser_produce_expected_resonances() {
+        // CombPos at 400 Hz resonates at 400 Hz and cancels at 200 Hz (half-period).
+        let c_peak = sine_gain(FilterType::CombPos, 400.0, 0.8, 400.0);
+        let c_dip = sine_gain(FilterType::CombPos, 400.0, 0.8, 200.0);
+        assert!(c_peak > c_dip * 2.5, "comb+ peak={c_peak} dip={c_dip}");
+
+        // CombNeg at 400 Hz boosts 200 Hz (odd half-harmonic) over 400 Hz.
+        let cn_odd = sine_gain(FilterType::CombNeg, 400.0, 0.8, 200.0);
+        let cn_even = sine_gain(FilterType::CombNeg, 400.0, 0.8, 400.0);
+        assert!(cn_odd > cn_even * 2.5, "comb- odd={cn_odd} even={cn_even}");
+
+        // Formant vowel A (cutoff = 20 Hz -> morph 0) boosts ~730 Hz vs 200 Hz.
+        let f_a = sine_gain(FilterType::Formant, 20.0, 0.5, 730.0);
+        let f_lo = sine_gain(FilterType::Formant, 20.0, 0.5, 180.0);
+        assert!(f_a > f_lo * 2.5, "formant A={f_a} lo={f_lo}");
+
+        // Phaser creates a deep notch right around its center frequency.
+        let ph_cut = sine_gain(FilterType::Phaser, 1000.0, 0.6, 1000.0);
+        let ph_pass = sine_gain(FilterType::Phaser, 1000.0, 0.6, 120.0);
+        assert!(ph_pass > ph_cut * 3.0, "phaser pass={ph_pass} cut={ph_cut}");
+    }
+
+    #[test]
+    fn all_filter_types_stay_bounded_under_extreme_cutoff_modulation() {
+        for idx in 0..12u32 {
+            let kind = FilterType::from_index(idx);
+            let mut f = StereoFilter::new(SR);
+            let mut l = [0.0f32; 32];
+            let mut r = [0.0f32; 32];
+            let mut max_abs = 0.0f32;
+            for blk in 0..200u32 {
+                for i in 0..32 {
+                    let t = (blk * 32 + i as u32) as f32 / SR;
+                    l[i] = (TAU * 220.0 * t).sin();
+                    r[i] = (TAU * 330.0 * t).cos();
+                }
+                // Slam cutoff 20 Hz <-> 20 kHz every block at 99.5% resonance + 24 dB drive!
+                let (c0, c1) = if blk % 2 == 0 { (20.0, 20_000.0) } else { (20_000.0, 20.0) };
+                let params = FilterParams {
+                    kind,
+                    cutoff_hz: [c0, c1],
+                    res: [0.995, 0.995],
+                    drive_db: [24.0, 24.0],
+                    mix: [1.0, 1.0],
+                };
+                f.process(&mut l, &mut r, &params);
+                for &v in l.iter().chain(&r) {
+                    assert!(v.is_finite(), "{kind:?} produced non-finite value {v} on block {blk}");
+                    max_abs = max_abs.max(v.abs());
+                }
+            }
+            assert!(max_abs < 20.0, "{kind:?} blew up under extreme modulation: max={max_abs}");
+        }
+    }
+}

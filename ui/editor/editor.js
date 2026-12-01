@@ -596,6 +596,81 @@
     svg.innerHTML = out;
   }
 
+  function drawFilter(idx) {
+    var svg = $('.flt-viz[data-flt="' + idx + '"]');
+    if (!svg) return;
+    var n = idx + 1;
+    var ty = paramIdx('flt' + n + '_type');
+    var cutNorm = paramVal('flt' + n + '_cutoff', 0.5);
+    var res = paramVal('flt' + n + '_res', 0.25);
+    var hz = 20 + 19980 * Math.pow(Math.max(0, Math.min(1, cutNorm)), 4);
+    var cutP = params['flt' + n + '_cutoff'];
+    var resP = params['flt' + n + '_res'];
+    var ftl = $('[data-ftl="' + idx + '"]');
+    var ftr = $('[data-ftr="' + idx + '"]');
+    if (ftl && cutP) ftl.textContent = cutP.text;
+    if (ftr && resP) ftr.textContent = 'RES ' + resP.text;
+    var rLbl = $('#flt2-route-lbl');
+    if (rLbl) rLbl.textContent = paramIdx('flt_routing') === 1 ? 'F1 + F2' : 'F1 → F2';
+
+    var W = 180, H = 112;
+    var out = gridSvg(W, H, 3, 4);
+    var cx = cutNormToX(cutNorm, W);
+    out += '<line class="vp-cut" x1="' + cx.toFixed(1) + '" y1="0" x2="' + cx.toFixed(1) + '" y2="' + H + '"/>';
+
+    var q = 0.707 + res * 7.5;
+    var d = '';
+    var steps = 90;
+    for (var i = 0; i <= steps; i++) {
+      var u = i / steps;
+      var f = 20 * Math.pow(1000, u);
+      var r = f / Math.max(20, hz);
+      var mag = 1.0;
+      if (ty === 0 || ty === 2) { // Ladder LP / SVF LP 24
+        var denom = Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2));
+        mag = 1 / Math.max(0.08, denom * Math.sqrt(1 + Math.pow(r, 4)));
+      } else if (ty === 1) { // SVF LP 12
+        mag = 1 / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
+      } else if (ty === 3) { // SVF HP 12
+        mag = (r * r) / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
+      } else if (ty === 4) { // SVF HP 24
+        var d2 = Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2));
+        mag = (r * r * r * r) / Math.max(0.08, d2 * Math.sqrt(1 + Math.pow(r, 4)));
+      } else if (ty === 5) { // SVF BP 12
+        mag = (r / q) / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
+      } else if (ty === 6) { // SVF Notch
+        mag = Math.abs(1 - r * r) / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
+      } else if (ty === 7) { // SVF Peak
+        mag = (1 + res * 2.5 / (1 + Math.pow((r - 1 / r) * q * 0.7, 2)));
+      } else if (ty === 8 || ty === 9) { // Comb + / -
+        var phase = (f / Math.max(20, hz)) * Math.PI * 2;
+        var sgn = ty === 8 ? 1 : -1;
+        var fb = res * 0.85;
+        mag = 1 / Math.sqrt(1 + fb * fb - 2 * sgn * fb * Math.cos(phase));
+      } else if (ty === 10) { // Formant A-E-I-O-U
+        var m = u * 0 + (Math.log(Math.max(20, hz) / 20) / Math.log(1000)) * 4;
+        var vf = [[730, 1090, 2440], [530, 1840, 2480], [270, 2290, 3010], [570, 840, 2410], [300, 870, 2240]];
+        var vi = Math.min(3, Math.floor(m)), frac = m - vi;
+        mag = 0.08;
+        for (var b = 0; b < 3; b++) {
+          var bf = vf[vi][b] + (vf[vi + 1][b] - vf[vi][b]) * frac;
+          var br = f / bf;
+          mag += (1.1 - b * 0.28) / Math.sqrt(1 + Math.pow((br - 1 / br) * (4 + res * 10), 2));
+        }
+      } else { // Phaser 6-stage allpass notches
+        var lp = Math.atan(r) * 6;
+        mag = Math.abs(Math.cos(lp)) * (0.7 + res * 0.5) + 0.12;
+      }
+      var db = 20 * Math.log10(Math.max(0.015, Math.min(8, mag)));
+      var y = Math.max(8, Math.min(H - 12, 54 - db * 2.1));
+      var x = u * W;
+      d += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }
+    out += '<path class="v-area" style="fill:var(--flt-1);fill-opacity:.14" d="' + d + ' L' + W + ' ' + H + ' L0 ' + H + ' Z"/>';
+    out += '<path class="vp-curve" d="' + d + '"/>';
+    svg.innerHTML = out;
+  }
+
   function drawEnv() {
     var v = function (id) { return params[id] ? params[id].v : 0; };
     var a = 12 + v('amp_attack') * 72, d = 14 + v('amp_decay') * 78, r = 14 + v('amp_release') * 82;
@@ -722,6 +797,9 @@
     }
     if (/^sub_/.test(id)) drawSub();
     if (/^noise_/.test(id)) drawNoise();
+    var fltM = /^flt([12])_/.exec(id);
+    if (fltM) drawFilter(+fltM[1] - 1);
+    if (id === 'flt_routing') { drawFilter(0); drawFilter(1); }
     if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
     if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
     markPreset();
@@ -869,6 +947,8 @@
     Object.keys(params).forEach(render);
     drawSub();
     drawNoise();
+    drawFilter(0);
+    drawFilter(1);
     drawEnv();
     for (var s = 0; s < 3; s++) { updateSampleVis(s); drawOscViz(s); }
     updateFooter();

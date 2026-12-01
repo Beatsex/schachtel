@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
+use schachtel_dsp::filter::{FilterParams, FilterType, StereoFilter};
 use schachtel_dsp::interp::InterpMode;
 use schachtel_dsp::math::{fast_exp2, flush_tiny, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
@@ -27,7 +28,7 @@ use schachtel_engines::{
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
-use crate::params::{Pid, FM_MODE_PIDS, FM_ROUTES, FM_SRC_NOISE, FM_SRC_SUB, NUM_PARAMS, OSC_PIDS, PARAMS};
+use crate::params::{Pid, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRC_NOISE, FM_SRC_SUB, NUM_PARAMS, OSC_PIDS, PARAMS};
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
 use crate::transport::Transport;
@@ -146,8 +147,8 @@ struct VoiceDsp {
     os: bool,
     /// The voice rendered at least one block of this note.
     rendered: bool,
-    /// 2× decimators, left and right.
-    dec: [Decimator2x; 2],
+    /// 2× decimators, left and right per oscillator slot (slot 0 used when summed).
+    dec: [[Decimator2x; 2]; 3],
     /// Last sub and noise sample, for upsampling them as 2× modulators.
     os_ext: [f32; 2],
 }
@@ -175,7 +176,7 @@ impl Default for VoiceDsp {
             sync_pend: [[0.0; 3]; 3],
             os: false,
             rendered: false,
-            dec: [Decimator2x::default(); 2],
+            dec: [[Decimator2x::default(); 2]; 3],
             os_ext: [0.0; 2],
         }
     }
@@ -195,6 +196,8 @@ struct SlotBlock {
     width: f32,
     /// Pitch offset in semitones (octave + semi + fine).
     offset_semis: f32,
+    /// Per-source filter destination (`0` = F1, `1` = F2, `2` = Both, `3` = Direct).
+    flt_dest: u32,
 }
 
 /// The synthesizer core shared by every front end.
@@ -208,6 +211,8 @@ pub struct Synth {
     sine: Arc<Wavetable>,
     voices: VoiceAllocator,
     dsp: [VoiceDsp; MAX_VOICES],
+    /// Two preallocated stereo TPT filters per voice (outside `VoiceDsp` so `VoiceDsp` stays Copy).
+    filters: [[StereoFilter; 2]; MAX_VOICES],
     events: EventQueue,
     transport: Transport,
     expr: Expression,
@@ -223,6 +228,8 @@ pub struct Synth {
     min_gate: u32,
     /// Smoothed on/off gain per source (osc 1–3, sub, noise) so switching never clicks.
     src_on: [LinearSmoother; 5],
+    /// Smoothed on/off gain per filter (F1, F2) so toggling a filter mid-note never clicks.
+    flt_on: [LinearSmoother; 2],
     /// Position inside the global 32-sample control grid (independent of host buffer size).
     grid: usize,
     audio_side: AudioSide,
@@ -257,6 +264,7 @@ impl Synth {
             sine: Arc::new(sine_table()),
             voices: VoiceAllocator::default(),
             dsp: [VoiceDsp::default(); MAX_VOICES],
+            filters: std::array::from_fn(|_| [StereoFilter::new(48_000.0), StereoFilter::new(48_000.0)]),
             events: EventQueue::new(),
             transport: Transport::default(),
             expr: Expression::default(),
@@ -269,6 +277,7 @@ impl Synth {
             fade_step: 1.0 / (STEAL_FADE_S * 48_000.0),
             min_gate: (MIN_GATE_S * 48_000.0) as u32,
             src_on: [LinearSmoother::new(0.0); 5],
+            flt_on: [LinearSmoother::new(0.0); 2],
             grid: 0,
             audio_side,
             loader,
@@ -338,6 +347,10 @@ impl Synth {
         for s in self.slots.iter_mut() {
             s.prepare(self.sample_rate, max_block);
         }
+        for vf in self.filters.iter_mut() {
+            vf[0].prepare(self.sample_rate);
+            vf[1].prepare(self.sample_rate);
+        }
         self.tilt_coef = Tilt::coef(self.sample_rate);
         self.fb_coef = 1.0 - (-TAU * FB_LOWPASS_HZ / self.sample_rate).exp();
         self.fb_coef_2x = 1.0 - (-TAU * FB_LOWPASS_HZ / (2.0 * self.sample_rate)).exp();
@@ -354,6 +367,10 @@ impl Synth {
         for d in self.dsp.iter_mut() {
             *d = VoiceDsp::default();
         }
+        for vf in self.filters.iter_mut() {
+            vf[0].reset();
+            vf[1].reset();
+        }
         for s in self.slots.iter_mut() {
             s.reset();
         }
@@ -366,6 +383,10 @@ impl Synth {
         for (s, f) in self.src_on.iter_mut().zip(on) {
             s.reset(f);
         }
+        let fon = self.filter_on_flags();
+        for (s, f) in self.flt_on.iter_mut().zip(fon) {
+            s.reset(f);
+        }
         self.events.len = 0;
         self.sustain = false;
         self.note_counter = 0;
@@ -376,6 +397,12 @@ impl Synth {
     fn source_on_flags(&self) -> [f32; 5] {
         let on = |p: Pid| if self.values[p as usize] >= 0.5 { 1.0 } else { 0.0 };
         [on(Pid::Osc1On), on(Pid::Osc2On), on(Pid::Osc3On), on(Pid::SubOn), on(Pid::NoiseOn)]
+    }
+
+    /// Target on-gains (1/0) of Filter 1 and Filter 2 from the current parameter values.
+    fn filter_on_flags(&self) -> [f32; 2] {
+        let on = |p: Pid| if self.values[p as usize] >= 0.5 { 1.0 } else { 0.0 };
+        [on(Pid::Flt1On), on(Pid::Flt2On)]
     }
 
     /// Current sample rate.
@@ -595,6 +622,10 @@ impl Synth {
             for (s, f) in self.src_on.iter_mut().zip(on) {
                 s.reset(f);
             }
+            let fon = self.filter_on_flags();
+            for (s, f) in self.flt_on.iter_mut().zip(fon) {
+                s.reset(f);
+            }
             self.grid = (self.grid + n) % CONTROL_BLOCK;
             self.advance_sample_swaps(n);
             return;
@@ -796,10 +827,12 @@ impl Synth {
         d.sync_pend = [[0.0; 3]; 3];
         d.os = false;
         d.rendered = false;
-        d.dec = [Decimator2x::default(); 2];
+        d.dec = [[Decimator2x::default(); 2]; 3];
         d.os_ext = [0.0; 2];
         d.gate_left = self.min_gate;
         d.release_deferred = false;
+        self.filters[v][0].reset();
+        self.filters[v][1].reset();
         for (i, s) in self.slots.iter_mut().enumerate() {
             s.note_on(v, note, velocity, hash_seed(seed, i as u32 + 1));
         }
@@ -863,6 +896,7 @@ impl Synth {
             sb.detune = val(ids.detune);
             sb.width = val(ids.width);
             sb.offset_semis = val(ids.oct) * 12.0 + val(ids.semi) + val(ids.fine) * 0.01;
+            sb.flt_dest = val(ids.flt) as u32;
         }
         // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
         // An osc that only modulates (not heard) stays synced too, so its timbre doesn't change
@@ -878,13 +912,47 @@ impl Synth {
         let sub_shape = SubShape::from_index(val(Pid::SubShape) as u32);
         let sub_div = if val(Pid::SubOct) >= 0.5 { 4.0 } else { 2.0 };
         let (sub_gl, sub_gr) = pan_gains(val(Pid::SubPan));
+        let sub_flt = val(Pid::SubFlt) as u32;
         let noise_level = gated(ramp(Pid::NoiseLevel), on[SRC_NOISE]);
         let noise_on = noise_level[0] > 0.0 || noise_level[1] > 0.0;
         let noise_color = NoiseColor::from_index(val(Pid::NoiseColor) as u32);
         let noise_tone = ramp(Pid::NoiseTone);
         let noise_stereo = val(Pid::NoiseStereo) >= 0.5;
         let (noise_gl, noise_gr) = pan_gains(val(Pid::NoisePan));
+        let noise_flt = val(Pid::NoiseFlt) as u32;
         let gain = ramp(Pid::Gain);
+
+        // Filter 1 & 2 control-rate parameters (zero cost when both are off and settled).
+        let flt_targets = self.filter_on_flags();
+        let flt_fade = (SOURCE_FADE_S * sr).round().max(1.0) as u32;
+        let mut flt_on_ramp = [[0.0f32; 2]; 2];
+        for ((r, s), t) in flt_on_ramp.iter_mut().zip(self.flt_on.iter_mut()).zip(flt_targets) {
+            if (s.target() - t).abs() > 1e-6 {
+                s.set_target(t, flt_fade);
+            }
+            let (start, end) = s.advance(len as u32);
+            *r = [start, end];
+        }
+        let flt_active = [
+            flt_on_ramp[0][0] > 1e-5 || flt_on_ramp[0][1] > 1e-5,
+            flt_on_ramp[1][0] > 1e-5 || flt_on_ramp[1][1] > 1e-5,
+        ];
+        let flt_any = flt_active[0] || flt_active[1];
+        let flt_parallel = val(Pid::FltRouting) >= 0.5;
+        let flt_cfg = [0, 1].map(|f| {
+            let p = FLT_PIDS[f];
+            let m = ramp(p.mix);
+            (
+                FilterType::from_index(val(p.kind) as u32),
+                ramp(p.cutoff),
+                ramp(p.res),
+                ramp(p.drive),
+                ramp(p.env),
+                ramp(p.keytrk),
+                [m[0] * flt_on_ramp[f][0], m[1] * flt_on_ramp[f][1]],
+            )
+        });
+        let oscs_split_flt = flt_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
 
         // FM / PM / AM routes: amount ramps per [modulator][carrier]; which modulators are used.
         let mut fm = FmBlock::default();
@@ -1002,48 +1070,217 @@ impl Synth {
                 // delay: in a short block (split by a MIDI event) wait for the next one.
                 let want = d.os || needs_oversampling(&fm, &slot, note, p0.max(p1), sub_div, sr, quality);
                 let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
+                let mut osc_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
                 if os && !d.os && d.rendered {
                     // Entering 2× mid-note: render this block both ways from the same state and
                     // crossfade, so the decimator's delay doesn't click.
                     let (saved, eng) = (*d, self.slots.each_mut().map(|e| e.save_voice_state(v)));
-                    let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                     let mut m = mods;
-                    render_oscs(&c, &mut self.slots, v, d, &mut m, len, &mut al[..len], &mut ar[..len]);
-                    *d = saved;
-                    for (e, st) in self.slots.iter_mut().zip(eng) {
-                        e.restore_voice_state(v, st);
-                    }
-                    let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, &mut bl[..len], &mut br[..len], true);
-                    let step = 1.0 / len as f32;
-                    for (i, (l, r)) in vl.iter_mut().zip(vr.iter_mut()).enumerate() {
-                        let x = (i + 1) as f32 * step;
-                        *l += al[i] + (bl[i] - al[i]) * x;
-                        *r += ar[i] + (br[i] - ar[i]) * x;
+                    if oscs_split_flt {
+                        let mut a_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+                        let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        render_oscs(
+                            &c,
+                            &mut self.slots,
+                            v,
+                            d,
+                            &mut m,
+                            len,
+                            &mut al[..len],
+                            &mut ar[..len],
+                            Some(&mut a_bus),
+                        );
+                        *d = saved;
+                        for (e, st) in self.slots.iter_mut().zip(eng) {
+                            e.restore_voice_state(v, st);
+                        }
+                        let mut b_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+                        let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        render_oscs_2x(
+                            &c,
+                            &mut self.slots,
+                            v,
+                            d,
+                            &mods,
+                            len,
+                            &mut bl[..len],
+                            &mut br[..len],
+                            true,
+                            Some(&mut b_bus),
+                        );
+                        let step = 1.0 / len as f32;
+                        for s in 0..3 {
+                            for i in 0..len {
+                                let x = (i + 1) as f32 * step;
+                                osc_bus[s][0][i] = a_bus[s][0][i] + (b_bus[s][0][i] - a_bus[s][0][i]) * x;
+                                osc_bus[s][1][i] = a_bus[s][1][i] + (b_bus[s][1][i] - a_bus[s][1][i]) * x;
+                            }
+                        }
+                    } else {
+                        let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        render_oscs(&c, &mut self.slots, v, d, &mut m, len, &mut al[..len], &mut ar[..len], None);
+                        *d = saved;
+                        for (e, st) in self.slots.iter_mut().zip(eng) {
+                            e.restore_voice_state(v, st);
+                        }
+                        let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        render_oscs_2x(
+                            &c,
+                            &mut self.slots,
+                            v,
+                            d,
+                            &mods,
+                            len,
+                            &mut bl[..len],
+                            &mut br[..len],
+                            true,
+                            None,
+                        );
+                        let step = 1.0 / len as f32;
+                        for (i, (l, r)) in vl.iter_mut().zip(vr.iter_mut()).enumerate() {
+                            let x = (i + 1) as f32 * step;
+                            *l += al[i] + (bl[i] - al[i]) * x;
+                            *r += ar[i] + (br[i] - ar[i]) * x;
+                        }
                     }
                 } else if os {
-                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false);
+                    let split = oscs_split_flt.then_some(&mut osc_bus);
+                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false, split);
                 } else {
-                    render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr);
+                    let split = oscs_split_flt.then_some(&mut osc_bus);
+                    render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr, split);
                     // Sub / noise history for upsampling them should the voice enter 2×.
                     d.os_ext = [mods[SRC_SUB][len - 1], mods[SRC_NOISE][len - 1]];
                 }
                 d.os = os;
                 d.rendered = true;
 
-                if sub_on {
-                    add_panned(&mods[SRC_SUB][..len], vl, vr, sub_level, sub_gl, sub_gr);
-                }
+                if !flt_any {
+                    if sub_on {
+                        add_panned(&mods[SRC_SUB][..len], vl, vr, sub_level, sub_gl, sub_gr);
+                    }
 
-                if noise_on {
-                    let t = &mods[SRC_NOISE][..len];
-                    if noise_stereo {
-                        let t2 = &mut tmp2[..len];
-                        d.noise[1].fill(noise_color, t2);
-                        d.tilt[1].process(t2, self.tilt_coef, noise_tone[0], noise_tone[1]);
-                        add_stereo(t, t2, vl, vr, noise_level, noise_gl, noise_gr);
+                    if noise_on {
+                        let t = &mods[SRC_NOISE][..len];
+                        if noise_stereo {
+                            let t2 = &mut tmp2[..len];
+                            d.noise[1].fill(noise_color, t2);
+                            d.tilt[1].process(t2, self.tilt_coef, noise_tone[0], noise_tone[1]);
+                            add_stereo(t, t2, vl, vr, noise_level, noise_gl, noise_gr);
+                        } else {
+                            add_panned(t, vl, vr, noise_level, noise_gl, noise_gr);
+                        }
+                    }
+                } else {
+                    // Per-source filter routing: 0 = F1, 1 = F2, 2 = Both, 3 = Direct.
+                    let (mut f1_l, mut f1_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    let (mut f2_l, mut f2_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    let (mut dir_l, mut dir_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    let mut route_buf = |dest: u32, sl: &[f32], sr_in: &[f32]| {
+                        match dest {
+                            1 => {
+                                for i in 0..len {
+                                    f2_l[i] += sl[i];
+                                    f2_r[i] += sr_in[i];
+                                }
+                            }
+                            2 => {
+                                // In Parallel mode only feed active filter(s) so turning one off
+                                // never leaks an extra +6 dB dry copy.
+                                let feed_f1 = !flt_parallel || flt_active[0];
+                                let feed_f2 = flt_parallel && flt_active[1];
+                                for i in 0..len {
+                                    if feed_f1 {
+                                        f1_l[i] += sl[i];
+                                        f1_r[i] += sr_in[i];
+                                    }
+                                    if feed_f2 {
+                                        f2_l[i] += sl[i];
+                                        f2_r[i] += sr_in[i];
+                                    }
+                                }
+                            }
+                            3 => {
+                                for i in 0..len {
+                                    dir_l[i] += sl[i];
+                                    dir_r[i] += sr_in[i];
+                                }
+                            }
+                            _ => {
+                                for i in 0..len {
+                                    f1_l[i] += sl[i];
+                                    f1_r[i] += sr_in[i];
+                                }
+                            }
+                        }
+                    };
+
+                    if oscs_split_flt {
+                        for s in 0..3 {
+                            if slot[s].on {
+                                route_buf(slot[s].flt_dest, &osc_bus[s][0][..len], &osc_bus[s][1][..len]);
+                            }
+                        }
                     } else {
-                        add_panned(t, vl, vr, noise_level, noise_gl, noise_gr);
+                        route_buf(slot[0].flt_dest, vl, vr);
+                    }
+
+                    if sub_on {
+                        let (mut sl, mut sr_b) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        add_panned(&mods[SRC_SUB][..len], &mut sl[..len], &mut sr_b[..len], sub_level, sub_gl, sub_gr);
+                        route_buf(sub_flt, &sl[..len], &sr_b[..len]);
+                    }
+                    if noise_on {
+                        let (mut nl, mut nr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        let t = &mods[SRC_NOISE][..len];
+                        if noise_stereo {
+                            let t2 = &mut tmp2[..len];
+                            d.noise[1].fill(noise_color, t2);
+                            d.tilt[1].process(t2, self.tilt_coef, noise_tone[0], noise_tone[1]);
+                            add_stereo(t, t2, &mut nl[..len], &mut nr[..len], noise_level, noise_gl, noise_gr);
+                        } else {
+                            add_panned(t, &mut nl[..len], &mut nr[..len], noise_level, noise_gl, noise_gr);
+                        }
+                        route_buf(noise_flt, &nl[..len], &nr[..len]);
+                    }
+
+                    // Helper: compute modulated cutoff [start, end] with amp-env (±4 oct) & keytrack.
+                    let mod_cut = |base: [f32; 2], env_amt: [f32; 2], keytrk: [f32; 2]| -> [f32; 2] {
+                        let oct0 = e0 * env_amt[0] * 4.0 + (note + p0 - 60.0) * keytrk[0] * (1.0 / 12.0);
+                        let oct1 = e1 * env_amt[1] * 4.0 + (note + p1 - 60.0) * keytrk[1] * (1.0 / 12.0);
+                        [
+                            (base[0] * fast_exp2(oct0)).clamp(20.0, 20_000.0),
+                            (base[1] * fast_exp2(oct1)).clamp(20.0, 20_000.0),
+                        ]
+                    };
+
+                    if flt_active[0] {
+                        let (kind, cut, res, drv, env_a, kt, mix) = flt_cfg[0];
+                        let fp = FilterParams { kind, cutoff_hz: mod_cut(cut, env_a, kt), res, drive_db: drv, mix };
+                        self.filters[v][0].process(&mut f1_l[..len], &mut f1_r[..len], &fp);
+                    }
+                    if !flt_parallel {
+                        // Serial topology: F1 output feeds into F2 input.
+                        for i in 0..len {
+                            f2_l[i] += f1_l[i];
+                            f2_r[i] += f1_r[i];
+                        }
+                    }
+                    if flt_active[1] {
+                        let (kind, cut, res, drv, env_a, kt, mix) = flt_cfg[1];
+                        let fp = FilterParams { kind, cutoff_hz: mod_cut(cut, env_a, kt), res, drive_db: drv, mix };
+                        self.filters[v][1].process(&mut f2_l[..len], &mut f2_r[..len], &fp);
+                    }
+                    if flt_parallel {
+                        for i in 0..len {
+                            vl[i] = dir_l[i] + f1_l[i] + f2_l[i];
+                            vr[i] = dir_r[i] + f1_r[i] + f2_r[i];
+                        }
+                    } else {
+                        for i in 0..len {
+                            vl[i] = dir_l[i] + f2_l[i];
+                            vr[i] = dir_r[i] + f2_r[i];
+                        }
                     }
                 }
 
@@ -1346,6 +1583,7 @@ fn render_oscs(
     len: usize,
     vl: &mut [f32],
     vr: &mut [f32],
+    mut split_out: Option<&mut [[[f32; CONTROL_BLOCK]; 2]; 3]>,
 ) {
     let (fm, slot, sr, scale) = (c.fm, c.slot, c.sr, c.freq_scale);
     // The block path doesn't scale carrier frequencies: 2× always renders per sample.
@@ -1469,7 +1707,12 @@ fn render_oscs(
         let pm = matches!(mode, Some(FmMode::Pm | FmMode::Fm)).then_some(&buf[..]);
         let mono = if is_mod { Some(&mut mods[s][..len]) } else { None };
         if !fm.any {
-            slots[s].process(v, [&mut *vl, &mut *vr], &mf, pm, mono);
+            if let Some(buses) = split_out.as_deref_mut() {
+                let [ol, or] = &mut buses[s];
+                slots[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, pm, mono);
+            } else {
+                slots[s].process(v, [&mut *vl, &mut *vr], &mf, pm, mono);
+            }
             continue;
         }
         let [ol, or] = &mut osc_out[s];
@@ -1500,12 +1743,21 @@ fn render_oscs(
             d.fb_lp[s] = last;
         }
     }
-    if fm.any {
-        for (s, [ol, or]) in osc_out.iter().enumerate() {
-            if ran[s] {
-                for ((a, b), (l, r)) in vl.iter_mut().zip(vr.iter_mut()).zip(ol.iter().zip(or.iter())) {
-                    *a += l;
-                    *b += r;
+    if fm.any || stepped {
+        if let Some(buses) = split_out {
+            for (s, [ol, or]) in osc_out.iter().enumerate() {
+                if ran[s] {
+                    buses[s][0][..len].copy_from_slice(&ol[..len]);
+                    buses[s][1][..len].copy_from_slice(&or[..len]);
+                }
+            }
+        } else {
+            for (s, [ol, or]) in osc_out.iter().enumerate() {
+                if ran[s] {
+                    for ((a, b), (l, r)) in vl.iter_mut().zip(vr.iter_mut()).zip(ol.iter().zip(or.iter())) {
+                        *a += l;
+                        *b += r;
+                    }
                 }
             }
         }
@@ -1513,8 +1765,8 @@ fn render_oscs(
 }
 
 /// Render osc 1–3 of voice `v` at twice the sample rate (two halves of `len` oversampled
-/// samples on the per-sample path) and decimate into `vl`/`vr` (added). `enter`: first 2×
-/// block of a voice that was already sounding (decimators start primed).
+/// samples on the per-sample path) and decimate into `vl`/`vr` (or per-osc `split_out`).
+/// `enter`: first 2× block of a voice that was already sounding (decimators start primed).
 #[allow(clippy::too_many_arguments)]
 fn render_oscs_2x(
     c: &OscCtx,
@@ -1526,6 +1778,7 @@ fn render_oscs_2x(
     vl: &mut [f32],
     vr: &mut [f32],
     enter: bool,
+    split_out: Option<&mut [[[f32; CONTROL_BLOCK]; 2]; 3]>,
 ) {
     // Sub and noise as modulators, upsampled (linear interpolation; the odd samples land on
     // the 1× samples, so they lag the direct path by half a 1× sample — harmless).
@@ -1543,6 +1796,44 @@ fn render_oscs_2x(
         }
         d.os_ext[k] = prev;
     }
+    if let Some(buses) = split_out {
+        let mut out = [[[0.0f32; 2 * CONTROL_BLOCK]; 2]; 3];
+        for h in 0..2 {
+            let fm = c.fm.half(h);
+            let slot = c.slot.map(|sb| sb.half(h));
+            let hc = OscCtx {
+                fm: &fm,
+                slot: &slot,
+                pitch: half(c.pitch, h),
+                pos_off: half(c.pos_off, h),
+                freq_scale: 0.5 * c.freq_scale,
+                force_step: true,
+                fb_coef: c.fb_coef_2x,
+                ..*c
+            };
+            let mut m = [[0.0f32; CONTROL_BLOCK]; 5];
+            let r = h * len..(h + 1) * len;
+            m[SRC_SUB][..len].copy_from_slice(&up[0][r.clone()]);
+            m[SRC_NOISE][..len].copy_from_slice(&up[1][r.clone()]);
+            let mut half_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+            let (mut dummy_l, mut dummy_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+            render_oscs(&hc, slots, v, d, &mut m, len, &mut dummy_l[..len], &mut dummy_r[..len], Some(&mut half_bus));
+            for s in 0..3 {
+                out[s][0][r.clone()].copy_from_slice(&half_bus[s][0][..len]);
+                out[s][1][r.clone()].copy_from_slice(&half_bus[s][1][..len]);
+            }
+        }
+        for s in 0..3 {
+            if enter {
+                d.dec[s][0].prime(out[s][0][0]);
+                d.dec[s][1].prime(out[s][1][0]);
+            }
+            d.dec[s][0].process_add(&out[s][0][..2 * len], &mut buses[s][0][..len]);
+            d.dec[s][1].process_add(&out[s][1][..2 * len], &mut buses[s][1][..len]);
+        }
+        return;
+    }
+
     let mut out = [[0.0f32; 2 * CONTROL_BLOCK]; 2];
     for h in 0..2 {
         let fm = c.fm.half(h);
@@ -1562,14 +1853,14 @@ fn render_oscs_2x(
         m[SRC_SUB][..len].copy_from_slice(&up[0][r.clone()]);
         m[SRC_NOISE][..len].copy_from_slice(&up[1][r.clone()]);
         let [ol, or] = &mut out;
-        render_oscs(&hc, slots, v, d, &mut m, len, &mut ol[r.clone()], &mut or[r]);
+        render_oscs(&hc, slots, v, d, &mut m, len, &mut ol[r.clone()], &mut or[r], None);
     }
     if enter {
-        d.dec[0].prime(out[0][0]);
-        d.dec[1].prime(out[1][0]);
+        d.dec[0][0].prime(out[0][0]);
+        d.dec[0][1].prime(out[1][0]);
     }
-    d.dec[0].process_add(&out[0][..2 * len], vl);
-    d.dec[1].process_add(&out[1][..2 * len], vr);
+    d.dec[0][0].process_add(&out[0][..2 * len], vl);
+    d.dec[0][1].process_add(&out[1][..2 * len], vr);
 }
 
 /// First (`h` = 0) or second half of a linear ramp.

@@ -490,6 +490,72 @@ pub struct SchachtelParams {
     /// Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo).
     #[id = "osc3_sp_phase"]
     pub osc3_sp_phase: FloatParam,
+    /// Enable Filter 1.
+    #[id = "flt1_on"]
+    pub flt1_on: BoolParam,
+    /// Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser).
+    #[id = "flt1_type"]
+    pub flt1_type: IntParam,
+    /// Filter 1 cutoff frequency (or vowel morph in Formant mode).
+    #[id = "flt1_cutoff"]
+    pub flt1_cutoff: FloatParam,
+    /// Filter 1 resonance / feedback amount.
+    #[id = "flt1_res"]
+    pub flt1_res: FloatParam,
+    /// Filter 1 pre-filter saturation drive (0..24 dB).
+    #[id = "flt1_drive"]
+    pub flt1_drive: FloatParam,
+    /// Amp envelope modulation depth onto Filter 1 cutoff (±4 octaves).
+    #[id = "flt1_env"]
+    pub flt1_env: FloatParam,
+    /// Note pitch tracking onto Filter 1 cutoff relative to C4 (MIDI 60).
+    #[id = "flt1_keytrk"]
+    pub flt1_keytrk: FloatParam,
+    /// Filter 1 dry/wet mix.
+    #[id = "flt1_mix"]
+    pub flt1_mix: FloatParam,
+    /// Enable Filter 2.
+    #[id = "flt2_on"]
+    pub flt2_on: BoolParam,
+    /// Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser).
+    #[id = "flt2_type"]
+    pub flt2_type: IntParam,
+    /// Filter 2 cutoff frequency (or vowel morph in Formant mode).
+    #[id = "flt2_cutoff"]
+    pub flt2_cutoff: FloatParam,
+    /// Filter 2 resonance / feedback amount.
+    #[id = "flt2_res"]
+    pub flt2_res: FloatParam,
+    /// Filter 2 pre-filter saturation drive (0..24 dB).
+    #[id = "flt2_drive"]
+    pub flt2_drive: FloatParam,
+    /// Amp envelope modulation depth onto Filter 2 cutoff (±4 octaves).
+    #[id = "flt2_env"]
+    pub flt2_env: FloatParam,
+    /// Note pitch tracking onto Filter 2 cutoff relative to C4 (MIDI 60).
+    #[id = "flt2_keytrk"]
+    pub flt2_keytrk: FloatParam,
+    /// Filter 2 dry/wet mix.
+    #[id = "flt2_mix"]
+    pub flt2_mix: FloatParam,
+    /// Serial (F1 -> F2) or Parallel (F1 + F2) filter topology.
+    #[id = "flt_routing"]
+    pub flt_routing: IntParam,
+    /// Filter bus destination for Osc 1 (F1, F2, F1+F2, or Direct bypass).
+    #[id = "osc1_flt"]
+    pub osc1_flt: IntParam,
+    /// Filter bus destination for Osc 2 (F1, F2, F1+F2, or Direct bypass).
+    #[id = "osc2_flt"]
+    pub osc2_flt: IntParam,
+    /// Filter bus destination for Osc 3 (F1, F2, F1+F2, or Direct bypass).
+    #[id = "osc3_flt"]
+    pub osc3_flt: IntParam,
+    /// Filter bus destination for Sub oscillator (F1, F2, F1+F2, or Direct bypass).
+    #[id = "sub_flt"]
+    pub sub_flt: IntParam,
+    /// Filter bus destination for Noise generator (F1, F2, F1+F2, or Direct bypass).
+    #[id = "noise_flt"]
+    pub noise_flt: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -944,6 +1010,68 @@ impl Default for SchachtelParams {
             osc3_sp_phase: FloatParam::new("Osc 3 Spectral Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(156))
                 .with_string_to_value(s2v(156)),
+            flt1_on: BoolParam::new("Filter 1 On", false),
+            flt1_type: IntParam::new("Filter 1 Type", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(158))
+                .with_string_to_value(s2v_int(158)),
+            flt1_cutoff: FloatParam::new("Filter 1 Cutoff", 1800.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(159))
+                .with_string_to_value(s2v(159)),
+            flt1_res: FloatParam::new("Filter 1 Resonance", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(160))
+                .with_string_to_value(s2v(160)),
+            flt1_drive: FloatParam::new("Filter 1 Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(161))
+                .with_string_to_value(s2v(161)),
+            flt1_env: FloatParam::new("Filter 1 Env", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(162))
+                .with_string_to_value(s2v(162)),
+            flt1_keytrk: FloatParam::new("Filter 1 Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(163))
+                .with_string_to_value(s2v(163)),
+            flt1_mix: FloatParam::new("Filter 1 Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(164))
+                .with_string_to_value(s2v(164)),
+            flt2_on: BoolParam::new("Filter 2 On", false),
+            flt2_type: IntParam::new("Filter 2 Type", 3, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(166))
+                .with_string_to_value(s2v_int(166)),
+            flt2_cutoff: FloatParam::new("Filter 2 Cutoff", 180.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(167))
+                .with_string_to_value(s2v(167)),
+            flt2_res: FloatParam::new("Filter 2 Resonance", 0.1_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(168))
+                .with_string_to_value(s2v(168)),
+            flt2_drive: FloatParam::new("Filter 2 Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(169))
+                .with_string_to_value(s2v(169)),
+            flt2_env: FloatParam::new("Filter 2 Env", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(170))
+                .with_string_to_value(s2v(170)),
+            flt2_keytrk: FloatParam::new("Filter 2 Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(171))
+                .with_string_to_value(s2v(171)),
+            flt2_mix: FloatParam::new("Filter 2 Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(172))
+                .with_string_to_value(s2v(172)),
+            flt_routing: IntParam::new("Filter Routing", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(173))
+                .with_string_to_value(s2v_int(173)),
+            osc1_flt: IntParam::new("Osc 1 Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(174))
+                .with_string_to_value(s2v_int(174)),
+            osc2_flt: IntParam::new("Osc 2 Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(175))
+                .with_string_to_value(s2v_int(175)),
+            osc3_flt: IntParam::new("Osc 3 Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(176))
+                .with_string_to_value(s2v_int(176)),
+            sub_flt: IntParam::new("Sub Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(177))
+                .with_string_to_value(s2v_int(177)),
+            noise_flt: IntParam::new("Noise Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(178))
+                .with_string_to_value(s2v_int(178)),
         }
     }
 }
@@ -1108,5 +1236,27 @@ impl SchachtelParams {
         out[154] = self.osc3_sp_lo_cut.value();
         out[155] = self.osc3_sp_hi_cut.value();
         out[156] = self.osc3_sp_phase.value();
+        out[157] = if self.flt1_on.value() { 1.0 } else { 0.0 };
+        out[158] = self.flt1_type.value() as f32;
+        out[159] = self.flt1_cutoff.value();
+        out[160] = self.flt1_res.value();
+        out[161] = self.flt1_drive.value();
+        out[162] = self.flt1_env.value();
+        out[163] = self.flt1_keytrk.value();
+        out[164] = self.flt1_mix.value();
+        out[165] = if self.flt2_on.value() { 1.0 } else { 0.0 };
+        out[166] = self.flt2_type.value() as f32;
+        out[167] = self.flt2_cutoff.value();
+        out[168] = self.flt2_res.value();
+        out[169] = self.flt2_drive.value();
+        out[170] = self.flt2_env.value();
+        out[171] = self.flt2_keytrk.value();
+        out[172] = self.flt2_mix.value();
+        out[173] = self.flt_routing.value() as f32;
+        out[174] = self.osc1_flt.value() as f32;
+        out[175] = self.osc2_flt.value() as f32;
+        out[176] = self.osc3_flt.value() as f32;
+        out[177] = self.sub_flt.value() as f32;
+        out[178] = self.noise_flt.value() as f32;
     }
 }

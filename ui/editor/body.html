@@ -79,6 +79,7 @@
             <div class="mod-deck aux-deck">
               <div class="deck-bar">
                 <select class="eng-sel aux-sel" data-select data-param="sub_shape" aria-label="Sub shape"></select>
+                <select class="flt-sel" data-select data-param="sub_flt" aria-label="Sub filter route" title="Sub filter routing"></select>
               </div>
               <div class="knobs2">
                 <div data-knob tabindex="0" data-param="sub_level" data-label="Level"></div>
@@ -99,6 +100,7 @@
             <div class="mod-deck aux-deck">
               <div class="deck-bar">
                 <select class="eng-sel aux-sel" data-select data-param="noise_color" aria-label="Noise color"></select>
+                <select class="flt-sel" data-select data-param="noise_flt" aria-label="Noise filter route" title="Noise filter routing"></select>
                 <button class="tog mini-tog" data-param="noise_stereo" data-on-text="ST" data-off-text="MN" title="Noise stereo">ST</button>
               </div>
               <div class="knobs2">
@@ -134,7 +136,10 @@
           <div class="mod-deck" data-deck="0">
             <div class="deck-bar">
               <span class="deck-tag" data-deck-tag="0">WAVETABLE</span>
-              <button class="more-btn" data-more="0" aria-pressed="false" title="Show secondary parameters">MORE</button>
+              <div class="deck-act">
+                <select class="flt-sel" data-select data-param="osc1_flt" aria-label="Osc 1 filter route" title="Osc 1 filter routing"></select>
+                <button class="more-btn" data-more="0" aria-pressed="false" title="Show secondary parameters">MORE</button>
+              </div>
             </div>
             <!-- MAIN PAGE (2x3) -->
             <div class="deck-main" data-deck-main="0">
@@ -241,7 +246,10 @@
           <div class="mod-deck" data-deck="1">
             <div class="deck-bar">
               <span class="deck-tag" data-deck-tag="1">WAVETABLE</span>
-              <button class="more-btn" data-more="1" aria-pressed="false" title="Show secondary parameters">MORE</button>
+              <div class="deck-act">
+                <select class="flt-sel" data-select data-param="osc2_flt" aria-label="Osc 2 filter route" title="Osc 2 filter routing"></select>
+                <button class="more-btn" data-more="1" aria-pressed="false" title="Show secondary parameters">MORE</button>
+              </div>
             </div>
             <div class="deck-main" data-deck-main="1">
               <div class="knobs3">
@@ -346,7 +354,10 @@
           <div class="mod-deck" data-deck="2">
             <div class="deck-bar">
               <span class="deck-tag" data-deck-tag="2">WAVETABLE</span>
-              <button class="more-btn" data-more="2" aria-pressed="false" title="Show secondary parameters">MORE</button>
+              <div class="deck-act">
+                <select class="flt-sel" data-select data-param="osc3_flt" aria-label="Osc 3 filter route" title="Osc 3 filter routing"></select>
+                <button class="more-btn" data-more="2" aria-pressed="false" title="Show secondary parameters">MORE</button>
+              </div>
             </div>
             <div class="deck-main" data-deck-main="2">
               <div class="knobs3">
@@ -429,66 +440,65 @@
           </div>
         </section>
 
-        <!-- COL 5: FILTER 1 (M5 reserved preview slot) -->
-        <section class="mod mod-flt is-preview" style="--sg-accent: var(--flt-1)" aria-label="Filter 1 (coming in M5)" title="Filter 1 — planned for milestone M5">
+        <!-- COL 5: FILTER 1 (LIVE M5b) -->
+        <section class="mod mod-flt" data-flt-mod="0" style="--sg-accent: var(--flt-1)" data-on="flt1_on" aria-label="Filter 1">
           <div class="mod-h">
-            <span class="mod-title"><span class="sq"></span>FILTER 1</span>
-            <span class="prev-sel">Ladder LP</span>
-            <span class="prev-badge">M5</span>
+            <span class="mod-title"><span class="sq"></span>FLT 1</span>
+            <select class="eng-sel" data-select data-param="flt1_type" aria-label="Filter 1 type"></select>
+            <button class="tog mod-on" data-param="flt1_on">On</button>
           </div>
           <div class="mod-viz">
-            <svg class="viz-svg prev-flt-svg" viewBox="0 0 180 112" preserveAspectRatio="none" aria-hidden="true">
-              <line class="vg" x1="0" y1="28" x2="180" y2="28"/><line class="vg" x1="0" y1="56" x2="180" y2="56"/><line class="vg" x1="0" y1="84" x2="180" y2="84"/>
-              <line class="vg" x1="60" y1="0" x2="60" y2="112"/><line class="vg" x1="120" y1="0" x2="120" y2="112"/>
-              <line class="vp-cut" x1="112" y1="0" x2="112" y2="112"/>
-              <path class="vp-curve" d="M0 58 L92 58 Q106 58 112 45 Q118 55 128 66 L180 110"/>
-            </svg>
-            <span class="viz-tl">1.8 kHz</span>
-            <span class="viz-tr">Q 2.2</span>
+            <svg class="viz-svg flt-viz" data-flt="0" viewBox="0 0 180 112" preserveAspectRatio="none" role="img" aria-label="Filter 1 response"></svg>
+            <span class="viz-tl" data-ftl="0">1.80 kHz</span>
+            <span class="viz-tr" data-ftr="0">RES 25 %</span>
             <span class="viz-bl">20 Hz</span>
             <span class="viz-br">20 kHz</span>
           </div>
-          <div class="mod-deck prev-deck">
-            <div class="deck-bar"><span class="deck-tag">PLANNED · M5</span></div>
-            <div class="prev-grid">
-              <div class="pk"><span class="pk-d"></span><b>CUTOFF</b><i>1.8 kHz</i></div>
-              <div class="pk"><span class="pk-d"></span><b>RES</b><i>38 %</i></div>
-              <div class="pk"><span class="pk-d"></span><b>DRIVE</b><i>2.5 dB</i></div>
-              <div class="pk"><span class="pk-d"></span><b>ENV</b><i>+40 %</i></div>
-              <div class="pk"><span class="pk-d"></span><b>KEYTRK</b><i>0 %</i></div>
-              <div class="pk"><span class="pk-d"></span><b>MIX</b><i>100 %</i></div>
+          <div class="mod-deck">
+            <div class="deck-bar">
+              <span class="deck-tag">ROUTE</span>
+              <div class="sg-seg is-flat flt-route-seg" data-seg data-param="flt_routing" aria-label="Filter topology"></div>
+            </div>
+            <div class="deck-main">
+              <div class="knobs3 flt-knobs">
+                <div data-knob tabindex="0" data-param="flt1_cutoff" data-label="Cutoff"></div>
+                <div data-knob tabindex="0" data-param="flt1_res" data-label="Res"></div>
+                <div data-knob tabindex="0" data-param="flt1_drive" data-label="Drive"></div>
+                <div data-knob tabindex="0" data-param="flt1_env" data-label="Env"></div>
+                <div data-knob tabindex="0" data-param="flt1_keytrk" data-label="Keytrk"></div>
+                <div data-knob tabindex="0" data-param="flt1_mix" data-label="Mix"></div>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- COL 6: FILTER 2 (M5 reserved preview slot) -->
-        <section class="mod mod-flt is-preview" style="--sg-accent: var(--flt-1)" aria-label="Filter 2 (coming in M5)" title="Filter 2 — planned for milestone M5">
+        <!-- COL 6: FILTER 2 (LIVE M5b) -->
+        <section class="mod mod-flt" data-flt-mod="1" style="--sg-accent: var(--flt-1)" data-on="flt2_on" aria-label="Filter 2">
           <div class="mod-h">
-            <span class="mod-title"><span class="sq"></span>FILTER 2</span>
-            <span class="prev-sel">State Var</span>
-            <span class="prev-badge">M5</span>
+            <span class="mod-title"><span class="sq"></span>FLT 2</span>
+            <select class="eng-sel" data-select data-param="flt2_type" aria-label="Filter 2 type"></select>
+            <button class="tog mod-on" data-param="flt2_on">On</button>
           </div>
           <div class="mod-viz">
-            <svg class="viz-svg prev-flt-svg" viewBox="0 0 180 112" preserveAspectRatio="none" aria-hidden="true">
-              <line class="vg" x1="0" y1="28" x2="180" y2="28"/><line class="vg" x1="0" y1="56" x2="180" y2="56"/><line class="vg" x1="0" y1="84" x2="180" y2="84"/>
-              <line class="vg" x1="60" y1="0" x2="60" y2="112"/><line class="vg" x1="120" y1="0" x2="120" y2="112"/>
-              <line class="vp-cut" x1="56" y1="0" x2="56" y2="112"/>
-              <path class="vp-curve" d="M0 110 L44 64 Q54 50 62 56 Q70 58 84 58 L180 58"/>
-            </svg>
-            <span class="viz-tl">180 Hz</span>
-            <span class="viz-tr">Q 1.1</span>
+            <svg class="viz-svg flt-viz" data-flt="1" viewBox="0 0 180 112" preserveAspectRatio="none" role="img" aria-label="Filter 2 response"></svg>
+            <span class="viz-tl" data-ftl="1">180 Hz</span>
+            <span class="viz-tr" data-ftr="1">RES 10 %</span>
             <span class="viz-bl">20 Hz</span>
             <span class="viz-br">20 kHz</span>
           </div>
-          <div class="mod-deck prev-deck">
-            <div class="deck-bar"><span class="deck-tag">PLANNED · M5</span></div>
-            <div class="prev-grid">
-              <div class="pk"><span class="pk-d"></span><b>CUTOFF</b><i>180 Hz</i></div>
-              <div class="pk"><span class="pk-d"></span><b>RES</b><i>12 %</i></div>
-              <div class="pk"><span class="pk-d"></span><b>DRIVE</b><i>0 dB</i></div>
-              <div class="pk"><span class="pk-d"></span><b>ENV</b><i>0 %</i></div>
-              <div class="pk"><span class="pk-d"></span><b>KEYTRK</b><i>50 %</i></div>
-              <div class="pk"><span class="pk-d"></span><b>MIX</b><i>100 %</i></div>
+          <div class="mod-deck">
+            <div class="deck-bar">
+              <span class="deck-tag" id="flt2-route-lbl">F1 → F2</span>
+            </div>
+            <div class="deck-main">
+              <div class="knobs3 flt-knobs">
+                <div data-knob tabindex="0" data-param="flt2_cutoff" data-label="Cutoff"></div>
+                <div data-knob tabindex="0" data-param="flt2_res" data-label="Res"></div>
+                <div data-knob tabindex="0" data-param="flt2_drive" data-label="Drive"></div>
+                <div data-knob tabindex="0" data-param="flt2_env" data-label="Env"></div>
+                <div data-knob tabindex="0" data-param="flt2_keytrk" data-label="Keytrk"></div>
+                <div data-knob tabindex="0" data-param="flt2_mix" data-label="Mix"></div>
+              </div>
             </div>
           </div>
         </section>

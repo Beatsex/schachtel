@@ -22,6 +22,8 @@ const FACTORY: &[(&str, &str)] = &[
     ("12_granular_swarm.schachtel", include_str!("../../../assets/presets/12_granular_swarm.schachtel")),
     ("13_spectral_freeze.schachtel", include_str!("../../../assets/presets/13_spectral_freeze.schachtel")),
     ("14_spectral_glass.schachtel", include_str!("../../../assets/presets/14_spectral_glass.schachtel")),
+    ("15_acid_ladder.schachtel", include_str!("../../../assets/presets/15_acid_ladder.schachtel")),
+    ("16_vowel_formant.schachtel", include_str!("../../../assets/presets/16_vowel_formant.schachtel")),
 ];
 
 /// Name shown for the all-defaults patch.

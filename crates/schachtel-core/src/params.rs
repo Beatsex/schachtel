@@ -34,6 +34,8 @@ pub enum Unit {
     ShiftHz,
     /// Spectral tilt slope in dB/octave.
     DbOct,
+    /// Decibels stored directly in dB (e.g. filter drive 0..24 dB).
+    Db,
 }
 
 /// Value type and range.
@@ -216,6 +218,14 @@ impl ParamSpec {
                     s
                 }
             }
+            Unit::Db => {
+                let s = format!("{v:.1} dB");
+                if s == "-0.0 dB" {
+                    "0.0 dB".into()
+                } else {
+                    s
+                }
+            }
             Unit::None => match self.kind {
                 ParamKind::Int { .. } => format!("{}", v.round() as i32),
                 _ => format!("{v:.2}"),
@@ -284,6 +294,7 @@ impl ParamSpec {
             }
             Unit::ShiftHz => num(&lower.replace("hz", ""))?,
             Unit::DbOct => num(&lower.replace("db/oct", "").replace("db/o", "").replace("db", ""))?,
+            Unit::Db => num(&lower.replace("db", ""))?,
             _ => num(&lower.replace("ct", "").replace("st", "").replace("oct", ""))?,
         };
         Some(self.sanitize(v))
@@ -728,7 +739,114 @@ registry! {
         "Spectral: 24 dB/oct spectral lowpass cutoff."),
     Osc3SpPhase => float("osc3_sp_phase", "Osc 3 Spectral Phase", "O3 SPhs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
         "Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo)."),
+
+    // Filter 1 (M5b).
+    Flt1On => boolean("flt1_on", "Filter 1 On", "F1 On", false, "Enable Filter 1."),
+    Flt1Type => choice("flt1_type", "Filter 1 Type", "F1 Type", FILTER_TYPE_OPTIONS, 0,
+        "Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser)."),
+    Flt1Cutoff => float("flt1_cutoff", "Filter 1 Cutoff", "F1 Cut", Unit::FreqHz, (20.0, 20_000.0, 1_800.0, 0.25), SMOOTH,
+        "Filter 1 cutoff frequency (or vowel morph in Formant mode)."),
+    Flt1Res => float("flt1_res", "Filter 1 Resonance", "F1 Res", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Filter 1 resonance / feedback amount."),
+    Flt1Drive => float("flt1_drive", "Filter 1 Drive", "F1 Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH,
+        "Filter 1 pre-filter saturation drive (0..24 dB)."),
+    Flt1Env => float("flt1_env", "Filter 1 Env", "F1 Env", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Amp envelope modulation depth onto Filter 1 cutoff (±4 octaves)."),
+    Flt1Keytrk => float("flt1_keytrk", "Filter 1 Keytrack", "F1 Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Note pitch tracking onto Filter 1 cutoff relative to C4 (MIDI 60)."),
+    Flt1Mix => float("flt1_mix", "Filter 1 Mix", "F1 Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH,
+        "Filter 1 dry/wet mix."),
+
+    // Filter 2 (M5b).
+    Flt2On => boolean("flt2_on", "Filter 2 On", "F2 On", false, "Enable Filter 2."),
+    Flt2Type => choice("flt2_type", "Filter 2 Type", "F2 Type", FILTER_TYPE_OPTIONS, 3,
+        "Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser)."),
+    Flt2Cutoff => float("flt2_cutoff", "Filter 2 Cutoff", "F2 Cut", Unit::FreqHz, (20.0, 20_000.0, 180.0, 0.25), SMOOTH,
+        "Filter 2 cutoff frequency (or vowel morph in Formant mode)."),
+    Flt2Res => float("flt2_res", "Filter 2 Resonance", "F2 Res", Unit::Percent, (0.0, 1.0, 0.10, 1.0), SMOOTH,
+        "Filter 2 resonance / feedback amount."),
+    Flt2Drive => float("flt2_drive", "Filter 2 Drive", "F2 Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH,
+        "Filter 2 pre-filter saturation drive (0..24 dB)."),
+    Flt2Env => float("flt2_env", "Filter 2 Env", "F2 Env", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Amp envelope modulation depth onto Filter 2 cutoff (±4 octaves)."),
+    Flt2Keytrk => float("flt2_keytrk", "Filter 2 Keytrack", "F2 Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Note pitch tracking onto Filter 2 cutoff relative to C4 (MIDI 60)."),
+    Flt2Mix => float("flt2_mix", "Filter 2 Mix", "F2 Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH,
+        "Filter 2 dry/wet mix."),
+
+    // Filter routing & per-source destinations.
+    FltRouting => choice("flt_routing", "Filter Routing", "Flt Rte", FILTER_ROUTING_OPTIONS, 0,
+        "Serial (F1 -> F2) or Parallel (F1 + F2) filter topology."),
+    Osc1Flt => choice("osc1_flt", "Osc 1 Filter", "O1 Flt", SRC_FILTER_OPTIONS, 0,
+        "Filter bus destination for Osc 1 (F1, F2, F1+F2, or Direct bypass)."),
+    Osc2Flt => choice("osc2_flt", "Osc 2 Filter", "O2 Flt", SRC_FILTER_OPTIONS, 0,
+        "Filter bus destination for Osc 2 (F1, F2, F1+F2, or Direct bypass)."),
+    Osc3Flt => choice("osc3_flt", "Osc 3 Filter", "O3 Flt", SRC_FILTER_OPTIONS, 0,
+        "Filter bus destination for Osc 3 (F1, F2, F1+F2, or Direct bypass)."),
+    SubFlt => choice("sub_flt", "Sub Filter", "Sub Flt", SRC_FILTER_OPTIONS, 0,
+        "Filter bus destination for Sub oscillator (F1, F2, F1+F2, or Direct bypass)."),
+    NoiseFlt => choice("noise_flt", "Noise Filter", "Nse Flt", SRC_FILTER_OPTIONS, 0,
+        "Filter bus destination for Noise generator (F1, F2, F1+F2, or Direct bypass)."),
 }
+
+/// Filter algorithm names (`flt{1,2}_type`). Order matches [`schachtel_dsp::filter::FilterType`].
+pub const FILTER_TYPE_OPTIONS: &[&str] = &[
+    "Ladder LP",
+    "SVF LP 12",
+    "SVF LP 24",
+    "SVF HP 12",
+    "SVF HP 24",
+    "SVF BP 12",
+    "SVF Notch",
+    "SVF Peak",
+    "Comb +",
+    "Comb -",
+    "Formant",
+    "Phaser",
+];
+
+/// Filter topology options (`flt_routing`).
+pub const FILTER_ROUTING_OPTIONS: &[&str] = &["Serial", "Parallel"];
+
+/// Per-source filter routing options (`osc*_flt`, `sub_flt`, `noise_flt`).
+pub const SRC_FILTER_OPTIONS: &[&str] = &["F1", "F2", "Both", "Direct"];
+
+/// Parameter IDs of one filter slot.
+#[derive(Copy, Clone, Debug)]
+pub struct FilterPids {
+    pub on: Pid,
+    pub kind: Pid,
+    pub cutoff: Pid,
+    pub res: Pid,
+    pub drive: Pid,
+    pub env: Pid,
+    pub keytrk: Pid,
+    pub mix: Pid,
+}
+
+/// Parameter IDs per filter slot (`F1`, `F2`).
+pub const FLT_PIDS: [FilterPids; 2] = [
+    FilterPids {
+        on: Pid::Flt1On,
+        kind: Pid::Flt1Type,
+        cutoff: Pid::Flt1Cutoff,
+        res: Pid::Flt1Res,
+        drive: Pid::Flt1Drive,
+        env: Pid::Flt1Env,
+        keytrk: Pid::Flt1Keytrk,
+        mix: Pid::Flt1Mix,
+    },
+    FilterPids {
+        on: Pid::Flt2On,
+        kind: Pid::Flt2Type,
+        cutoff: Pid::Flt2Cutoff,
+        res: Pid::Flt2Res,
+        drive: Pid::Flt2Drive,
+        env: Pid::Flt2Env,
+        keytrk: Pid::Flt2Keytrk,
+        mix: Pid::Flt2Mix,
+    },
+];
 
 /// Modulator index of an FM route: osc 1–3 = 0..3, then the sub osc and noise.
 pub const FM_SRC_SUB: usize = 3;
@@ -820,6 +938,7 @@ pub struct OscPids {
     pub sp_lo_cut: Pid,
     pub sp_hi_cut: Pid,
     pub sp_phase: Pid,
+    pub flt: Pid,
 }
 
 /// Parameter IDs per osc slot.
@@ -862,6 +981,7 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc1SpLoCut,
         sp_hi_cut: Pid::Osc1SpHiCut,
         sp_phase: Pid::Osc1SpPhase,
+        flt: Pid::Osc1Flt,
     },
     OscPids {
         on: Pid::Osc2On,
@@ -901,6 +1021,7 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc2SpLoCut,
         sp_hi_cut: Pid::Osc2SpHiCut,
         sp_phase: Pid::Osc2SpPhase,
+        flt: Pid::Osc2Flt,
     },
     OscPids {
         on: Pid::Osc3On,
@@ -940,6 +1061,7 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc3SpLoCut,
         sp_hi_cut: Pid::Osc3SpHiCut,
         sp_phase: Pid::Osc3SpPhase,
+        flt: Pid::Osc3Flt,
     },
 ];
 
