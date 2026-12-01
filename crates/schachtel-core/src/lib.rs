@@ -2,6 +2,7 @@
 //! (CLAP/standalone, later Max for Live) are thin adapters over [`Synth`].
 
 pub mod expression;
+pub mod mod_matrix;
 pub mod params;
 pub mod patch;
 pub mod synth;
@@ -10,6 +11,7 @@ pub mod transport;
 pub mod zones;
 
 pub use expression::{VoiceExpr, ZoneMode};
+pub use mod_matrix::{ModCurve, ModMatrix, ModRoute, ModSource, ModTarget, MAX_MOD_ROUTES};
 pub use params::{ParamKind, ParamSpec, Pid, Unit, NUM_PARAMS, PARAMS};
 pub use patch::{Patch, PatchBlobs, SampleSource, TableRef, ZoneSpec};
 pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTRAL_LATENCY, SPECTRUM_BANDS};

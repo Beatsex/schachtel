@@ -198,6 +198,10 @@ impl ParamSpec {
             Unit::FreqHz => {
                 if v >= 1000.0 {
                     format!("{:.2} kHz", v / 1000.0)
+                } else if v < 10.0 {
+                    format!("{v:.2} Hz")
+                } else if v < 100.0 {
+                    format!("{v:.1} Hz")
                 } else {
                     format!("{v:.0} Hz")
                 }
@@ -787,7 +791,159 @@ registry! {
         "Filter bus destination for Sub oscillator (F1, F2, F1+F2, or Direct bypass)."),
     NoiseFlt => choice("noise_flt", "Noise Filter", "Nse Flt", SRC_FILTER_OPTIONS, 0,
         "Filter bus destination for Noise generator (F1, F2, F1+F2, or Direct bypass)."),
+
+    // Macros 1–8 (M5a).
+    Macro1 => float("macro_1", "Macro 1", "Macro 1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 1 modulation source."),
+    Macro2 => float("macro_2", "Macro 2", "Macro 2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 2 modulation source."),
+    Macro3 => float("macro_3", "Macro 3", "Macro 3", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 3 modulation source."),
+    Macro4 => float("macro_4", "Macro 4", "Macro 4", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 4 modulation source."),
+    Macro5 => float("macro_5", "Macro 5", "Macro 5", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 5 modulation source."),
+    Macro6 => float("macro_6", "Macro 6", "Macro 6", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 6 modulation source."),
+    Macro7 => float("macro_7", "Macro 7", "Macro 7", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 7 modulation source."),
+    Macro8 => float("macro_8", "Macro 8", "Macro 8", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "User macro 8 modulation source."),
+
+    // Modulation Envelopes 2 & 3 (M5a; Env 1 is amp_*).
+    Env2Attack => float("env2_attack", "Env 2 Attack", "E2 Atk", Unit::Seconds, (0.001, 10.0, 0.01, 0.25), 0.0, "Modulation envelope 2 attack time."),
+    Env2Decay => float("env2_decay", "Env 2 Decay", "E2 Dec", Unit::Seconds, (0.001, 10.0, 0.4, 0.25), 0.0, "Modulation envelope 2 decay time."),
+    Env2Sustain => float("env2_sustain", "Env 2 Sustain", "E2 Sus", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Modulation envelope 2 sustain level."),
+    Env2Release => float("env2_release", "Env 2 Release", "E2 Rel", Unit::Seconds, (0.001, 10.0, 0.3, 0.25), 0.0, "Modulation envelope 2 release time."),
+
+    Env3Attack => float("env3_attack", "Env 3 Attack", "E3 Atk", Unit::Seconds, (0.001, 10.0, 0.05, 0.25), 0.0, "Modulation envelope 3 attack time."),
+    Env3Decay => float("env3_decay", "Env 3 Decay", "E3 Dec", Unit::Seconds, (0.001, 10.0, 0.8, 0.25), 0.0, "Modulation envelope 3 decay time."),
+    Env3Sustain => float("env3_sustain", "Env 3 Sustain", "E3 Sus", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Modulation envelope 3 sustain level."),
+    Env3Release => float("env3_release", "Env 3 Release", "E3 Rel", Unit::Seconds, (0.001, 10.0, 0.5, 0.25), 0.0, "Modulation envelope 3 release time."),
+
+    // LFO 1–4 (M5a).
+    Lfo1Shape => choice("lfo1_shape", "LFO 1 Shape", "L1 Shp", LFO_SHAPE_OPTIONS, 0, "LFO 1 waveform shape."),
+    Lfo1Mode => choice("lfo1_mode", "LFO 1 Mode", "L1 Mode", LFO_MODE_OPTIONS, 1, "LFO 1 trigger mode (Free, Retrig, Env)."),
+    Lfo1Sync => boolean("lfo1_sync", "LFO 1 Sync", "L1 Sync", false, "Sync LFO 1 rate to host tempo/beats."),
+    Lfo1Rate => float("lfo1_rate", "LFO 1 Rate", "L1 Rate", Unit::FreqHz, (0.02, 40.0, 1.5, 0.25), SMOOTH, "LFO 1 free rate in Hz."),
+    Lfo1Div => choice("lfo1_div", "LFO 1 Sync Div", "L1 Div", LFO_DIV_OPTIONS, 8, "LFO 1 tempo-synced musical division."),
+    Lfo1Phase => float("lfo1_phase", "LFO 1 Phase", "L1 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 1 phase offset."),
+    Lfo1Delay => float("lfo1_delay", "LFO 1 Delay", "L1 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 1 delay before fade-in."),
+    Lfo1Rise => float("lfo1_rise", "LFO 1 Rise", "L1 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 1 fade-in rise time."),
+    Lfo1Smooth => float("lfo1_smooth", "LFO 1 Smooth", "L1 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 1 output smoothing."),
+
+    Lfo2Shape => choice("lfo2_shape", "LFO 2 Shape", "L2 Shp", LFO_SHAPE_OPTIONS, 1, "LFO 2 waveform shape."),
+    Lfo2Mode => choice("lfo2_mode", "LFO 2 Mode", "L2 Mode", LFO_MODE_OPTIONS, 1, "LFO 2 trigger mode (Free, Retrig, Env)."),
+    Lfo2Sync => boolean("lfo2_sync", "LFO 2 Sync", "L2 Sync", true, "Sync LFO 2 rate to host tempo/beats."),
+    Lfo2Rate => float("lfo2_rate", "LFO 2 Rate", "L2 Rate", Unit::FreqHz, (0.02, 40.0, 0.5, 0.25), SMOOTH, "LFO 2 free rate in Hz."),
+    Lfo2Div => choice("lfo2_div", "LFO 2 Sync Div", "L2 Div", LFO_DIV_OPTIONS, 11, "LFO 2 tempo-synced musical division."),
+    Lfo2Phase => float("lfo2_phase", "LFO 2 Phase", "L2 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 2 phase offset."),
+    Lfo2Delay => float("lfo2_delay", "LFO 2 Delay", "L2 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 2 delay before fade-in."),
+    Lfo2Rise => float("lfo2_rise", "LFO 2 Rise", "L2 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 2 fade-in rise time."),
+    Lfo2Smooth => float("lfo2_smooth", "LFO 2 Smooth", "L2 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 2 output smoothing."),
+
+    Lfo3Shape => choice("lfo3_shape", "LFO 3 Shape", "L3 Shp", LFO_SHAPE_OPTIONS, 5, "LFO 3 waveform shape."),
+    Lfo3Mode => choice("lfo3_mode", "LFO 3 Mode", "L3 Mode", LFO_MODE_OPTIONS, 0, "LFO 3 trigger mode (Free, Retrig, Env)."),
+    Lfo3Sync => boolean("lfo3_sync", "LFO 3 Sync", "L3 Sync", false, "Sync LFO 3 rate to host tempo/beats."),
+    Lfo3Rate => float("lfo3_rate", "LFO 3 Rate", "L3 Rate", Unit::FreqHz, (0.02, 40.0, 0.35, 0.25), SMOOTH, "LFO 3 free rate in Hz."),
+    Lfo3Div => choice("lfo3_div", "LFO 3 Sync Div", "L3 Div", LFO_DIV_OPTIONS, 12, "LFO 3 tempo-synced musical division."),
+    Lfo3Phase => float("lfo3_phase", "LFO 3 Phase", "L3 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 3 phase offset."),
+    Lfo3Delay => float("lfo3_delay", "LFO 3 Delay", "L3 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 3 delay before fade-in."),
+    Lfo3Rise => float("lfo3_rise", "LFO 3 Rise", "L3 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 3 fade-in rise time."),
+    Lfo3Smooth => float("lfo3_smooth", "LFO 3 Smooth", "L3 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 3 output smoothing."),
+
+    Lfo4Shape => choice("lfo4_shape", "LFO 4 Shape", "L4 Shp", LFO_SHAPE_OPTIONS, 6, "LFO 4 waveform shape."),
+    Lfo4Mode => choice("lfo4_mode", "LFO 4 Mode", "L4 Mode", LFO_MODE_OPTIONS, 0, "LFO 4 trigger mode (Free, Retrig, Env)."),
+    Lfo4Sync => boolean("lfo4_sync", "LFO 4 Sync", "L4 Sync", false, "Sync LFO 4 rate to host tempo/beats."),
+    Lfo4Rate => float("lfo4_rate", "LFO 4 Rate", "L4 Rate", Unit::FreqHz, (0.02, 40.0, 0.8, 0.25), SMOOTH, "LFO 4 free rate in Hz."),
+    Lfo4Div => choice("lfo4_div", "LFO 4 Sync Div", "L4 Div", LFO_DIV_OPTIONS, 8, "LFO 4 tempo-synced musical division."),
+    Lfo4Phase => float("lfo4_phase", "LFO 4 Phase", "L4 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 4 phase offset."),
+    Lfo4Delay => float("lfo4_delay", "LFO 4 Delay", "L4 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 4 delay before fade-in."),
+    Lfo4Rise => float("lfo4_rise", "LFO 4 Rise", "L4 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 4 fade-in rise time."),
+    Lfo4Smooth => float("lfo4_smooth", "LFO 4 Smooth", "L4 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 4 output smoothing."),
 }
+
+/// LFO waveform shape names (`lfo{1..4}_shape`). Order matches [`schachtel_dsp::lfo::LfoShape`].
+pub const LFO_SHAPE_OPTIONS: &[&str] = &["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos"];
+
+/// LFO trigger mode names (`lfo{1..4}_mode`). Order matches [`schachtel_dsp::lfo::LfoMode`].
+pub const LFO_MODE_OPTIONS: &[&str] = &["Free", "Retrig", "Env"];
+
+/// LFO tempo-sync division labels (`lfo{1..4}_div`). Order matches [`schachtel_dsp::lfo::SYNC_DIV_BEATS`].
+pub const LFO_DIV_OPTIONS: &[&str] = &schachtel_dsp::lfo::SYNC_DIV_LABELS;
+
+/// Parameter IDs for the 8 Macros.
+pub const MACRO_PIDS: [Pid; 8] =
+    [Pid::Macro1, Pid::Macro2, Pid::Macro3, Pid::Macro4, Pid::Macro5, Pid::Macro6, Pid::Macro7, Pid::Macro8];
+
+/// Parameter IDs for one modulation ADSR envelope (`Env 2`, `Env 3`).
+#[derive(Copy, Clone, Debug)]
+pub struct ModEnvPids {
+    pub attack: Pid,
+    pub decay: Pid,
+    pub sustain: Pid,
+    pub release: Pid,
+}
+
+/// Parameter IDs for modulation envelopes 2 & 3.
+pub const MOD_ENV_PIDS: [ModEnvPids; 2] = [
+    ModEnvPids { attack: Pid::Env2Attack, decay: Pid::Env2Decay, sustain: Pid::Env2Sustain, release: Pid::Env2Release },
+    ModEnvPids { attack: Pid::Env3Attack, decay: Pid::Env3Decay, sustain: Pid::Env3Sustain, release: Pid::Env3Release },
+];
+
+/// Parameter IDs for one LFO slot (`LFO 1` .. `LFO 4`).
+#[derive(Copy, Clone, Debug)]
+pub struct LfoPids {
+    pub shape: Pid,
+    pub mode: Pid,
+    pub sync: Pid,
+    pub rate: Pid,
+    pub div: Pid,
+    pub phase: Pid,
+    pub delay: Pid,
+    pub rise: Pid,
+    pub smooth: Pid,
+}
+
+/// Parameter IDs for LFO 1–4.
+pub const LFO_PIDS: [LfoPids; 4] = [
+    LfoPids {
+        shape: Pid::Lfo1Shape,
+        mode: Pid::Lfo1Mode,
+        sync: Pid::Lfo1Sync,
+        rate: Pid::Lfo1Rate,
+        div: Pid::Lfo1Div,
+        phase: Pid::Lfo1Phase,
+        delay: Pid::Lfo1Delay,
+        rise: Pid::Lfo1Rise,
+        smooth: Pid::Lfo1Smooth,
+    },
+    LfoPids {
+        shape: Pid::Lfo2Shape,
+        mode: Pid::Lfo2Mode,
+        sync: Pid::Lfo2Sync,
+        rate: Pid::Lfo2Rate,
+        div: Pid::Lfo2Div,
+        phase: Pid::Lfo2Phase,
+        delay: Pid::Lfo2Delay,
+        rise: Pid::Lfo2Rise,
+        smooth: Pid::Lfo2Smooth,
+    },
+    LfoPids {
+        shape: Pid::Lfo3Shape,
+        mode: Pid::Lfo3Mode,
+        sync: Pid::Lfo3Sync,
+        rate: Pid::Lfo3Rate,
+        div: Pid::Lfo3Div,
+        phase: Pid::Lfo3Phase,
+        delay: Pid::Lfo3Delay,
+        rise: Pid::Lfo3Rise,
+        smooth: Pid::Lfo3Smooth,
+    },
+    LfoPids {
+        shape: Pid::Lfo4Shape,
+        mode: Pid::Lfo4Mode,
+        sync: Pid::Lfo4Sync,
+        rate: Pid::Lfo4Rate,
+        div: Pid::Lfo4Div,
+        phase: Pid::Lfo4Phase,
+        delay: Pid::Lfo4Delay,
+        rise: Pid::Lfo4Rise,
+        smooth: Pid::Lfo4Smooth,
+    },
+];
 
 /// Filter algorithm names (`flt{1,2}_type`). Order matches [`schachtel_dsp::filter::FilterType`].
 pub const FILTER_TYPE_OPTIONS: &[&str] = &[

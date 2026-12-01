@@ -504,104 +504,162 @@
         </section>
       </div>
 
-      <!-- LOWER HALF: MODULATION BAY (MACROS M6 | ENV 1 ACTIVE + LFO 1 M6 | MATRIX M6) -->
+      <!-- LOWER HALF: MODULATION BAY (LIVE M5a: MACROS 1-8 | ENV 1-3 + LFO 1-4 | 64-SLOT MATRIX) -->
       <section class="mod-bay" aria-label="Modulation bay">
-        <!-- LEFT: MACROS (M6 preview) -->
-        <div class="bay-macros is-preview" title="Macros — planned for milestone M6">
-          <div class="bay-h"><span>MACROS</span><span class="prev-badge">M6</span></div>
+        <!-- LEFT: MACROS 1–8 -->
+        <div class="bay-macros" style="--sg-accent: var(--mod)">
+          <div class="bay-h"><span>MACROS</span><span class="bay-sub">M1–M8</span></div>
           <div class="macro-grid">
-            <div class="pk"><span class="pk-d"></span><b>M1</b><i>0 %</i></div>
-            <div class="pk"><span class="pk-d"></span><b>M2</b><i>0 %</i></div>
-            <div class="pk"><span class="pk-d"></span><b>M3</b><i>0 %</i></div>
-            <div class="pk"><span class="pk-d"></span><b>M4</b><i>0 %</i></div>
-            <div class="pk"><span class="pk-d"></span><b>M5</b><i>0 %</i></div>
-            <div class="pk"><span class="pk-d"></span><b>M6</b><i>0 %</i></div>
-            <div class="pk"><span class="pk-d"></span><b>M7</b><i>0 %</i></div>
-            <div class="pk"><span class="pk-d"></span><b>M8</b><i>0 %</i></div>
+            <div data-knob tabindex="0" data-param="macro_1" data-label="M1"></div>
+            <div data-knob tabindex="0" data-param="macro_2" data-label="M2"></div>
+            <div data-knob tabindex="0" data-param="macro_3" data-label="M3"></div>
+            <div data-knob tabindex="0" data-param="macro_4" data-label="M4"></div>
+            <div data-knob tabindex="0" data-param="macro_5" data-label="M5"></div>
+            <div data-knob tabindex="0" data-param="macro_6" data-label="M6"></div>
+            <div data-knob tabindex="0" data-param="macro_7" data-label="M7"></div>
+            <div data-knob tabindex="0" data-param="macro_8" data-label="M8"></div>
           </div>
         </div>
 
-        <!-- CENTER: ENV 1 (ACTIVE!) + LFO 1 (M6 preview) -->
+        <!-- CENTER: ENV 1–3 + LFO 1–4 -->
         <div class="bay-center">
           <div class="bay-tabs">
-            <button class="btab is-active" aria-pressed="true">ENV 1 <span class="cnt">AMP</span></button>
-            <span class="btab is-prev" title="Coming in M6">ENV 2</span>
-            <span class="btab is-prev" title="Coming in M6">ENV 3</span>
-            <span class="btab is-prev" title="Coming in M6">LFO 1</span>
-            <span class="btab is-prev" title="Coming in M6">LFO 2</span>
-            <span class="btab is-prev" title="Coming in M6">LFO 3</span>
-            <span class="btab is-prev" title="Coming in M6">LFO 4</span>
-            <span class="btab is-prev" title="Coming in M6">VELO</span>
-            <span class="btab is-prev" title="Coming in M6">NOTE</span>
+            <button class="btab is-active" data-env-tab="0" aria-pressed="true">ENV 1 <span class="cnt">AMP</span></button>
+            <button class="btab" data-env-tab="1" aria-pressed="false">ENV 2</button>
+            <button class="btab" data-env-tab="2" aria-pressed="false">ENV 3</button>
+            <span class="btab-sep"></span>
+            <button class="btab is-active" data-lfo-tab="0" aria-pressed="true">LFO 1</button>
+            <button class="btab" data-lfo-tab="1" aria-pressed="false">LFO 2</button>
+            <button class="btab" data-lfo-tab="2" aria-pressed="false">LFO 3</button>
+            <button class="btab" data-lfo-tab="3" aria-pressed="false">LFO 4</button>
             <span class="grow"></span>
-            <span class="bay-hint">MODULATION · M6</span>
+            <span class="bay-hint">MODULATION</span>
           </div>
           <div class="bay-split">
-            <!-- ACTIVE AMP ENVELOPE -->
+            <!-- ENVELOPES 1–3 -->
             <div class="bay-env" style="--sg-accent: var(--osc-1)">
               <div class="env-viz-wrap">
-                <svg class="curve" id="env-svg" viewBox="0 0 320 120" preserveAspectRatio="none" role="img" aria-label="Amp envelope">
+                <svg class="curve" id="env-svg" viewBox="0 0 320 120" preserveAspectRatio="none" role="img" aria-label="Envelope curve">
                   <line class="vg" x1="0" y1="30" x2="320" y2="30"/><line class="vg" x1="0" y1="60" x2="320" y2="60"/><line class="vg" x1="0" y1="90" x2="320" y2="90"/>
                   <line class="vg" x1="80" y1="0" x2="80" y2="120"/><line class="vg" x1="160" y1="0" x2="160" y2="120"/><line class="vg" x1="240" y1="0" x2="240" y2="120"/>
                   <path id="env-fill" d="M0 112 L320 112 Z"/>
                   <path id="env-path" d="M0 112 L320 112"/>
                   <g id="env-nodes"></g>
                 </svg>
-                <span class="viz-tl">ENV 1 · AMP</span>
+                <span class="viz-tl" id="env-title">ENV 1 · AMP</span>
                 <span class="viz-tr" id="env-total">0.50 s</span>
               </div>
-              <div class="env-knobs">
+              <div class="env-knobs" data-env-pane="0">
                 <div data-knob tabindex="0" data-param="amp_attack" data-label="Atk"></div>
                 <div data-knob tabindex="0" data-param="amp_decay" data-label="Dec"></div>
                 <div data-knob tabindex="0" data-param="amp_sustain" data-label="Sus"></div>
                 <div data-knob tabindex="0" data-param="amp_release" data-label="Rel"></div>
                 <div data-knob tabindex="0" data-param="amp_vel" data-label="Vel"></div>
               </div>
+              <div class="env-knobs env-knobs-4" data-env-pane="1" hidden>
+                <div data-knob tabindex="0" data-param="env2_attack" data-label="Atk"></div>
+                <div data-knob tabindex="0" data-param="env2_decay" data-label="Dec"></div>
+                <div data-knob tabindex="0" data-param="env2_sustain" data-label="Sus"></div>
+                <div data-knob tabindex="0" data-param="env2_release" data-label="Rel"></div>
+              </div>
+              <div class="env-knobs env-knobs-4" data-env-pane="2" hidden>
+                <div data-knob tabindex="0" data-param="env3_attack" data-label="Atk"></div>
+                <div data-knob tabindex="0" data-param="env3_decay" data-label="Dec"></div>
+                <div data-knob tabindex="0" data-param="env3_sustain" data-label="Sus"></div>
+                <div data-knob tabindex="0" data-param="env3_release" data-label="Rel"></div>
+              </div>
             </div>
 
-            <!-- LFO 1 PREVIEW (M6) -->
-            <div class="bay-lfo is-preview" style="--sg-accent: var(--mod)" title="LFOs — planned for milestone M6">
+            <!-- LFO 1–4 -->
+            <div class="bay-lfo" style="--sg-accent: var(--mod)">
               <div class="lfo-top">
                 <div class="lfo-viz-wrap">
-                  <svg class="lfo-svg" viewBox="0 0 220 120" preserveAspectRatio="none" aria-hidden="true">
+                  <svg class="lfo-svg" id="lfo-svg" viewBox="0 0 220 120" preserveAspectRatio="none" role="img" aria-label="LFO waveform">
                     <line class="vg" x1="0" y1="60" x2="220" y2="60"/>
                     <line class="vg" x1="55" y1="0" x2="55" y2="120"/><line class="vg" x1="110" y1="0" x2="110" y2="120"/><line class="vg" x1="165" y1="0" x2="165" y2="120"/>
-                    <path class="lfo-curve" d="M0 60 C18 12, 37 12, 55 60 C73 108, 92 108, 110 60 C128 12, 147 12, 165 60 C183 108, 202 108, 220 60"/>
+                    <path class="lfo-curve" id="lfo-path" d="M0 60 L220 60"/>
                   </svg>
-                  <span class="viz-tl">LFO 1 · M6</span>
-                  <span class="viz-tr">SINE</span>
-                  <span class="viz-bl">1/4 SYNC</span>
-                  <span class="viz-br">2 BARS</span>
+                  <span class="viz-tl" id="lfo-title">LFO 1</span>
+                  <span class="viz-tr" id="lfo-shape-lbl">SINE</span>
+                  <span class="viz-bl" id="lfo-rate-lbl">1.50 HZ</span>
+                  <span class="viz-br" id="lfo-mode-lbl">RETRIG</span>
                 </div>
-                <div class="lfo-modes">
-                  <div class="lm-row"><span>FREE</span><span class="is-on">RETRIG</span></div>
-                  <div class="lm-grid"><span class="is-on">SIN</span><span>TRI</span><span>SQR</span><span>SAW</span><span>S&amp;H</span><span>RND</span></div>
+                <div class="lfo-modes" data-lfo-pane="0">
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo1_mode" aria-label="LFO 1 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo1_shape" aria-label="LFO 1 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo1_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo1_div" aria-label="LFO 1 sync division"></select>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="1" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo2_mode" aria-label="LFO 2 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo2_shape" aria-label="LFO 2 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo2_sync" data-on-text="SYNC" data-off-text="HZ">SYNC</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo2_div" aria-label="LFO 2 sync division"></select>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="2" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo3_mode" aria-label="LFO 3 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo3_shape" aria-label="LFO 3 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo3_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo3_div" aria-label="LFO 3 sync division"></select>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="3" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo4_mode" aria-label="LFO 4 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo4_shape" aria-label="LFO 4 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo4_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo4_div" aria-label="LFO 4 sync division"></select>
+                  </div>
                 </div>
               </div>
-              <div class="lfo-knobs">
-                <div class="pk"><span class="pk-d"></span><b>RATE</b><i>1/4</i></div>
-                <div class="pk"><span class="pk-d"></span><b>DEPTH</b><i>60 %</i></div>
-                <div class="pk"><span class="pk-d"></span><b>PHASE</b><i>0°</i></div>
-                <div class="pk"><span class="pk-d"></span><b>DELAY</b><i>0 ms</i></div>
-                <div class="pk"><span class="pk-d"></span><b>RISE</b><i>120 ms</i></div>
-                <div class="pk"><span class="pk-d"></span><b>SMOOTH</b><i>0 %</i></div>
+              <div class="lfo-knobs" data-lfo-knobs="0">
+                <div data-knob tabindex="0" data-param="lfo1_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo1_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo1_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo1_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo1_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="1" hidden>
+                <div data-knob tabindex="0" data-param="lfo2_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo2_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo2_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo2_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo2_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="2" hidden>
+                <div data-knob tabindex="0" data-param="lfo3_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo3_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo3_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo3_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo3_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="3" hidden>
+                <div data-knob tabindex="0" data-param="lfo4_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo4_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo4_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo4_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo4_smooth" data-label="Smooth"></div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- RIGHT: MATRIX (M6 preview) -->
-        <div class="bay-matrix is-preview" style="--sg-accent: var(--mod)" title="Modulation matrix — planned for milestone M6">
-          <div class="bay-h"><span><span class="sq" style="background: var(--mod)"></span>MATRIX</span><span class="prev-badge">M6 · 0/64</span></div>
-          <div class="mx-head"><span>SRC</span><span>DEST</span><span>AMT</span></div>
-          <div class="mx-rows">
-            <div class="mx-row"><span>LFO 1</span><span><i class="sq" style="background: var(--osc-1)"></i>OSC 1 POS</span><span class="mx-bar"><b style="width:40%;left:50%"></b></span></div>
-            <div class="mx-row"><span>ENV 2</span><span><i class="sq" style="background: var(--osc-2)"></i>OSC 2 DENS</span><span class="mx-bar"><b style="width:25%;left:25%"></b></span></div>
-            <div class="mx-row"><span>LFO 2</span><span><i class="sq" style="background: var(--flt-1)"></i>F1 CUTOFF</span><span class="mx-bar"><b style="width:15%;left:50%"></b></span></div>
-            <div class="mx-row"><span>VELO</span><span><i class="sq" style="background: var(--ink)"></i>AMP LEVEL</span><span class="mx-bar"><b style="width:30%;left:50%"></b></span></div>
-            <div class="mx-row"><span>ENV 1</span><span><i class="sq" style="background: var(--flt-1)"></i>F1 CUTOFF</span><span class="mx-bar"><b style="width:45%;left:50%"></b></span></div>
-            <div class="mx-row"><span>NOTE</span><span><i class="sq" style="background: var(--flt-1)"></i>F2 KEYTRK</span><span class="mx-bar"><b style="width:20%;left:50%"></b></span></div>
+        <!-- RIGHT: 64-SLOT MODULATION MATRIX -->
+        <div class="bay-matrix" style="--sg-accent: var(--mod)">
+          <div class="bay-h">
+            <span><span class="sq" style="background: var(--mod)"></span>MATRIX</span>
+            <span class="mx-h-act">
+              <span class="bay-sub" id="mx-count">0/64</span>
+              <button class="mx-add" id="mx-add" title="Add modulation route">+</button>
+            </span>
           </div>
+          <div class="mx-head"><span>SRC</span><span>DEST</span><span>AMT</span><span></span></div>
+          <div class="mx-rows" id="mx-rows"></div>
         </div>
       </section>
     </section>

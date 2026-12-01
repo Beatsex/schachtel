@@ -845,59 +845,146 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 84px;
+  grid-template-columns: 1fr 116px;
   border-bottom: 1px solid var(--studio-rule);
 }
 .lfo-viz-wrap { position: relative; min-width: 0; background: var(--studio-well); }
 .lfo-svg { display: block; width: 100%; height: 100%; }
 .lfo-svg .vg { stroke: var(--studio-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .lfo-svg .lfo-curve { fill: none; stroke: var(--mod); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
-.lfo-modes { border-left: 1px solid var(--studio-rule); display: flex; flex-direction: column; padding: 6px; gap: 6px; justify-content: center; }
-.lm-row, .lm-grid { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--studio-rule); }
-.lm-row span, .lm-grid span {
-  text-align: center;
-  font: 700 8.5px/20px var(--font-mono);
-  color: var(--ink-2);
-  border-right: 1px solid var(--track);
-  border-bottom: 1px solid var(--track);
+.lfo-modes {
+  border-left: 1px solid var(--studio-rule);
+  display: flex;
+  flex-direction: column;
+  padding: 5px 4px;
+  gap: 5px;
+  justify-content: center;
 }
-.lm-row span.is-on, .lm-grid span.is-on { background: var(--ink); color: var(--accent-ink); }
+.lfo-modes[hidden], .lfo-knobs[hidden], .env-knobs[hidden] { display: none; }
+.lfo-mode-seg { width: 100%; }
+.lfo-mode-seg button { min-width: 0; flex: 1 1 0; font-size: 7.5px; padding: 2px 1px; letter-spacing: 0; }
+.lfo-sel {
+  width: 100%;
+  height: 20px;
+  padding: 0 14px 0 5px;
+  font: 600 9.5px/18px var(--font-mono);
+  color: var(--ink);
+  background: var(--studio-card);
+  border: 1px solid var(--studio-rule);
+  border-radius: 0;
+  appearance: none;
+  cursor: pointer;
+}
+.lfo-sync-row { display: grid; grid-template-columns: 36px 1fr; gap: 3px; align-items: center; }
+.lfo-sync-tog {
+  height: 20px;
+  padding: 0 3px;
+  font: 700 8.5px/18px var(--font-mono);
+  letter-spacing: .04em;
+  border-radius: 0;
+}
+.lfo-div-sel { height: 20px; font-size: 9px; padding: 0 4px; }
 .lfo-knobs {
   flex: none;
   height: 82px;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
   justify-items: center;
   padding: 2px 4px;
 }
-.lfo-knobs .pk-d { width: 24px; height: 24px; }
+.env-knobs-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.btab-sep { width: 1px; background: var(--studio-rule); margin: 4px 2px; }
+.bay-sub { display: inline-flex; align-items: center; padding-right: 8px; font: 600 9px/1 var(--font-mono); color: var(--ink-3); letter-spacing: .05em; }
+.bay-macros .macro-grid { padding: 6px 4px; gap: 4px 2px; align-content: center; }
+.bay-macros .sg-knob .dial { width: 26px; height: 26px; }
+.bay-macros .sg-knob .lbl { font-size: 8.5px; }
+.bay-macros .sg-knob .val { font-size: 8.5px; }
 
-/* Matrix M6 Preview */
+/* Live 64-slot Modulation Matrix (M5a) */
+.mx-h-act { display: inline-flex; align-items: center; gap: 6px; }
+.mx-add {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--studio-rule);
+  background: var(--mod);
+  color: var(--accent-ink);
+  font: 700 12px/16px var(--font-mono);
+  cursor: pointer;
+  padding: 0;
+}
+.mx-add:hover { filter: brightness(1.1); }
 .mx-head {
   display: grid;
-  grid-template-columns: 46px 96px 1fr;
-  padding: 4px 8px;
+  grid-template-columns: 58px 1fr 56px 16px;
+  gap: 4px;
+  padding: 4px 6px;
   border-bottom: 1px solid var(--studio-rule);
-  font: 700 9px/14px var(--font-mono);
+  font: 700 8.5px/14px var(--font-mono);
   letter-spacing: .06em;
   color: var(--ink-3);
 }
-.mx-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mx-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.mx-empty {
+  padding: 18px 8px;
+  text-align: center;
+  font: 500 9.5px/1.4 var(--font-mono);
+  color: var(--ink-3);
+}
 .mx-row {
-  flex: 1;
+  flex: none;
+  height: 24px;
   display: grid;
-  grid-template-columns: 46px 96px 1fr;
+  grid-template-columns: 58px 1fr 56px 16px;
+  gap: 4px;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 6px;
   border-bottom: 1px solid var(--track);
   font: 600 9.5px/1 var(--font-mono);
   color: var(--ink-2);
 }
-.mx-row span:nth-child(2) { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
-.mx-row .sq { width: 6px; height: 6px; }
-.mx-bar { position: relative; height: 5px; background: var(--track); }
-.mx-bar b { position: absolute; top: 0; bottom: 0; background: var(--mod); }
+.mx-sel {
+  width: 100%;
+  min-width: 0;
+  height: 18px;
+  padding: 0 2px;
+  font: 600 9px/16px var(--font-mono);
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.mx-sel:hover, .mx-sel:focus { border-color: var(--studio-rule); background: var(--studio-card); }
+.mx-dest-wrap { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.mx-row .sq { flex: none; width: 6px; height: 6px; }
+.mx-bar {
+  position: relative;
+  height: 12px;
+  background: var(--track);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.mx-bar::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--studio-rule);
+}
+.mx-bar b { position: absolute; top: 2px; bottom: 2px; background: var(--mod); pointer-events: none; }
+.mx-del {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: 700 11px/16px var(--font-mono);
+  cursor: pointer;
+  padding: 0;
+}
+.mx-del:hover { color: var(--ink); }
 
 /* ---- ROW 4: Bottom Status & Live Mixer Footer (44px) ---------------------------------------- */
 .foot {

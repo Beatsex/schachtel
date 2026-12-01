@@ -671,10 +671,18 @@
     svg.innerHTML = out;
   }
 
+  var activeEnv = 0;
+  var activeLfo = 0;
+  var modRoutes = [];
+  var modMeta = { sources: [], targets: [], curves: [] };
+
+  function envPrefix(idx) { return idx === 0 ? 'amp_' : ('env' + (idx + 1) + '_'); }
+
   function drawEnv() {
+    var pre = envPrefix(activeEnv);
     var v = function (id) { return params[id] ? params[id].v : 0; };
-    var a = 12 + v('amp_attack') * 72, d = 14 + v('amp_decay') * 78, r = 14 + v('amp_release') * 82;
-    var s = v('amp_sustain'), hold = Math.max(24, 308 - a - d - r);
+    var a = 12 + v(pre + 'attack') * 72, d = 14 + v(pre + 'decay') * 78, r = 14 + v(pre + 'release') * 82;
+    var s = v(pre + 'sustain'), hold = Math.max(24, 308 - a - d - r);
     var y = function (l) { return 110 - l * 96; };
     var x1 = a, x2 = x1 + d, x3 = x2 + hold, x4 = Math.min(314, x3 + r);
     var ys = y(s);
@@ -688,9 +696,202 @@
         '<rect class="env-node" x="' + (x2 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>' +
         '<rect class="env-node" x="' + (x3 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>';
     }
+    var titleEl = $('#env-title');
+    if (titleEl) titleEl.textContent = activeEnv === 0 ? 'ENV 1 · AMP' : ('ENV ' + (activeEnv + 1) + ' · MOD');
     var tot = $('#env-total');
-    if (tot && params.amp_attack && params.amp_decay && params.amp_release) {
-      tot.textContent = params.amp_attack.text + ' · ' + params.amp_release.text;
+    var pa = params[pre + 'attack'], pr = params[pre + 'release'];
+    if (tot && pa && pr) tot.textContent = pa.text + ' · ' + pr.text;
+  }
+
+  function drawLfo() {
+    var path = $('#lfo-path');
+    if (!path) return;
+    var n = activeLfo + 1;
+    var shape = paramIdx('lfo' + n + '_shape');
+    var mode = paramIdx('lfo' + n + '_mode');
+    var sync = paramVal('lfo' + n + '_sync', 0) >= 0.5;
+    var phs = paramVal('lfo' + n + '_phase', 0);
+    var rise = paramVal('lfo' + n + '_rise', 0);
+    var shapeNames = ['SINE', 'TRI', 'SAW', 'SQUARE', 'S&H', 'RND', 'CHAOS'];
+    var modeNames = ['FREE', 'RETRIG', 'ENV'];
+    var tEl = $('#lfo-title'), sEl = $('#lfo-shape-lbl'), rEl = $('#lfo-rate-lbl'), mEl = $('#lfo-mode-lbl');
+    if (tEl) tEl.textContent = 'LFO ' + n;
+    if (sEl) sEl.textContent = shapeNames[shape] || 'SINE';
+    if (mEl) mEl.textContent = modeNames[mode] || 'RETRIG';
+    if (rEl) {
+      var rp = params['lfo' + n + '_rate'];
+      var dp = params['lfo' + n + '_div'];
+      rEl.textContent = sync && dp ? (dp.text + ' SYNC') : (rp ? rp.text : '1.00 Hz');
+    }
+    var W = 220, H = 120, steps = 88, cycles = mode === 2 ? 1 : 2, d = '';
+    var shVals = [0.65, -0.45, 0.85, -0.2, 0.3, -0.8, 0.5, -0.1, 0.7];
+    for (var i = 0; i <= steps; i++) {
+      var u = i / steps;
+      var phi = (u * cycles + phs) % 1;
+      var yv = 0;
+      if (shape === 0) yv = Math.sin(phi * Math.PI * 2);
+      else if (shape === 1) { var t = (phi + 0.25) % 1; yv = 4 * Math.abs(t - 0.5) - 1; }
+      else if (shape === 2) yv = 2 * phi - 1;
+      else if (shape === 3) yv = phi < 0.5 ? 1 : -1;
+      else if (shape === 4) yv = shVals[Math.floor(u * 8) % shVals.length];
+      else if (shape === 5) {
+        var idx = u * 6, i0 = Math.floor(idx), f = idx - i0;
+        var v0 = shVals[i0 % shVals.length], v1 = shVals[(i0 + 1) % shVals.length];
+        var sf = f * f * (3 - 2 * f);
+        yv = v0 + (v1 - v0) * sf;
+      } else {
+        yv = Math.sin(u * 13.7 + phs * 6.28) * 0.65 + Math.cos(u * 29.3) * 0.35;
+      }
+      var envG = rise > 0.01 ? Math.min(1, u / (rise * 0.85 + 0.05)) : 1;
+      var py = H * 0.5 - yv * envG * 46;
+      d += (i ? ' L' : 'M') + (u * W).toFixed(1) + ' ' + py.toFixed(1);
+    }
+    path.setAttribute('d', d);
+  }
+
+  function groupVar(grp) {
+    if (grp === 'osc1') return 'var(--osc-1)';
+    if (grp === 'osc2') return 'var(--osc-2)';
+    if (grp === 'osc3') return 'var(--osc-3)';
+    if (grp === 'sub') return 'var(--sub)';
+    if (grp === 'flt') return 'var(--flt-1)';
+    return 'var(--mod)';
+  }
+
+  function renderRoutes() {
+    var box = $('#mx-rows');
+    var cnt = $('#mx-count');
+    if (cnt) cnt.textContent = modRoutes.length + '/64';
+    if (!box) return;
+    box.innerHTML = '';
+    if (!modRoutes.length) {
+      var emp = document.createElement('div');
+      emp.className = 'mx-empty';
+      emp.textContent = 'No routes · click + to add';
+      box.appendChild(emp);
+      return;
+    }
+    modRoutes.forEach(function (r, idx) {
+      var row = document.createElement('div');
+      row.className = 'mx-row';
+
+      var selSrc = document.createElement('select');
+      selSrc.className = 'mx-sel';
+      selSrc.setAttribute('aria-label', 'Route ' + (idx + 1) + ' source');
+      (modMeta.sources || []).forEach(function (o) {
+        var opt = document.createElement('option');
+        opt.value = o.i; opt.textContent = o.label;
+        if (o.i === r.src) opt.selected = true;
+        selSrc.appendChild(opt);
+      });
+      selSrc.addEventListener('change', function () {
+        send({ t: 'route', op: 'set', index: idx, src: +selSrc.value });
+      });
+
+      var destWrap = document.createElement('span');
+      destWrap.className = 'mx-dest-wrap';
+      var dot = document.createElement('i');
+      dot.className = 'sq';
+      var tgtObj = (modMeta.targets || [])[r.dst] || { grp: 'mod' };
+      dot.style.background = groupVar(tgtObj.grp);
+      var selDst = document.createElement('select');
+      selDst.className = 'mx-sel';
+      selDst.setAttribute('aria-label', 'Route ' + (idx + 1) + ' target');
+      (modMeta.targets || []).forEach(function (o) {
+        var opt = document.createElement('option');
+        opt.value = o.i; opt.textContent = o.label;
+        if (o.i === r.dst) opt.selected = true;
+        selDst.appendChild(opt);
+      });
+      selDst.addEventListener('change', function () {
+        send({ t: 'route', op: 'set', index: idx, dst: +selDst.value });
+      });
+      destWrap.appendChild(dot);
+      destWrap.appendChild(selDst);
+
+      var bar = document.createElement('span');
+      bar.className = 'mx-bar';
+      bar.title = Math.round(r.amt * 100) + ' % (drag or double-click)';
+      var fill = document.createElement('b');
+      var setBar = function (a) {
+        var pct = Math.abs(a) * 50;
+        fill.style.width = pct.toFixed(1) + '%';
+        fill.style.left = (a >= 0 ? 50 : 50 - pct).toFixed(1) + '%';
+        bar.title = Math.round(a * 100) + ' %';
+      };
+      setBar(r.amt);
+      bar.appendChild(fill);
+      var drag = false, x0 = 0, a0 = r.amt;
+      bar.addEventListener('pointerdown', function (e) {
+        bar.setPointerCapture(e.pointerId);
+        drag = true; x0 = e.clientX; a0 = r.amt;
+      });
+      bar.addEventListener('pointermove', function (e) {
+        if (!drag) return;
+        var na = Math.max(-1, Math.min(1, a0 + (e.clientX - x0) / (e.shiftKey ? 240 : 60)));
+        r.amt = na;
+        setBar(na);
+        send({ t: 'route', op: 'set', index: idx, amt: +na.toFixed(3) });
+      });
+      var stopBar = function () { drag = false; };
+      bar.addEventListener('pointerup', stopBar);
+      bar.addEventListener('pointercancel', stopBar);
+      bar.addEventListener('dblclick', function () {
+        r.amt = 0; setBar(0);
+        send({ t: 'route', op: 'set', index: idx, amt: 0 });
+      });
+
+      var del = document.createElement('button');
+      del.className = 'mx-del';
+      del.textContent = '×';
+      del.title = 'Remove route';
+      del.addEventListener('click', function () {
+        send({ t: 'route', op: 'del', index: idx });
+      });
+
+      row.appendChild(selSrc);
+      row.appendChild(destWrap);
+      row.appendChild(bar);
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  function initModBay() {
+    $$('[data-env-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activeEnv = +btn.dataset.envTab;
+        $$('[data-env-tab]').forEach(function (b) {
+          var on = +b.dataset.envTab === activeEnv;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        $$('[data-env-pane]').forEach(function (p) { p.hidden = +p.dataset.envPane !== activeEnv; });
+        drawEnv();
+      });
+    });
+    $$('[data-lfo-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activeLfo = +btn.dataset.lfoTab;
+        $$('[data-lfo-tab]').forEach(function (b) {
+          var on = +b.dataset.lfoTab === activeLfo;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        $$('[data-lfo-pane]').forEach(function (p) {
+          var show = +p.dataset.lfoPane === activeLfo;
+          p.hidden = !show;
+          if (show) $$('[data-seg]', p).forEach(placeThumb);
+        });
+        $$('[data-lfo-knobs]').forEach(function (k) { k.hidden = +k.dataset.lfoKnobs !== activeLfo; });
+        drawLfo();
+      });
+    });
+    var addBtn = $('#mx-add');
+    if (addBtn) {
+      addBtn.addEventListener('click', function () {
+        send({ t: 'route', op: 'add', src: 4, dst: 24, amt: 0.4 });
+      });
     }
   }
 
@@ -800,7 +1001,8 @@
     var fltM = /^flt([12])_/.exec(id);
     if (fltM) drawFilter(+fltM[1] - 1);
     if (id === 'flt_routing') { drawFilter(0); drawFilter(1); }
-    if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
+    if (/^(amp|env[23])_(attack|decay|sustain|release)$/.test(id)) drawEnv();
+    if (/^lfo[1-4]_/.test(id)) drawLfo();
     if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
     markPreset();
   }
@@ -950,6 +1152,8 @@
     drawFilter(0);
     drawFilter(1);
     drawEnv();
+    drawLfo();
+    initModBay();
     for (var s = 0; s < 3; s++) { updateSampleVis(s); drawOscViz(s); }
     updateFooter();
   }
@@ -958,6 +1162,11 @@
     receive: function (m) {
       switch (m.t) {
         case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
+        case 'routes':
+          if (m.meta) modMeta = m.meta;
+          modRoutes = m.list || [];
+          renderRoutes();
+          break;
         case 'zoom':
           setZoom(m.value);
           $('#zoom-msg').textContent = m.ok === false ? 'The host did not allow resizing the window.' : '';

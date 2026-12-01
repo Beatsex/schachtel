@@ -37,6 +37,8 @@ pub struct Schachtel {
     sample_rate: f32,
     /// Last latency reported to the host (`2048` while Spectral is active, `0` otherwise).
     last_latency: u32,
+    /// Last `VizTap::routes_gen` synced into `core.synth`.
+    last_routes_gen: u32,
 }
 
 impl Default for Schachtel {
@@ -47,6 +49,7 @@ impl Default for Schachtel {
             viz: Arc::default(),
             sample_rate: 48_000.0,
             last_latency: 0,
+            last_routes_gen: 0,
         }
     }
 }
@@ -129,6 +132,13 @@ impl Plugin for Schachtel {
         _aux: &mut AuxiliaryBuffers,
         context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
+        let rgen = self.viz.routes_gen();
+        if rgen != self.last_routes_gen {
+            if let Ok(blobs) = self.params.blobs.try_read() {
+                self.core.synth.set_mod_routes(&blobs.mod_routes);
+                self.last_routes_gen = rgen;
+            }
+        }
         let values = self.values();
         let t = context.transport();
         let transport = Transport {

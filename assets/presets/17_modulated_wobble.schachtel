@@ -1,0 +1,47 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Modulated Wobble",
+    "author": "schachtel factory",
+    "comment": "Tempo-synchronisierter LFO 1 auf Ladder-Cutoff (skaliert ueber Macro 1), Env 2 auf Wavetable-Pos und Chaos-LFO 4 auf Stereo-Pan."
+  },
+  "params": {
+    "gain": 0.22,
+    "osc1_pos": 0.55,
+    "osc1_unison": 4.0,
+    "osc1_detune": 14.0,
+    "osc1_width": 0.75,
+    "osc1_level": 0.65,
+    "sub_on": 1.0,
+    "sub_shape": 0.0,
+    "sub_level": 0.45,
+    "sub_flt": 3.0,
+    "flt1_on": 1.0,
+    "flt1_type": 0.0,
+    "flt1_cutoff": 420.0,
+    "flt1_res": 0.52,
+    "flt1_drive": 4.0,
+    "macro_1": 0.85,
+    "env2_attack": 0.005,
+    "env2_decay": 0.28,
+    "env2_sustain": 0.0,
+    "lfo1_shape": 0.0,
+    "lfo1_mode": 0.0,
+    "lfo1_sync": 1.0,
+    "lfo1_div": 5.0,
+    "lfo4_shape": 6.0,
+    "lfo4_rate": 0.65,
+    "amp_attack": 0.01,
+    "amp_decay": 0.35,
+    "amp_sustain": 0.85,
+    "amp_release": 0.35
+  },
+  "blobs": {
+    "mod_routes": [
+      { "src": "lfo1", "dst": "flt1_cutoff", "amount": 0.55, "aux": "macro1", "curve": "linear", "bipolar": true, "muted": false },
+      { "src": "env2", "dst": "osc1_pos", "amount": 0.38, "aux": "none", "curve": "exp", "bipolar": false, "muted": false },
+      { "src": "lfo4", "dst": "osc1_pan", "amount": 0.35, "aux": "none", "curve": "linear", "bipolar": true, "muted": false }
+    ]
+  }
+}

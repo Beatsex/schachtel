@@ -49,6 +49,12 @@
       zones: zs,
     };
   }
+  var mockRoutes = [
+    { src: 4, dst: 1, amt: 0.45, aux: 0, curve: 0, bipolar: true, muted: false },
+    { src: 2, dst: 12, amt: -0.30, aux: 0, curve: 0, bipolar: true, muted: false },
+    { src: 5, dst: 24, amt: 0.35, aux: 0, curve: 0, bipolar: true, muted: false },
+    { src: 16, dst: 36, amt: 0.30, aux: 0, curve: 0, bipolar: true, muted: false },
+  ];
   window.ipc = {
     postMessage: function (s) {
       var m = JSON.parse(s);
@@ -59,6 +65,7 @@
           recv({ t: 'params', list: JSON.parse(JSON.stringify(list)), theme: window.SCHACHTEL_MOCK_THEME || '' });
           if (window.SCHACHTEL_MOCK_PRESETS) recv(window.SCHACHTEL_MOCK_PRESETS[0]);
           recv({ t: 'samples', list: samples.slice() });
+          recv({ t: 'routes', list: JSON.parse(JSON.stringify(mockRoutes)), meta: window.SCHACHTEL_MOCK_MOD_META || {} });
           break;
         case 'set':
           p.v = p.steps ? Math.round(m.v * p.steps) / p.steps : m.v;
@@ -117,6 +124,20 @@
             samples[m.slot] = makeSampleEntry(zs);
           }
           recv({ t: 'samples', list: samples.slice() });
+          break;
+        }
+        case 'route': {
+          if (m.op === 'add' && mockRoutes.length < 64) {
+            mockRoutes.push({ src: m.src || 4, dst: m.dst || 24, amt: m.amt !== undefined ? m.amt : 0.4, aux: 0, curve: 0, bipolar: true, muted: false });
+          } else if (m.op === 'set' && mockRoutes[m.index]) {
+            var rt = mockRoutes[m.index];
+            if (m.src !== undefined) rt.src = m.src;
+            if (m.dst !== undefined) rt.dst = m.dst;
+            if (m.amt !== undefined) rt.amt = Math.max(-1, Math.min(1, m.amt));
+          } else if (m.op === 'del' && m.index >= 0 && m.index < mockRoutes.length) {
+            mockRoutes.splice(m.index, 1);
+          }
+          recv({ t: 'routes', list: JSON.parse(JSON.stringify(mockRoutes)), meta: window.SCHACHTEL_MOCK_MOD_META || {} });
           break;
         }
         case 'apply':

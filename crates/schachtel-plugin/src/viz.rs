@@ -34,6 +34,8 @@ pub struct VizTap {
     spec_active: [AtomicU32; 3],
     /// Packed 64 logarithmic spectrum bands (4 `u8`s per `u32`) per osc slot.
     spec_bands: [[AtomicU32; SPEC_WORDS]; 3],
+    /// Generation counter bumped whenever the editor edits `blobs.mod_routes`.
+    routes_gen: AtomicU32,
 }
 
 impl Default for VizTap {
@@ -50,11 +52,24 @@ impl Default for VizTap {
             cloud: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
             spec_active: std::array::from_fn(|_| AtomicU32::new(0)),
             spec_bands: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
+            routes_gen: AtomicU32::new(0),
         }
     }
 }
 
 impl VizTap {
+    /// Editor: notify audio thread that `blobs.mod_routes` changed.
+    #[allow(dead_code)]
+    pub fn bump_routes(&self) {
+        self.routes_gen.fetch_add(1, Ordering::Release);
+    }
+
+    /// Audio thread: current `mod_routes` generation counter.
+    #[inline]
+    pub fn routes_gen(&self) -> u32 {
+        self.routes_gen.load(Ordering::Acquire)
+    }
+
     /// Editor: a window opened. Meters restart from zero.
     pub fn open(&self) {
         self.cpu.store(0, Ordering::Relaxed);

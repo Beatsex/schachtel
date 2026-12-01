@@ -39,6 +39,7 @@ impl Core {
         if self.requested.as_ref() == Some(blobs) {
             return;
         }
+        self.synth.set_mod_routes(&blobs.mod_routes);
         let loader = self.synth.table_loader();
         let old = self.requested.as_ref();
         for (slot, src) in blobs.wavetables.iter().enumerate() {
@@ -58,6 +59,7 @@ impl Core {
     /// Load every slot's wavetable and sample (blocking, main thread only: tests, offline use). Returns error messages per failed slot;
     /// a failed slot keeps its previous table.
     pub fn load_tables(&mut self, blobs: &PatchBlobs) -> Vec<String> {
+        self.synth.set_mod_routes(&blobs.mod_routes);
         let loader = self.synth.table_loader();
         self.requested = Some(blobs.clone());
         let tables = blobs.wavetables.iter().enumerate().filter_map(|(slot, src)| {

@@ -85,6 +85,21 @@ fn process_path_does_not_allocate() {
     s.set_param(Pid::Flt1Env, 0.5);
     s.set_param(Pid::Flt2Keytrk, 0.5);
 
+    // M5a Modulation System: Env 2/3, LFO 1-4 (incl. Sync & Chaos), Macros, Aux & Remap curves.
+    s.set_param(Pid::Macro1, 0.65);
+    s.set_param(Pid::Lfo1Sync, 1.0);
+    s.set_param(Pid::Lfo4Shape, 6.0); // Chaos
+    s.set_mod_routes(&[
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Lfo1, schachtel_core::ModTarget::Flt1Cutoff, 0.4),
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Env2, schachtel_core::ModTarget::Osc1Pos, 0.5),
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Env3, schachtel_core::ModTarget::Flt2Cutoff, -0.35),
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Lfo2, schachtel_core::ModTarget::Osc2Pan, 0.6),
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Lfo3, schachtel_core::ModTarget::Osc3GrPos, 0.3),
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Lfo4, schachtel_core::ModTarget::Flt1Res, 0.25),
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Macro1, schachtel_core::ModTarget::Fm2To1, 0.2),
+        schachtel_core::ModRoute::new(schachtel_core::ModSource::Random, schachtel_core::ModTarget::Osc1Detune, 0.2),
+    ]);
+
     let mut l = vec![0.0f32; 256];
     let mut r = vec![0.0f32; 256];
     let mut cloud = [0u32; 32];

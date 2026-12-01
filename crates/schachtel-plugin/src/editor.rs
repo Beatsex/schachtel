@@ -304,7 +304,7 @@ impl Editor for WebEditor {
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
                 let dropped = dropped.clone();
-                let (params, loader) = (params.clone(), loader.clone());
+                let (params, loader, viz) = (params.clone(), loader.clone(), viz.clone());
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
                     let param = || msg["id"].as_str().and_then(|id| shared.index.get(id)).map(|&i| ptrs[i]);
@@ -337,6 +337,9 @@ impl Editor for WebEditor {
                                 }
                             }
                             out.push_back(samples_msg(&params));
+                            if let Ok(b) = params.blobs.read() {
+                                out.push_back(page::routes_msg(&b.mod_routes));
+                            }
                         }
                         // Give osc `slot` the dropped files (or remove its sample): saved in the
                         // persisted blobs, loaded now on the worker, installed at the next block.
@@ -372,6 +375,14 @@ impl Editor for WebEditor {
                                 loader.load_sample_detached(slot, source);
                             }
                             outbox.borrow_mut().push_back(samples_msg(&params));
+                        }
+                        // Add, edit, or delete a modulation matrix route (M5a).
+                        Some("route") => {
+                            if let Ok(mut b) = params.blobs.write() {
+                                page::apply_route_msg(&mut b.mod_routes, &msg);
+                                viz.bump_routes();
+                                outbox.borrow_mut().push_back(page::routes_msg(&b.mod_routes));
+                            }
                         }
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {

@@ -158,6 +158,16 @@ impl Expression {
         self.mpe
     }
 
+    /// Global mod wheel (CC 1), `0..1`.
+    pub fn mod_wheel(&self) -> f32 {
+        self.mod_wheel
+    }
+
+    /// Global normalized pitch bend, `-1..+1`.
+    pub fn global_bend(&self) -> f32 {
+        self.bend
+    }
+
     /// Forget all controller state (bend, slide, pressure, RPN selection); keeps the configuration.
     pub fn reset(&mut self) {
         for c in self.ch.iter_mut() {

@@ -4,6 +4,7 @@
 pub mod env;
 pub mod filter;
 pub mod interp;
+pub mod lfo;
 pub mod math;
 pub mod noise;
 pub mod oversample;

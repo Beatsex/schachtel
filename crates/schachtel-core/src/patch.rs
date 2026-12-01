@@ -115,6 +115,9 @@ pub struct PatchBlobs {
     /// without one.
     #[serde(default, skip_serializing_if = "no_samples")]
     pub samples: [Option<SampleSource>; 3],
+    /// 64-slot modulation matrix routes (M5a). Omitted from files without any routes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mod_routes: Vec<crate::mod_matrix::ModRoute>,
 }
 
 fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {
