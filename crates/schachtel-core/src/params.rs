@@ -1076,7 +1076,117 @@ registry! {
     Lfo4Delay => float("lfo4_delay", "LFO 4 Delay", "L4 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 4 delay before fade-in."),
     Lfo4Rise => float("lfo4_rise", "LFO 4 Rise", "L4 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 4 fade-in rise time."),
     Lfo4Smooth => float("lfo4_smooth", "LFO 4 Smooth", "L4 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 4 output smoothing."),
+
+    // FX Rack (M5d) — 12 preallocated modules in 10 reorderable slots (all off by default).
+    // 1. Distortion
+    FxDistOn => boolean("fx_dist_on", "FX Distortion On", "Dst On", false, "Enable FX Distortion."),
+    FxDistMode => choice("fx_dist_mode", "FX Distortion Mode", "Dst Mod", FX_DIST_OPTIONS, 0, "Distortion waveshaper algorithm (ADAA)."),
+    FxDistDrive => float("fx_dist_drive", "FX Distortion Drive", "Dst Drv", Unit::Db, (0.0, 36.0, 12.0, 1.0), SMOOTH, "Distortion input drive in dB."),
+    FxDistTone => float("fx_dist_tone", "FX Distortion Tone", "Dst Ton", Unit::FreqHz, (200.0, 16_000.0, 12_000.0, 0.25), SMOOTH, "Distortion post-shaper lowpass cutoff."),
+    FxDistMix => float("fx_dist_mix", "FX Distortion Mix", "Dst Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Distortion dry/wet mix."),
+
+    // 2. Multiband Compressor (3-band upward + downward)
+    FxMbOn => boolean("fx_mb_on", "FX Multiband On", "MB On", false, "Enable 3-band OTT multiband compressor."),
+    FxMbAmt => float("fx_mb_amt", "FX Multiband Amount", "MB Amt", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Upward/downward multiband compression depth."),
+    FxMbTime => float("fx_mb_time", "FX Multiband Time", "MB Time", Unit::None, (0.1, 4.0, 1.0, 0.5), SMOOTH, "Attack/release time multiplier."),
+    FxMbLow => float("fx_mb_low", "FX Multiband Low", "MB Low", Unit::Db, (-12.0, 12.0, 0.0, 1.0), SMOOTH, "Low band post-gain in dB."),
+    FxMbMid => float("fx_mb_mid", "FX Multiband Mid", "MB Mid", Unit::Db, (-12.0, 12.0, 0.0, 1.0), SMOOTH, "Mid band post-gain in dB."),
+    FxMbHigh => float("fx_mb_high", "FX Multiband High", "MB Hi", Unit::Db, (-12.0, 12.0, 0.0, 1.0), SMOOTH, "High band post-gain in dB."),
+    FxMbMix => float("fx_mb_mix", "FX Multiband Mix", "MB Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Multiband compressor dry/wet mix."),
+
+    // 3. 4-Band Parametric EQ
+    FxEqOn => boolean("fx_eq_on", "FX EQ On", "EQ On", false, "Enable 4-band parametric EQ."),
+    FxEqLoFreq => float("fx_eq_lo_freq", "FX EQ Low Freq", "EQ LoF", Unit::FreqHz, (40.0, 500.0, 120.0, 0.35), SMOOTH, "EQ low shelf frequency."),
+    FxEqLoGain => float("fx_eq_lo_gain", "FX EQ Low Gain", "EQ LoG", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ low shelf gain in dB."),
+    FxEqM1Freq => float("fx_eq_m1_freq", "FX EQ Mid 1 Freq", "EQ M1F", Unit::FreqHz, (200.0, 4_000.0, 600.0, 0.35), SMOOTH, "EQ mid 1 peak frequency."),
+    FxEqM1Gain => float("fx_eq_m1_gain", "FX EQ Mid 1 Gain", "EQ M1G", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ mid 1 peak gain in dB."),
+    FxEqM2Freq => float("fx_eq_m2_freq", "FX EQ Mid 2 Freq", "EQ M2F", Unit::FreqHz, (800.0, 10_000.0, 2_500.0, 0.35), SMOOTH, "EQ mid 2 peak frequency."),
+    FxEqM2Gain => float("fx_eq_m2_gain", "FX EQ Mid 2 Gain", "EQ M2G", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ mid 2 peak gain in dB."),
+    FxEqHiFreq => float("fx_eq_hi_freq", "FX EQ High Freq", "EQ HiF", Unit::FreqHz, (2_000.0, 16_000.0, 8_000.0, 0.35), SMOOTH, "EQ high shelf frequency."),
+    FxEqHiGain => float("fx_eq_hi_gain", "FX EQ High Gain", "EQ HiG", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ high shelf gain in dB."),
+    FxEqMix => float("fx_eq_mix", "FX EQ Mix", "EQ Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "EQ dry/wet mix."),
+
+    // 4. Chorus
+    FxChrOn => boolean("fx_chr_on", "FX Chorus On", "Chr On", false, "Enable stereo Chorus."),
+    FxChrRate => float("fx_chr_rate", "FX Chorus Rate", "Chr Rt", Unit::FreqHz, (0.05, 10.0, 0.8, 0.3), SMOOTH, "Chorus LFO rate in Hz."),
+    FxChrDepth => float("fx_chr_depth", "FX Chorus Depth", "Chr Dp", Unit::Percent, (0.0, 1.0, 0.45, 1.0), SMOOTH, "Chorus modulation depth."),
+    FxChrDelay => float("fx_chr_delay", "FX Chorus Delay", "Chr Dl", Unit::Seconds, (0.002, 0.030, 0.012, 1.0), SMOOTH, "Chorus base delay time."),
+    FxChrFb => float("fx_chr_fb", "FX Chorus Feedback", "Chr Fb", Unit::Percent, (-0.85, 0.85, 0.15, 1.0), SMOOTH, "Chorus feedback amount."),
+    FxChrMix => float("fx_chr_mix", "FX Chorus Mix", "Chr Mix", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Chorus dry/wet mix."),
+
+    // 5. Flanger
+    FxFlgOn => boolean("fx_flg_on", "FX Flanger On", "Flg On", false, "Enable stereo Flanger."),
+    FxFlgRate => float("fx_flg_rate", "FX Flanger Rate", "Flg Rt", Unit::FreqHz, (0.05, 10.0, 0.4, 0.3), SMOOTH, "Flanger LFO rate in Hz."),
+    FxFlgDepth => float("fx_flg_depth", "FX Flanger Depth", "Flg Dp", Unit::Percent, (0.0, 1.0, 0.65, 1.0), SMOOTH, "Flanger modulation depth."),
+    FxFlgFb => float("fx_flg_fb", "FX Flanger Feedback", "Flg Fb", Unit::Percent, (-0.95, 0.95, 0.5, 1.0), SMOOTH, "Flanger feedback amount."),
+    FxFlgMix => float("fx_flg_mix", "FX Flanger Mix", "Flg Mix", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Flanger dry/wet mix."),
+
+    // 6. Phaser
+    FxPhsOn => boolean("fx_phs_on", "FX Phaser On", "Phs On", false, "Enable 8-stage stereo Phaser."),
+    FxPhsRate => float("fx_phs_rate", "FX Phaser Rate", "Phs Rt", Unit::FreqHz, (0.05, 10.0, 0.5, 0.3), SMOOTH, "Phaser LFO rate in Hz."),
+    FxPhsDepth => float("fx_phs_depth", "FX Phaser Depth", "Phs Dp", Unit::Percent, (0.0, 1.0, 0.7, 1.0), SMOOTH, "Phaser sweep depth."),
+    FxPhsFreq => float("fx_phs_freq", "FX Phaser Freq", "Phs Fr", Unit::FreqHz, (100.0, 6_000.0, 900.0, 0.3), SMOOTH, "Phaser center notch frequency."),
+    FxPhsFb => float("fx_phs_fb", "FX Phaser Feedback", "Phs Fb", Unit::Percent, (-0.9, 0.9, 0.5, 1.0), SMOOTH, "Phaser feedback amount."),
+    FxPhsMix => float("fx_phs_mix", "FX Phaser Mix", "Phs Mix", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Phaser dry/wet mix."),
+
+    // 7. Delay (Stereo / Ping-Pong / Tape, tempo-synced)
+    FxDlyOn => boolean("fx_dly_on", "FX Delay On", "Dly On", false, "Enable stereo/ping-pong/tape Delay."),
+    FxDlyMode => choice("fx_dly_mode", "FX Delay Mode", "Dly Mod", FX_DELAY_OPTIONS, 0, "Delay topology (Stereo, Ping-Pong, Tape)."),
+    FxDlySync => boolean("fx_dly_sync", "FX Delay Sync", "Dly Snc", true, "Sync delay time to host tempo."),
+    FxDlyTime => float("fx_dly_time", "FX Delay Time", "Dly Tm", Unit::Seconds, (0.005, 2.0, 0.375, 0.35), SMOOTH, "Free delay time in seconds."),
+    FxDlyDiv => choice("fx_dly_div", "FX Delay Div", "Dly Div", LFO_DIV_OPTIONS, 6, "Tempo-synced delay musical division."),
+    FxDlyFb => float("fx_dly_fb", "FX Delay Feedback", "Dly Fb", Unit::Percent, (0.0, 0.95, 0.4, 1.0), SMOOTH, "Delay feedback amount."),
+    FxDlyDamp => float("fx_dly_damp", "FX Delay Damp", "Dly Dmp", Unit::FreqHz, (500.0, 18_000.0, 6_000.0, 0.3), SMOOTH, "Delay feedback lowpass cutoff."),
+    FxDlyMix => float("fx_dly_mix", "FX Delay Mix", "Dly Mix", Unit::Percent, (0.0, 1.0, 0.35, 1.0), SMOOTH, "Delay dry/wet mix."),
+
+    // 8. Reverb (Algorithmic FDN)
+    FxRevOn => boolean("fx_rev_on", "FX Reverb On", "Rev On", false, "Enable algorithmic stereo Reverb."),
+    FxRevSize => float("fx_rev_size", "FX Reverb Size", "Rev Sz", Unit::Percent, (0.1, 1.0, 0.65, 1.0), SMOOTH, "Reverb room size."),
+    FxRevDecay => float("fx_rev_decay", "FX Reverb Decay", "Rev Dec", Unit::Seconds, (0.2, 15.0, 2.5, 0.35), SMOOTH, "Reverb RT60 decay time in seconds."),
+    FxRevDamp => float("fx_rev_damp", "FX Reverb Damp", "Rev Dmp", Unit::FreqHz, (1_000.0, 18_000.0, 6_500.0, 0.3), SMOOTH, "Reverb high-frequency damping cutoff."),
+    FxRevPre => float("fx_rev_pre", "FX Reverb Pre-Delay", "Rev Pre", Unit::Seconds, (0.0, 0.1, 0.015, 0.5), SMOOTH, "Reverb pre-delay in seconds."),
+    FxRevMix => float("fx_rev_mix", "FX Reverb Mix", "Rev Mix", Unit::Percent, (0.0, 1.0, 0.3, 1.0), SMOOTH, "Reverb dry/wet mix."),
+
+    // 9. Convolve (Partitioned FFT Convolution)
+    FxConvOn => boolean("fx_conv_on", "FX Convolve On", "Cnv On", false, "Enable partitioned FFT convolution reverb."),
+    FxConvIr => choice("fx_conv_ir", "FX Convolve IR", "Cnv IR", FX_CONVOLVE_OPTIONS, 0, "Built-in convolution impulse response."),
+    FxConvTone => float("fx_conv_tone", "FX Convolve Tone", "Cnv Ton", Unit::FreqHz, (1_000.0, 18_000.0, 14_000.0, 0.3), SMOOTH, "Post-convolution lowpass cutoff."),
+    FxConvMix => float("fx_conv_mix", "FX Convolve Mix", "Cnv Mix", Unit::Percent, (0.0, 1.0, 0.35, 1.0), SMOOTH, "Convolution dry/wet mix."),
+
+    // 10. Frequency Shifter (Hilbert)
+    FxFshOn => boolean("fx_fsh_on", "FX Freq Shift On", "FSh On", false, "Enable Hilbert frequency shifter."),
+    FxFshHz => float("fx_fsh_hz", "FX Freq Shift Hz", "FSh Hz", Unit::ShiftHz, (-1_000.0, 1_000.0, 0.0, 1.0), SMOOTH, "Coarse frequency shift in Hz."),
+    FxFshFine => float("fx_fsh_fine", "FX Freq Shift Fine", "FSh Fin", Unit::ShiftHz, (-10.0, 10.0, 0.0, 1.0), SMOOTH, "Fine frequency shift in Hz."),
+    FxFshFb => float("fx_fsh_fb", "FX Freq Shift Feedback", "FSh Fb", Unit::Percent, (-0.85, 0.85, 0.0, 1.0), SMOOTH, "Frequency shifter feedback."),
+    FxFshMix => float("fx_fsh_mix", "FX Freq Shift Mix", "FSh Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Frequency shifter dry/wet mix."),
+
+    // 11. Utility
+    FxUtilOn => boolean("fx_util_on", "FX Utility On", "Utl On", false, "Enable stereo Utility."),
+    FxUtilGain => float("fx_util_gain", "FX Utility Gain", "Utl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "Utility gain in dB."),
+    FxUtilWidth => float("fx_util_width", "FX Utility Width", "Utl Wd", Unit::Percent, (0.0, 2.0, 1.0, 1.0), SMOOTH, "Utility stereo width (0% mono, 100% normal, 200% wide)."),
+    FxUtilMono => float("fx_util_mono", "FX Utility Mono Bass", "Utl Mno", Unit::FreqHz, (0.0, 400.0, 0.0, 1.0), SMOOTH, "High-pass Side channel below this frequency (0 = off)."),
+    FxUtilMix => float("fx_util_mix", "FX Utility Mix", "Utl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Utility dry/wet mix."),
+
+    // 12. Parallel Splitter
+    FxSplitOn => boolean("fx_split_on", "FX Splitter On", "Spl On", false, "Enable parallel two-lane FX Splitter."),
+    FxSplitMode => choice("fx_split_mode", "FX Splitter Mode", "Spl Mod", FX_SPLIT_OPTIONS, 0, "Parallel split topology (Low/High, L/R, M/S)."),
+    FxSplitFreq => float("fx_split_freq", "FX Splitter Freq", "Spl Frq", Unit::FreqHz, (60.0, 8_000.0, 500.0, 0.3), SMOOTH, "Crossover frequency in Low/High split mode."),
+    FxSplitA => float("fx_split_a", "FX Splitter Lane A", "Spl A", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "Lane A gain in dB."),
+    FxSplitB => float("fx_split_b", "FX Splitter Lane B", "Spl B", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "Lane B gain in dB."),
+    FxSplitMix => float("fx_split_mix", "FX Splitter Mix", "Spl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Splitter dry/wet mix."),
 }
+
+/// Distortion mode names (`fx_dist_mode`).
+pub const FX_DIST_OPTIONS: &[&str] = &["Tube", "Soft", "Hard", "Diode", "Fold", "Crush"];
+
+/// Delay mode names (`fx_dly_mode`).
+pub const FX_DELAY_OPTIONS: &[&str] = &["Stereo", "Ping-Pong", "Tape"];
+
+/// Convolve IR preset names (`fx_conv_ir`).
+pub const FX_CONVOLVE_OPTIONS: &[&str] = &["Room", "Plate", "Hall", "Spring"];
+
+/// Splitter mode names (`fx_split_mode`).
+pub const FX_SPLIT_OPTIONS: &[&str] = &["Low/High", "L/R", "M/S"];
 
 /// LFO waveform shape names (`lfo{1..4}_shape`). Order matches [`schachtel_dsp::lfo::LfoShape`].
 pub const LFO_SHAPE_OPTIONS: &[&str] = &["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos"];

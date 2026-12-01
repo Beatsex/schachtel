@@ -979,6 +979,225 @@ pub struct SchachtelParams {
     /// LFO 4 output smoothing.
     #[id = "lfo4_smooth"]
     pub lfo4_smooth: FloatParam,
+    /// Enable FX Distortion.
+    #[id = "fx_dist_on"]
+    pub fx_dist_on: BoolParam,
+    /// Distortion waveshaper algorithm (ADAA).
+    #[id = "fx_dist_mode"]
+    pub fx_dist_mode: IntParam,
+    /// Distortion input drive in dB.
+    #[id = "fx_dist_drive"]
+    pub fx_dist_drive: FloatParam,
+    /// Distortion post-shaper lowpass cutoff.
+    #[id = "fx_dist_tone"]
+    pub fx_dist_tone: FloatParam,
+    /// Distortion dry/wet mix.
+    #[id = "fx_dist_mix"]
+    pub fx_dist_mix: FloatParam,
+    /// Enable 3-band OTT multiband compressor.
+    #[id = "fx_mb_on"]
+    pub fx_mb_on: BoolParam,
+    /// Upward/downward multiband compression depth.
+    #[id = "fx_mb_amt"]
+    pub fx_mb_amt: FloatParam,
+    /// Attack/release time multiplier.
+    #[id = "fx_mb_time"]
+    pub fx_mb_time: FloatParam,
+    /// Low band post-gain in dB.
+    #[id = "fx_mb_low"]
+    pub fx_mb_low: FloatParam,
+    /// Mid band post-gain in dB.
+    #[id = "fx_mb_mid"]
+    pub fx_mb_mid: FloatParam,
+    /// High band post-gain in dB.
+    #[id = "fx_mb_high"]
+    pub fx_mb_high: FloatParam,
+    /// Multiband compressor dry/wet mix.
+    #[id = "fx_mb_mix"]
+    pub fx_mb_mix: FloatParam,
+    /// Enable 4-band parametric EQ.
+    #[id = "fx_eq_on"]
+    pub fx_eq_on: BoolParam,
+    /// EQ low shelf frequency.
+    #[id = "fx_eq_lo_freq"]
+    pub fx_eq_lo_freq: FloatParam,
+    /// EQ low shelf gain in dB.
+    #[id = "fx_eq_lo_gain"]
+    pub fx_eq_lo_gain: FloatParam,
+    /// EQ mid 1 peak frequency.
+    #[id = "fx_eq_m1_freq"]
+    pub fx_eq_m1_freq: FloatParam,
+    /// EQ mid 1 peak gain in dB.
+    #[id = "fx_eq_m1_gain"]
+    pub fx_eq_m1_gain: FloatParam,
+    /// EQ mid 2 peak frequency.
+    #[id = "fx_eq_m2_freq"]
+    pub fx_eq_m2_freq: FloatParam,
+    /// EQ mid 2 peak gain in dB.
+    #[id = "fx_eq_m2_gain"]
+    pub fx_eq_m2_gain: FloatParam,
+    /// EQ high shelf frequency.
+    #[id = "fx_eq_hi_freq"]
+    pub fx_eq_hi_freq: FloatParam,
+    /// EQ high shelf gain in dB.
+    #[id = "fx_eq_hi_gain"]
+    pub fx_eq_hi_gain: FloatParam,
+    /// EQ dry/wet mix.
+    #[id = "fx_eq_mix"]
+    pub fx_eq_mix: FloatParam,
+    /// Enable stereo Chorus.
+    #[id = "fx_chr_on"]
+    pub fx_chr_on: BoolParam,
+    /// Chorus LFO rate in Hz.
+    #[id = "fx_chr_rate"]
+    pub fx_chr_rate: FloatParam,
+    /// Chorus modulation depth.
+    #[id = "fx_chr_depth"]
+    pub fx_chr_depth: FloatParam,
+    /// Chorus base delay time.
+    #[id = "fx_chr_delay"]
+    pub fx_chr_delay: FloatParam,
+    /// Chorus feedback amount.
+    #[id = "fx_chr_fb"]
+    pub fx_chr_fb: FloatParam,
+    /// Chorus dry/wet mix.
+    #[id = "fx_chr_mix"]
+    pub fx_chr_mix: FloatParam,
+    /// Enable stereo Flanger.
+    #[id = "fx_flg_on"]
+    pub fx_flg_on: BoolParam,
+    /// Flanger LFO rate in Hz.
+    #[id = "fx_flg_rate"]
+    pub fx_flg_rate: FloatParam,
+    /// Flanger modulation depth.
+    #[id = "fx_flg_depth"]
+    pub fx_flg_depth: FloatParam,
+    /// Flanger feedback amount.
+    #[id = "fx_flg_fb"]
+    pub fx_flg_fb: FloatParam,
+    /// Flanger dry/wet mix.
+    #[id = "fx_flg_mix"]
+    pub fx_flg_mix: FloatParam,
+    /// Enable 8-stage stereo Phaser.
+    #[id = "fx_phs_on"]
+    pub fx_phs_on: BoolParam,
+    /// Phaser LFO rate in Hz.
+    #[id = "fx_phs_rate"]
+    pub fx_phs_rate: FloatParam,
+    /// Phaser sweep depth.
+    #[id = "fx_phs_depth"]
+    pub fx_phs_depth: FloatParam,
+    /// Phaser center notch frequency.
+    #[id = "fx_phs_freq"]
+    pub fx_phs_freq: FloatParam,
+    /// Phaser feedback amount.
+    #[id = "fx_phs_fb"]
+    pub fx_phs_fb: FloatParam,
+    /// Phaser dry/wet mix.
+    #[id = "fx_phs_mix"]
+    pub fx_phs_mix: FloatParam,
+    /// Enable stereo/ping-pong/tape Delay.
+    #[id = "fx_dly_on"]
+    pub fx_dly_on: BoolParam,
+    /// Delay topology (Stereo, Ping-Pong, Tape).
+    #[id = "fx_dly_mode"]
+    pub fx_dly_mode: IntParam,
+    /// Sync delay time to host tempo.
+    #[id = "fx_dly_sync"]
+    pub fx_dly_sync: BoolParam,
+    /// Free delay time in seconds.
+    #[id = "fx_dly_time"]
+    pub fx_dly_time: FloatParam,
+    /// Tempo-synced delay musical division.
+    #[id = "fx_dly_div"]
+    pub fx_dly_div: IntParam,
+    /// Delay feedback amount.
+    #[id = "fx_dly_fb"]
+    pub fx_dly_fb: FloatParam,
+    /// Delay feedback lowpass cutoff.
+    #[id = "fx_dly_damp"]
+    pub fx_dly_damp: FloatParam,
+    /// Delay dry/wet mix.
+    #[id = "fx_dly_mix"]
+    pub fx_dly_mix: FloatParam,
+    /// Enable algorithmic stereo Reverb.
+    #[id = "fx_rev_on"]
+    pub fx_rev_on: BoolParam,
+    /// Reverb room size.
+    #[id = "fx_rev_size"]
+    pub fx_rev_size: FloatParam,
+    /// Reverb RT60 decay time in seconds.
+    #[id = "fx_rev_decay"]
+    pub fx_rev_decay: FloatParam,
+    /// Reverb high-frequency damping cutoff.
+    #[id = "fx_rev_damp"]
+    pub fx_rev_damp: FloatParam,
+    /// Reverb pre-delay in seconds.
+    #[id = "fx_rev_pre"]
+    pub fx_rev_pre: FloatParam,
+    /// Reverb dry/wet mix.
+    #[id = "fx_rev_mix"]
+    pub fx_rev_mix: FloatParam,
+    /// Enable partitioned FFT convolution reverb.
+    #[id = "fx_conv_on"]
+    pub fx_conv_on: BoolParam,
+    /// Built-in convolution impulse response.
+    #[id = "fx_conv_ir"]
+    pub fx_conv_ir: IntParam,
+    /// Post-convolution lowpass cutoff.
+    #[id = "fx_conv_tone"]
+    pub fx_conv_tone: FloatParam,
+    /// Convolution dry/wet mix.
+    #[id = "fx_conv_mix"]
+    pub fx_conv_mix: FloatParam,
+    /// Enable Hilbert frequency shifter.
+    #[id = "fx_fsh_on"]
+    pub fx_fsh_on: BoolParam,
+    /// Coarse frequency shift in Hz.
+    #[id = "fx_fsh_hz"]
+    pub fx_fsh_hz: FloatParam,
+    /// Fine frequency shift in Hz.
+    #[id = "fx_fsh_fine"]
+    pub fx_fsh_fine: FloatParam,
+    /// Frequency shifter feedback.
+    #[id = "fx_fsh_fb"]
+    pub fx_fsh_fb: FloatParam,
+    /// Frequency shifter dry/wet mix.
+    #[id = "fx_fsh_mix"]
+    pub fx_fsh_mix: FloatParam,
+    /// Enable stereo Utility.
+    #[id = "fx_util_on"]
+    pub fx_util_on: BoolParam,
+    /// Utility gain in dB.
+    #[id = "fx_util_gain"]
+    pub fx_util_gain: FloatParam,
+    /// Utility stereo width (0% mono, 100% normal, 200% wide).
+    #[id = "fx_util_width"]
+    pub fx_util_width: FloatParam,
+    /// High-pass Side channel below this frequency (0 = off).
+    #[id = "fx_util_mono"]
+    pub fx_util_mono: FloatParam,
+    /// Utility dry/wet mix.
+    #[id = "fx_util_mix"]
+    pub fx_util_mix: FloatParam,
+    /// Enable parallel two-lane FX Splitter.
+    #[id = "fx_split_on"]
+    pub fx_split_on: BoolParam,
+    /// Parallel split topology (Low/High, L/R, M/S).
+    #[id = "fx_split_mode"]
+    pub fx_split_mode: IntParam,
+    /// Crossover frequency in Low/High split mode.
+    #[id = "fx_split_freq"]
+    pub fx_split_freq: FloatParam,
+    /// Lane A gain in dB.
+    #[id = "fx_split_a"]
+    pub fx_split_a: FloatParam,
+    /// Lane B gain in dB.
+    #[id = "fx_split_b"]
+    pub fx_split_b: FloatParam,
+    /// Splitter dry/wet mix.
+    #[id = "fx_split_mix"]
+    pub fx_split_mix: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -1904,6 +2123,199 @@ impl Default for SchachtelParams {
             lfo4_smooth: FloatParam::new("LFO 4 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(319))
                 .with_string_to_value(s2v(319)),
+            fx_dist_on: BoolParam::new("FX Distortion On", false),
+            fx_dist_mode: IntParam::new("FX Distortion Mode", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(321))
+                .with_string_to_value(s2v_int(321)),
+            fx_dist_drive: FloatParam::new("FX Distortion Drive", 12.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
+                .with_value_to_string(v2s(322))
+                .with_string_to_value(s2v(322)),
+            fx_dist_tone: FloatParam::new("FX Distortion Tone", 12000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 16000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(323))
+                .with_string_to_value(s2v(323)),
+            fx_dist_mix: FloatParam::new("FX Distortion Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(324))
+                .with_string_to_value(s2v(324)),
+            fx_mb_on: BoolParam::new("FX Multiband On", false),
+            fx_mb_amt: FloatParam::new("FX Multiband Amount", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(326))
+                .with_string_to_value(s2v(326)),
+            fx_mb_time: FloatParam::new("FX Multiband Time", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 4.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(327))
+                .with_string_to_value(s2v(327)),
+            fx_mb_low: FloatParam::new("FX Multiband Low", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(328))
+                .with_string_to_value(s2v(328)),
+            fx_mb_mid: FloatParam::new("FX Multiband Mid", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(329))
+                .with_string_to_value(s2v(329)),
+            fx_mb_high: FloatParam::new("FX Multiband High", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(330))
+                .with_string_to_value(s2v(330)),
+            fx_mb_mix: FloatParam::new("FX Multiband Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(331))
+                .with_string_to_value(s2v(331)),
+            fx_eq_on: BoolParam::new("FX EQ On", false),
+            fx_eq_lo_freq: FloatParam::new("FX EQ Low Freq", 120.0_f32, FloatRange::Skewed { min: 40.0_f32, max: 500.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(333))
+                .with_string_to_value(s2v(333)),
+            fx_eq_lo_gain: FloatParam::new("FX EQ Low Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+                .with_value_to_string(v2s(334))
+                .with_string_to_value(s2v(334)),
+            fx_eq_m1_freq: FloatParam::new("FX EQ Mid 1 Freq", 600.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 4000.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(335))
+                .with_string_to_value(s2v(335)),
+            fx_eq_m1_gain: FloatParam::new("FX EQ Mid 1 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+                .with_value_to_string(v2s(336))
+                .with_string_to_value(s2v(336)),
+            fx_eq_m2_freq: FloatParam::new("FX EQ Mid 2 Freq", 2500.0_f32, FloatRange::Skewed { min: 800.0_f32, max: 10000.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(337))
+                .with_string_to_value(s2v(337)),
+            fx_eq_m2_gain: FloatParam::new("FX EQ Mid 2 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+                .with_value_to_string(v2s(338))
+                .with_string_to_value(s2v(338)),
+            fx_eq_hi_freq: FloatParam::new("FX EQ High Freq", 8000.0_f32, FloatRange::Skewed { min: 2000.0_f32, max: 16000.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(339))
+                .with_string_to_value(s2v(339)),
+            fx_eq_hi_gain: FloatParam::new("FX EQ High Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+                .with_value_to_string(v2s(340))
+                .with_string_to_value(s2v(340)),
+            fx_eq_mix: FloatParam::new("FX EQ Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(341))
+                .with_string_to_value(s2v(341)),
+            fx_chr_on: BoolParam::new("FX Chorus On", false),
+            fx_chr_rate: FloatParam::new("FX Chorus Rate", 0.8_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(343))
+                .with_string_to_value(s2v(343)),
+            fx_chr_depth: FloatParam::new("FX Chorus Depth", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(344))
+                .with_string_to_value(s2v(344)),
+            fx_chr_delay: FloatParam::new("FX Chorus Delay", 0.012_f32, FloatRange::Linear { min: 0.002_f32, max: 0.03_f32 })
+                .with_value_to_string(v2s(345))
+                .with_string_to_value(s2v(345)),
+            fx_chr_fb: FloatParam::new("FX Chorus Feedback", 0.15_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
+                .with_value_to_string(v2s(346))
+                .with_string_to_value(s2v(346)),
+            fx_chr_mix: FloatParam::new("FX Chorus Mix", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(347))
+                .with_string_to_value(s2v(347)),
+            fx_flg_on: BoolParam::new("FX Flanger On", false),
+            fx_flg_rate: FloatParam::new("FX Flanger Rate", 0.4_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(349))
+                .with_string_to_value(s2v(349)),
+            fx_flg_depth: FloatParam::new("FX Flanger Depth", 0.65_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(350))
+                .with_string_to_value(s2v(350)),
+            fx_flg_fb: FloatParam::new("FX Flanger Feedback", 0.5_f32, FloatRange::Linear { min: -0.95_f32, max: 0.95_f32 })
+                .with_value_to_string(v2s(351))
+                .with_string_to_value(s2v(351)),
+            fx_flg_mix: FloatParam::new("FX Flanger Mix", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(352))
+                .with_string_to_value(s2v(352)),
+            fx_phs_on: BoolParam::new("FX Phaser On", false),
+            fx_phs_rate: FloatParam::new("FX Phaser Rate", 0.5_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(354))
+                .with_string_to_value(s2v(354)),
+            fx_phs_depth: FloatParam::new("FX Phaser Depth", 0.7_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(355))
+                .with_string_to_value(s2v(355)),
+            fx_phs_freq: FloatParam::new("FX Phaser Freq", 900.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 6000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(356))
+                .with_string_to_value(s2v(356)),
+            fx_phs_fb: FloatParam::new("FX Phaser Feedback", 0.5_f32, FloatRange::Linear { min: -0.9_f32, max: 0.9_f32 })
+                .with_value_to_string(v2s(357))
+                .with_string_to_value(s2v(357)),
+            fx_phs_mix: FloatParam::new("FX Phaser Mix", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(358))
+                .with_string_to_value(s2v(358)),
+            fx_dly_on: BoolParam::new("FX Delay On", false),
+            fx_dly_mode: IntParam::new("FX Delay Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(360))
+                .with_string_to_value(s2v_int(360)),
+            fx_dly_sync: BoolParam::new("FX Delay Sync", true),
+            fx_dly_time: FloatParam::new("FX Delay Time", 0.375_f32, FloatRange::Skewed { min: 0.005_f32, max: 2.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(362))
+                .with_string_to_value(s2v(362)),
+            fx_dly_div: IntParam::new("FX Delay Div", 6, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(363))
+                .with_string_to_value(s2v_int(363)),
+            fx_dly_fb: FloatParam::new("FX Delay Feedback", 0.4_f32, FloatRange::Linear { min: 0.0_f32, max: 0.95_f32 })
+                .with_value_to_string(v2s(364))
+                .with_string_to_value(s2v(364)),
+            fx_dly_damp: FloatParam::new("FX Delay Damp", 6000.0_f32, FloatRange::Skewed { min: 500.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(365))
+                .with_string_to_value(s2v(365)),
+            fx_dly_mix: FloatParam::new("FX Delay Mix", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(366))
+                .with_string_to_value(s2v(366)),
+            fx_rev_on: BoolParam::new("FX Reverb On", false),
+            fx_rev_size: FloatParam::new("FX Reverb Size", 0.65_f32, FloatRange::Linear { min: 0.1_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(368))
+                .with_string_to_value(s2v(368)),
+            fx_rev_decay: FloatParam::new("FX Reverb Decay", 2.5_f32, FloatRange::Skewed { min: 0.2_f32, max: 15.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(369))
+                .with_string_to_value(s2v(369)),
+            fx_rev_damp: FloatParam::new("FX Reverb Damp", 6500.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(370))
+                .with_string_to_value(s2v(370)),
+            fx_rev_pre: FloatParam::new("FX Reverb Pre-Delay", 0.015_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.1_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(371))
+                .with_string_to_value(s2v(371)),
+            fx_rev_mix: FloatParam::new("FX Reverb Mix", 0.3_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(372))
+                .with_string_to_value(s2v(372)),
+            fx_conv_on: BoolParam::new("FX Convolve On", false),
+            fx_conv_ir: IntParam::new("FX Convolve IR", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(374))
+                .with_string_to_value(s2v_int(374)),
+            fx_conv_tone: FloatParam::new("FX Convolve Tone", 14000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(375))
+                .with_string_to_value(s2v(375)),
+            fx_conv_mix: FloatParam::new("FX Convolve Mix", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(376))
+                .with_string_to_value(s2v(376)),
+            fx_fsh_on: BoolParam::new("FX Freq Shift On", false),
+            fx_fsh_hz: FloatParam::new("FX Freq Shift Hz", 0.0_f32, FloatRange::Linear { min: -1000.0_f32, max: 1000.0_f32 })
+                .with_value_to_string(v2s(378))
+                .with_string_to_value(s2v(378)),
+            fx_fsh_fine: FloatParam::new("FX Freq Shift Fine", 0.0_f32, FloatRange::Linear { min: -10.0_f32, max: 10.0_f32 })
+                .with_value_to_string(v2s(379))
+                .with_string_to_value(s2v(379)),
+            fx_fsh_fb: FloatParam::new("FX Freq Shift Feedback", 0.0_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
+                .with_value_to_string(v2s(380))
+                .with_string_to_value(s2v(380)),
+            fx_fsh_mix: FloatParam::new("FX Freq Shift Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(381))
+                .with_string_to_value(s2v(381)),
+            fx_util_on: BoolParam::new("FX Utility On", false),
+            fx_util_gain: FloatParam::new("FX Utility Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(383))
+                .with_string_to_value(s2v(383)),
+            fx_util_width: FloatParam::new("FX Utility Width", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(384))
+                .with_string_to_value(s2v(384)),
+            fx_util_mono: FloatParam::new("FX Utility Mono Bass", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 400.0_f32 })
+                .with_value_to_string(v2s(385))
+                .with_string_to_value(s2v(385)),
+            fx_util_mix: FloatParam::new("FX Utility Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(386))
+                .with_string_to_value(s2v(386)),
+            fx_split_on: BoolParam::new("FX Splitter On", false),
+            fx_split_mode: IntParam::new("FX Splitter Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(388))
+                .with_string_to_value(s2v_int(388)),
+            fx_split_freq: FloatParam::new("FX Splitter Freq", 500.0_f32, FloatRange::Skewed { min: 60.0_f32, max: 8000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(389))
+                .with_string_to_value(s2v(389)),
+            fx_split_a: FloatParam::new("FX Splitter Lane A", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(390))
+                .with_string_to_value(s2v(390)),
+            fx_split_b: FloatParam::new("FX Splitter Lane B", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(391))
+                .with_string_to_value(s2v(391)),
+            fx_split_mix: FloatParam::new("FX Splitter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(392))
+                .with_string_to_value(s2v(392)),
         }
     }
 }
@@ -2231,5 +2643,78 @@ impl SchachtelParams {
         out[317] = self.lfo4_delay.value();
         out[318] = self.lfo4_rise.value();
         out[319] = self.lfo4_smooth.value();
+        out[320] = if self.fx_dist_on.value() { 1.0 } else { 0.0 };
+        out[321] = self.fx_dist_mode.value() as f32;
+        out[322] = self.fx_dist_drive.value();
+        out[323] = self.fx_dist_tone.value();
+        out[324] = self.fx_dist_mix.value();
+        out[325] = if self.fx_mb_on.value() { 1.0 } else { 0.0 };
+        out[326] = self.fx_mb_amt.value();
+        out[327] = self.fx_mb_time.value();
+        out[328] = self.fx_mb_low.value();
+        out[329] = self.fx_mb_mid.value();
+        out[330] = self.fx_mb_high.value();
+        out[331] = self.fx_mb_mix.value();
+        out[332] = if self.fx_eq_on.value() { 1.0 } else { 0.0 };
+        out[333] = self.fx_eq_lo_freq.value();
+        out[334] = self.fx_eq_lo_gain.value();
+        out[335] = self.fx_eq_m1_freq.value();
+        out[336] = self.fx_eq_m1_gain.value();
+        out[337] = self.fx_eq_m2_freq.value();
+        out[338] = self.fx_eq_m2_gain.value();
+        out[339] = self.fx_eq_hi_freq.value();
+        out[340] = self.fx_eq_hi_gain.value();
+        out[341] = self.fx_eq_mix.value();
+        out[342] = if self.fx_chr_on.value() { 1.0 } else { 0.0 };
+        out[343] = self.fx_chr_rate.value();
+        out[344] = self.fx_chr_depth.value();
+        out[345] = self.fx_chr_delay.value();
+        out[346] = self.fx_chr_fb.value();
+        out[347] = self.fx_chr_mix.value();
+        out[348] = if self.fx_flg_on.value() { 1.0 } else { 0.0 };
+        out[349] = self.fx_flg_rate.value();
+        out[350] = self.fx_flg_depth.value();
+        out[351] = self.fx_flg_fb.value();
+        out[352] = self.fx_flg_mix.value();
+        out[353] = if self.fx_phs_on.value() { 1.0 } else { 0.0 };
+        out[354] = self.fx_phs_rate.value();
+        out[355] = self.fx_phs_depth.value();
+        out[356] = self.fx_phs_freq.value();
+        out[357] = self.fx_phs_fb.value();
+        out[358] = self.fx_phs_mix.value();
+        out[359] = if self.fx_dly_on.value() { 1.0 } else { 0.0 };
+        out[360] = self.fx_dly_mode.value() as f32;
+        out[361] = if self.fx_dly_sync.value() { 1.0 } else { 0.0 };
+        out[362] = self.fx_dly_time.value();
+        out[363] = self.fx_dly_div.value() as f32;
+        out[364] = self.fx_dly_fb.value();
+        out[365] = self.fx_dly_damp.value();
+        out[366] = self.fx_dly_mix.value();
+        out[367] = if self.fx_rev_on.value() { 1.0 } else { 0.0 };
+        out[368] = self.fx_rev_size.value();
+        out[369] = self.fx_rev_decay.value();
+        out[370] = self.fx_rev_damp.value();
+        out[371] = self.fx_rev_pre.value();
+        out[372] = self.fx_rev_mix.value();
+        out[373] = if self.fx_conv_on.value() { 1.0 } else { 0.0 };
+        out[374] = self.fx_conv_ir.value() as f32;
+        out[375] = self.fx_conv_tone.value();
+        out[376] = self.fx_conv_mix.value();
+        out[377] = if self.fx_fsh_on.value() { 1.0 } else { 0.0 };
+        out[378] = self.fx_fsh_hz.value();
+        out[379] = self.fx_fsh_fine.value();
+        out[380] = self.fx_fsh_fb.value();
+        out[381] = self.fx_fsh_mix.value();
+        out[382] = if self.fx_util_on.value() { 1.0 } else { 0.0 };
+        out[383] = self.fx_util_gain.value();
+        out[384] = self.fx_util_width.value();
+        out[385] = self.fx_util_mono.value();
+        out[386] = self.fx_util_mix.value();
+        out[387] = if self.fx_split_on.value() { 1.0 } else { 0.0 };
+        out[388] = self.fx_split_mode.value() as f32;
+        out[389] = self.fx_split_freq.value();
+        out[390] = self.fx_split_a.value();
+        out[391] = self.fx_split_b.value();
+        out[392] = self.fx_split_mix.value();
     }
 }

@@ -287,3 +287,41 @@ fn voicing_warp_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible M5c output in no_alloc test, peak={peak}");
 }
+
+#[test]
+fn fx_rack_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Pos, 0.5);
+    s.set_param(Pid::FxDistOn, 1.0);
+    s.set_param(Pid::FxMbOn, 1.0);
+    s.set_param(Pid::FxEqOn, 1.0);
+    s.set_param(Pid::FxChrOn, 1.0);
+    s.set_param(Pid::FxDlyOn, 1.0);
+    s.set_param(Pid::FxRevOn, 1.0);
+    s.set_param(Pid::FxConvOn, 1.0);
+    s.set_param(Pid::FxUtilOn, 1.0);
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut rev_order = schachtel_core::DEFAULT_FX_ORDER;
+    rev_order.reverse();
+
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..40u32 {
+            if block == 15 {
+                s.set_fx_order(rev_order);
+            } else if block == 30 {
+                s.set_fx_order(schachtel_core::DEFAULT_FX_ORDER);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible M5d FX rack output in no_alloc test, peak={peak}");
+}

@@ -10,7 +10,7 @@
       <button aria-pressed="true" data-slot="A">A</button><button aria-pressed="false" data-slot="B">B</button>
     </div>
     <div class="sg-seg is-flat tabs" id="tabs" data-seg role="tablist" aria-label="Editor pages">
-      <button aria-pressed="true" data-page="osc">Osc</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="global">Global</button>
+      <button aria-pressed="true" data-page="osc">Osc</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="fx">FX</button><button aria-pressed="false" data-page="global">Global</button>
     </div>
     <span class="grow"></span>
     <span class="meter" id="m-voices" title="Sounding voices of 16">VOICES <b>0</b> / 16</span>
@@ -830,6 +830,132 @@
           <div class="cell" style="--sg-accent: var(--osc-3)"><button class="tog" data-param="osc3_sync" data-on-text="Sync" data-off-text="Sync">Sync</button></div>
         </div>
       </section>
+    </section>
+
+    <!-- FX RACK PAGE (M5d) -->
+    <section class="page page-sub" data-page="fx" hidden>
+      <div class="row-global">
+        <section class="panel" data-on="fx_dist_on" aria-label="Distortion">
+          <h3>Distortion<span class="grow"></span><button class="tog" data-param="fx_dist_on">On</button></h3>
+          <div class="inline">
+            <select class="st-win-sel" data-select data-param="fx_dist_mode" aria-label="Distortion mode"></select>
+            <div data-knob tabindex="0" data-param="fx_dist_drive" data-label="Drive"></div>
+            <div data-knob tabindex="0" data-param="fx_dist_tone" data-label="Tone"></div>
+            <div data-knob tabindex="0" data-param="fx_dist_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel wide" data-on="fx_mb_on" aria-label="Multiband Compressor">
+          <h3>Multiband Comp<span class="grow"></span><button class="tog" data-param="fx_mb_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_mb_amt" data-label="Amount"></div>
+            <div data-knob tabindex="0" data-param="fx_mb_time" data-label="Time"></div>
+            <div data-knob tabindex="0" data-param="fx_mb_low" data-label="Low"></div>
+            <div data-knob tabindex="0" data-param="fx_mb_mid" data-label="Mid"></div>
+            <div data-knob tabindex="0" data-param="fx_mb_high" data-label="High"></div>
+            <div data-knob tabindex="0" data-param="fx_mb_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel wide" data-on="fx_eq_on" aria-label="4-Band EQ">
+          <h3>4-Band EQ<span class="grow"></span><button class="tog" data-param="fx_eq_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_eq_lo_freq" data-label="Lo Frq"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_lo_gain" data-label="Lo Gn"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_m1_freq" data-label="M1 Frq"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_m1_gain" data-label="M1 Gn"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_m2_freq" data-label="M2 Frq"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_m2_gain" data-label="M2 Gn"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_hi_freq" data-label="Hi Frq"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_hi_gain" data-label="Hi Gn"></div>
+            <div data-knob tabindex="0" data-param="fx_eq_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_chr_on" aria-label="Chorus">
+          <h3>Chorus<span class="grow"></span><button class="tog" data-param="fx_chr_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_chr_rate" data-label="Rate"></div>
+            <div data-knob tabindex="0" data-param="fx_chr_depth" data-label="Depth"></div>
+            <div data-knob tabindex="0" data-param="fx_chr_delay" data-label="Delay"></div>
+            <div data-knob tabindex="0" data-param="fx_chr_fb" data-label="Feedbk"></div>
+            <div data-knob tabindex="0" data-param="fx_chr_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_flg_on" aria-label="Flanger">
+          <h3>Flanger<span class="grow"></span><button class="tog" data-param="fx_flg_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_flg_rate" data-label="Rate"></div>
+            <div data-knob tabindex="0" data-param="fx_flg_depth" data-label="Depth"></div>
+            <div data-knob tabindex="0" data-param="fx_flg_fb" data-label="Feedbk"></div>
+            <div data-knob tabindex="0" data-param="fx_flg_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_phs_on" aria-label="Phaser">
+          <h3>Phaser<span class="grow"></span><button class="tog" data-param="fx_phs_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_phs_rate" data-label="Rate"></div>
+            <div data-knob tabindex="0" data-param="fx_phs_depth" data-label="Depth"></div>
+            <div data-knob tabindex="0" data-param="fx_phs_freq" data-label="Freq"></div>
+            <div data-knob tabindex="0" data-param="fx_phs_fb" data-label="Feedbk"></div>
+            <div data-knob tabindex="0" data-param="fx_phs_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel wide" data-on="fx_dly_on" aria-label="Delay">
+          <h3>Delay<span class="grow"></span><button class="tog" data-param="fx_dly_sync">Sync</button><button class="tog" data-param="fx_dly_on">On</button></h3>
+          <div class="inline">
+            <select class="st-win-sel" data-select data-param="fx_dly_mode" aria-label="Delay mode"></select>
+            <select class="st-win-sel" data-select data-param="fx_dly_div" aria-label="Delay sync division"></select>
+            <div data-knob tabindex="0" data-param="fx_dly_time" data-label="Time"></div>
+            <div data-knob tabindex="0" data-param="fx_dly_fb" data-label="Feedbk"></div>
+            <div data-knob tabindex="0" data-param="fx_dly_damp" data-label="Damp"></div>
+            <div data-knob tabindex="0" data-param="fx_dly_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_rev_on" aria-label="Reverb">
+          <h3>Reverb<span class="grow"></span><button class="tog" data-param="fx_rev_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_rev_size" data-label="Size"></div>
+            <div data-knob tabindex="0" data-param="fx_rev_decay" data-label="Decay"></div>
+            <div data-knob tabindex="0" data-param="fx_rev_damp" data-label="Damp"></div>
+            <div data-knob tabindex="0" data-param="fx_rev_pre" data-label="PreDly"></div>
+            <div data-knob tabindex="0" data-param="fx_rev_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_conv_on" aria-label="Convolve">
+          <h3>Convolve<span class="grow"></span><button class="tog" data-param="fx_conv_on">On</button></h3>
+          <div class="inline">
+            <select class="st-win-sel" data-select data-param="fx_conv_ir" aria-label="Convolve IR"></select>
+            <div data-knob tabindex="0" data-param="fx_conv_tone" data-label="Tone"></div>
+            <div data-knob tabindex="0" data-param="fx_conv_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_fsh_on" aria-label="Frequency Shifter">
+          <h3>Freq Shifter<span class="grow"></span><button class="tog" data-param="fx_fsh_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_fsh_hz" data-label="Shift"></div>
+            <div data-knob tabindex="0" data-param="fx_fsh_fine" data-label="Fine"></div>
+            <div data-knob tabindex="0" data-param="fx_fsh_fb" data-label="Feedbk"></div>
+            <div data-knob tabindex="0" data-param="fx_fsh_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_util_on" aria-label="Utility">
+          <h3>Utility<span class="grow"></span><button class="tog" data-param="fx_util_on">On</button></h3>
+          <div class="inline">
+            <div data-knob tabindex="0" data-param="fx_util_gain" data-label="Gain"></div>
+            <div data-knob tabindex="0" data-param="fx_util_width" data-label="Width"></div>
+            <div data-knob tabindex="0" data-param="fx_util_mono" data-label="MonoB"></div>
+            <div data-knob tabindex="0" data-param="fx_util_mix" data-label="Mix"></div>
+          </div>
+        </section>
+        <section class="panel" data-on="fx_split_on" aria-label="Splitter">
+          <h3>Splitter<span class="grow"></span><button class="tog" data-param="fx_split_on">On</button></h3>
+          <div class="inline">
+            <div class="sg-seg is-flat" data-seg data-param="fx_split_mode" aria-label="Splitter mode"></div>
+            <div data-knob tabindex="0" data-param="fx_split_freq" data-label="Freq"></div>
+            <div data-knob tabindex="0" data-param="fx_split_a" data-label="Lane A"></div>
+            <div data-knob tabindex="0" data-param="fx_split_b" data-label="Lane B"></div>
+            <div data-knob tabindex="0" data-param="fx_split_mix" data-label="Mix"></div>
+          </div>
+        </section>
+      </div>
     </section>
 
     <!-- GLOBAL PAGE -->

@@ -435,11 +435,56 @@ pub enum ModTarget {
     Osc3Warp1Amt = 105,
     /// Osc 3 phase-warp slot 2 amount (`±1.0`).
     Osc3Warp2Amt = 106,
+    // M5d: FX Rack modulation targets
+    /// FX Distortion drive (`±18` dB).
+    FxDistDrive = 107,
+    /// FX Distortion mix (`±1.0`).
+    FxDistMix = 108,
+    /// FX Multiband compression amount (`±1.0`).
+    FxMbAmt = 109,
+    /// FX Multiband mix (`±1.0`).
+    FxMbMix = 110,
+    /// FX EQ low shelf gain (`±18` dB).
+    FxEqLoGain = 111,
+    /// FX EQ high shelf gain (`±18` dB).
+    FxEqHiGain = 112,
+    /// FX Chorus LFO rate (`±4` Hz).
+    FxChrRate = 113,
+    /// FX Chorus mix (`±1.0`).
+    FxChrMix = 114,
+    /// FX Flanger LFO rate (`±4` Hz).
+    FxFlgRate = 115,
+    /// FX Flanger mix (`±1.0`).
+    FxFlgMix = 116,
+    /// FX Phaser LFO rate (`±4` Hz).
+    FxPhsRate = 117,
+    /// FX Phaser mix (`±1.0`).
+    FxPhsMix = 118,
+    /// FX Delay feedback (`±0.5`).
+    FxDlyFb = 119,
+    /// FX Delay mix (`±1.0`).
+    FxDlyMix = 120,
+    /// FX Reverb decay (`±5` s).
+    FxRevDecay = 121,
+    /// FX Reverb mix (`±1.0`).
+    FxRevMix = 122,
+    /// FX Convolve mix (`±1.0`).
+    FxConvMix = 123,
+    /// FX Frequency Shifter coarse shift (`±500` Hz).
+    FxFshHz = 124,
+    /// FX Frequency Shifter mix (`±1.0`).
+    FxFshMix = 125,
+    /// FX Utility gain (`±12` dB).
+    FxUtilGain = 126,
+    /// FX Utility stereo width (`±1.0`).
+    FxUtilWidth = 127,
+    /// FX Splitter crossover frequency (`±3` octaves).
+    FxSplitFreq = 128,
 }
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 107;
+    pub const COUNT: usize = 129;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -550,6 +595,28 @@ impl ModTarget {
         Self::Lfo2Rate,
         Self::Lfo3Rate,
         Self::Lfo4Rate,
+        Self::FxDistDrive,
+        Self::FxDistMix,
+        Self::FxMbAmt,
+        Self::FxMbMix,
+        Self::FxEqLoGain,
+        Self::FxEqHiGain,
+        Self::FxChrRate,
+        Self::FxChrMix,
+        Self::FxFlgRate,
+        Self::FxFlgMix,
+        Self::FxPhsRate,
+        Self::FxPhsMix,
+        Self::FxDlyFb,
+        Self::FxDlyMix,
+        Self::FxRevDecay,
+        Self::FxRevMix,
+        Self::FxConvMix,
+        Self::FxFshHz,
+        Self::FxFshMix,
+        Self::FxUtilGain,
+        Self::FxUtilWidth,
+        Self::FxSplitFreq,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -662,6 +729,28 @@ impl ModTarget {
             Self::Lfo2Rate => "LFO 2 RATE",
             Self::Lfo3Rate => "LFO 3 RATE",
             Self::Lfo4Rate => "LFO 4 RATE",
+            Self::FxDistDrive => "FX DIST DRV",
+            Self::FxDistMix => "FX DIST MIX",
+            Self::FxMbAmt => "FX MB AMT",
+            Self::FxMbMix => "FX MB MIX",
+            Self::FxEqLoGain => "FX EQ LO",
+            Self::FxEqHiGain => "FX EQ HI",
+            Self::FxChrRate => "FX CHR RATE",
+            Self::FxChrMix => "FX CHR MIX",
+            Self::FxFlgRate => "FX FLG RATE",
+            Self::FxFlgMix => "FX FLG MIX",
+            Self::FxPhsRate => "FX PHS RATE",
+            Self::FxPhsMix => "FX PHS MIX",
+            Self::FxDlyFb => "FX DLY FB",
+            Self::FxDlyMix => "FX DLY MIX",
+            Self::FxRevDecay => "FX REV DEC",
+            Self::FxRevMix => "FX REV MIX",
+            Self::FxConvMix => "FX CNV MIX",
+            Self::FxFshHz => "FX FSH HZ",
+            Self::FxFshMix => "FX FSH MIX",
+            Self::FxUtilGain => "FX UTL GAIN",
+            Self::FxUtilWidth => "FX UTL WID",
+            Self::FxSplitFreq => "FX SPL FRQ",
         }
     }
 

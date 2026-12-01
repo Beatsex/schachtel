@@ -3,6 +3,7 @@
 
 pub mod env;
 pub mod filter;
+pub mod fx;
 pub mod interp;
 pub mod lfo;
 pub mod math;
