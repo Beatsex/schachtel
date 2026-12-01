@@ -1,18 +1,47 @@
 name: CI
 
-# Minutes are a budget (macOS counts 10x, Windows 2x): Linux checks every push; the Windows and
-# macOS builds (bundles, pluginval, auval, downloadable artifacts) run only for v* tags or when
-# started by hand (Actions → CI → Run workflow). Push events cover PR heads too, so there is no
-# separate pull_request trigger that would run everything twice.
+# Free-plan minutes budget (private repo: 2,000 Linux min/month; Windows = 2x, macOS = 10x):
+# - Push CI runs only on `main` and `v*` tags (never on feature branches; docs/markdown ignored).
+# - Non-draft PRs run fast Linux checks only (fmt, clippy, tests).
+# - Full Linux release bundling + clap-validator + VST3 + pluginval runs on `main`, `v*` tags, or
+#   manual `workflow_dispatch`.
+# - Windows (2x), macOS (10x), and Linux benchmarks (~8 min) run only on `v*` tags or when opted in
+#   via `workflow_dispatch`, and only after `linux` passes.
 on:
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+      - '.gitattributes'
+      - 'rustfmt.toml'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+      - '.gitattributes'
+      - 'rustfmt.toml'
   workflow_dispatch:
+    inputs:
+      windows:
+        description: 'Build Windows CLAP/VST3/standalone (2x minutes)'
+        type: boolean
+        default: true
+      macos:
+        description: 'Build macOS CLAP/VST3/AU (10x minutes)'
+        type: boolean
+        default: false
+      benchmarks:
+        description: 'Run Linux budget benchmarks (~8 min)'
+        type: boolean
+        default: false
 
-# A newer push to the same branch/tag cancels the run still going for the older one.
+# A newer push to the same branch/PR/tag cancels the run still going for the older one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,8 +51,9 @@ env:
 
 jobs:
   linux:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +68,8 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - name: Format
         run: cargo fmt --all --check
@@ -49,21 +81,27 @@ jobs:
         run: cargo test --workspace
 
       - name: Bundle CLAP
+        if: github.event_name != 'pull_request'
         run: cargo xtask bundle schachtel-plugin --release
 
       - name: Build standalone
+        if: github.event_name != 'pull_request'
         run: cargo build -p schachtel-plugin --release --bin schachtel-standalone
 
       - name: Install clap-validator
+        if: github.event_name != 'pull_request'
         run: cargo install --locked --git https://github.com/free-audio/clap-validator --rev "$CLAP_VALIDATOR_REV" clap-validator
 
       - name: clap-validator
+        if: github.event_name != 'pull_request'
         run: clap-validator validate target/bundled/schachtel.clap
 
       - name: VST3 via clap-wrapper
+        if: github.event_name != 'pull_request'
         run: scripts/wrap_clap.sh --install
 
       - name: pluginval (VST3, strictness 5)
+        if: github.event_name != 'pull_request'
         run: |
           sudo apt-get install -y xvfb
           # --fail: an error page must not be saved as the zip; retries ride out GitHub download hiccups.
@@ -71,17 +109,21 @@ jobs:
           unzip -o pluginval.zip
           xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate ~/.vst3/schachtel.vst3
 
-      - name: Benchmarks (smoke run, numbers are not comparable on shared runners)
+      - name: Benchmarks (opt-in only; numbers are not comparable on shared runners)
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmarks
         run: cargo bench -p schachtel-core --bench budgets -- --warm-up-time 1 --measurement-time 2
 
   windows:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: linux
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.windows)
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - name: Tests
         run: cargo test --workspace
@@ -128,13 +170,16 @@ jobs:
             target/release/schachtel-standalone.exe
 
   macos:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: linux
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.macos)
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
       - name: Tests
         run: cargo test --workspace

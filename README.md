@@ -42,8 +42,9 @@ scripts/wrap_clap.sh --install
 ```
 
 Ready-built Windows/macOS files come from the Windows/macOS CI jobs, which run for `v*` tags or when
-started by hand: GitHub → Actions → CI → Run workflow (pick the branch), then the run's Artifacts
-(kept 7 days). Every push only runs the Linux checks.
+started by hand: GitHub → Actions → CI → Run workflow (pick the branch and toggle Windows / macOS /
+Benchmarks), then download the run's Artifacts (kept 7 days). Push CI only runs on `main` (and fast
+checks on non-draft PRs); docs-only changes and feature-branch pushes use zero CI minutes.
 
 **Ableton Live:** Settings → Plug-Ins → "Use VST3 Plug-In System Folders" on → Rescan. Then Browser →
 Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track.
