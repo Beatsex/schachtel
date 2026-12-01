@@ -1,0 +1,41 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "PaulStretch Cathedral",
+    "author": "schachtel factory",
+    "comment": "Extreme 40x PaulStretch drone with Harmonics, +1/-1 Octave shimmer, Spread, and gentle slow LFO filter drift."
+  },
+  "params": {
+    "gain": 0.25,
+    "osc1_type": 4.0,
+    "osc1_level": 0.72,
+    "osc1_st_src": 1.0,
+    "osc1_st_win": 2.0,
+    "osc1_st_stretch": 40.0,
+    "osc1_st_pos": 0.35,
+    "osc1_st_harm": 0.45,
+    "osc1_st_oct_sub": 0.35,
+    "osc1_st_oct_hi": 0.55,
+    "osc1_st_spread": 0.35,
+    "osc1_st_tonal": 0.25,
+    "osc1_st_lo_cut": 80.0,
+    "osc1_st_hi_cut": 9500.0,
+    "osc1_st_comp": 0.3,
+    "flt1_on": 1.0,
+    "flt1_type": 1.0,
+    "flt1_cutoff": 3800.0,
+    "flt1_res": 0.18,
+    "lfo1_shape": 0.0,
+    "lfo1_rate": 0.18,
+    "amp_attack": 0.35,
+    "amp_decay": 0.8,
+    "amp_sustain": 0.85,
+    "amp_release": 1.2
+  },
+  "blobs": {
+    "mod_routes": [
+      { "src": "lfo1", "dst": "flt1_cutoff", "amount": 0.22, "aux": "none", "curve": "linear", "bipolar": true, "muted": false }
+    ]
+  }
+}

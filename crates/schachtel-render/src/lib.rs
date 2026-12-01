@@ -62,6 +62,7 @@ pub fn note_events(notes: &[Note], sample_rate: f32) -> Vec<(usize, [u8; 3])> {
 /// Load the patch's tables and samples (blocking) and parameters into a synth prepared for `opts`.
 pub fn prepare_synth(patch: &Patch, opts: &RenderOptions) -> Result<Synth, String> {
     let mut synth = Synth::new();
+    synth.set_offline(true);
     let loader = synth.table_loader();
     for (slot, src) in patch.blobs.wavetables.iter().enumerate() {
         if *src != TableRef::default() {

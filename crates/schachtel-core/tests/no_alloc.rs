@@ -154,3 +154,39 @@ fn process_path_does_not_allocate() {
     assert_eq!(s.table(2).name(), "t");
     assert_eq!(s.sample_map(1).zone(0).sample.len(), 2048);
 }
+
+#[test]
+fn stretch_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.set_param(Pid::Osc1Type, 4.0); // Stretch (spawns worker off audio thread)
+    s.set_param(Pid::Osc1StWin, 1.0); // 8192
+    s.set_param(Pid::Osc1StStretch, 20.0);
+    s.set_param(Pid::Osc1StSpread, 0.3);
+    s.set_param(Pid::Osc1StHarm, 0.4);
+    s.prepare(48_000.0, 256);
+
+    let mut l = vec![0.0f32; 256];
+    let mut r = vec![0.0f32; 256];
+    s.queue_midi(0, [0x90, 60, 100]);
+    s.queue_midi(0, [0x90, 64, 100]);
+    s.queue_midi(0, [0x90, 67, 100]);
+    // Dispatch note_on to the worker thread, then wait briefly for the first hop.
+    s.process(&mut l, &mut r);
+    std::thread::sleep(std::time::Duration::from_millis(60));
+
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..80u32 {
+            if block == 40 {
+                s.set_param(Pid::Osc1StFreeze, 1.0);
+                s.set_param(Pid::Osc1StTonal, 0.5);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible Stretch output in no_alloc test, peak={peak}");
+}

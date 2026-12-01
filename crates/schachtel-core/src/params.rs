@@ -36,6 +36,8 @@ pub enum Unit {
     DbOct,
     /// Decibels stored directly in dB (e.g. filter drive 0..24 dB).
     Db,
+    /// Stretch multiplier (e.g. 8.0x, 100x).
+    Stretch,
 }
 
 /// Value type and range.
@@ -230,6 +232,13 @@ impl ParamSpec {
                     s
                 }
             }
+            Unit::Stretch => {
+                if v < 10.0 {
+                    format!("{v:.1}x")
+                } else {
+                    format!("{v:.0}x")
+                }
+            }
             Unit::None => match self.kind {
                 ParamKind::Int { .. } => format!("{}", v.round() as i32),
                 _ => format!("{v:.2}"),
@@ -299,6 +308,7 @@ impl ParamSpec {
             Unit::ShiftHz => num(&lower.replace("hz", ""))?,
             Unit::DbOct => num(&lower.replace("db/oct", "").replace("db/o", "").replace("db", ""))?,
             Unit::Db => num(&lower.replace("db", ""))?,
+            Unit::Stretch => num(&lower.replace(['x', '×'], ""))?,
             _ => num(&lower.replace("ct", "").replace("st", "").replace("oct", ""))?,
         };
         Some(self.sanitize(v))
@@ -408,7 +418,8 @@ pub const CURVE_OPTIONS: &[&str] = &["Linear", "Exp", "S-Curve"];
 /// Options of `osc*_fm_mode`.
 pub const FM_MODE_OPTIONS: &[&str] = &["PM", "FM", "AM"];
 /// Options of `osc*_type` (append only: the index is stored in presets and automation).
-pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler", "Granular", "Spectral"];
+pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler", "Granular", "Spectral", "Stretch"];
+pub const STRETCH_WINDOW_OPTIONS: &[&str] = &["4096", "8192", "16384", "32768", "65536", "131072", "262144"];
 /// Options of `osc*_loop`.
 pub const LOOP_OPTIONS: &[&str] = &["Off", "Forward", "Ping-Pong"];
 /// Options of `osc*_gr_src`.
@@ -743,6 +754,90 @@ registry! {
         "Spectral: 24 dB/oct spectral lowpass cutoff."),
     Osc3SpPhase => float("osc3_sp_phase", "Osc 3 Spectral Phase", "O3 SPhs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
         "Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo)."),
+
+    // Osc 1 PaulStretch settings (M4c).
+    Osc1StSrc => choice("osc1_st_src", "Osc 1 Stretch Source", "O1 PSrc", GR_SOURCE_OPTIONS, 1,
+        "Stretch: audio source for Osc 1 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc1StWin => choice("osc1_st_win", "Osc 1 Stretch Window", "O1 PWin", STRETCH_WINDOW_OPTIONS, 4,
+        "Stretch: FFT window length (4096..262144 samples, latched per note)."),
+    Osc1StFreeze => boolean("osc1_st_freeze", "Osc 1 Stretch Freeze", "O1 PFrz", false,
+        "Stretch: freeze read position while fresh random phases keep the texture evolving."),
+    Osc1StStretch => float("osc1_st_stretch", "Osc 1 Stretch Factor", "O1 PStr", Unit::Stretch, (1.0, 10_000.0, 8.0, 0.2), 0.0,
+        "Stretch: time-stretch ratio (1x..10000x)."),
+    Osc1StPos => float("osc1_st_pos", "Osc 1 Stretch Pos", "O1 PPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Stretch: start / scan position in Osc 1's sample or wavetable."),
+    Osc1StHarm => float("osc1_st_harm", "Osc 1 Stretch Harmonics", "O1 PHrm", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: harmonic series emphasis around the played note fundamental."),
+    Osc1StOctSub => float("osc1_st_oct_sub", "Osc 1 Stretch Oct -1", "O1 PO-1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: sub-octave (-1 oct) spectral layer mix."),
+    Osc1StOctHi => float("osc1_st_oct_hi", "Osc 1 Stretch Oct +1", "O1 PO+1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: upper-octave (+1 oct) spectral layer mix."),
+    Osc1StSpread => float("osc1_st_spread", "Osc 1 Stretch Spread", "O1 PSpr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: bin-domain magnitude smoothing (smears peaks into lush clouds)."),
+    Osc1StTonal => float("osc1_st_tonal", "Osc 1 Stretch Tonal", "O1 PTon", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: Noise (-100 %) <-> Tonal peaks (+100 %) separation."),
+    Osc1StLoCut => float("osc1_st_lo_cut", "Osc 1 Stretch Lo Cut", "O1 PLoC", Unit::FreqHz, (20.0, 20_000.0, 20.0, 0.25), 0.0,
+        "Stretch: 24 dB/oct spectral highpass cutoff."),
+    Osc1StHiCut => float("osc1_st_hi_cut", "Osc 1 Stretch Hi Cut", "O1 PHiC", Unit::FreqHz, (20.0, 20_000.0, 20_000.0, 0.25), 0.0,
+        "Stretch: 24 dB/oct spectral lowpass cutoff."),
+    Osc1StComp => float("osc1_st_comp", "Osc 1 Stretch Comp", "O1 PCmp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: spectral magnitude compressor bringing up delicate upper harmonics."),
+
+    // Osc 2 PaulStretch settings.
+    Osc2StSrc => choice("osc2_st_src", "Osc 2 Stretch Source", "O2 PSrc", GR_SOURCE_OPTIONS, 1,
+        "Stretch: audio source for Osc 2 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc2StWin => choice("osc2_st_win", "Osc 2 Stretch Window", "O2 PWin", STRETCH_WINDOW_OPTIONS, 4,
+        "Stretch: FFT window length (4096..262144 samples, latched per note)."),
+    Osc2StFreeze => boolean("osc2_st_freeze", "Osc 2 Stretch Freeze", "O2 PFrz", false,
+        "Stretch: freeze read position while fresh random phases keep the texture evolving."),
+    Osc2StStretch => float("osc2_st_stretch", "Osc 2 Stretch Factor", "O2 PStr", Unit::Stretch, (1.0, 10_000.0, 8.0, 0.2), 0.0,
+        "Stretch: time-stretch ratio (1x..10000x)."),
+    Osc2StPos => float("osc2_st_pos", "Osc 2 Stretch Pos", "O2 PPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Stretch: start / scan position in Osc 2's sample or wavetable."),
+    Osc2StHarm => float("osc2_st_harm", "Osc 2 Stretch Harmonics", "O2 PHrm", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: harmonic series emphasis around the played note fundamental."),
+    Osc2StOctSub => float("osc2_st_oct_sub", "Osc 2 Stretch Oct -1", "O2 PO-1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: sub-octave (-1 oct) spectral layer mix."),
+    Osc2StOctHi => float("osc2_st_oct_hi", "Osc 2 Stretch Oct +1", "O2 PO+1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: upper-octave (+1 oct) spectral layer mix."),
+    Osc2StSpread => float("osc2_st_spread", "Osc 2 Stretch Spread", "O2 PSpr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: bin-domain magnitude smoothing (smears peaks into lush clouds)."),
+    Osc2StTonal => float("osc2_st_tonal", "Osc 2 Stretch Tonal", "O2 PTon", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: Noise (-100 %) <-> Tonal peaks (+100 %) separation."),
+    Osc2StLoCut => float("osc2_st_lo_cut", "Osc 2 Stretch Lo Cut", "O2 PLoC", Unit::FreqHz, (20.0, 20_000.0, 20.0, 0.25), 0.0,
+        "Stretch: 24 dB/oct spectral highpass cutoff."),
+    Osc2StHiCut => float("osc2_st_hi_cut", "Osc 2 Stretch Hi Cut", "O2 PHiC", Unit::FreqHz, (20.0, 20_000.0, 20_000.0, 0.25), 0.0,
+        "Stretch: 24 dB/oct spectral lowpass cutoff."),
+    Osc2StComp => float("osc2_st_comp", "Osc 2 Stretch Comp", "O2 PCmp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: spectral magnitude compressor bringing up delicate upper harmonics."),
+
+    // Osc 3 PaulStretch settings.
+    Osc3StSrc => choice("osc3_st_src", "Osc 3 Stretch Source", "O3 PSrc", GR_SOURCE_OPTIONS, 1,
+        "Stretch: audio source for Osc 3 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc3StWin => choice("osc3_st_win", "Osc 3 Stretch Window", "O3 PWin", STRETCH_WINDOW_OPTIONS, 4,
+        "Stretch: FFT window length (4096..262144 samples, latched per note)."),
+    Osc3StFreeze => boolean("osc3_st_freeze", "Osc 3 Stretch Freeze", "O3 PFrz", false,
+        "Stretch: freeze read position while fresh random phases keep the texture evolving."),
+    Osc3StStretch => float("osc3_st_stretch", "Osc 3 Stretch Factor", "O3 PStr", Unit::Stretch, (1.0, 10_000.0, 8.0, 0.2), 0.0,
+        "Stretch: time-stretch ratio (1x..10000x)."),
+    Osc3StPos => float("osc3_st_pos", "Osc 3 Stretch Pos", "O3 PPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Stretch: start / scan position in Osc 3's sample or wavetable."),
+    Osc3StHarm => float("osc3_st_harm", "Osc 3 Stretch Harmonics", "O3 PHrm", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: harmonic series emphasis around the played note fundamental."),
+    Osc3StOctSub => float("osc3_st_oct_sub", "Osc 3 Stretch Oct -1", "O3 PO-1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: sub-octave (-1 oct) spectral layer mix."),
+    Osc3StOctHi => float("osc3_st_oct_hi", "Osc 3 Stretch Oct +1", "O3 PO+1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: upper-octave (+1 oct) spectral layer mix."),
+    Osc3StSpread => float("osc3_st_spread", "Osc 3 Stretch Spread", "O3 PSpr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: bin-domain magnitude smoothing (smears peaks into lush clouds)."),
+    Osc3StTonal => float("osc3_st_tonal", "Osc 3 Stretch Tonal", "O3 PTon", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: Noise (-100 %) <-> Tonal peaks (+100 %) separation."),
+    Osc3StLoCut => float("osc3_st_lo_cut", "Osc 3 Stretch Lo Cut", "O3 PLoC", Unit::FreqHz, (20.0, 20_000.0, 20.0, 0.25), 0.0,
+        "Stretch: 24 dB/oct spectral highpass cutoff."),
+    Osc3StHiCut => float("osc3_st_hi_cut", "Osc 3 Stretch Hi Cut", "O3 PHiC", Unit::FreqHz, (20.0, 20_000.0, 20_000.0, 0.25), 0.0,
+        "Stretch: 24 dB/oct spectral lowpass cutoff."),
+    Osc3StComp => float("osc3_st_comp", "Osc 3 Stretch Comp", "O3 PCmp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Stretch: spectral magnitude compressor bringing up delicate upper harmonics."),
 
     // Filter 1 (M5b).
     Flt1On => boolean("flt1_on", "Filter 1 On", "F1 On", false, "Enable Filter 1."),
@@ -1094,6 +1189,19 @@ pub struct OscPids {
     pub sp_lo_cut: Pid,
     pub sp_hi_cut: Pid,
     pub sp_phase: Pid,
+    pub st_src: Pid,
+    pub st_win: Pid,
+    pub st_freeze: Pid,
+    pub st_stretch: Pid,
+    pub st_pos: Pid,
+    pub st_harm: Pid,
+    pub st_oct_sub: Pid,
+    pub st_oct_hi: Pid,
+    pub st_spread: Pid,
+    pub st_tonal: Pid,
+    pub st_lo_cut: Pid,
+    pub st_hi_cut: Pid,
+    pub st_comp: Pid,
     pub flt: Pid,
 }
 
@@ -1137,6 +1245,19 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc1SpLoCut,
         sp_hi_cut: Pid::Osc1SpHiCut,
         sp_phase: Pid::Osc1SpPhase,
+        st_src: Pid::Osc1StSrc,
+        st_win: Pid::Osc1StWin,
+        st_freeze: Pid::Osc1StFreeze,
+        st_stretch: Pid::Osc1StStretch,
+        st_pos: Pid::Osc1StPos,
+        st_harm: Pid::Osc1StHarm,
+        st_oct_sub: Pid::Osc1StOctSub,
+        st_oct_hi: Pid::Osc1StOctHi,
+        st_spread: Pid::Osc1StSpread,
+        st_tonal: Pid::Osc1StTonal,
+        st_lo_cut: Pid::Osc1StLoCut,
+        st_hi_cut: Pid::Osc1StHiCut,
+        st_comp: Pid::Osc1StComp,
         flt: Pid::Osc1Flt,
     },
     OscPids {
@@ -1177,6 +1298,19 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc2SpLoCut,
         sp_hi_cut: Pid::Osc2SpHiCut,
         sp_phase: Pid::Osc2SpPhase,
+        st_src: Pid::Osc2StSrc,
+        st_win: Pid::Osc2StWin,
+        st_freeze: Pid::Osc2StFreeze,
+        st_stretch: Pid::Osc2StStretch,
+        st_pos: Pid::Osc2StPos,
+        st_harm: Pid::Osc2StHarm,
+        st_oct_sub: Pid::Osc2StOctSub,
+        st_oct_hi: Pid::Osc2StOctHi,
+        st_spread: Pid::Osc2StSpread,
+        st_tonal: Pid::Osc2StTonal,
+        st_lo_cut: Pid::Osc2StLoCut,
+        st_hi_cut: Pid::Osc2StHiCut,
+        st_comp: Pid::Osc2StComp,
         flt: Pid::Osc2Flt,
     },
     OscPids {
@@ -1217,6 +1351,19 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc3SpLoCut,
         sp_hi_cut: Pid::Osc3SpHiCut,
         sp_phase: Pid::Osc3SpPhase,
+        st_src: Pid::Osc3StSrc,
+        st_win: Pid::Osc3StWin,
+        st_freeze: Pid::Osc3StFreeze,
+        st_stretch: Pid::Osc3StStretch,
+        st_pos: Pid::Osc3StPos,
+        st_harm: Pid::Osc3StHarm,
+        st_oct_sub: Pid::Osc3StOctSub,
+        st_oct_hi: Pid::Osc3StOctHi,
+        st_spread: Pid::Osc3StSpread,
+        st_tonal: Pid::Osc3StTonal,
+        st_lo_cut: Pid::Osc3StLoCut,
+        st_hi_cut: Pid::Osc3StHiCut,
+        st_comp: Pid::Osc3StComp,
         flt: Pid::Osc3Flt,
     },
 ];

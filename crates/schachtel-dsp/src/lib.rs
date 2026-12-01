@@ -9,6 +9,7 @@ pub mod math;
 pub mod noise;
 pub mod oversample;
 pub mod pan;
+pub mod paulstretch;
 pub mod rng;
 pub mod sample;
 pub mod smooth;
