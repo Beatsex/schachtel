@@ -58,7 +58,7 @@ const END_FADE: f64 = 64.0;
 const MAX_INC: f64 = 256.0;
 
 /// Loop/region geometry in frames, derived once per block from the settings.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Region {
     start: f64,
     end: f64,
@@ -112,6 +112,23 @@ pub struct SamplerVoice {
     deferred: bool,
     /// Samples of the swap fade-out this voice has rendered.
     faded: u32,
+    /// The loop region this voice plays (settings changes reach it at once, or after a duck).
+    region: Region,
+    /// Duck for a region change that moves the read position: samples left of the fade-out
+    /// (then the jump), and of the fade-in after it.
+    duck_out: u32,
+    duck_in: u32,
+}
+
+/// Length of each half of a region-change duck, in rendered samples (~1.3 ms at 48 kHz; half
+/// that on a 2× oversampled voice, like the swap fade).
+const DUCK: u32 = 64;
+/// How far into a new crossfade (fraction of its length) a voice may take it without a duck.
+const XF_ENTRY: f64 = 0.05;
+
+/// In the forward-loop crossfade zone of `r` at position `p`.
+fn in_xf(r: &Region, p: f64) -> bool {
+    r.mode == LoopMode::Forward && r.xf > 0.0 && p >= r.le - r.xf
 }
 
 /// Brings a playing voice back into the region after the loop points or mode changed under it,
@@ -232,7 +249,7 @@ impl SamplerEngine {
         let r = Region::new(&self.settings, next.len());
         for v in &mut self.voices {
             *v = if v.deferred {
-                SamplerVoice { pos: r.start, active: true, ..SamplerVoice::default() }
+                SamplerVoice { pos: r.start, active: true, region: r, ..SamplerVoice::default() }
             } else {
                 SamplerVoice::default()
             };
@@ -499,7 +516,7 @@ impl Engine for SamplerEngine {
             *v = if swapping {
                 SamplerVoice { deferred: true, ..SamplerVoice::default() }
             } else {
-                SamplerVoice { pos: r.start, active: true, ..SamplerVoice::default() }
+                SamplerVoice { pos: r.start, active: true, region: r, ..SamplerVoice::default() }
             };
         }
     }
@@ -528,8 +545,37 @@ impl Engine for SamplerEngine {
             }
             return;
         }
-        let r = Region::new(&self.settings, sample.len());
-        fit(v, &r);
+        // Loop settings changed: a voice takes the new region at once when that moves nothing it
+        // is reading. If its read position would jump it ducks out over DUCK samples on the old
+        // region, jumps, and fades back in. Inside either crossfade zone the change would alter
+        // the crossfade mid-way: the voice keeps its region until it leaves the zone (within one
+        // loop pass), so automating the crossfade or loop points never gates it.
+        let target = Region::new(&self.settings, sample.len());
+        if v.duck_out == 0 && v.region != target {
+            let mut probe = *v;
+            fit(&mut probe, &target);
+            let jumps = probe.pos != v.pos || probe.back != v.back;
+            // Entering the new crossfade part-way through would step its gains: fine only right
+            // at its start (an automated crossfade grows a little per block).
+            let deep_in_new = in_xf(&target, v.pos) && v.pos - (target.le - target.xf) > XF_ENTRY * target.xf;
+            if in_xf(&v.region, v.pos) && !jumps {
+                // Keep the old region until the voice leaves its crossfade (next loop pass).
+            } else if jumps || deep_in_new {
+                // Fade out from the current level (a fade-in may still be running).
+                v.duck_out = DUCK - v.duck_in.min(DUCK);
+                v.duck_in = 0;
+                if v.duck_out == 0 {
+                    // Still silent: jump right away.
+                    fit(v, &target);
+                    v.region = target;
+                    v.duck_in = DUCK;
+                }
+            } else {
+                v.region = target;
+            }
+        }
+        let r = v.region;
+        let duck = (v.duck_out, v.duck_in);
         // Frames per output sample: note frequency over root frequency, times the rate ratio.
         // Control rate only (powf once per block).
         let root_hz = 440.0 * 2f64.powf((self.settings.root as f64 - 69.0) / 12.0);
@@ -546,6 +592,30 @@ impl Engine for SamplerEngine {
             (InterpMode::Hermite, true) => Self::render::<true, true>(sample, &r, v, inc0, dinc, sl, sr),
             (InterpMode::Linear, false) => Self::render::<false, false>(sample, &r, v, inc0, dinc, sl, sr),
             (InterpMode::Linear, true) => Self::render::<false, true>(sample, &r, v, inc0, dinc, sl, sr),
+        }
+        if duck != (0, 0) {
+            let d = DUCK as f32;
+            for (i, (l, r)) in sl.iter_mut().zip(sr.iter_mut()).enumerate() {
+                let i = i as u32;
+                let g = if duck.0 > 0 {
+                    (duck.0.saturating_sub(i + 1)) as f32 / d
+                } else {
+                    1.0 - (duck.1.saturating_sub(i + 1)) as f32 / d
+                };
+                *l *= g;
+                *r *= g;
+            }
+            if duck.0 > 0 {
+                v.duck_out = duck.0.saturating_sub(n as u32);
+                if v.duck_out == 0 {
+                    // Silent now: jump into the new region and fade back in.
+                    fit(v, &target);
+                    v.region = target;
+                    v.duck_in = DUCK;
+                }
+            } else {
+                v.duck_in = duck.1.saturating_sub(n as u32);
+            }
         }
         if self.next.is_some() {
             // Swap pending: this voice fades out over swap_len of its own samples (at 2× it is
@@ -815,6 +885,125 @@ mod tests {
         // (Skip the onset: between frames 0 and 1 Hermite also sees the zero guard before the sample.)
         let worst = y[64..].iter().fold(0.0f32, |m, x| m.max((x - 0.5).abs()));
         assert!(worst < 1e-4, "dip/overshoot {worst}");
+    }
+
+    /// Loop points moved under a playing voice: it ducks, jumps and comes back without a click;
+    /// loop-end automation far from the read head changes nothing audible (no ducking).
+    #[test]
+    fn loop_changes_while_playing_are_click_free() {
+        let hz = 440.0;
+        let mut e = SamplerEngine::new(sine(hz, SR, 1.0));
+        e.prepare(SR, CONTROL_BLOCK);
+        let set = SampleSettings {
+            root: 69.0,
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.5,
+            loop_end: 0.9,
+            crossfade: 0.1,
+            ..Default::default()
+        };
+        e.set_settings(set);
+        e.note_on(0, 69, 1.0, 0);
+        render(&mut e, hz, 30_000); // at ~0.62, inside the loop, outside the crossfade
+        let slope = 2.0 * std::f32::consts::PI * hz / SR;
+        // Loop moves below the read head: duck + jump.
+        e.set_settings(SampleSettings { loop_start: 0.1, loop_end: 0.3, ..set });
+        let y = render(&mut e, hz, 4_800);
+        // Only around the duck and jump (later the new loop's own crossfade may reach √2·slope).
+        let at = y[..600]
+            .windows(2)
+            .enumerate()
+            .max_by(|a, b| (a.1[1] - a.1[0]).abs().total_cmp(&(b.1[1] - b.1[0]).abs()))
+            .unwrap();
+        let step = (at.1[1] - at.1[0]).abs();
+        assert!(step < slope * 1.05, "duck hides the jump: step {step} at {} vs slope {slope}", at.0);
+        let p = e.voices[0].pos;
+        assert!((0.1 * 48_000.0 - 1.0..=0.3 * 48_000.0).contains(&p), "pos {p}");
+        // Automating loop end block by block far from the read head: no level dips.
+        e.set_settings(SampleSettings { loop_start: 0.1, loop_end: 0.9, crossfade: 0.0, ..set });
+        render(&mut e, hz, 4_800);
+        let mut min_env = f32::MAX;
+        for b in 0..200 {
+            e.set_settings(SampleSettings {
+                loop_start: 0.1,
+                loop_end: 0.8 + 0.0005 * b as f32,
+                crossfade: 0.0,
+                ..set
+            });
+            let y = render(&mut e, hz, CONTROL_BLOCK);
+            min_env = min_env.min(y.iter().fold(0.0f32, |m, x| m.max(x.abs())));
+            assert_eq!(e.voices[0].duck_out + e.voices[0].duck_in, 0, "no duck at block {b}");
+        }
+        assert!(min_env > 0.3, "level stays: {min_env}");
+    }
+
+    /// A second jump while the voice is still fading back in starts its duck from the current
+    /// level (no step back up to full level).
+    #[test]
+    fn duck_during_fade_in_starts_from_current_level() {
+        let hz = 440.0;
+        let mut e = SamplerEngine::new(sine(hz, SR, 1.0));
+        e.prepare(SR, CONTROL_BLOCK);
+        let set = SampleSettings {
+            root: 69.0,
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.5,
+            loop_end: 0.9,
+            ..Default::default()
+        };
+        e.set_settings(set);
+        e.note_on(0, 69, 1.0, 0);
+        render(&mut e, hz, 30_000);
+        let slope = 2.0 * std::f32::consts::PI * hz / SR;
+        e.set_settings(SampleSettings { loop_start: 0.1, loop_end: 0.3, ..set });
+        let mut y = render(&mut e, hz, DUCK as usize + CONTROL_BLOCK); // duck done, half faded in
+        assert!(e.voices[0].duck_in > 0, "fading in");
+        e.set_settings(SampleSettings { loop_start: 0.02, loop_end: 0.05, ..set });
+        y.extend(render(&mut e, hz, 600));
+        // Through the second duck and fade-in (later the uncrossfaded new loop's seam steps).
+        let step = y[..200].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(step < slope * 1.05, "step {step} vs slope {slope}");
+        let p = e.voices[0].pos;
+        assert!((0.02 * 48_000.0 - 1.0..=0.05 * 48_000.0).contains(&p), "pos {p}");
+    }
+
+    /// Automating the crossfade (and loop start with it) while the voice sits in the crossfade
+    /// zone neither ducks nor gates it: the voice keeps its region until it leaves the zone.
+    #[test]
+    fn crossfade_automation_in_the_zone_does_not_gate() {
+        // 480 Hz at 48 kHz: 100 frames per period, the loop holds whole periods, so the
+        // crossfaded seam is in phase and the output is one continuous sine (up to √2 mid-fade).
+        let hz = 480.0;
+        let mut e = SamplerEngine::new(sine(hz, SR, 1.0));
+        e.prepare(SR, CONTROL_BLOCK);
+        let set = SampleSettings {
+            root: 69.0 + 12.0 * (480.0f32 / 440.0).log2(),
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.5,
+            loop_end: 0.9,
+            crossfade: 0.5,
+            ..Default::default()
+        };
+        e.set_settings(set);
+        e.note_on(0, 69, 1.0, 0);
+        let slope = 2.0 * std::f32::consts::PI * hz / SR;
+        let mut prev = 0.0f32;
+        let mut first = true;
+        for b in 0..4_000 {
+            let t = (b as f32 * 0.01).sin() * 0.5 + 0.5;
+            e.set_settings(SampleSettings { crossfade: 0.1 + 0.4 * t, ..set });
+            let y = render(&mut e, hz, CONTROL_BLOCK);
+            assert_eq!(e.voices[0].duck_out + e.voices[0].duck_in, 0, "no duck at block {b}");
+            let peak = y.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+            assert!(peak > 0.15, "no gate at block {b}: {peak}");
+            for &x in &y {
+                if !first {
+                    assert!((x - prev).abs() < slope * 1.5, "step at block {b}: {}", (x - prev).abs());
+                }
+                prev = x;
+                first = false;
+            }
+        }
     }
 
     /// The segmented render equals the plain per-sample loop bit for bit, across loop modes,
