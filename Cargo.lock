@@ -2622,6 +2622,7 @@ name = "schachtel-engines"
 version = "0.1.0"
 dependencies = [
  "approx",
+ "rtrb 0.3.6",
  "schachtel-dsp",
  "wide",
 ]

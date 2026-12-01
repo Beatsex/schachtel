@@ -348,7 +348,8 @@
     var ty = paramIdx('osc' + n + '_type');
     var show = ty === 1
       || (ty === 2 && paramIdx('osc' + n + '_gr_src') === 0)
-      || (ty === 3 && paramIdx('osc' + n + '_sp_src') === 0);
+      || (ty === 3 && paramIdx('osc' + n + '_sp_src') === 0)
+      || (ty === 4 && paramIdx('osc' + n + '_st_src') === 0);
     var box = $('.sample[data-sample-vis="' + slot + '"]');
     if (box) box.hidden = !show;
   }
@@ -557,7 +558,7 @@
         out += '<circle class="v-dot" cx="' + cx.toFixed(1) + '" cy="' + cy2.toFixed(1) + '" r="' + (1.6 + a * 2).toFixed(1) + '" fill-opacity="' + (0.35 + a * 0.65).toFixed(2) + '"/>';
       }
       out += '<line class="v-playhead-solid" x1="' + (gpos * W).toFixed(1) + '" y1="0" x2="' + (gpos * W).toFixed(1) + '" y2="' + hh + '"/>';
-    } else {
+    } else if (ty === 3) {
       // SPECTRAL: crisp 64-band vertical bar spectrum (matching OSC 3 in IMG_4253.jpeg) + Lo/Hi Cut & Tilt.
       var sp = spectrumSlots[slot] || { active: false, bands: [] };
       var loV = paramVal('osc' + n + '_sp_lo_cut', 0);
@@ -592,6 +593,47 @@
       }
       if (loV > 0.005 && loX > 1) out += '<line class="v-cut" x1="' + loX.toFixed(1) + '" y1="0" x2="' + loX.toFixed(1) + '" y2="' + sh + '"/>';
       if (hiV < 0.995 && hiX < W - 1) out += '<line class="v-cut" x1="' + hiX.toFixed(1) + '" y1="0" x2="' + hiX.toFixed(1) + '" y2="' + sh + '"/>';
+    } else {
+      // PAULSTRETCH: layered overlapping Paul-window envelopes + diffuse pad halo + Lo/Hi Cut & playhead.
+      var stPos = paramVal('osc' + n + '_st_pos', 0.25);
+      var stSpread = paramVal('osc' + n + '_st_spread', 0.0);
+      var stHarm = paramVal('osc' + n + '_st_harm', 0.0);
+      var stFrozen = paramVal('osc' + n + '_st_freeze', 0) >= 0.5;
+      var stLo = paramVal('osc' + n + '_st_lo_cut', 0);
+      var stHi = paramVal('osc' + n + '_st_hi_cut', 1);
+      var stFactorTxt = params['osc' + n + '_st_stretch'] ? params['osc' + n + '_st_stretch'].text : '8.0x';
+      var stWinTxt = params['osc' + n + '_st_win'] ? params['osc' + n + '_st_win'].text : '65536';
+      if (wrap) wrap.classList.toggle('is-frozen', stFrozen);
+      if (tag) tag.textContent = stFrozen ? 'STRETCH · FRZ' : 'STRETCH';
+      if (vtl) vtl.textContent = stFrozen ? 'FROZEN' : ('STRETCH ' + stFactorTxt);
+      if (vtr) vtr.textContent = 'W ' + stWinTxt;
+      if (vbl) vbl.textContent = 'POS ' + Math.round(stPos * 100) + '%';
+      if (vbr) vbr.textContent = 'SPR ' + Math.round(stSpread * 100) + '%';
+      var sth = H - bottomPad;
+      var sLoX = cutNormToX(stLo, W);
+      var sHiX = cutNormToX(stHi, W);
+      if (stLo > 0.005 && sLoX > 1) out += '<rect class="v-cut-shade" x="0" y="0" width="' + sLoX.toFixed(1) + '" height="' + sth + '"/>';
+      if (stHi < 0.995 && sHiX < W - 1) out += '<rect class="v-cut-shade" x="' + sHiX.toFixed(1) + '" y="0" width="' + (W - sHiX).toFixed(1) + '" height="' + sth + '"/>';
+      // 3 overlapping Paul-window envelopes showing 50% OLA diffusion.
+      var cyS = sth * 0.54;
+      for (var layer = 0; layer < 3; layer++) {
+        var ptsTop = [];
+        var ptsBot = [];
+        var phaseOff = layer * 1.15 + stPos * 4.0;
+        var ampLayer = (0.28 - layer * 0.05) * (sth - 22) * (1.0 + stSpread * 0.25);
+        for (var xi = 0; xi <= 48; xi++) {
+          var u = xi / 48;
+          var px = u * W;
+          var paul = Math.pow(Math.max(0, 1 - Math.pow(2 * u - 1, 2)), 1.25);
+          var ripple = 0.65 + 0.35 * Math.sin(u * (8 + stHarm * 16) + phaseOff);
+          var dy = paul * ripple * ampLayer;
+          ptsTop.push(px.toFixed(1) + ',' + (cyS - dy).toFixed(1));
+          ptsBot.unshift(px.toFixed(1) + ',' + (cyS + dy).toFixed(1));
+        }
+        out += '<polygon class="v-fill" points="' + ptsTop.join(' ') + ' ' + ptsBot.join(' ') + '" fill-opacity="' + (0.14 - layer * 0.03).toFixed(2) + '"/>';
+        out += '<polyline class="' + (layer === 0 ? 'v-line' : 'v-ghost') + '" points="' + ptsTop.join(' ') + '"/>';
+      }
+      out += '<line class="v-playhead" x1="' + (stPos * W).toFixed(1) + '" y1="0" x2="' + (stPos * W).toFixed(1) + '" y2="' + sth + '"/>';
     }
     svg.innerHTML = out;
   }

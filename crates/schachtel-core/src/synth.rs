@@ -14,6 +14,7 @@ use schachtel_dsp::math::{fast_exp2, flush_tiny, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
 use schachtel_dsp::oversample::Decimator2x;
 use schachtel_dsp::pan::pan_gains;
+use schachtel_dsp::paulstretch::StretchWindow;
 use schachtel_dsp::rng::{hash_seed, XorShift32};
 use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::smooth::LinearSmoother;
@@ -25,7 +26,8 @@ use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     Engine, GranularSettings, GranularSource, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleMap,
-    SampleSettings, SpectralSettings, SpectralSource, VoiceAllocator, VoiceState, WavetableEngine,
+    SampleSettings, SpectralSettings, SpectralSource, StretchSettings, StretchSource, VoiceAllocator, VoiceState,
+    WavetableEngine,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
@@ -208,6 +210,7 @@ struct SlotBlock {
     pos: [f32; 2],
     gr_pos: [f32; 2],
     sp_pos: [f32; 2],
+    st_pos: [f32; 2],
     unison: u8,
     detune: f32,
     width: f32,
@@ -361,12 +364,39 @@ impl Synth {
             root: v(ids.root),
             quality: v(Pid::Quality) as u32,
         };
+        let st_settings = StretchSettings {
+            source: StretchSource::from_index(v(ids.st_src) as u32),
+            window: StretchWindow::from_index(v(ids.st_win) as u32),
+            freeze: v(ids.st_freeze) >= 0.5,
+            stretch: v(ids.st_stretch),
+            pos: v(ids.st_pos),
+            harmonics: v(ids.st_harm),
+            oct_sub: v(ids.st_oct_sub),
+            oct_hi: v(ids.st_oct_hi),
+            spread: v(ids.st_spread),
+            tonal: v(ids.st_tonal),
+            lo_cut_hz: v(ids.st_lo_cut),
+            hi_cut_hz: v(ids.st_hi_cut),
+            comp: v(ids.st_comp),
+            root: v(ids.root),
+            loop_start: v(ids.loop_start),
+            loop_end: v(ids.loop_end),
+        };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
         slot.set_kind(kind);
         slot.sampler_mut().set_settings(settings);
         slot.granular_mut().set_settings(gr_settings);
         slot.spectral_mut().set_settings(sp_settings);
+        slot.stretch_mut().set_settings(st_settings);
+    }
+
+    /// Enable synchronous offline rendering for background-worker engines (PaulStretch).
+    /// Call off the audio thread before offline rendering (`schachtel-render` and deterministic tests).
+    pub fn set_offline(&mut self, offline: bool) {
+        for s in self.slots.iter_mut() {
+            s.stretch_mut().set_offline(offline);
+        }
     }
 
     /// Set sample rate / maximum block size. Resets all voices. Not real-time safe.
@@ -493,21 +523,26 @@ impl Synth {
     /// Install tables finished by the worker. Called at the start of every [`process`](Self::process);
     /// call it directly to apply loads before the first block.
     pub fn install_pending_tables(&mut self) {
-        // Need room for 3 retired Arcs per message (wt/smp + granular + spectral share each source).
-        while self.audio_side.garbage.slots() >= 3 {
+        // Need room for 4 retired Arcs per message (wt/smp + granular + spectral + stretch share each source)
+        // and room in every slot's Stretch source ring so updates are never silently dropped.
+        while self.audio_side.garbage.slots() >= 4 && self.slots.iter().all(|e| e.stretch_ref().can_accept_source()) {
             let Ok(msg) = self.audio_side.incoming.pop() else { break };
-            // Cannot fail: we checked for ≥ 3 free slots above and are the only producer.
+            // Cannot fail: we checked for ≥ 4 free slots above and are the only producer.
             match (self.slots.get_mut(msg.slot), msg.data) {
                 (Some(e), Payload::Table(t)) => {
+                    let old_st = e.stretch_mut().swap_table(t.clone());
                     let old_sp = e.spectral_mut().swap_table(t.clone());
                     let old_gr = e.granular_mut().swap_table(t.clone());
                     let old_wt = e.wavetable_mut().swap_table(t);
                     let _ = self.audio_side.garbage.push(Payload::Table(old_wt));
                     let _ = self.audio_side.garbage.push(Payload::Table(old_gr));
                     let _ = self.audio_side.garbage.push(Payload::Table(old_sp));
+                    let _ = self.audio_side.garbage.push(Payload::Table(old_st));
                 }
                 // Sounding sampler/granular/spectral notes fade out first; old maps retire in advance_sample_swaps.
                 (Some(e), Payload::Sample(smp)) => {
+                    let old_st = e.stretch_mut().swap_samples(smp.clone());
+                    let _ = self.audio_side.garbage.push(Payload::Sample(old_st));
                     if let Some(old_sp) = e.spectral_mut().begin_swap(smp.clone()) {
                         let _ = self.audio_side.garbage.push(Payload::Sample(old_sp));
                     }
@@ -587,6 +622,19 @@ impl Synth {
                 o.sp_lo_cut,
                 o.sp_hi_cut,
                 o.sp_phase,
+                o.st_src,
+                o.st_win,
+                o.st_freeze,
+                o.st_stretch,
+                o.st_pos,
+                o.st_harm,
+                o.st_oct_sub,
+                o.st_oct_hi,
+                o.st_spread,
+                o.st_tonal,
+                o.st_lo_cut,
+                o.st_hi_cut,
+                o.st_comp,
             ]
             .contains(&pid)
         }) {
@@ -739,7 +787,7 @@ impl Synth {
     /// Finish sample swaps whose fade-out is over (old samples go back to the worker).
     fn advance_sample_swaps(&mut self, n: usize) {
         for e in self.slots.iter_mut() {
-            let (_, smp, gr, sp) = e.parts_mut();
+            let (_, smp, gr, sp, _) = e.parts_mut();
             if smp.swapping() {
                 let room = self.audio_side.garbage.slots() > 0;
                 if let Some(old) = smp.advance_swap(n, room) {
@@ -993,6 +1041,7 @@ impl Synth {
             sb.pos = ramp(ids.pos);
             sb.gr_pos = ramp(ids.gr_pos);
             sb.sp_pos = ramp(ids.sp_pos);
+            sb.st_pos = ramp(ids.st_pos);
             sb.unison = (val(ids.unison) as u8).clamp(1, max_unison);
             sb.detune = val(ids.detune);
             sb.width = val(ids.width);
@@ -1891,6 +1940,7 @@ impl SlotBlock {
             pos: half(self.pos, h),
             gr_pos: half(self.gr_pos, h),
             sp_pos: half(self.sp_pos, h),
+            st_pos: half(self.st_pos, h),
             offset_semis: half(self.offset_semis, h),
             ..self
         }
@@ -2083,6 +2133,7 @@ fn render_oscs(
         let base_pos = match kind {
             OscKind::Granular => sb.gr_pos,
             OscKind::Spectral => sb.sp_pos,
+            OscKind::Stretch => sb.st_pos,
             _ => sb.pos,
         };
         let mf = ModFrame {
@@ -2098,6 +2149,9 @@ fn render_oscs(
         };
         let pm = matches!(mode, Some(FmMode::Pm | FmMode::Fm)).then_some(&buf[..]);
         let mono = if is_mod { Some(&mut mods[s][..len]) } else { None };
+        if kind == OscKind::Stretch {
+            slots[s].stretch_mut().set_rate_scale(c.freq_scale);
+        }
         if !fm.any {
             if let Some(buses) = split_out.as_deref_mut() {
                 let [ol, or] = &mut buses[s];
@@ -2105,11 +2159,17 @@ fn render_oscs(
             } else {
                 slots[s].process(v, [&mut *vl, &mut *vr], &mf, pm, mono);
             }
+            if kind == OscKind::Stretch {
+                slots[s].stretch_mut().set_rate_scale(1.0);
+            }
             continue;
         }
         let [ol, or] = &mut osc_out[s];
         let (ol, or) = (&mut ol[..len], &mut or[..len]);
         slots[s].process(v, [&mut *ol, &mut *or], &mf, pm, mono);
+        if kind == OscKind::Stretch {
+            slots[s].stretch_mut().set_rate_scale(1.0);
+        }
         if mode == Some(FmMode::Am) {
             for ((l, r), g) in ol.iter_mut().zip(or.iter_mut()).zip(buf.iter()) {
                 *l *= g;
@@ -2305,11 +2365,13 @@ fn render_interleaved(
     let kinds = [0, 1, 2].map(|s| slots[s].voice_kind(v));
     let no_phase = kinds.map(|k| !k.has_phase());
     let [e0, e1, e2] = slots;
-    let ((w0, s0, g0, p0), (w1, s1, g1, p1), (w2, s2, g2, p2)) = (e0.parts_mut(), e1.parts_mut(), e2.parts_mut());
+    let ((w0, s0, g0, p0, st0), (w1, s1, g1, p1, st1), (w2, s2, g2, p2, st2)) =
+        (e0.parts_mut(), e1.parts_mut(), e2.parts_mut());
     let eng: [&mut WavetableEngine; 3] = [w0, w1, w2];
     let smp = [s0, s1, s2];
     let gr = [g0, g1, g2];
     let sp = [p0, p1, p2];
+    let st = [st0, st1, st2];
     let mut pre = [[0.0f32; CONTROL_BLOCK]; 3];
 
     // Block setup per osc: stepper, mode, routes (modulator, amount, change per sample, index),
@@ -2353,6 +2415,7 @@ fn render_interleaved(
         let base_pos = match kinds[s] {
             OscKind::Granular => sb.gr_pos,
             OscKind::Spectral => sb.sp_pos,
+            OscKind::Stretch => sb.st_pos,
             _ => sb.pos,
         };
         let mf = ModFrame {
@@ -2382,6 +2445,12 @@ fn render_interleaved(
                 sp[s].set_rate_scale(ctx.freq_scale);
                 sp[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
                 sp[s].set_rate_scale(1.0);
+            }
+            OscKind::Stretch => {
+                let [ol, or] = &mut osc_out[s];
+                st[s].set_rate_scale(ctx.freq_scale);
+                st[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
+                st[s].set_rate_scale(1.0);
             }
             OscKind::Wavetable => {
                 steps[s] = Some(eng[s].begin_steps(v, &mf, len));

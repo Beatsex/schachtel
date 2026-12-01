@@ -664,6 +664,16 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .more-seg .sg-seg button { min-width: 0; height: 18px; padding: 0 6px; font-size: 8.5px; line-height: 18px; }
 .more-seg-2 { flex-direction: column; align-items: center; gap: 3px; margin-bottom: 3px; }
 .more-seg-2 .sg-seg button { padding: 0 6px; font-size: 8.5px; }
+.st-win-sel {
+  height: 18px;
+  padding: 0 4px;
+  font: 600 8.5px/16px var(--font-mono);
+  color: var(--ink);
+  background: var(--studio-card);
+  border: 1px solid var(--studio-rule);
+  border-radius: 0;
+  cursor: pointer;
+}
 
 /* ---- Knob Styling (Studio tactile cap-less arc knobs) --------------------------------------- */
 .sg-knob { position: relative; width: 62px; gap: 1px; }
