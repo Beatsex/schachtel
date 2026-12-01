@@ -1,4 +1,4 @@
-//! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1).
+//! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1, M1b, M2).
 //! 48 kHz, 128-sample blocks, one core. CPU % = time per block / (128 / 48000 s).
 //!
 //! Rows not benchmarked yet (feature not built): Spectral, Stretch, LFO/env matrix, FX rack,
@@ -45,6 +45,41 @@ fn all_sources(s: &mut Synth, unison: f32) {
     s.set_param(Pid::SubOn, 1.0);
     s.set_param(Pid::NoiseOn, 1.0);
     s.set_param(Pid::NoiseColor, 1.0);
+}
+
+/// All three oscs as samplers on one stereo 44.1 kHz sample (2 s), short forward loop with a
+/// wide crossfade so the crossfade path runs often.
+fn samplers(s: &mut Synth) {
+    let dir = std::env::temp_dir().join(format!("schachtel-bench-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pad.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 44_100,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..88_200 {
+        let t = i as f32 / 44_100.0;
+        w.write_sample(0.4 * (std::f32::consts::TAU * 220.0 * t).sin()).unwrap();
+        w.write_sample(0.4 * (std::f32::consts::TAU * 221.0 * t).sin()).unwrap();
+    }
+    w.finalize().unwrap();
+    let loader = s.table_loader();
+    for slot in 0..3 {
+        loader.load_sample_blocking(slot, Some(path.clone().into())).unwrap();
+    }
+    s.install_pending_tables();
+    for (ty, lp, ls, le, xf) in [
+        (Pid::Osc1Type, Pid::Osc1Loop, Pid::Osc1LoopStart, Pid::Osc1LoopEnd, Pid::Osc1Xfade),
+        (Pid::Osc2Type, Pid::Osc2Loop, Pid::Osc2LoopStart, Pid::Osc2LoopEnd, Pid::Osc2Xfade),
+        (Pid::Osc3Type, Pid::Osc3Loop, Pid::Osc3LoopStart, Pid::Osc3LoopEnd, Pid::Osc3Xfade),
+    ] {
+        for (p, v) in [(ty, 1.0), (lp, 1.0), (ls, 0.2), (le, 0.3), (xf, 0.5)] {
+            s.set_param(p, v);
+        }
+    }
 }
 
 const ROWS: &[Row] = &[
@@ -135,6 +170,16 @@ const ROWS: &[Row] = &[
         setup: |s| {
             s.set_param(Pid::Osc1Unison, 16.0);
             s.set_param(Pid::Osc1Pos, 0.37);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 sampler osc, stereo, loop + xfade, sub + noise",
+        budget_pct: 5.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            samplers(s);
         },
         notes: 16,
         mpe: false,

@@ -29,12 +29,96 @@ impl Default for TableRef {
     }
 }
 
+/// One key/velocity zone of a multi-sample: a WAV file and where it plays.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ZoneSpec {
+    /// The WAV file.
+    pub path: PathBuf,
+    /// MIDI note at which the file plays at its pitch (with the slot root at 60).
+    #[serde(default = "default_root")]
+    pub root: u8,
+    /// Lowest and highest key (inclusive).
+    #[serde(default = "full_range")]
+    pub keys: [u8; 2],
+    /// Lowest and highest note-on velocity (inclusive).
+    #[serde(default = "full_range", rename = "vel")]
+    pub vels: [u8; 2],
+    /// Fine tune in cents (+ = higher).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tune: f32,
+    /// Gain in dB.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gain_db: f32,
+}
+
+impl ZoneSpec {
+    /// `path` over the whole keyboard and velocity range at root 60.
+    pub fn full(path: PathBuf) -> Self {
+        Self { path, root: 60, keys: [0, 127], vels: [0, 127], tune: 0.0, gain_db: 0.0 }
+    }
+}
+
+fn default_root() -> u8 {
+    60
+}
+
+fn full_range() -> [u8; 2] {
+    [0, 127]
+}
+
+fn is_zero(x: &f32) -> bool {
+    *x == 0.0
+}
+
+/// What a sampler slot plays: one WAV over the whole keyboard (written as its path, the format
+/// of earlier files) or key/velocity zones (written as a list).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SampleSource {
+    /// One file, root = the slot root.
+    File(PathBuf),
+    /// Several files mapped to key/velocity zones.
+    Zones(Vec<ZoneSpec>),
+}
+
+impl SampleSource {
+    /// The zones this source stands for (a file = one full-range zone at root 60).
+    pub fn zones(&self) -> Vec<ZoneSpec> {
+        match self {
+            SampleSource::File(p) => vec![ZoneSpec::full(p.clone())],
+            SampleSource::Zones(z) => z.clone(),
+        }
+    }
+
+    /// Every file it reads.
+    pub fn paths(&self) -> Vec<&std::path::Path> {
+        match self {
+            SampleSource::File(p) => vec![p.as_path()],
+            SampleSource::Zones(z) => z.iter().map(|z| z.path.as_path()).collect(),
+        }
+    }
+}
+
+impl From<PathBuf> for SampleSource {
+    fn from(p: PathBuf) -> Self {
+        SampleSource::File(p)
+    }
+}
+
 /// Non-numeric patch state.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PatchBlobs {
     /// Wavetable source per osc slot.
     #[serde(default)]
     pub wavetables: [TableRef; 3],
+    /// Sampler source (a WAV file or zones) per osc slot; `None` = silent. Left out of files
+    /// without one.
+    #[serde(default, skip_serializing_if = "no_samples")]
+    pub samples: [Option<SampleSource>; 3],
+}
+
+fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {
+    s.iter().all(Option::is_none)
 }
 
 /// Descriptive metadata.

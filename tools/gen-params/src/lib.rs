@@ -27,6 +27,7 @@ pub fn generate_plugin_params() -> String {
          use std::sync::RwLock;\n\n\
          use nih_plug::prelude::*;\n\
          use schachtel_core::{PatchBlobs, NUM_PARAMS};\n\n\
+         use crate::editor_state::EditorState;\n\
          use crate::fmt::{s2v, s2v_int, v2s, v2s_int};\n\n\
          /// Host parameters, one per registry entry (same stable IDs), plus the non-numeric patch\n\
          /// state persisted with the plugin state.\n\
@@ -34,7 +35,10 @@ pub fn generate_plugin_params() -> String {
          pub struct SchachtelParams {\n\
          \x20   /// Non-numeric patch state (wavetable sources).\n\
          \x20   #[persist = \"blobs\"]\n\
-         \x20   pub blobs: RwLock<PatchBlobs>,\n",
+         \x20   pub blobs: RwLock<PatchBlobs>,\n\
+         \x20   /// Editor state saved with the project (theme, loaded preset). Not part of the sound.\n\
+         \x20   #[persist = \"editor\"]\n\
+         \x20   pub editor: RwLock<EditorState>,\n",
     );
     for p in PARAMS {
         let _ = writeln!(o, "    /// {}", p.info);
@@ -46,7 +50,7 @@ pub fn generate_plugin_params() -> String {
         };
         let _ = writeln!(o, "    pub {}: {ty},", p.id);
     }
-    o.push_str("}\n\nimpl Default for SchachtelParams {\n    fn default() -> Self {\n        Self {\n            blobs: RwLock::new(PatchBlobs::default()),\n");
+    o.push_str("}\n\nimpl Default for SchachtelParams {\n    fn default() -> Self {\n        Self {\n            blobs: RwLock::new(PatchBlobs::default()),\n            editor: RwLock::new(EditorState::default()),\n");
     for (i, p) in PARAMS.iter().enumerate() {
         let mut e = match p.kind {
             ParamKind::Float { min, max, default, skew } => {

@@ -1,12 +1,19 @@
-//! Web editor in the plugin window (U0 spike): a wry webview inside a baseview child window,
-//! macOS and Windows only (wry can't embed into a host window on Linux without GTK; the host's
-//! generic parameter view is used there).
+//! Web editor in the plugin window: the ui/editor page (see `page.rs`) in a wry webview inside a
+//! baseview child window, macOS and Windows only (wry can't embed into a host window on Linux
+//! without GTK; the host's generic parameter view is used there).
 //!
 //! The page talks to the plugin only through JSON messages:
 //! - page → plugin (`window.ipc.postMessage`): `{t:"hello"}`, `{t:"begin"|"set"|"end", id, v}`
-//!   (host parameter gestures, normalized values), `{t:"ping", n, at}`;
-//! - plugin → page (`window.schachtel.receive`): `{t:"params", list}`, `{t:"param", id, v, text}`,
-//!   `{t:"viz", pts}`, `{t:"pong", n, at}`.
+//!   (host parameter gestures, normalized values), `{t:"text", id, text}` (a typed value, set as
+//!   one gesture), `{t:"theme", name}`, `{t:"sample", slot, clear?}` (give osc `slot` the file
+//!   dropped last, or remove its sample), `{t:"ping", n, at}`;
+//! - plugin → page (`window.schachtel.receive`): `{t:"params", list, theme}`,
+//!   `{t:"param", id, v, text}`, `{t:"samples", list}`, `{t:"dropped"}` (files were dropped on the
+//!   window), `{t:"sample-error", text}`, `{t:"viz", pts}`, `{t:"meters", voices, cpu}`,
+//!   `{t:"pong", n, at}`.
+//!
+//! The page never sends file paths: dropped paths stay on the plugin side, the page only names
+//! the slot.
 //!
 //! The editor never touches the audio thread: host parameter changes are flagged with atomics
 //! (that callback may come from any thread), the viz tap is lock-free, and everything is sent to
@@ -16,22 +23,30 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroIsize;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use baseview::{Event, EventStatus, Size, Window, WindowHandler, WindowOpenOptions, WindowScalePolicy};
 use nih_plug::prelude::*;
 use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
+use schachtel_core::SampleSource;
 use serde_json::{json, Value};
 
+use crate::page::{self, PAGE};
+use crate::presets;
 use crate::viz::{VizTap, VIZ_POINTS};
+use crate::SchachtelParams;
 
-/// Logical editor size.
-const SIZE: (u32, u32) = (640, 420);
-/// The spike page, built into the plugin.
-const PAGE: &str = include_str!("../../../ui/spike/index.html");
+/// Logical editor size at 100 %; Settings → Size scales the window and zooms the page.
+const SIZE: (u32, u32) = (1100, 700);
+
+/// Window size at zoom `z`.
+fn scaled(z: f32) -> (u32, u32) {
+    ((SIZE.0 as f32 * z).round() as u32, (SIZE.1 as f32 * z).round() as u32)
+}
 
 /// State shared between the editor object (any thread) and the open window (GUI thread).
 struct Shared {
@@ -44,24 +59,45 @@ struct Shared {
     all_dirty: AtomicBool,
     /// Scale factor from the host (Windows; macOS scales natively), as f32 bits.
     scale: AtomicU32,
+    /// Registry index of each host parameter (same order as `ids`).
+    registry: Vec<Option<usize>>,
+    /// The page's A/B compare slots, kept while the plugin instance lives so closing and reopening
+    /// the editor doesn't lose them (GUI thread only; the lock is never contended).
+    ab: Mutex<Value>,
+    /// Editor size factor (f32 bits), read by `Editor::size` when the host asks.
+    zoom: AtomicU32,
+    /// The size changed: the open window resizes itself on its next frame.
+    resized: AtomicBool,
 }
 
 /// The plugin's [`Editor`].
 pub struct WebEditor {
-    params: Arc<dyn Params>,
+    params: Arc<SchachtelParams>,
     viz: Arc<VizTap>,
+    /// Loads dropped samples on the synth's worker thread.
+    loader: schachtel_core::TableLoader,
     shared: Arc<Shared>,
 }
 
 impl WebEditor {
-    /// Editor over `params`, showing output from `viz`.
-    pub fn new(params: Arc<dyn Params>, viz: Arc<VizTap>) -> Self {
+    /// Editor over `params`, showing output from `viz`; samples load through `loader`.
+    pub fn new(params: Arc<SchachtelParams>, viz: Arc<VizTap>, loader: schachtel_core::TableLoader) -> Self {
         let ids: Vec<String> = params.param_map().into_iter().map(|(id, _, _)| id).collect();
         let index = ids.iter().enumerate().map(|(i, id)| (id.clone(), i)).collect();
         let dirty = ids.iter().map(|_| AtomicBool::new(false)).collect();
-        let shared =
-            Shared { ids, index, dirty, all_dirty: AtomicBool::new(false), scale: AtomicU32::new(1.0f32.to_bits()) };
-        Self { params, viz, shared: Arc::new(shared) }
+        let registry = ids.iter().map(|id| page::index_of(id)).collect();
+        let shared = Shared {
+            ids,
+            index,
+            dirty,
+            all_dirty: AtomicBool::new(false),
+            scale: AtomicU32::new(1.0f32.to_bits()),
+            registry,
+            ab: Mutex::new(Value::Null),
+            zoom: AtomicU32::new(params.editor.read().map(|e| e.zoom()).unwrap_or(1.0).to_bits()),
+            resized: AtomicBool::new(false),
+        };
+        Self { params, viz, loader, shared: Arc::new(shared) }
     }
 }
 
@@ -77,7 +113,7 @@ unsafe impl Send for EditorHandle {}
 
 impl Drop for EditorHandle {
     fn drop(&mut self) {
-        self.viz.enabled.store(false, Ordering::Relaxed);
+        self.viz.close();
         self.window.close();
     }
 }
@@ -136,7 +172,20 @@ impl Handler {
 }
 
 impl WindowHandler for Handler {
-    fn on_frame(&mut self, _window: &mut Window) {
+    fn on_frame(&mut self, window: &mut Window) {
+        // Settings → Size: the host has resized our parent, follow with the child window and webview.
+        if self.shared.resized.swap(false, Ordering::AcqRel) {
+            let z = f32::from_bits(self.shared.zoom.load(Ordering::Relaxed));
+            let (w, h) = scaled(z);
+            window.resize(Size::new(w as f64, h as f64));
+            if let Some(v) = &self.webview {
+                let _ = v.set_bounds(wry::Rect {
+                    position: wry::dpi::LogicalPosition::new(0, 0).into(),
+                    size: wry::dpi::LogicalSize::new(w, h).into(),
+                });
+                let _ = v.zoom(z as f64);
+            }
+        }
         // Replies and the parameter list requested by the page.
         let queued: Vec<Value> = self.outbox.borrow_mut().drain(..).collect();
         for m in &queued {
@@ -159,10 +208,110 @@ impl WindowHandler for Handler {
             let pts: Vec<f32> = pts.iter().map(|x| (x * 1000.0).round() / 1000.0).collect();
             self.send(&json!({"t": "viz", "pts": pts}));
         }
+        // Voice and CPU readouts at ~10 Hz.
+        if self.frame.is_multiple_of(6) {
+            let (voices, cpu) = self.viz.meters();
+            self.send(&json!({"t": "meters", "voices": voices, "cpu": (cpu * 10.0).round() / 10.0}));
+        }
     }
 
     fn on_event(&mut self, _window: &mut Window, _event: Event) -> EventStatus {
         EventStatus::Ignored
+    }
+}
+
+/// Most files one drop maps into zones.
+const MAX_DROP: usize = 128;
+
+/// The WAV files among dropped paths; a dropped folder contributes the WAVs directly inside it.
+fn dropped_wavs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let is_wav = |p: &Path| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"));
+    let mut out = Vec::new();
+    for p in paths {
+        if p.is_dir() {
+            if let Ok(rd) = std::fs::read_dir(&p) {
+                let mut inner: Vec<PathBuf> =
+                    rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_wav(p)).collect();
+                inner.sort();
+                out.extend(inner);
+            }
+        } else if is_wav(&p) {
+            out.push(p);
+        }
+    }
+    out.truncate(MAX_DROP);
+    out
+}
+
+/// One line about a slot's sample source for the page (name and a tooltip), or null if none.
+fn sample_entry(source: Option<&SampleSource>) -> Value {
+    let Some(source) = source else { return Value::Null };
+    let path = match source {
+        SampleSource::File(p) => p.as_path(),
+        SampleSource::Zones(z) => {
+            let lines: Vec<String> = z
+                .iter()
+                .map(|z| {
+                    let missing = if z.path.is_file() { "" } else { " (missing)" };
+                    format!(
+                        "{}  root {}  keys {}–{}  vel {}–{}{missing}",
+                        z.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        note_name(z.root),
+                        note_name(z.keys[0]),
+                        note_name(z.keys[1]),
+                        z.vels[0],
+                        z.vels[1]
+                    )
+                })
+                .collect();
+            return json!({"name": format!("{} zones", z.len()), "info": lines.join("\n"), "zones": z.len()});
+        }
+    };
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let info = match schachtel_core::tables::probe_wav(path) {
+        Ok((ch, rate, frames)) => format!(
+            "{} · {:.2} s · {} · {:.1} kHz",
+            path.display(),
+            frames as f64 / rate.max(1) as f64,
+            if ch == 1 { "mono" } else { "stereo" },
+            rate as f64 / 1000.0
+        ),
+        Err(_) => format!("{} (missing or unreadable)", path.display()),
+    };
+    json!({"name": name, "info": info})
+}
+
+/// MIDI note as a name, C3 = 60 (as in Live).
+fn note_name(n: u8) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    format!("{}{}", NAMES[(n % 12) as usize], n as i32 / 12 - 2)
+}
+
+fn samples_msg(params: &SchachtelParams) -> Value {
+    let list: Vec<Value> =
+        params.blobs.read().map(|b| b.samples.iter().map(|p| sample_entry(p.as_ref())).collect()).unwrap_or_default();
+    json!({"t": "samples", "list": list})
+}
+
+/// Set every host parameter whose target (normalized, by registry index) differs from its value,
+/// each as its own gesture, so hosts record it like a knob move and nothing runs on the audio thread.
+fn apply_values(
+    context: &dyn GuiContext,
+    ptrs: &[ParamPtr],
+    registry: &[Option<usize>],
+    target: impl Fn(usize) -> Option<f32>,
+) {
+    for (p, r) in ptrs.iter().zip(registry) {
+        let Some(v) = r.and_then(&target) else { continue };
+        // SAFETY: `p` points into the plugin's Params, alive while the editor is; the context
+        // belongs to this plugin instance.
+        unsafe {
+            if (p.unmodulated_normalized_value() - v).abs() > 1e-6 {
+                context.raw_begin_set_parameter(*p);
+                context.raw_set_parameter_normalized(*p, v);
+                context.raw_end_set_parameter(*p);
+            }
+        }
     }
 }
 
@@ -171,10 +320,14 @@ impl Editor for WebEditor {
         let shared = self.shared.clone();
         let viz = self.viz.clone();
         let ptrs: Vec<ParamPtr> = self.params.param_map().into_iter().map(|(_, p, _)| p).collect();
+        let params = self.params.clone();
+        let loader = self.loader.clone();
         let scale = f32::from_bits(shared.scale.load(Ordering::Relaxed));
+        let zoom = f32::from_bits(shared.zoom.load(Ordering::Relaxed));
+        let (win_w, win_h) = scaled(zoom);
         let options = WindowOpenOptions {
             title: "schachtel".into(),
-            size: Size::new(SIZE.0 as f64, SIZE.1 as f64),
+            size: Size::new(win_w as f64, win_h as f64),
             scale: if cfg!(target_os = "macos") {
                 WindowScalePolicy::SystemScaleFactor
             } else {
@@ -182,12 +335,37 @@ impl Editor for WebEditor {
             },
             gl_config: None,
         };
-        viz.enabled.store(true, Ordering::Relaxed);
+        viz.open();
         let viz_w = viz.clone();
         let window = Window::open_parented(&parent, options, move |window: &mut Window| {
             let outbox: Rc<RefCell<VecDeque<Value>>> = Rc::default();
+            // WAV files dropped on the window (a folder counts as its WAVs), waiting for the page
+            // to name the osc slot.
+            let dropped: Rc<RefCell<Option<Vec<PathBuf>>>> = Rc::default();
+            let on_drop = {
+                let (outbox, dropped) = (outbox.clone(), dropped.clone());
+                move |e: wry::DragDropEvent| {
+                    if let wry::DragDropEvent::Drop { paths, .. } = e {
+                        let wavs = dropped_wavs(paths);
+                        let mut out = outbox.borrow_mut();
+                        match wavs.is_empty() {
+                            false => {
+                                *dropped.borrow_mut() = Some(wavs);
+                                out.push_back(json!({"t": "dropped"}));
+                            }
+                            true => {
+                                out.push_back(json!({"t": "sample-error", "text": "Only WAV files can be loaded."}))
+                            }
+                        }
+                    }
+                    // Let the page see the drag too: it tracks which osc is under the pointer.
+                    false
+                }
+            };
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
+                let dropped = dropped.clone();
+                let (params, loader) = (params.clone(), loader.clone());
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
                     let param = || msg["id"].as_str().and_then(|id| shared.index.get(id)).map(|&i| ptrs[i]);
@@ -195,17 +373,183 @@ impl Editor for WebEditor {
                         Some("hello") => {
                             let list: Vec<Value> = ptrs
                                 .iter()
-                                .zip(&shared.ids)
-                                .map(|(p, id)| {
+                                .zip(&shared.registry)
+                                .filter_map(|(p, r)| {
                                     // SAFETY: pointers into the plugin's Params, alive while the editor is.
-                                    let (name, v, text) = unsafe {
+                                    let (v, text) = unsafe {
                                         let v = p.unmodulated_normalized_value();
-                                        (p.name().to_string(), v, p.normalized_value_to_string(v, true))
+                                        (v, p.normalized_value_to_string(v, true))
                                     };
-                                    json!({"id": id, "name": name, "v": v, "text": text})
+                                    r.map(|i| page::param_meta(i, v, &text))
                                 })
                                 .collect();
-                            outbox.borrow_mut().push_back(json!({"t": "params", "list": list}));
+                            let ed = params.editor.read().map(|e| e.clone()).unwrap_or_default();
+                            let mut out = outbox.borrow_mut();
+                            out.push_back(json!({"t": "params", "list": list, "theme": ed.theme, "zoom": ed.zoom()}));
+                            let dir = presets::user_dir();
+                            let pm = page::preset_msg(&ed.preset, dir.as_deref())
+                                .or_else(|| page::preset_msg(presets::INIT_KEY, dir.as_deref()));
+                            if let Some(m) = pm {
+                                out.push_back(m);
+                            }
+                            if let Ok(ab) = shared.ab.lock() {
+                                if !ab.is_null() {
+                                    out.push_back(json!({"t": "ab", "state": *ab}));
+                                }
+                            }
+                            out.push_back(samples_msg(&params));
+                        }
+                        // Give osc `slot` the dropped file (or remove its sample): saved in the
+                        // persisted blobs, loaded now on the worker, installed at the next block.
+                        Some("sample") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let source = if msg["clear"].as_bool() == Some(true) {
+                                None
+                            } else {
+                                let Some(paths) = dropped.borrow_mut().take() else { return };
+                                if let Some(e) = paths.iter().find_map(|p| schachtel_core::tables::probe_wav(p).err()) {
+                                    outbox.borrow_mut().push_back(json!({"t": "sample-error", "text": e}));
+                                    return;
+                                }
+                                schachtel_core::zones::auto_map(&paths)
+                            };
+                            loader.load_sample_detached(slot, source.clone());
+                            if let Ok(mut b) = params.blobs.write() {
+                                b.samples[slot] = source;
+                            }
+                            outbox.borrow_mut().push_back(samples_msg(&params));
+                        }
+                        Some("theme") => {
+                            if let Ok(mut ed) = params.editor.write() {
+                                ed.theme = match msg["name"].as_str() {
+                                    Some(t @ ("obsidian" | "dark" | "vellum")) => t,
+                                    _ => "bone",
+                                }
+                                .to_string();
+                            }
+                        }
+                        // Load a preset (Init, factory or user): one host gesture per parameter
+                        // that changes, so hosts record it like a knob move and nothing is
+                        // restored on the audio thread.
+                        Some("preset") => {
+                            let key = msg["key"].as_str().unwrap_or("");
+                            let dir = presets::user_dir();
+                            let Some((_, patch)) = presets::load(key, dir.as_deref()) else { return };
+                            let target = page::patch_normalized(&patch);
+                            apply_values(&*context, &ptrs, &shared.registry, |r| Some(target[r]));
+                            // Wavetable sources differ (not the case for today's factory
+                            // presets): restore through nih-plug's state path, which reloads tables.
+                            let blobs_differ = params.blobs.read().map(|b| *b != patch.blobs).unwrap_or(false);
+                            if blobs_differ {
+                                let mut state = context.get_state();
+                                state.fields.insert(
+                                    crate::adapter::BLOBS_KEY.to_string(),
+                                    serde_json::to_string(&patch.blobs).unwrap_or_default(),
+                                );
+                                context.set_state(state);
+                            }
+                            if let Ok(mut ed) = params.editor.write() {
+                                ed.preset = presets::canonical_key(key);
+                            }
+                            let mut out = outbox.borrow_mut();
+                            if let Some(m) = page::preset_msg(key, dir.as_deref()) {
+                                out.push_back(m);
+                            }
+                            out.push_back(samples_msg(&params));
+                        }
+                        // A/B compare: set the other slot's values (by ID, normalized), and keep
+                        // the page's slots for the next time the editor opens.
+                        Some("apply") => {
+                            let Some(values) = msg["values"].as_object() else { return };
+                            apply_values(&*context, &ptrs, &shared.registry, |r| {
+                                values
+                                    .get(schachtel_core::PARAMS[r].id)
+                                    .and_then(Value::as_f64)
+                                    .map(|v| v.clamp(0.0, 1.0) as f32)
+                            });
+                        }
+                        // Settings → Size: ask the host for the new window size; keep the old
+                        // one if it refuses.
+                        Some("zoom") => {
+                            let z = crate::editor_state::snap_zoom(msg["value"].as_f64().unwrap_or(1.0) as f32);
+                            let old = shared.zoom.swap(z.to_bits(), Ordering::AcqRel);
+                            let applied = z.to_bits() == old || context.request_resize();
+                            if applied {
+                                shared.resized.store(true, Ordering::Release);
+                            } else {
+                                shared.zoom.store(old, Ordering::Release);
+                            }
+                            let now = f32::from_bits(shared.zoom.load(Ordering::Relaxed));
+                            if let Ok(mut ed) = params.editor.write() {
+                                ed.zoom = now;
+                            }
+                            outbox.borrow_mut().push_back(json!({"t": "zoom", "value": now, "ok": applied}));
+                        }
+                        Some("ab") => {
+                            if let Ok(mut ab) = shared.ab.lock() {
+                                *ab = msg["state"].clone();
+                            }
+                        }
+                        // Save the current sound as a user preset (GUI thread file I/O).
+                        Some("save") => {
+                            let name = msg["name"].as_str().unwrap_or("");
+                            let overwrite = msg["overwrite"].as_bool().unwrap_or(false);
+                            let patch = crate::adapter::patch_from_state(&context.get_state());
+                            let dir = presets::user_dir();
+                            let result = match &dir {
+                                Some(d) => presets::save(d, name, patch, overwrite),
+                                None => Err(presets::SaveError::NoFolder),
+                            };
+                            let mut out = outbox.borrow_mut();
+                            match result {
+                                Ok(key) => {
+                                    if let Ok(mut ed) = params.editor.write() {
+                                        ed.preset = key.clone();
+                                    }
+                                    out.push_back(json!({"t": "saved", "ok": true, "key": key}));
+                                    if let Some(m) = page::preset_msg(&key, dir.as_deref()) {
+                                        out.push_back(m);
+                                    }
+                                }
+                                Err(e) => {
+                                    let (code, text) = match e {
+                                        presets::SaveError::BadName => {
+                                            ("name", "Use letters or digits in the name.".to_string())
+                                        }
+                                        presets::SaveError::Exists => {
+                                            ("exists", "A preset with this name exists.".to_string())
+                                        }
+                                        presets::SaveError::NoFolder => {
+                                            ("folder", "No Documents folder found.".to_string())
+                                        }
+                                        presets::SaveError::Io(t) => ("io", t),
+                                    };
+                                    out.push_back(json!({"t": "saved", "ok": false, "error": code, "text": text}));
+                                }
+                            }
+                        }
+                        // A typed value: parsed by the registry, applied as one host gesture.
+                        Some("text") => {
+                            let id = msg["id"].as_str().and_then(|id| shared.index.get(id));
+                            let i = id.and_then(|&i| shared.registry[i].map(|r| (i, r)));
+                            let v = i.and_then(|(_, r)| page::parse_text(r, msg["text"].as_str().unwrap_or("")));
+                            match (i, v) {
+                                (Some((i, _)), Some(v)) => {
+                                    let p = ptrs[i];
+                                    // SAFETY: `p` points into the plugin's Params, alive while the
+                                    // editor is; the context belongs to this plugin instance.
+                                    unsafe {
+                                        context.raw_begin_set_parameter(p);
+                                        context.raw_set_parameter_normalized(p, v);
+                                        context.raw_end_set_parameter(p);
+                                    }
+                                }
+                                // Unparsable text: resend the current value so the page shows it again.
+                                (Some((i, _)), None) => shared.dirty[i].store(true, Ordering::Release),
+                                _ => {}
+                            }
                         }
                         Some("ping") => {
                             outbox.borrow_mut().push_back(json!({"t": "pong", "n": msg["n"], "at": msg["at"]}))
@@ -237,22 +581,26 @@ impl Editor for WebEditor {
                 wry::WebViewBuilder::new()
                     .with_html(PAGE)
                     .with_ipc_handler(ipc)
-                    .with_background_color((30, 30, 30, 255))
+                    .with_drag_drop_handler(on_drop)
+                    .with_background_color((10, 10, 10, 255))
                     .with_devtools(cfg!(debug_assertions))
                     .with_bounds(wry::Rect {
                         position: wry::dpi::LogicalPosition::new(0, 0).into(),
-                        size: wry::dpi::LogicalSize::new(SIZE.0, SIZE.1).into(),
+                        size: wry::dpi::LogicalSize::new(win_w, win_h).into(),
                     })
                     .build_as_child(&Parent(h))
                     .ok()
             });
+            if let Some(v) = &webview {
+                let _ = v.zoom(zoom as f64);
+            }
             Handler { webview, shared, ptrs, viz: viz_w, outbox, frame: 0, viz_seq: 0 }
         });
         Box::new(EditorHandle { window, viz })
     }
 
     fn size(&self) -> (u32, u32) {
-        SIZE
+        scaled(f32::from_bits(self.shared.zoom.load(Ordering::Relaxed)))
     }
 
     fn set_scale_factor(&self, factor: f32) -> bool {

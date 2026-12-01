@@ -8,6 +8,7 @@ pub mod noise;
 pub mod oversample;
 pub mod pan;
 pub mod rng;
+pub mod sample;
 pub mod smooth;
 pub mod spectrum;
 pub mod subosc;

@@ -1,5 +1,6 @@
 //! Real-time rule check: the whole process path (note on/off, stealing, CC, bend, parameter
-//! changes, table installation, every source on with unison) must not allocate.
+//! changes, table and sample installation, every source on with unison, sampler slots) must not
+//! allocate.
 //! `assert_no_alloc` aborts the test binary on any allocation on this thread.
 
 use assert_no_alloc::{assert_no_alloc, AllocDisabler};
@@ -39,7 +40,12 @@ fn process_path_does_not_allocate() {
         w.write_sample(((i as f32 / 2048.0 * std::f32::consts::TAU).sin() * 20_000.0) as i16).unwrap();
     }
     w.finalize().unwrap();
-    s.table_loader().load_blocking(2, TableRef::File { path }).unwrap();
+    s.table_loader().load_blocking(2, TableRef::File { path: path.clone() }).unwrap();
+    // The same file as a sampler sample on Osc 2 (installed inside process() too), ping-pong.
+    s.table_loader().load_sample_blocking(1, Some(path.into())).unwrap();
+    s.set_param(Pid::Osc2Type, 1.0);
+    s.set_param(Pid::Osc2Loop, 2.0);
+    s.set_param(Pid::Fm2To1, 0.3);
 
     let mut l = vec![0.0f32; 256];
     let mut r = vec![0.0f32; 256];
@@ -67,10 +73,15 @@ fn process_path_does_not_allocate() {
             }
             s.set_param(Pid::Osc1Pos, (block as f32 * 0.01).fract());
             s.set_param(Pid::Quality, (block / 50 % 3) as f32);
+            s.set_param(Pid::Osc2LoopStart, (block as f32 * 0.003).fract() * 0.5);
+            if block % 40 == 0 {
+                s.set_param(Pid::Osc3Type, (block / 40 % 2) as f32);
+            }
             s.process(&mut l, &mut r);
             peak = peak.max(l.iter().fold(0.0, |m, v| m.max(v.abs())));
         }
     });
     assert!(peak > 0.0);
     assert_eq!(s.table(2).name(), "t");
+    assert_eq!(s.sample_map(1).zone(0).sample.len(), 2048);
 }

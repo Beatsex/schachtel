@@ -1,8 +1,19 @@
 name: CI
 
+# Minutes are a budget (macOS counts 10x, Windows 2x): Linux checks every push; the Windows and
+# macOS builds (bundles, pluginval, auval, downloadable artifacts) run only for v* tags or when
+# started by hand (Actions → CI → Run workflow). Push events cover PR heads too, so there is no
+# separate pull_request trigger that would run everything twice.
 on:
   push:
-  pull_request:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+# A newer push to the same branch/tag cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -12,6 +23,7 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -54,7 +66,8 @@ jobs:
       - name: pluginval (VST3, strictness 5)
         run: |
           sudo apt-get install -y xvfb
-          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          # --fail: an error page must not be saved as the zip; retries ride out GitHub download hiccups.
+          curl -sSL --fail --retry 5 --retry-all-errors --retry-delay 10 -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
           unzip -o pluginval.zip
           xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate ~/.vst3/schachtel.vst3
 
@@ -62,7 +75,9 @@ jobs:
         run: cargo bench -p schachtel-core --bench budgets -- --warm-up-time 1 --measurement-time 2
 
   windows:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -87,7 +102,10 @@ jobs:
       - name: pluginval (VST3, strictness 5)
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          for ($i = 1; $i -le 5; $i++) {
+            try { Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip; break }
+            catch { if ($i -eq 5) { throw }; Start-Sleep -Seconds 10 }
+          }
           Expand-Archive -Force pluginval.zip -DestinationPath pluginval
           $vst3 = Join-Path ([Environment]::GetFolderPath("CommonProgramFiles")) "VST3\schachtel.vst3"
           # pluginval.exe is a GUI-subsystem program: called directly, PowerShell does not wait for it and
@@ -110,7 +128,9 @@ jobs:
             target/release/schachtel-standalone.exe
 
   macos:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

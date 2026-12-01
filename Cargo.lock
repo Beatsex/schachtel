@@ -2636,6 +2636,7 @@ dependencies = [
  "raw-window-handle 0.6.2",
  "schachtel-core",
  "schachtel-render",
+ "serde",
  "serde_json",
  "wry",
 ]

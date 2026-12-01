@@ -4,7 +4,7 @@ Polyphonic, MPE-ready software synthesizer in Rust: 3 oscillators + sub + noise 
 Main product: a **CLAP plugin** (VST3/AU via clap-wrapper later) and a **standalone app**, both thin
 front ends over `schachtel-core`. A Max for Live edition follows on the same core.
 
-Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone), P1 (VST3/AU via clap-wrapper), M1c (MPE), M1b (FM / PM / AM matrix, feedback, hard sync, FM oversampling). See `CLAUDE.md`.
+Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone), P1 (VST3/AU via clap-wrapper), M1c (MPE), M1b (FM / PM / AM matrix, feedback, hard sync, FM oversampling), sampler engine in every osc slot (M2, in progress: drop a WAV on the editor). See `CLAUDE.md`.
 
 ## Build
 
@@ -41,15 +41,18 @@ macOS / Linux:
 scripts/wrap_clap.sh --install
 ```
 
-Ready-built Windows/macOS/Linux files: GitHub → Actions → latest CI run → Artifacts.
+Ready-built Windows/macOS files come from the Windows/macOS CI jobs, which run for `v*` tags or when
+started by hand: GitHub → Actions → CI → Run workflow (pick the branch), then the run's Artifacts
+(kept 7 days). Every push only runs the Linux checks.
 
 **Ableton Live:** Settings → Plug-Ins → "Use VST3 Plug-In System Folders" on → Rescan. Then Browser →
 Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track.
 
-**Editor (first prototype, macOS + Windows):** opening the plugin window shows a small web editor
-with five sliders, an output scope and a latency meter — a test of the technique, not the real UI.
-Please run the checklist in `docs/UI_UX.md` §10b and report what works. On Linux the host's generic
-parameter view is used.
+**Editor (macOS + Windows):** the plugin window shows the schachtel editor — oscillators, sub, noise,
+the FM matrix, global/MPE settings and the amp envelope, in the Bone, Obsidian, Dark or Vellum theme (Settings, top
+right). Double-click a value to type one. Please run the checklist in `docs/UI_UX.md` §10c and report
+what works. On Linux the host's generic parameter view is used. Preview the editor in a browser:
+`python3 -m http.server -d ui/editor` → http://localhost:8000/dev.html.
 
 Standalone (no editor window yet; pick devices with flags, see `--help`):
 
@@ -59,8 +62,8 @@ cargo run -p schachtel-plugin --release --bin schachtel-standalone -- --help
 
 ## Presets
 
-Factory presets live in `assets/presets/*.schachtel` (JSON, same format in every front end). The
-plugin can't load them from a menu yet (comes with the editor, P3); for now render them offline:
+Factory presets live in `assets/presets/*.schachtel` (JSON, same format in every front end). In the
+plugin (macOS/Windows editor) pick them in the header's preset box; offline you can render them:
 
 ```bash
 cargo run -p schachtel-render --release -- --patch assets/presets/02_fm_glass_bell.schachtel --out bell.wav

@@ -1,0 +1,221 @@
+/* schachtel — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --ground-000: #0a0a0a; /* Page and editor background: the near-black the glass floats over (.sg-stage). Vellum: the pink page the paper panes float over. */
+  --ground-100: #121211; /* Panels, wells for live visuals (.sg-well), preset box, mod bar. Vellum: paper. Panels, wells, preset box. */
+  --ground-200: #1b1a18; /* Elevated: knob caps, hover fill of icon buttons, flat segmented track, active mod tab. Vellum: pressed paper. Knob caps, hover, flat segment track. */
+  --line: #1f1e1c; /* 1px hairlines between regions. Decorative only (1.1:1 on ground-100): never the only edge of a control. Vellum: the 1.5px ink rule that draws the grid (panel edges, header cells) — structure, not decoration. */
+  --track: #2a2825; /* Unfilled knob arcs, slider rails, meter bars, the clip pill's outline. Decorative (1.35:1); the fill on top carries the value. Vellum: ink at 15 % for rails, unfilled arcs, meter bars. */
+  --field-graphite: #4a4641; /* Large background blob (.sg-blob.is-graphite) that gives the glass something to bend. Never behind text without glass. Vellum: paper blob drifting behind the panes. */
+  --field-concrete: #5f5a52; /* Second background blob (.sg-blob.is-concrete), paired with field-graphite at opposite corners. Vellum: second, lighter paper blob. */
+  --ink: #ebe5d8; /* Primary text and values on ground-000/100/200 (15.8 / 14.9 / 13.9:1); the only ink allowed on glass. Pressed-button and knob-pointer fill. Vellum: 16.7:1 on paper, 11.2:1 on pink. */
+  --ink-2: #a39c8e; /* Secondary text: meters, icon buttons at rest. 7.3:1 on ground-000, 6.4:1 on ground-200. Resolves to ink inside .sg-glass. Vellum: 11.2:1 on paper, 7.5:1 on pink. */
+  --ink-3: #8a8478; /* Tertiary text: knob and slider labels, unselected segments. 5.3:1 on ground-000, 4.7:1 on ground-200. Resolves to ink inside .sg-glass. Vellum: 7.8:1 on paper, 5.3:1 on pink. */
+  --ink-disabled: #716c64; /* Disabled text on ground. Below 4.5:1 (3.8 on ground-000, 3.3 on ground-200), kept from the source: disabled is always also said by a dashed outline and strike-through, never by tint alone. Vellum: 4.5:1 on paper, 3.0:1 on pink; still paired with dashed outline + strike-through. */
+  --accent-ink: #0a0a0a; /* Text on ink, accent and status fills (pressed buttons, A/B, segment thumb, ON pills, clip pill): 15.8:1 on ink, 5.7:1 on osc-1. Vellum: paper text on ink and accent fills (16.7:1 on ink, ≥ 4.8:1 on every accent). */
+  --glass-tint: rgba(26,25,23,.62); /* Regular glass fill (.sg-glass): the floor at which ink keeps 4.5:1 over every source colour beneath. Vellum: frosted paper pane over the pink ground. */
+  --glass-tint-clear: rgba(26,25,23,.12); /* Clear glass (.sg-glass.is-clear): a lens only, never carries text. Slider thumbs, segment thumb while dragged. Vellum: clear paper lens. */
+  --glass-tint-strong: rgba(18,18,17,.8); /* Frosted glass (.sg-glass.is-strong) for overlays and menus over busy visuals. Vellum: dense paper for overlays. */
+  --glass-rim: rgba(255,248,236,.42); /* Bright corner of the glass rim highlight (top-left of the 135deg rim). Vellum: light edge of the pane. */
+  --glass-rim-low: rgba(255,248,236,.1); /* Dim corner of the glass rim highlight (bottom-right). Vellum: shadow edge of the pane. */
+  --osc-1: #5a82ff; /* Oscillator 1 accent: knob fills, OSC 1 heading, ON pill, scope trace, envelope graph. 5.4:1 on ground-100; text on its fill is accent-ink. Vellum: deep blue, 6.6:1 on paper. */
+  --osc-2: #c8f031; /* Oscillator 2 accent (lime). 14.3:1 on ground-100. Vellum: olive (lime fails on paper), 5.4:1. */
+  --osc-3: #2fc39a; /* Oscillator 3 accent (teal). 8.4:1 on ground-100. Vellum: deep teal, 4.9:1. */
+  --sub: #d9c8ff; /* Sub-oscillator accent (lilac). 12.2:1 on ground-100. Vellum: violet, 5.4:1. */
+  --flt-1: #ff9f43; /* Filter 1 accent: cutoff/resonance knobs, response curve. Vellum: burnt orange, 4.8:1. */
+  --flt-2: #ff6b9a; /* Filter 2 accent. Vellum: magenta, 6.8:1. */
+  --mod: #ea4843; /* The one red, reserved for modulation: mod rings (.k-mod), mod bars (.s-mod), playheads, armed state. 4.9:1 on ground-100, 5.2 on ground-000, 4.6 on ground-200 (raised from #e3342f, 4.3:1, for legibility); text on a mod fill is accent-ink (5.2:1). Vellum: modulation red, 6.5:1 on paper, 4.3:1 on pink (marks only there). */
+  --warn: #d9a441; /* Warning: hot meter segments, CPU/voice meter over budget (always with a ▲ glyph). 8.3:1 on ground-100. Vellum: ochre, 5.8:1, with ▲. */
+  --clip: #ff7a45; /* Error / clipping: the CLIP pill fill (text accent-ink, 7.7:1). Vellum: rust fill, paper text 5.3:1. */
+  --bg-base: var(--ground-000); /* UX spec name for ground-000. */
+  --bg-panel: var(--ground-100); /* UX spec name for ground-100. */
+  --bg-elevated: var(--ground-200); /* UX spec name for ground-200. */
+  --text-primary: var(--ink); /* UX spec name for ink. */
+  --text-secondary: var(--ink-2); /* UX spec name for ink-2. */
+  --text-disabled: var(--ink-disabled); /* UX spec name for ink-disabled. */
+  --accent-primary: var(--mod); /* UX spec name for mod: the primary accent IS modulation. */
+  --accent-warning: var(--warn); /* UX spec name for warn. */
+  --accent-error: var(--clip); /* UX spec name for clip. */
+  --shadow-glass: inset 0 1px 0 rgba(255,248,236,.28), inset 0 -1px 0 rgba(255,248,236,.06), 0 10px 28px rgba(0,0,0,.55); /* Glass panels: top light edge, faint bottom edge, deep drop. Vellum: no drop shadow, a 1.5px ink outline instead. */
+  --shadow-glass-sm: inset 0 1px 0 rgba(255,248,236,.3), 0 2px 6px rgba(0,0,0,.5); /* Small glass: glass buttons, slider and segment thumbs. Vellum: no drop shadow, a 1.5px ink outline instead. */
+}
+[data-theme="vellum"] {
+  --ground-000: #f2b8c6;
+  --ground-100: #f2f1ed;
+  --ground-200: #e6e4de;
+  --line: #111111;
+  --track: rgba(17,17,17,.15);
+  --field-graphite: #f2f1ed;
+  --field-concrete: #faf9f6;
+  --ink: #111111;
+  --ink-2: #333333;
+  --ink-3: #4a4a4a;
+  --ink-disabled: #6e6e6e;
+  --accent-ink: #f2f1ed;
+  --glass-tint: rgba(242,241,237,.55);
+  --glass-tint-clear: rgba(242,241,237,.12);
+  --glass-tint-strong: rgba(242,241,237,.85);
+  --glass-rim: rgba(255,255,255,.7);
+  --glass-rim-low: rgba(17,17,17,.12);
+  --osc-1: #2448c8;
+  --osc-2: #4f6b00;
+  --osc-3: #00775a;
+  --sub: #6a4bc4;
+  --flt-1: #a85200;
+  --flt-2: #a3124d;
+  --mod: #b00020;
+  --warn: #7f5500;
+  --clip: #b33a00;
+  --bg-base: var(--ground-000);
+  --bg-panel: var(--ground-100);
+  --bg-elevated: var(--ground-200);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-disabled: var(--ink-disabled);
+  --accent-primary: var(--mod);
+  --accent-warning: var(--warn);
+  --accent-error: var(--clip);
+  --shadow-glass: inset 0 1px 0 rgba(255,255,255,.55), 0 0 0 1.5px #111111;
+  --shadow-glass-sm: 0 0 3px -1.5px #111111;
+}
+[data-theme="monolith"] {
+  --ground-000: #e8e2d8;
+  --ground-100: #ddd5c8;
+  --ground-200: #d0c7b8;
+  --line: #141312;
+  --track: rgba(20,19,18,.15);
+  --field-graphite: #ddd5c8;
+  --field-concrete: #e8e2d8;
+  --ink: #141312;
+  --ink-2: #3f3b36;
+  --ink-3: #57524b;
+  --ink-disabled: #7d766c;
+  --accent-ink: #e8e2d8;
+  --glass-tint: rgba(221,213,200,.7);
+  --glass-tint-clear: rgba(221,213,200,.15);
+  --glass-tint-strong: rgba(221,213,200,.9);
+  --glass-rim: rgba(255,255,255,.4);
+  --glass-rim-low: rgba(20,19,18,.12);
+  --osc-1: #1f3fae;
+  --osc-2: #465f00;
+  --osc-3: #006a50;
+  --sub: #5c3fb0;
+  --flt-1: #c03d00;
+  --flt-2: #94103f;
+  --mod: #a8001c;
+  --warn: #735000;
+  --clip: #c03d00;
+  --bg-base: var(--ground-000);
+  --bg-panel: var(--ground-100);
+  --bg-elevated: var(--ground-200);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-disabled: var(--ink-disabled);
+  --accent-primary: var(--mod);
+  --accent-warning: var(--warn);
+  --accent-error: var(--clip);
+  --shadow-glass: 0 0 0 1.5px #141312;
+  --shadow-glass-sm: 0 0 0 1.5px #141312;
+}
+:root {
+  --space-1: 4px; /* The grid unit: meter bar gaps, slider label-to-rail. */
+  --space-2: 8px; /* Button icon gap, row gaps between editor zones, compact panel padding. */
+  --space-3: 12px; /* Panel padding (comfort), header item gaps, meter padding. */
+  --space-4: 16px; /* Editor side padding, button side padding. */
+  --space-6: 24px; /* Gaps between panel groups. */
+  --space-8: 32px; /* Button and header control height; icon-button width. */
+  --radius-sm: 12px; /* Wells, preset box, A/B group. */
+  --radius-md: 16px; /* Oscillator panels, mod bar. */
+  --radius-lg: 24px; /* Glass panels (.sg-glass default). */
+  --radius-pill: 999px; /* Buttons, segmented controls and thumbs, slider thumb, meter capsule, ON pills. */
+  --blur-clear: 3px; /* Clear glass (lens only). */
+  --blur-regular: 12px; /* Regular glass panels and buttons. */
+  --blur-frosted: 28px; /* Strong glass for overlays. */
+  --lens-bezel: 14px; /* Width of the curved rim that bends the backdrop. */
+  --lens-depth: 20; /* Displacement scale for regular glass. */
+  --lens-depth-strong: 32; /* Displacement scale for thumbs and drops ([data-lens]). */
+  --lens-saturate: 1; /* Backdrop saturation behind glass; 1 keeps the accents true. */
+  --font-sans: Geist, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Consolas, monospace;
+  --font-display: "Instrument Serif", Didot, "Times New Roman", serif;
+  --text-wordmark: italic 400 26px/32px var(--font-display); /* The name in the editor header, lowercase italic. Only the wordmark uses the serif. */
+  --text-preset-name: 600 20px/24px var(--font-sans); /* Preset name in the header; * marks unsaved. */
+  --text-title: 600 16px/20px var(--font-sans); /* Dialog titles, in capitals (bundle.css uppercases .title). */
+  --text-menu: 400 13px/16px var(--font-sans); /* Menu items and dialog rows, sentence case. */
+  --text-panel-title: 600 12px/16px var(--font-sans); /* Panel headings, in capitals and in the panel's accent (osc-1, flt-1 …); ink-2 when the panel has none. */
+  --text-body: 400 12px/16px var(--font-sans); /* Default interface text, tooltips, select values. */
+  --text-label: 500 11px/14px var(--font-sans); /* Knob, slider, segment and button labels, in capitals, ink-3 at rest. bundle.css sets 11px as the floor for interface text. */
+  --text-section: 500 10px/14px var(--font-sans); /* Sub-headings and field captions inside a panel, in capitals, ink-3. The editor uses 10px here, below bundle.css's own 11px floor: a known deviation, kept exact. */
+  --text-value: 500 11px/14px var(--font-mono); /* Parameter readouts under knobs and sliders, always number + unit, tabular numerals. */
+  --text-readout: 500 12px/16px var(--font-mono); /* Header meters; the live number in ink, the rest ink-2, tabular numerals. */
+}
+.wordmark {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-style: italic;
+}
+.preset-name {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.title {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.menu {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.panel-title {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+}
+.section {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+.value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.readout {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}

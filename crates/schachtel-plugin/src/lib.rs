@@ -13,7 +13,13 @@ use schachtel_core::{Transport, NUM_PARAMS};
 pub mod adapter;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod editor;
+mod editor_state;
 mod fmt;
+// Used by the webview editor (macOS/Windows); tested on every OS.
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+mod page;
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+mod presets;
 pub mod viz;
 #[rustfmt::skip]
 mod params_gen;
@@ -24,13 +30,19 @@ pub use params_gen::SchachtelParams;
 pub struct Schachtel {
     params: Arc<SchachtelParams>,
     core: adapter::Core,
-    /// Output snapshot for the editor (written only while it is open).
+    /// Output snapshot and meters for the editor (written only while it is open).
     viz: Arc<viz::VizTap>,
+    sample_rate: f32,
 }
 
 impl Default for Schachtel {
     fn default() -> Self {
-        Self { params: Arc::new(SchachtelParams::default()), core: adapter::Core::new(), viz: Arc::default() }
+        Self {
+            params: Arc::new(SchachtelParams::default()),
+            core: adapter::Core::new(),
+            viz: Arc::default(),
+            sample_rate: 48_000.0,
+        }
     }
 }
 
@@ -69,7 +81,11 @@ impl Plugin for Schachtel {
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
-            Some(Box::new(editor::WebEditor::new(self.params.clone(), self.viz.clone())))
+            Some(Box::new(editor::WebEditor::new(
+                self.params.clone(),
+                self.viz.clone(),
+                self.core.synth.table_loader(),
+            )))
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
@@ -90,6 +106,7 @@ impl Plugin for Schachtel {
             self.core.request_tables(&blobs);
         }
         let values = self.values();
+        self.sample_rate = buffer_config.sample_rate;
         self.core.initialize(&values, buffer_config.sample_rate, buffer_config.max_buffer_size as usize);
         true
     }
@@ -115,11 +132,18 @@ impl Plugin for Schachtel {
                 t.time_sig_denominator.unwrap_or(4).clamp(1, 64) as u16,
             ),
         };
+        // Meters only while the editor is open (one relaxed load otherwise).
+        let metering = self.viz.enabled();
+        let started = metering.then(std::time::Instant::now);
         let channels = buffer.as_slice();
         if let [l, r, ..] = channels {
             let events = std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event);
             self.core.process(&values, transport, events, l, r);
             self.viz.write(l);
+            if let Some(t0) = started {
+                let budget = l.len() as f32 / self.sample_rate;
+                self.viz.write_meters(self.core.synth.active_voices(), t0.elapsed().as_secs_f32(), budget);
+            }
         }
         ProcessStatus::KeepAlive
     }

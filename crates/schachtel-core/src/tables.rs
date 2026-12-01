@@ -1,4 +1,4 @@
-//! Wavetable loading off the audio thread. A worker thread (spawned with the [`crate::Synth`],
+//! Wavetable and sample loading off the audio thread. A worker thread (spawned with the [`crate::Synth`],
 //! joined when it drops) reads WAV files, builds mipmaps and hands finished tables to the audio
 //! thread through a lock-free `rtrb` queue. Replaced tables travel back through a second queue and
 //! are dropped on the worker, so the audio thread never frees memory. Slots loading the same file
@@ -14,29 +14,49 @@ use std::time::Duration;
 use realfft::num_complex::Complex;
 use realfft::RealFftPlanner;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
+use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::wavetable::{basic_shapes, Wavetable, FRAME_SIZE, MAX_FRAMES};
+use schachtel_engines::{SampleMap, Zone};
 
-use crate::patch::TableRef;
+use crate::patch::{SampleSource, TableRef};
 
 /// Name of the built-in sine → saw → square table.
 pub const BUILTIN_BASIC: &str = "Basic Shapes";
 /// Longest WAV accepted as a single cycle of arbitrary length (resampled to 2048).
 const MAX_SINGLE_CYCLE: usize = 8192;
 
-/// A finished table for an osc slot, travelling to the audio thread.
+/// Shared data an osc slot plays: a wavetable or a sample.
+pub(crate) enum Payload {
+    Table(Arc<Wavetable>),
+    Sample(Arc<SampleMap>),
+}
+
+/// Finished data for an osc slot, travelling to the audio thread.
 pub(crate) struct TableMsg {
     pub slot: usize,
-    pub table: Arc<Wavetable>,
+    pub data: Payload,
 }
 
 /// Audio-thread ends of the queues.
 pub(crate) struct AudioSide {
     pub incoming: Consumer<TableMsg>,
-    pub garbage: Producer<Arc<Wavetable>>,
+    pub garbage: Producer<Payload>,
 }
 
+type Done = Option<mpsc::Sender<Result<(), String>>>;
+
 enum Request {
-    Load { slot: usize, source: TableRef, done: Option<mpsc::Sender<Result<(), String>>> },
+    Load {
+        slot: usize,
+        source: TableRef,
+        done: Done,
+    },
+    /// `None` = no sample (silence).
+    LoadSample {
+        slot: usize,
+        source: Option<SampleSource>,
+        done: Done,
+    },
     Shutdown,
 }
 
@@ -100,13 +120,35 @@ impl TableLoader {
     pub fn load_blocking(&self, slot: usize, source: TableRef) -> Result<(), String> {
         self.load(slot, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
     }
+
+    /// Load the sampler source of osc `slot` (0..3) in the background: a WAV file or key/velocity
+    /// zones; `None` clears it. Notes still playing the old source in that slot fade out (~2 ms).
+    pub fn load_sample(&self, slot: usize, source: Option<SampleSource>) -> mpsc::Receiver<Result<(), String>> {
+        let (done, rx) = mpsc::channel();
+        if self.tx.send(Request::LoadSample { slot, source, done: Some(done) }).is_err() {
+            let (d, r) = mpsc::channel();
+            let _ = d.send(Err("table worker is not running".into()));
+            return r;
+        }
+        rx
+    }
+
+    /// Fire-and-forget [`load_sample`](Self::load_sample) (never blocks).
+    pub fn load_sample_detached(&self, slot: usize, source: Option<SampleSource>) {
+        let _ = self.tx.send(Request::LoadSample { slot, source, done: None });
+    }
+
+    /// Like [`load_sample`](Self::load_sample) but waits for the result (never on the audio thread).
+    pub fn load_sample_blocking(&self, slot: usize, source: Option<SampleSource>) -> Result<(), String> {
+        self.load_sample(slot, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
+    }
 }
 
 /// Spawn the worker. `basic` is the shared built-in table already used by the slots.
 pub(crate) fn spawn(basic: Arc<Wavetable>) -> (Worker, AudioSide, TableLoader) {
     let (tx, rx) = mpsc::channel::<Request>();
     let (prod, incoming) = RingBuffer::<TableMsg>::new(16);
-    let (garbage, garbage_rx) = RingBuffer::<Arc<Wavetable>>::new(64);
+    let (garbage, garbage_rx) = RingBuffer::<Payload>::new(64);
     let last_error: LastError = Arc::new(Mutex::new(None));
     let errors = last_error.clone();
     let handle = std::thread::Builder::new()
@@ -116,29 +158,34 @@ pub(crate) fn spawn(basic: Arc<Wavetable>) -> (Worker, AudioSide, TableLoader) {
     (Worker { tx: tx.clone(), handle }, AudioSide { incoming, garbage }, TableLoader { tx, last_error })
 }
 
-type Pending = VecDeque<(TableMsg, Option<mpsc::Sender<Result<(), String>>>)>;
+type Pending = VecDeque<(TableMsg, Done)>;
 
 fn worker_loop(
     rx: mpsc::Receiver<Request>,
     mut to_audio: Producer<TableMsg>,
-    mut garbage: Consumer<Arc<Wavetable>>,
+    mut garbage: Consumer<Payload>,
     basic: Arc<Wavetable>,
     last_error: LastError,
 ) {
     let mut cache = TableCache::new(basic);
     let mut pending: Pending = VecDeque::new();
+    let fail = |e: String, done: Done| {
+        if let Ok(mut le) = last_error.lock() {
+            *le = Some(e.clone());
+        }
+        if let Some(d) = done {
+            let _ = d.send(Err(e));
+        }
+    };
     loop {
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(Request::Load { slot, source, done }) => match cache.get(&source) {
-                Ok(table) => pending.push_back((TableMsg { slot, table }, done)),
-                Err(e) => {
-                    if let Ok(mut le) = last_error.lock() {
-                        *le = Some(e.clone());
-                    }
-                    if let Some(d) = done {
-                        let _ = d.send(Err(e));
-                    }
-                }
+                Ok(table) => pending.push_back((TableMsg { slot, data: Payload::Table(table) }, done)),
+                Err(e) => fail(e, done),
+            },
+            Ok(Request::LoadSample { slot, source, done }) => match cache.sample_map(source.as_ref()) {
+                Ok(sample) => pending.push_back((TableMsg { slot, data: Payload::Sample(sample) }, done)),
+                Err(e) => fail(e, done),
             },
             Ok(Request::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -163,17 +210,46 @@ fn worker_loop(
     }
 }
 
-/// Built-in tables (kept alive) and file tables (shared while any slot uses them).
+/// Built-in tables (kept alive), file tables and samples (shared while any slot uses them).
 struct TableCache {
     builtin: HashMap<String, Arc<Wavetable>>,
     files: HashMap<PathBuf, Weak<Wavetable>>,
+    samples: HashMap<PathBuf, Weak<SampleData>>,
+    silent: Arc<SampleData>,
 }
 
 impl TableCache {
     fn new(basic: Arc<Wavetable>) -> Self {
         let mut builtin = HashMap::new();
         builtin.insert(BUILTIN_BASIC.to_string(), basic);
-        Self { builtin, files: HashMap::new() }
+        Self { builtin, files: HashMap::new(), samples: HashMap::new(), silent: Arc::new(SampleData::silent()) }
+    }
+
+    /// The map for `source` (`None` = silence). Files shared with other slots/zones load once.
+    fn sample_map(&mut self, source: Option<&SampleSource>) -> Result<Arc<SampleMap>, String> {
+        let Some(source) = source else { return Ok(Arc::new(SampleMap::single(self.silent.clone()))) };
+        let mut zones = Vec::new();
+        for z in source.zones() {
+            zones.push(Zone {
+                sample: self.sample(&z.path)?,
+                root: z.root.min(127) as f32,
+                keys: z.keys.map(|k| k.min(127)),
+                vels: z.vels.map(|v| v.min(127)),
+                tune: if z.tune.is_finite() { z.tune.clamp(-1200.0, 1200.0) } else { 0.0 },
+                gain: if z.gain_db.is_finite() { 10f32.powf(z.gain_db.clamp(-96.0, 24.0) / 20.0) } else { 1.0 },
+            });
+        }
+        Ok(Arc::new(SampleMap::new(zones)))
+    }
+
+    fn sample(&mut self, path: &Path) -> Result<Arc<SampleData>, String> {
+        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        if let Some(s) = self.samples.get(&key).and_then(Weak::upgrade) {
+            return Ok(s);
+        }
+        let s = Arc::new(load_sample_wav(&key)?);
+        self.samples.insert(key, Arc::downgrade(&s));
+        Ok(s)
     }
 
     fn get(&mut self, source: &TableRef) -> Result<Arc<Wavetable>, String> {
@@ -195,6 +271,7 @@ impl TableCache {
 
     fn prune(&mut self) {
         self.files.retain(|_, w| w.strong_count() > 0);
+        self.samples.retain(|_, w| w.strong_count() > 0);
     }
 }
 
@@ -203,9 +280,27 @@ pub fn builtin_table(name: &str) -> Option<Wavetable> {
     (name == BUILTIN_BASIC).then(basic_shapes)
 }
 
-/// Read a WAV wavetable: frames of 2048 samples (up to 256), or a single cycle of any length up to
-/// 8192 samples (resampled to 2048 by FFT). Multichannel files use the first channel.
-pub fn load_wav(path: &Path) -> Result<Wavetable, String> {
+/// Header facts of a WAV file without reading its samples: (channels, sample rate, frames).
+pub fn probe_wav(path: &Path) -> Result<(u16, u32, u32), String> {
+    let r = hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let spec = r.spec();
+    Ok((spec.channels, spec.sample_rate, r.duration()))
+}
+
+/// Read a WAV sample (mono or stereo; more channels keep the first two), any bit depth and rate.
+pub fn load_sample_wav(path: &Path) -> Result<SampleData, String> {
+    let (interleaved, ch, rate) = read_wav(path)?;
+    SampleData::from_interleaved(&interleaved, ch, rate as f32).ok_or_else(|| {
+        format!(
+            "{}: longer than {} minutes or invalid sample rate",
+            path.display(),
+            schachtel_dsp::sample::MAX_FRAMES / 48_000 / 60
+        )
+    })
+}
+
+/// Interleaved f32 samples, channel count and sample rate of a WAV file.
+fn read_wav(path: &Path) -> Result<(Vec<f32>, usize, u32), String> {
     let mut reader = hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let spec = reader.spec();
     let ch = spec.channels.max(1) as usize;
@@ -217,6 +312,13 @@ pub fn load_wav(path: &Path) -> Result<Wavetable, String> {
         }
     }
     .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((interleaved, ch, spec.sample_rate))
+}
+
+/// Read a WAV wavetable: frames of 2048 samples (up to 256), or a single cycle of any length up to
+/// 8192 samples (resampled to 2048 by FFT). Multichannel files use the first channel.
+pub fn load_wav(path: &Path) -> Result<Wavetable, String> {
+    let (interleaved, ch, _) = read_wav(path)?;
     let mono: Vec<f32> = interleaved.iter().step_by(ch).copied().collect();
     let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     table_from_samples(&name, &mono)

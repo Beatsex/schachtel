@@ -1,0 +1,243 @@
+/* schachtel editor layout. Controls and glass come from bundle.css, values from tokens.css.
+   Panel, header, toggle, select and mod-bar rules follow the design system's Layout cards. */
+html, body { margin: 0; height: 100%; background: var(--ground-000); overflow: hidden; }
+body { color: var(--ink); font: 400 12px/16px var(--font-sans); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.app { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.blob-a { width: 520px; height: 520px; left: -260px; top: -300px; opacity: .55; filter: blur(60px); }
+.blob-b { width: 480px; height: 480px; right: -220px; bottom: -280px; opacity: .45; filter: blur(60px); }
+[data-theme="vellum"] .blob-a, [data-theme="vellum"] .blob-b { opacity: .9; filter: blur(40px); }
+main { flex: 1; min-height: 0; overflow: auto; }
+
+/* Header */
+.top { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; }
+.top .grow, h3 .grow { flex: 1; }
+.scope { width: 120px; height: 32px; border-radius: 8px; background: var(--ground-100); display: block; }
+.scope path { fill: none; stroke: var(--osc-1); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.meter { font: 500 12px/16px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+.meter b { font-weight: 500; color: var(--ink); }
+.meter.warn b { color: var(--warn); }
+.meter.warn::before { content: "▲ "; color: var(--warn); }
+.ib { min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); cursor: pointer; transition: background 80ms ease-out; }
+.ib:hover, .ib[aria-expanded="true"] { background: var(--ground-200); color: var(--ink); }
+.ib svg { display: block; width: 14px; height: 14px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ib:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 10px; }
+
+.app > .settings { position: absolute; right: var(--space-4); top: 56px; z-index: 5; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: var(--space-3); min-width: 220px; }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.zoom-msg:empty { display: none; }
+.settings .sg-seg button { min-width: 0; padding: 0 var(--space-2); }
+
+/* Preset box (header) and its menu */
+.preset { display: flex; align-items: center; gap: 2px; min-width: 200px; max-width: 300px; padding: 0 var(--space-1); height: 32px; border-radius: var(--radius-sm); background: var(--ground-100); }
+.preset .ib { border-radius: 10px; }
+.pname { flex: 1; min-width: 0; height: 28px; padding: 0 var(--space-2); border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 600 20px/24px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; cursor: pointer; }
+.pname:hover, .pname[aria-expanded="true"] { background: var(--ground-200); }
+.pname:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 10px; }
+.app > .preset-menu { position: absolute; left: 140px; top: 56px; z-index: 5; padding: var(--space-1); border-radius: var(--radius-sm); display: flex; flex-direction: column; min-width: 260px; max-height: 420px; overflow: auto; }
+.preset-menu button { display: block; width: 100%; text-align: left; height: 30px; padding: 0 var(--space-3); border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 400 13px/30px var(--font-sans); cursor: pointer; }
+.preset-menu button:hover, .preset-menu button:focus-visible { background: var(--ground-200); outline: none; }
+.preset-menu button[aria-selected="true"] { background: var(--ink); color: var(--accent-ink); }
+[data-theme="vellum"] .preset { box-shadow: 0 0 0 1.5px var(--line); }
+.preset-menu .group { padding: var(--space-2) var(--space-3) 2px; font: 500 10px/14px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.app > .save-box { position: absolute; left: 140px; top: 56px; z-index: 5; padding: var(--space-3); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: var(--space-3); width: 320px; }
+.save-box input { height: 32px; padding: 0 var(--space-2); border-radius: 8px; border: 1px solid var(--track); background: var(--ground-200); color: var(--ink); font: 400 13px/16px var(--font-sans); user-select: text; -webkit-user-select: text; }
+.save-box input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.save-row { display: flex; align-items: center; gap: var(--space-2); }
+.save-msg { flex: 1; color: var(--ink); }
+.save-msg.is-error::before { content: "▲ "; color: var(--warn); }
+
+/* A/B compare (header) */
+.ab { display: flex; padding: 2px; gap: 2px; border-radius: var(--radius-sm); background: var(--ground-100); }
+.ab button { width: 28px; height: 28px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-3); font: 700 12px/28px var(--font-sans); cursor: pointer; }
+.ab button[aria-pressed="true"] { background: var(--ink); color: var(--accent-ink); }
+.ab button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[data-theme="vellum"] .ab { box-shadow: 0 0 0 1.5px var(--line); }
+
+/* Pages */
+.page { display: flex; flex-direction: column; gap: var(--space-3); height: 100%; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); align-items: start; }
+.row2 { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; }
+.row2 .inline { flex-wrap: nowrap; }
+.row3 .knobs { flex-wrap: nowrap; justify-content: space-between; }
+.row3 .sg-knob { width: 62px; }
+.row-global { display: grid; grid-template-columns: auto auto 1fr; gap: var(--space-3); align-items: start; }
+
+/* Panels */
+.panel { padding: var(--space-3); border-radius: var(--radius-md); background: var(--ground-100); }
+.panel h3 { margin: 0 0 var(--space-2); display: flex; align-items: center; gap: var(--space-2); min-height: 24px; font: 600 12px/16px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--sg-accent, var(--ink-2)); }
+.panel h3 .hint { text-transform: none; letter-spacing: 0; color: var(--ink-3); font-weight: 400; }
+.knobs { display: flex; flex-wrap: wrap; gap: var(--space-1) 0; }
+.inline { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); }
+.sub-h { margin: var(--space-2) 0 var(--space-1); font: 500 10px/14px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.field { display: inline-flex; flex-direction: column; gap: 4px; }
+.field > span { font: 500 10px/14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.panel.off .knobs, .panel.off .sub-h, .panel.off .inline, .panel.off .field { opacity: .45; }
+
+/* Knobs in panels: a little narrower than the 76px card so five fit an oscillator panel. */
+.sg-knob { position: relative; width: 66px; }
+.sg-knob .lbl { font-size: 10px; letter-spacing: .04em; white-space: nowrap; max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+.sg-knob .val { cursor: text; white-space: nowrap; }
+.sg-knob .val-edit { width: 64px; font: 500 11px/14px var(--font-mono); text-align: center; color: var(--ink); background: var(--ground-200); border: 1px solid var(--ink-3); border-radius: 4px; padding: 0 2px; }
+
+/* Toggle pill (panel headings) */
+.tog { height: 24px; padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 0; font: 600 11px/24px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; background: var(--ground-200); color: var(--ink-3); cursor: pointer; }
+.tog[aria-pressed="true"] { background: var(--sg-accent, var(--ink)); color: var(--accent-ink); }
+.tog:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sg-seg button { min-width: 36px; }
+.panel .sg-seg button { padding: 0 6px; letter-spacing: .06em; }
+
+/* FM matrix */
+.fm .matrix { display: grid; grid-template-columns: 72px repeat(3, minmax(150px, 1fr)); gap: 2px var(--space-3); align-items: center; }
+.fm .col-h { font: 600 12px/16px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--sg-accent); text-align: center; padding-bottom: var(--space-1); }
+.fm .row-h { font: 500 10px/14px var(--font-sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.fm .cell { display: flex; justify-content: center; align-items: center; min-height: 32px; }
+/* Row and column headings name the route, so matrix knobs show only their value. */
+.fm .sg-knob .lbl { display: none; }
+.fm .sg-knob { width: 72px; }
+.fm .cell.fb { background: var(--ground-200); border-radius: var(--radius-sm); }
+.fm .cell.note { color: var(--ink-3); }
+
+/* Mod bar */
+.modbar { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--ground-100); }
+.modbar .mtabs { display: flex; flex-direction: column; gap: 2px; }
+.modbar .mtabs button { text-align: left; min-width: 104px; height: 26px; padding: 0 var(--space-2); border: 0; border-radius: 8px; background: transparent; color: var(--ink-3); font: 600 11px/26px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; }
+.modbar .mtabs button[aria-pressed="true"] { background: var(--ground-200); color: var(--ink); }
+.modbar .mbody { display: grid; grid-template-columns: minmax(160px, 320px) 1fr; gap: var(--space-3); align-items: center; }
+.curve { display: block; width: 100%; height: 72px; border-radius: 8px; background: var(--ground-000); margin: 0; }
+.curve path { fill: none; stroke: var(--osc-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* Vellum: structure is drawn with 1.5px ink rules, pressed states invert to an ink block. */
+[data-theme="vellum"] .panel, [data-theme="vellum"] .modbar, [data-theme="vellum"] .scope { box-shadow: 0 0 0 1.5px var(--line); }
+[data-theme="vellum"] .curve { background: var(--ground-200); }
+[data-theme="vellum"] .tog[aria-pressed="true"] { background: var(--ink); color: var(--accent-ink); }
+[data-theme="vellum"] .panel h3 { font-family: var(--font-mono); }
+
+@media (prefers-reduced-motion: reduce) { .ib { transition: none; } }
+
+/* Engine selector and sampler block */
+.engine-row { margin: var(--space-2) 0; }
+.sample { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; margin: 0 0 var(--space-2); padding: 0 var(--space-2);
+  border: 1px dashed var(--ink-3); border-radius: var(--radius-sm); color: var(--ink-3); font: 12px/16px var(--font-sans); }
+.sample.has { border-style: solid; color: var(--ink); }
+.sample.drag { border-color: var(--sg-accent); color: var(--sg-accent); }
+.sample-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sample-clear { border: 0; background: none; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+.sample-clear:hover { color: var(--ink); }
+.panel.off .sample, .panel.off .engine-row { opacity: .45; }
+
+/* Bone and Obsidian: the user's "schachtel VST — Bio-Glitch-Minimalismus" canvas (Dec 2026)
+   without any of its glitch, jitter or breathing effects. Bone: frosted paper panes over a pink
+   page with paper blobs; Obsidian: the same grid on near-black. 1px rules between regions (no
+   gaps), square corners, mono labels, a black sans wordmark, pressed = ink block, no animation. */
+[data-theme="bone"], [data-theme="obsidian"] { --radius-sm: 0; --radius-md: 0; --radius-lg: 0; --radius-pill: 0; }
+[data-theme="bone"] {
+  --ground-000: #f2b8c6;                 /* the pink page under everything */
+  --field-graphite: #f2f1ed; --field-concrete: #f2f1ed; /* paper blobs behind the panes */
+  --mono-head: rgba(242,241,237,.72);    /* header, module headings, mod bar */
+  --mono-panel: rgba(242,241,237,.72);   /* module bodies (frosted paper over pink) */
+  --ground-100: #e9e6e0;                 /* displays, wells */
+  --ground-200: rgba(17,17,17,.07);      /* hover */
+  --line: #111111; --track: rgba(17,17,17,.15);
+  --ink: #111111; --ink-2: #2e2e2e; --ink-3: #3a3a3a; --ink-disabled: #6e6e6e;
+  --accent-ink: #f2f1ed;
+  --sub: #6a4bc4; --osc-1: #2448c8; --osc-2: #4f6b00; --osc-3: #00775a;
+  --flt-1: #a85200; --mod: #b00020; --warn: #7f5500; --clip: #a85200;
+  --shadow-glass: 0 0 0 1px #111111; --shadow-glass-sm: 0 0 0 1px #111111;
+}
+[data-theme="obsidian"] {
+  --ground-000: #0b0b0c;
+  --field-graphite: rgba(242,184,198,.10); --field-concrete: rgba(242,184,198,.10);
+  --mono-head: rgba(17,17,19,.9);
+  --mono-panel: rgba(17,17,19,.9);
+  --ground-100: #070708;
+  --ground-200: #1a1a1e;
+  --line: #2e2e32; --track: rgba(234,232,225,.14);
+  --ink: #f2f0ea; --ink-2: #cfccc4; --ink-3: #b4b1a9; --ink-disabled: #7d7a74;
+  --accent-ink: #0b0b0c;
+  --sub: #6a4bc4; --osc-1: #2448c8; --osc-2: #4f6b00; --osc-3: #00775a;
+  --flt-1: #a85200; --mod: #b00020; --warn: #e0a83b; --clip: #ff9a4d;
+  --shadow-glass: 0 0 0 1px #2e2e32; --shadow-glass-sm: 0 0 0 1px #2e2e32;
+}
+:is([data-theme="bone"], [data-theme="obsidian"]) .app *:not(.dial):not(.sg-blob) { border-radius: 0; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-blob { display: block; opacity: 1; filter: blur(30px); border-radius: 50%; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .blob-a { width: 620px; height: 620px; left: -180px; top: 120px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .blob-b { width: 560px; height: 560px; right: -160px; bottom: -200px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-glass { background: var(--mono-panel); -webkit-backdrop-filter: none; backdrop-filter: none !important; box-shadow: var(--shadow-glass); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-glass::after { display: none; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .app *, :is([data-theme="bone"], [data-theme="obsidian"]) .sg-seg .seg-thumb { transition: none !important; animation: none !important; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-seg .seg-thumb.sg-glass { background: var(--ink); }
+
+/* Frame and header: one ruled grid edge to edge, 46px header. */
+:is([data-theme="bone"], [data-theme="obsidian"]) .app { gap: 0; padding: 0; box-shadow: inset 0 0 0 1px var(--line); font-family: var(--font-mono); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .top { min-height: 56px; height: 56px; gap: 0; align-items: stretch; border-bottom: 1px solid var(--line); background: var(--mono-head); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .top > :not(.grow) { display: flex; align-items: center; border-right: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .top > .grow { border-right: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .top > .ib { width: 44px; height: auto; justify-content: center; color: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .ib:hover, :is([data-theme="bone"], [data-theme="obsidian"]) .pname:hover { background: var(--ground-200); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .top > .meter { padding: 0 14px; column-gap: .6ch; font: 700 12px/1 var(--font-mono); color: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .wordmark { padding: 0 20px; font: 900 36px/1 var(--font-sans); font-style: normal; letter-spacing: -.055em; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .preset { height: auto; min-width: 0; max-width: none; padding: 0; gap: 0; background: transparent; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .preset .ib { height: 100%; width: 44px; color: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .preset .pname { width: 124px; flex: none; border-left: 1px solid var(--track); border-right: 1px solid var(--track); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .preset #preset-save { border-left: 1px solid var(--track); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .pname { height: 100%; padding: 0 10px; font: 600 13px/1 var(--font-sans); letter-spacing: -.01em; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .ab { padding: 0; gap: 0; background: transparent; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .ab button { width: 44px; height: 100%; color: var(--ink); font: 600 11px/1 var(--font-mono); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .ab button + button { border-left: 1px solid var(--track); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .tabs, :is([data-theme="bone"], [data-theme="obsidian"]) .tabs.sg-seg.is-flat { padding: 0; gap: 0; background: transparent; box-shadow: none; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .tabs button { height: 100%; padding: 0 12px; color: var(--ink); font: 700 12px/1 var(--font-mono); letter-spacing: .04em; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .tabs button + button { border-left: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .tabs .seg-thumb { top: 0; bottom: 0; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .scope { width: 140px; height: auto; background: var(--ground-100); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .scope path { stroke: var(--ink); }
+
+/* Pages: modules butt against each other, separated by 1px rules. */
+:is([data-theme="bone"], [data-theme="obsidian"]) .page { gap: 0; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .row3, :is([data-theme="bone"], [data-theme="obsidian"]) .row2, :is([data-theme="bone"], [data-theme="obsidian"]) .row-global { gap: 0; background: transparent; align-items: stretch; border-bottom: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) :is(.row3, .row2, .row-global) > .panel + .panel { border-left: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel { background: var(--mono-panel); padding: 0 var(--space-2) var(--space-3); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .page > .panel { border-bottom: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel h3 { margin: 0 calc(-1 * var(--space-2)) var(--space-3); padding-left: 8px; min-height: 44px; height: 44px; gap: 6px; border-bottom: 1px solid var(--line); background: var(--mono-head); font: 800 12px/1 var(--font-sans); letter-spacing: .03em; color: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel h3::before { content: ""; width: 8px; height: 8px; flex: none; background: var(--sg-accent, var(--ink)); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel h3 .tog { align-self: stretch; height: auto; min-width: 48px; padding: 0 8px; border-left: 1px solid var(--line); background: transparent; color: var(--ink-3); font: 700 12px/1 var(--font-mono); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel h3 .tog[aria-pressed="true"] { background: var(--sg-accent, var(--ink)); color: #ffffff; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel.off .knobs, :is([data-theme="bone"], [data-theme="obsidian"]) .panel.off .inline, :is([data-theme="bone"], [data-theme="obsidian"]) .panel.off .sample, :is([data-theme="bone"], [data-theme="obsidian"]) .panel.off .engine-row { opacity: .42; }
+
+/* Knobs as in the reference: no cap, a thin track and accent arc, ink pointer, mono text. */
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob .dial, :is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob svg { width: 44px; height: 44px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob .cap { display: none; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob .k-track { stroke: var(--track); stroke-width: 2.4; stroke-linecap: butt; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob .k-fill { stroke-width: 2.6; stroke-linecap: butt; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob .k-ptr { stroke-width: 2; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob .lbl { margin-top: 4px; font: 700 12px/14px var(--font-mono); letter-spacing: .04em; color: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-knob .val { font: 600 13px/16px var(--font-mono); color: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sub-h, :is([data-theme="bone"], [data-theme="obsidian"]) .field > span, :is([data-theme="bone"], [data-theme="obsidian"]) .section, :is([data-theme="bone"], [data-theme="obsidian"]) .fm .row-h { font-family: var(--font-mono); letter-spacing: .04em; color: var(--ink-2); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .fm .col-h { font: 800 11px/16px var(--font-sans); letter-spacing: .03em; }
+
+/* Hard buttons (segmented choices): outlined cells, the chosen one an ink block. */
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel .sg-seg, :is([data-theme="bone"], [data-theme="obsidian"]) .settings .sg-seg, :is([data-theme="bone"], [data-theme="obsidian"]) .sg-seg.is-flat { padding: 0; gap: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel .sg-seg button, :is([data-theme="bone"], [data-theme="obsidian"]) .settings .sg-seg button { height: 26px; padding: 0 9px; color: var(--ink); font: 600 10px/1 var(--font-mono); letter-spacing: .04em; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-seg button + button { border-left: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-seg .seg-thumb { top: 0; bottom: 0; background: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sample { border-width: 1px; font-family: var(--font-mono); font-size: 11px; background: var(--ground-100); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .fm .cell.fb { background: var(--ground-100); }
+
+/* Mod bar and overlays */
+:is([data-theme="bone"], [data-theme="obsidian"]) .modbar { padding: var(--space-2); background: var(--mono-head); border-top: 1px solid var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .modbar .mtabs button { font: 600 11px/26px var(--font-mono); letter-spacing: .04em; color: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .modbar .mtabs button[aria-pressed="true"] { background: var(--ink); color: var(--accent-ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .curve { background: var(--ground-100); box-shadow: inset 0 0 0 1px var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .app > .settings, :is([data-theme="bone"], [data-theme="obsidian"]) .app > .preset-menu, :is([data-theme="bone"], [data-theme="obsidian"]) .app > .save-box { top: 56px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .preset-menu button { font-family: var(--font-mono); font-size: 11px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .preset-menu button[aria-selected="true"], :is([data-theme="bone"], [data-theme="obsidian"]) .sg-btn.is-filled { background: var(--ink); color: var(--accent-ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .sg-btn { font-family: var(--font-mono); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .meter.warn::before { content: "▲ "; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .app .sg-seg button[aria-pressed="true"], :is([data-theme="bone"], [data-theme="obsidian"]) .app .ab button[aria-pressed="true"] { background: transparent; color: var(--accent-ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .app .ab button[aria-pressed="true"] { background: var(--ink); }
+:is([data-theme="bone"], [data-theme="obsidian"]) main { background: transparent; }
+[data-theme="bone"] .panel:not([style*="--sg-accent"]) h3 .tog[aria-pressed="true"],
+[data-theme="obsidian"] .panel:not([style*="--sg-accent"]) h3 .tog[aria-pressed="true"] { color: var(--accent-ink); }

@@ -1,0 +1,147 @@
+
+/* schachtel — liquid glass material and shared controls. Reads tokens.css; lenses come from bundle.js.
+   Legibility rules baked in here: no interface text under 11px; on glass, every ink resolves to `ink`. */
+
+/* Stage: the ground glass floats over (previews, demos, the editor background) */
+.sg-stage {
+  position: relative; overflow: hidden; box-sizing: border-box;
+  background-color: var(--ground-000);
+  color: var(--ink); font-family: var(--font-sans);
+}
+.sg-blob { position: absolute; border-radius: 50%; }
+/* Fields always paint behind content: every other child of the stage sits above them. */
+.sg-blob { z-index: 0; }
+.sg-stage > :not(.sg-blob) { position: relative; z-index: 1; }
+.sg-blob.is-osc-1 { background: var(--osc-1); }
+.sg-blob.is-osc-2 { background: var(--osc-2); }
+.sg-blob.is-osc-3 { background: var(--osc-3); }
+.sg-blob.is-sub { background: var(--sub); }
+.sg-blob.is-graphite { background: var(--field-graphite); }
+.sg-blob.is-concrete { background: var(--field-concrete); }
+
+/* Glass: tint + lens + blur + saturation + rim + shadow.
+   Text on glass: ink-2 and ink-3 fail over the source colours, so inside glass they resolve to ink
+   (glass-tint is set to the floor where ink keeps 4.5:1 over every source colour). */
+.sg-glass {
+  --sg-blur: var(--blur-regular);
+  --ink-2: var(--ink); --ink-3: var(--ink); --ink-disabled: var(--ink);
+  position: relative; isolation: isolate;
+  background: var(--glass-tint);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-glass);
+  -webkit-backdrop-filter: blur(var(--sg-blur)) saturate(var(--lens-saturate));
+  backdrop-filter: blur(var(--sg-blur)) saturate(var(--lens-saturate));
+}
+.sg-glass::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, var(--glass-rim), transparent 38%, transparent 62%, var(--glass-rim-low));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+/* Clear glass is a lens only: it never carries text. */
+.sg-glass.is-clear { --sg-blur: var(--blur-clear); background: var(--glass-tint-clear); }
+.sg-glass.is-strong { --sg-blur: var(--blur-frosted); background: var(--glass-tint-strong); }
+@media (prefers-reduced-transparency: reduce) {
+  .sg-glass, .sg-glass.is-clear, .sg-glass.is-strong { background: var(--ground-100); -webkit-backdrop-filter: none; backdrop-filter: none !important; }
+}
+
+/* The token type classes for labels are always set in capitals. */
+.title, .section, .label { text-transform: uppercase; }
+
+/* Wells: solid ground for live visuals */
+.sg-well { background: var(--ground-100); border-radius: var(--radius-sm); }
+
+/* Buttons */
+.sg-btn {
+  appearance: none; border: 0; box-sizing: border-box; cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  height: var(--space-8); padding: 0 var(--space-4); border-radius: var(--radius-pill);
+  font: 500 11px/14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ink); background: transparent;
+  transition: background-color 160ms, color 160ms;
+}
+.sg-glass.sg-btn { background: var(--glass-tint); border-radius: var(--radius-pill); box-shadow: var(--shadow-glass-sm); }
+.sg-btn.is-sm { height: 28px; padding: 0 var(--space-3); }
+.sg-btn.is-icon { width: var(--space-8); padding: 0; justify-content: center; }
+.sg-btn.is-filled, .sg-btn[aria-pressed="true"], .sg-glass.sg-btn[aria-pressed="true"] { background: var(--ink); color: var(--accent-ink); }
+/* Disabled: stays readable (ink-disabled on ground, ink on glass); "off" is said by a dashed outline and a strike-through, never by low contrast */
+.sg-btn:disabled { color: var(--ink-disabled); cursor: default; outline: 1px dashed currentColor; outline-offset: -4px; text-decoration: line-through; text-decoration-thickness: 1px; }
+.sg-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Segmented: engine tabs, sub shapes, dock tabs */
+.sg-seg { --seg-pad: 3px; position: relative; display: inline-flex; gap: 2px; padding: var(--seg-pad); border-radius: var(--radius-pill); }
+.sg-seg.is-flat { background: var(--ground-200); }
+.sg-seg button {
+  appearance: none; border: 0; cursor: pointer; background: transparent; color: var(--ink-3);
+  height: 28px; min-width: 40px; padding: 0 var(--space-2); border-radius: var(--radius-pill);
+  font: 500 11px/14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase;
+  transition: background-color 160ms, color 160ms;
+}
+.sg-seg button:hover { color: var(--ink); }
+.sg-seg button[aria-pressed="true"] { background: var(--sg-accent, var(--ink)); color: var(--accent-ink); }
+.sg-btn:focus-visible, .sg-seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Knob (markup built by Schachtel.knob) */
+.sg-knob { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; width: 76px; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.sg-knob[tabindex] { cursor: ns-resize; }
+.sg-knob .dial { position: relative; display: block; width: 48px; height: 48px; border-radius: 50%; }
+.sg-knob svg { position: absolute; inset: 0; width: 48px; height: 48px; }
+.sg-knob .cap { position: absolute; inset: 11px; border-radius: 50%; background: var(--ground-200); }
+.sg-knob .k-track { fill: none; stroke: var(--track); stroke-width: 3; stroke-linecap: round; }
+.sg-knob .k-fill { fill: none; stroke: var(--sg-accent, var(--ink)); stroke-width: 3; stroke-linecap: round; }
+.sg-knob .k-mod { fill: none; stroke: var(--mod); stroke-width: 2; stroke-linecap: round; }
+.sg-knob .k-ptr { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+.sg-knob .lbl { font: 500 11px/14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.sg-knob .val { font: 500 11px/14px var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.sg-knob:focus-visible .dial { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Meter */
+.sg-meter { display: inline-flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-pill); }
+.sg-meter .bars { display: flex; gap: var(--space-1); height: 96px; }
+.sg-meter .bar { position: relative; width: 6px; height: 100%; border-radius: 3px; background: var(--track); overflow: hidden; }
+.sg-meter .bar i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: inherit; background: var(--ink); }
+.sg-meter .bar i.is-hot { background: var(--warn); }
+.sg-meter .clip { font: 500 11px/14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink); padding: 2px 8px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--track); }
+.sg-meter .clip.is-on { background: var(--clip); color: var(--accent-ink); box-shadow: none; }
+.sg-meter .val { font: 500 11px/14px var(--font-mono); font-variant-numeric: tabular-nums; }
+.sg-meter .cpu { font: 500 11px/14px var(--font-sans); letter-spacing: .1em; color: var(--ink-3); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-btn, .sg-seg button { transition: none; }
+}
+
+/* Slider (markup built by Schachtel.slider). Thumb 32 x 20; positions run over the rail minus the thumb width. */
+.sg-slider { display: flex; flex-direction: column; gap: var(--space-1); width: 200px; }
+.sg-slider .row { display: flex; justify-content: space-between; align-items: baseline; }
+.sg-slider .lbl { font: 500 11px/14px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.sg-slider .val { font: 500 11px/14px var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.sg-slider .rail { position: relative; display: block; height: 24px; }
+.sg-slider .s-track { position: absolute; left: 0; right: 0; top: 10px; height: 4px; border-radius: 2px; background: var(--track); }
+.sg-slider .s-fill { position: absolute; left: 0; top: 10px; height: 4px; border-radius: 2px; width: calc(16px + var(--v) * (100% - 32px)); background: var(--sg-accent, var(--ink)); }
+.sg-slider .s-mod { position: absolute; top: 17px; height: 2px; border-radius: 1px; left: calc(16px + var(--m0) * (100% - 32px)); width: calc((var(--m1) - var(--m0)) * (100% - 32px)); background: var(--mod); }
+.sg-slider .thumb { position: absolute; top: 2px; left: calc(var(--v) * (100% - 32px)); width: 32px; height: 20px; border-radius: var(--radius-pill); background: var(--ink); pointer-events: none; }
+.sg-slider .thumb.sg-glass { background: var(--glass-tint-clear); box-shadow: var(--shadow-glass-sm); }
+.sg-slider input { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.sg-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 20px; }
+.sg-slider input::-moz-range-thumb { width: 32px; height: 20px; border: 0; }
+.sg-slider input:focus-visible + .thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Segmented sliding thumb (data-seg, built by Schachtel.segmented). 
+   The thumb always sits UNDER the labels, so the lens bends the track and never the selected word. */
+.sg-seg.has-thumb { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.sg-seg .seg-thumb {
+  position: absolute; left: 0; top: var(--seg-pad); bottom: var(--seg-pad); z-index: 0;
+  border-radius: var(--radius-pill); background: var(--sg-accent, var(--ink)); pointer-events: none;
+  transition: transform 200ms cubic-bezier(.2,.8,.2,1), width 200ms cubic-bezier(.2,.8,.2,1);
+}
+.sg-seg .seg-thumb.no-anim { transition: none; }
+/* Glass thumb: at rest a solid ink pill with accent-ink text (15:1), so the selection reads at a glance.
+   While dragged it turns to clear glass, so the labels it passes stay readable in ink. */
+.sg-seg .seg-thumb.sg-glass { background: var(--ink); box-shadow: var(--shadow-glass-sm); transition: transform 200ms cubic-bezier(.2,.8,.2,1), width 200ms cubic-bezier(.2,.8,.2,1), background-color 160ms; }
+.sg-seg .seg-thumb.sg-glass.no-anim { transition: background-color 160ms; }
+.sg-seg.is-dragging .seg-thumb.sg-glass { background: var(--glass-tint-clear); }
+.sg-seg.has-thumb button { position: relative; z-index: 1; }
+.sg-seg.has-thumb button[aria-pressed="true"] { background: transparent; color: var(--accent-ink); }
+.sg-seg.has-glass-thumb button[aria-pressed="true"] { color: var(--accent-ink); }
+.sg-seg.has-glass-thumb.is-dragging button[aria-pressed="true"] { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .sg-seg .seg-thumb, .sg-seg .seg-thumb.sg-glass { transition: none; } }

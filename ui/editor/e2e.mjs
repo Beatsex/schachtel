@@ -1,0 +1,204 @@
+// Browser check of the editor against the mock host (Playwright, Chromium).
+//   node ui/editor/e2e.mjs [screenshot-dir]
+// Serves ui/editor itself, so no server is needed. Fails on console errors, missing controls,
+// gestures that don't reach the host, or a theme switch that doesn't apply.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { dirname, join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const dir = dirname(fileURLToPath(import.meta.url));
+const shots = process.argv[2];
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+
+const server = createServer(async (req, res) => {
+  try {
+    const body = await readFile(join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
+    res.writeHead(200, { 'content-type': types[extname(req.url)] || 'application/octet-stream' });
+    res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+}).listen(0);
+const url = `http://127.0.0.1:${server.address().port}/dev.html`;
+
+let failed = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+
+const browser = await chromium.launch();
+try {
+  for (const theme of ['bone', 'obsidian', 'dark', 'vellum']) {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: shots ? 2 : 1 });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.addInitScript((t) => { window.SCHACHTEL_MOCK_THEME = t; }, theme);
+    await page.goto(url);
+    await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
+    await page.evaluate(() => document.fonts.ready);
+
+    check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `${theme}: theme applied from host`);
+    const hidden = await page.$$eval('[data-param]', (els) => els.filter((e) => e.hidden).map((e) => e.dataset.param));
+    check(hidden.length === 0, `${theme}: every control bound (unbound: ${hidden.join(', ') || 'none'})`);
+
+    if (theme === 'dark') {
+      // Drag a knob: begin, sets, end, in that order, for one parameter.
+      const knob = page.locator('[data-param="osc1_pos"]');
+      const box = await knob.locator('.dial').boundingBox();
+      await page.mouse.move(box.x + 24, box.y + 24);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 24, box.y - 20, { steps: 5 });
+      await page.mouse.up();
+      const log = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.id === 'osc1_pos').map((m) => m.t));
+      check(log[0] === 'begin' && log.at(-1) === 'end' && log.filter((t) => t === 'set').length >= 3, `drag sends begin/set…/end (${log.join(' ')})`);
+      const v = await page.evaluate(() => window.schachtel.param('osc1_pos').v);
+      check(v > 0.2, `drag moved osc1_pos to ${v.toFixed(2)}`);
+
+      // Keyboard: arrow up steps 1 %.
+      await page.locator('[data-param="osc2_detune"]').focus();
+      const before = await page.evaluate(() => window.schachtel.param('osc2_detune').v);
+      await page.keyboard.press('ArrowUp');
+      const after = await page.evaluate(() => window.schachtel.param('osc2_detune').v);
+      check(Math.abs(after - before - 0.01) < 1e-6, 'arrow key steps 1 %');
+
+      // Toggle and segmented control.
+      await page.click('.tog[data-param="osc2_on"]');
+      check(await page.evaluate(() => window.schachtel.param('osc2_on').v === 1), 'toggle turns Osc 2 on');
+      check(!(await page.locator('[data-on="osc2_on"]').getAttribute('class')).includes('off'), 'Osc 2 panel no longer dimmed');
+      await page.click('[data-param="sub_shape"] button:nth-child(3)');
+      const shape = await page.evaluate(() => window.schachtel.param('sub_shape'));
+      check(Math.round(shape.v * shape.steps) === 2, `segmented picks ${shape.labels[2]}`);
+
+      // Typed value.
+      await page.dblclick('[data-param="osc1_level"] .val');
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('50');
+      await page.keyboard.press('Enter');
+      const typed = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'text').at(-1));
+      check(typed && typed.id === 'osc1_level' && typed.text === '50', 'double-click the value to type one');
+
+      // Presets: next loads the first factory preset, an edit marks it modified, the menu loads by name.
+      const presets = await page.evaluate(() => window.SCHACHTEL_MOCK_PRESETS.map((p) => p.name));
+      check((await page.textContent('#preset-name')).startsWith('Init'), 'starts on Init');
+      await page.click('#preset-next');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')) === presets[1], `next loads ${presets[1]}`);
+      const sent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset').at(-1));
+      check(sent && sent.key === (await page.evaluate(() => window.SCHACHTEL_MOCK_PRESETS[1].key)), 'preset request reaches the host');
+      await page.locator('[data-param="amp_release"]').focus();
+      await page.keyboard.press('ArrowUp');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')).endsWith(' *'), 'an edit marks the preset modified');
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(100);
+      check(!(await page.textContent('#preset-name')).endsWith(' *'), 'undoing the edit clears the mark');
+      await page.click('#preset-name');
+      check(await page.locator('#preset-menu').isVisible(), 'name opens the preset menu');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-presets.png') });
+      await page.click(`#preset-menu button:has-text("${presets[3]}")`);
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')) === presets[3] && !(await page.locator('#preset-menu').isVisible()), `menu loads ${presets[3]} and closes`);
+      await page.click('#preset-prev');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#preset-name')) === presets[2], 'previous steps back');
+      // Save as a user preset; a second save under the same name asks to replace.
+      await page.keyboard.press('Control+s');
+      check(await page.locator('#save-box').isVisible(), 'Ctrl+S opens the save box');
+      await page.fill('#save-name', 'My Pad');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(100);
+      check(!(await page.locator('#save-box').isVisible()) && (await page.textContent('#preset-name')) === 'My Pad', 'save names the current preset');
+      await page.click('#preset-name');
+      check((await page.locator('#preset-menu .group').allTextContents()).join('|') === 'Factory|User', 'menu groups factory and user presets');
+      await page.keyboard.press('Escape');
+      await page.click('#preset-save');
+      await page.click('#save-ok');
+      await page.waitForTimeout(100);
+      check((await page.textContent('#save-ok')) === 'Replace' && (await page.locator('#save-msg').textContent()).includes('exists'), 'saving over a name asks to replace');
+      await page.click('#save-ok');
+      await page.waitForTimeout(100);
+      check(!(await page.locator('#save-box').isVisible()), 'replace saves');
+      await page.evaluate(() => window.ipc.postMessage(JSON.stringify({ t: 'preset', key: 'init' })));
+      await page.waitForTimeout(100);
+
+      // A/B: B starts as a copy of A; an edit on B is undone by switching back to A, and B keeps it.
+      await page.waitForTimeout(100);
+      const a0 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      await page.click('#ab button[data-slot="B"]');
+      await page.locator('[data-param="osc1_detune"]').focus();
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+      const b1 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      await page.click('#ab button[data-slot="A"]');
+      await page.waitForTimeout(100);
+      const a1 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      check(Math.abs(a1 - a0) < 1e-6 && Math.abs(b1 - a0 - 0.05) < 1e-6, 'A/B: switching back to A restores A');
+      await page.click('#ab button[data-slot="B"]');
+      await page.waitForTimeout(100);
+      const b2 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
+      check(Math.abs(b2 - b1) < 1e-6, 'A/B: B keeps its edit');
+      const abSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'ab').length);
+      check(abSent === 3, `A/B slots reach the host (${abSent} updates)`);
+      await page.click('#ab button[data-slot="A"]');
+      await page.waitForTimeout(100);
+
+      // Engine type: Sampler shows the sampler block; a WAV dropped on its box loads into that slot.
+      await page.click('[data-param="osc2_type"] button:nth-child(2)');
+      await page.waitForTimeout(100);
+      const smpBlock = page.locator('[data-engine="osc2_type"][data-when="1"]');
+      check(await smpBlock.isVisible() && !(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible()), 'Sampler type shows the sampler controls');
+      check(await page.locator('[data-param="osc2_loop"] .seg-thumb').evaluate((t) => t.offsetWidth > 0), 'loop selector laid out after showing');
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'kick.wav'; });
+      await page.dispatchEvent('.sample[data-slot="1"] .sample-name', 'dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      const smpSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'sample').at(-1));
+      check(smpSent && smpSent.slot === 1 && !smpSent.clear, 'a drop names the slot under the pointer');
+      check((await page.textContent('.sample[data-slot="1"] .sample-name')) === 'kick.wav', 'the sample name shows');
+      await page.click('.sample[data-slot="1"] .sample-clear');
+      await page.waitForTimeout(100);
+      check((await page.textContent('.sample[data-slot="1"] .sample-name')).startsWith('Drop'), 'the sample can be removed');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-sampler.png') });
+      await page.click('[data-param="osc2_type"] button:nth-child(1)');
+      await page.waitForTimeout(100);
+      check(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows the wavetable controls again');
+
+      // Host → page: automation moves the knob.
+      await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'gain', v: 0.25, text: '-12.0 dB' }));
+      check((await page.locator('[data-param="gain"] .val').textContent()) === '-12.0 dB', 'host value shows in the readout');
+
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-osc.png') });
+      for (const p of ['fm', 'global']) {
+        await page.click(`#tabs button[data-page="${p}"]`);
+        await page.waitForTimeout(250);
+        check(await page.locator(`.page[data-page="${p}"]`).isVisible(), `tab ${p} shows its page`);
+        if (shots) await page.screenshot({ path: join(shots, `editor-dark-${p}.png`) });
+      }
+
+      // Theme switch from the settings popover reaches the host.
+      await page.click('#settings-btn');
+      await page.click('#theme-seg button[data-theme-name="vellum"]');
+      await page.waitForTimeout(250);
+      await page.click('#zoom-seg button[data-zoom="1.25"]');
+      await page.waitForTimeout(250);
+      const z = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').at(-1)?.value, document.querySelector('#zoom-seg button[aria-pressed="true"]').dataset.zoom]);
+      check(z[0] === 1.25 && z[1] === '1.25', 'Size asks the host for 125 % and shows it');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-settings.png') });
+      const th = await page.evaluate(() => [document.documentElement.dataset.theme, window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'theme').at(-1)?.name]);
+      check(th[0] === 'vellum' && th[1] === 'vellum', 'settings switch theme and tell the host');
+    } else if (shots) {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: join(shots, 'editor-vellum-osc.png') });
+      await page.click('#tabs button[data-page="fm"]');
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: join(shots, 'editor-vellum-fm.png') });
+    }
+    check(errors.length === 0, `${theme}: no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+if (failed) { console.log(`${failed} check(s) failed`); process.exit(1); }
+console.log('all checks passed');

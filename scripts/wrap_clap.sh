@@ -7,7 +7,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cargo xtask bundle schachtel-plugin --release
-cmake -S wrapper -B target/wrapper -DCMAKE_BUILD_TYPE=Release
+# Configure fetches clap-wrapper and its SDKs from GitHub; retry a failed download (a half-written
+# CPM.cmake would fail every later run, so it is removed first).
+for attempt in 1 2 3; do
+  if cmake -S wrapper -B target/wrapper -DCMAKE_BUILD_TYPE=Release; then break; fi
+  [ "$attempt" = 3 ] && exit 1
+  echo "cmake configure failed (attempt $attempt), retrying in 15 s" >&2
+  rm -f target/wrapper/cmake/CPM*.cmake
+  sleep 15
+done
 cmake --build target/wrapper --config Release --parallel
 
 out=target/bundled

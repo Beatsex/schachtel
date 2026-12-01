@@ -1,0 +1,237 @@
+//! Presets the editor browses: Init, the factory presets built into the plugin (`assets/presets`)
+//! and the user's own presets in a folder (`Documents/schachtel/Presets`). Same `.schachtel`
+//! format every front end reads. Everything here runs on the GUI thread, never in `process`.
+
+use std::path::{Path, PathBuf};
+
+use schachtel_core::Patch;
+
+/// `(file name, JSON)` of every factory preset, in browse order.
+const FACTORY: &[(&str, &str)] = &[
+    ("01_wide_saw_stack.schachtel", include_str!("../../../assets/presets/01_wide_saw_stack.schachtel")),
+    ("02_fm_glass_bell.schachtel", include_str!("../../../assets/presets/02_fm_glass_bell.schachtel")),
+    ("03_tine_keys.schachtel", include_str!("../../../assets/presets/03_tine_keys.schachtel")),
+    ("04_ring_metal.schachtel", include_str!("../../../assets/presets/04_ring_metal.schachtel")),
+    ("05_sub_bass.schachtel", include_str!("../../../assets/presets/05_sub_bass.schachtel")),
+    ("06_breath_pad.schachtel", include_str!("../../../assets/presets/06_breath_pad.schachtel")),
+    ("07_mpe_morph_lead.schachtel", include_str!("../../../assets/presets/07_mpe_morph_lead.schachtel")),
+    ("08_growl_fm.schachtel", include_str!("../../../assets/presets/08_growl_fm.schachtel")),
+    ("09_hollow_square.schachtel", include_str!("../../../assets/presets/09_hollow_square.schachtel")),
+    ("10_inharmonic_drone.schachtel", include_str!("../../../assets/presets/10_inharmonic_drone.schachtel")),
+];
+
+/// Name shown for the all-defaults patch.
+pub const INIT: &str = "Init";
+/// Key of the all-defaults patch.
+pub const INIT_KEY: &str = "init";
+const FACTORY_PREFIX: &str = "factory/";
+const USER_PREFIX: &str = "user/";
+const EXT: &str = "schachtel";
+
+/// One browsable preset.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    /// Stable key: `init`, `factory/<file>` or `user/<file>`.
+    pub key: String,
+    /// Display name.
+    pub name: String,
+    /// `"factory"` or `"user"` (Init counts as factory).
+    pub group: &'static str,
+}
+
+/// The factory presets, parsed (an unreadable file is skipped; a test keeps them all readable).
+pub fn factory() -> Vec<Patch> {
+    FACTORY.iter().filter_map(|(_, json)| Patch::from_json(json).ok()).collect()
+}
+
+/// The user preset folder: `$SCHACHTEL_PRESET_DIR` if set, else `<home>/Documents/schachtel/Presets`.
+pub fn user_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("SCHACHTEL_PRESET_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    Some(Path::new(&home).join("Documents").join("schachtel").join("Presets"))
+}
+
+/// User presets in `dir`, sorted by name (unreadable files are skipped).
+fn user_entries(dir: &Path) -> Vec<(Entry, Patch)> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out: Vec<(Entry, Patch)> = rd
+        .filter_map(|e| {
+            let path = e.ok()?.path();
+            if path.extension()? != EXT {
+                return None;
+            }
+            let file = path.file_name()?.to_str()?.to_string();
+            let patch = Patch::from_json(&std::fs::read_to_string(&path).ok()?).ok()?;
+            let name = if patch.meta.name.is_empty() {
+                path.file_stem()?.to_str()?.to_string()
+            } else {
+                patch.meta.name.clone()
+            };
+            Some((Entry { key: format!("{USER_PREFIX}{file}"), name, group: "user" }, patch))
+        })
+        .collect();
+    out.sort_by_key(|(e, _)| e.name.to_lowercase());
+    out
+}
+
+/// Every preset in browse order: Init, factory, then the user folder `dir`.
+pub fn list(dir: Option<&Path>) -> Vec<Entry> {
+    let mut v = vec![Entry { key: INIT_KEY.into(), name: INIT.into(), group: "factory" }];
+    for (file, json) in FACTORY {
+        if let Ok(p) = Patch::from_json(json) {
+            v.push(Entry { key: format!("{FACTORY_PREFIX}{file}"), name: p.meta.name, group: "factory" });
+        }
+    }
+    if let Some(d) = dir {
+        v.extend(user_entries(d).into_iter().map(|(e, _)| e));
+    }
+    v
+}
+
+/// The preset with `key` and its display name. Accepts the bare factory names an earlier version
+/// saved (`""` = Init). User keys must name a plain file inside `dir`.
+pub fn load(key: &str, dir: Option<&Path>) -> Option<(String, Patch)> {
+    if key.is_empty() || key == INIT_KEY || key == INIT {
+        return Some((INIT.into(), Patch::default()));
+    }
+    if let Some(file) = key.strip_prefix(FACTORY_PREFIX) {
+        let (_, json) = FACTORY.iter().find(|(f, _)| *f == file)?;
+        let p = Patch::from_json(json).ok()?;
+        return Some((p.meta.name.clone(), p));
+    }
+    if let Some(file) = key.strip_prefix(USER_PREFIX) {
+        if !is_plain_file_name(file) {
+            return None;
+        }
+        let path = dir?.join(file);
+        let p = Patch::from_json(&std::fs::read_to_string(&path).ok()?).ok()?;
+        let name =
+            if p.meta.name.is_empty() { file.trim_end_matches(".schachtel").to_string() } else { p.meta.name.clone() };
+        return Some((name, p));
+    }
+    // Earlier versions stored the factory preset's display name.
+    factory().into_iter().find(|p| p.meta.name == key).map(|p| (p.meta.name.clone(), p))
+}
+
+/// The key a [`load`] of `key` stands for (bare legacy names → `factory/<file>`).
+pub fn canonical_key(key: &str) -> String {
+    if key.is_empty() || key == INIT {
+        return INIT_KEY.into();
+    }
+    if key.contains('/') {
+        return key.into();
+    }
+    FACTORY
+        .iter()
+        .find(|(_, json)| Patch::from_json(json).map(|p| p.meta.name == key).unwrap_or(false))
+        .map(|(f, _)| format!("{FACTORY_PREFIX}{f}"))
+        .unwrap_or_else(|| key.into())
+}
+
+fn is_plain_file_name(f: &str) -> bool {
+    !f.is_empty() && !f.contains(['/', '\\']) && f != "." && f != ".." && !f.starts_with('.')
+}
+
+/// File name for a preset called `name`: letters, digits, space, `-`, `_` kept, the rest dropped.
+pub fn file_name_for(name: &str) -> Option<String> {
+    let stem: String = name
+        .trim()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(64)
+        .collect();
+    (!stem.is_empty()).then(|| format!("{stem}.{EXT}"))
+}
+
+/// Why a save failed.
+#[derive(Debug, PartialEq)]
+pub enum SaveError {
+    /// Name has no usable characters.
+    BadName,
+    /// A preset with that file name exists and `overwrite` was false.
+    Exists,
+    /// No user folder (no home directory).
+    NoFolder,
+    /// File system error (text for the user).
+    Io(String),
+}
+
+/// Save `patch` as user preset `name` in `dir`; returns its key.
+pub fn save(dir: &Path, name: &str, mut patch: Patch, overwrite: bool) -> Result<String, SaveError> {
+    let file = file_name_for(name).ok_or(SaveError::BadName)?;
+    let path = dir.join(&file);
+    if path.exists() && !overwrite {
+        return Err(SaveError::Exists);
+    }
+    std::fs::create_dir_all(dir).map_err(|e| SaveError::Io(e.to_string()))?;
+    patch.meta.name = name.trim().to_string();
+    if patch.meta.author.is_empty() {
+        patch.meta.author = "user".into();
+    }
+    // Write next to it, then rename, so a crash never leaves half a preset.
+    let tmp = dir.join(format!(".{file}.tmp"));
+    std::fs::write(&tmp, patch.to_json()).map_err(|e| SaveError::Io(e.to_string()))?;
+    std::fs::rename(&tmp, &path).map_err(|e| SaveError::Io(e.to_string()))?;
+    Ok(format!("{USER_PREFIX}{file}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every file in assets/presets is built in, and every built-in preset parses with a name.
+    #[test]
+    fn factory_list_matches_the_folder() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/presets");
+        let mut files: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.ends_with(".schachtel"))
+            .collect();
+        files.sort();
+        let listed: Vec<String> = FACTORY.iter().map(|(f, _)| f.to_string()).collect();
+        assert_eq!(files, listed, "add new presets to FACTORY in presets.rs");
+        let all = factory();
+        assert_eq!(all.len(), FACTORY.len());
+        assert!(all.iter().all(|p| !p.meta.name.is_empty() && p.meta.name != INIT));
+        let l = list(None);
+        assert_eq!(l.len(), 1 + FACTORY.len());
+        assert_eq!(load(&l[2].key, None).unwrap().1, all[1]);
+        assert_eq!(load("", None).unwrap(), (INIT.to_string(), Patch::default()));
+        assert!(load("factory/nope.schachtel", None).is_none());
+        // Legacy: bare factory names.
+        assert_eq!(load(&all[1].meta.name, None).unwrap().1, all[1]);
+        assert_eq!(canonical_key(&all[1].meta.name), l[2].key);
+    }
+
+    #[test]
+    fn user_presets_save_list_load() {
+        let dir = std::env::temp_dir().join(format!("schachtel-presets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut p = Patch::default();
+        p.set(schachtel_core::Pid::Gain, 0.5);
+        let key = save(&dir, "  My Pad/../x  ", p.clone(), false).unwrap();
+        assert_eq!(key, "user/My Padx.schachtel");
+        assert_eq!(save(&dir, "My Pad/../x", p.clone(), false), Err(SaveError::Exists));
+        assert!(save(&dir, "My Pad/../x", p.clone(), true).is_ok());
+        assert_eq!(save(&dir, " ?! ", p.clone(), false), Err(SaveError::BadName));
+        let l = list(Some(&dir));
+        let e = l.iter().find(|e| e.group == "user").unwrap();
+        assert_eq!((e.key.as_str(), e.name.as_str()), (key.as_str(), "My Pad/../x"));
+        let (name, loaded) = load(&key, Some(&dir)).unwrap();
+        assert_eq!(name, "My Pad/../x");
+        assert!((loaded.value(schachtel_core::Pid::Gain) - 0.5).abs() < 1e-6);
+        // Keys can't leave the folder.
+        assert!(load("user/../secret.schachtel", Some(&dir)).is_none());
+        assert!(load("user/.hidden", Some(&dir)).is_none());
+        // Junk in the folder is skipped, not fatal.
+        std::fs::write(dir.join("broken.schachtel"), "{").unwrap();
+        assert_eq!(list(Some(&dir)).iter().filter(|e| e.group == "user").count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
