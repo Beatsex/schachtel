@@ -49,7 +49,7 @@ started by hand: GitHub → Actions → CI → Run workflow (pick the branch), t
 Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track.
 
 **Editor (macOS + Windows):** the plugin window shows the schachtel editor — oscillators, sub, noise,
-the FM matrix, global/MPE settings and the amp envelope, in a Dark or Vellum theme (Settings, top
+the FM matrix, global/MPE settings and the amp envelope, in the Bone, Obsidian, Dark or Vellum theme (Settings, top
 right). Double-click a value to type one. Please run the checklist in `docs/UI_UX.md` §10c and report
 what works. On Linux the host's generic parameter view is used. Preview the editor in a browser:
 `python3 -m http.server -d ui/editor` → http://localhost:8000/dev.html.
