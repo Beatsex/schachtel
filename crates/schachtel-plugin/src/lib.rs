@@ -20,6 +20,8 @@ mod fmt;
 mod page;
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 mod presets;
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+mod samples;
 pub mod viz;
 #[rustfmt::skip]
 mod params_gen;

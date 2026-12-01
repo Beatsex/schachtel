@@ -41,8 +41,17 @@ fn process_path_does_not_allocate() {
     }
     w.finalize().unwrap();
     s.table_loader().load_blocking(2, TableRef::File { path: path.clone() }).unwrap();
-    // The same file as a sampler sample on Osc 2 (installed inside process() too), ping-pong.
-    s.table_loader().load_sample_blocking(1, Some(path.into())).unwrap();
+    // The same file as a 2-zone sampler map on Osc 2 (installed inside process() too), ping-pong.
+    let z0 = schachtel_core::ZoneSpec {
+        path: path.clone(),
+        root: 48,
+        keys: [0, 55],
+        vels: [0, 127],
+        tune: -10.0,
+        gain_db: -1.5,
+    };
+    let z1 = schachtel_core::ZoneSpec { path, root: 60, keys: [56, 127], vels: [0, 127], tune: 10.0, gain_db: 0.0 };
+    s.table_loader().load_sample_blocking(1, Some(schachtel_core::SampleSource::Zones(vec![z0, z1]))).unwrap();
     s.set_param(Pid::Osc2Type, 1.0);
     s.set_param(Pid::Osc2Loop, 2.0);
     s.set_param(Pid::Fm2To1, 0.3);

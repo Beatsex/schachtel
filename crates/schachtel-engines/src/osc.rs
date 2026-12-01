@@ -122,7 +122,10 @@ impl Engine for OscEngine {
             *k = self.kind;
         }
         match self.voice_kind(voice) {
-            OscKind::Wavetable => self.wt.note_on(voice, note, velocity, seed),
+            OscKind::Wavetable => {
+                self.smp.stop_voice(voice);
+                self.wt.note_on(voice, note, velocity, seed);
+            }
             OscKind::Sampler => self.smp.note_on(voice, note, velocity, seed),
         }
     }

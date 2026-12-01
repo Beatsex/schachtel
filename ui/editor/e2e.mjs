@@ -155,6 +155,37 @@ try {
       const smpSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'sample').at(-1));
       check(smpSent && smpSent.slot === 1 && !smpSent.clear, 'a drop names the slot under the pointer');
       check((await page.textContent('.sample[data-slot="1"] .sample-name')) === 'kick.wav', 'the sample name shows');
+
+      // Multi-zone drop + zone list dialog: open, edit root/tune, remove one zone, close.
+      await page.evaluate(() => {
+        window.SCHACHTEL_MOCK_DROP = [
+          { name: 'piano_C3_soft.wav', root: 60, keys: [0, 63], vels: [0, 63], tune: 0, gain_db: 0 },
+          { name: 'piano_C3_hard.wav', root: 60, keys: [0, 63], vels: [64, 127], tune: 0, gain_db: 0 },
+          { name: 'piano_G3.wav', root: 67, keys: [64, 127], vels: [0, 127], tune: 0, gain_db: 0 },
+        ];
+      });
+      await page.dispatchEvent('.sample[data-slot="1"] .sample-name', 'dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      check((await page.textContent('.sample[data-slot="1"] .sample-name')) === '3 zones', 'multi-file drop shows zone count');
+      await page.click('.sample[data-slot="1"] .sample-zones');
+      await page.waitForTimeout(100);
+      check(await page.locator('#zones-box').isVisible(), 'Zones button opens the zone dialog');
+      check((await page.locator('#zones-tbody tr').count()) === 3 && (await page.locator('#zone-map .zm-rect').count()) === 3, 'zone table and map render 3 zones');
+      const rootInp = page.locator('#zones-tbody tr').nth(2).locator('input[data-field="root"]');
+      await rootInp.fill('A3');
+      await rootInp.press('Enter');
+      await page.waitForTimeout(100);
+      const zEdit = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zone').at(-1));
+      check(zEdit && zEdit.slot === 1 && zEdit.index === 2 && zEdit.root === 'A3', 'editing a zone sends {t:"zone"} to the host');
+      check((await page.locator('#zones-tbody tr').nth(2).locator('input[data-field="root"]').inputValue()) === 'A3', 'updated root reflects from host');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-zones.png') });
+      await page.locator('#zones-tbody tr').nth(1).locator('.z-del').click();
+      await page.waitForTimeout(100);
+      check((await page.locator('#zones-tbody tr').count()) === 2 && (await page.textContent('.sample[data-slot="1"] .sample-name')) === '2 zones', 'removing a zone updates the list and badge');
+      await page.click('#zones-close');
+      check(!(await page.locator('#zones-box').isVisible()), 'close hides the zone dialog');
+
       await page.click('.sample[data-slot="1"] .sample-clear');
       await page.waitForTimeout(100);
       check((await page.textContent('.sample[data-slot="1"] .sample-name')).startsWith('Drop'), 'the sample can be removed');

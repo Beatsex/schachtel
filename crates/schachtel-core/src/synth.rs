@@ -467,6 +467,7 @@ impl Synth {
         out_l[..n].fill(0.0);
         out_r[..n].fill(0.0);
         self.install_pending_tables();
+        self.advance_sample_swaps(0);
         if self.adsr_dirty {
             self.update_adsr();
         }
@@ -500,6 +501,7 @@ impl Synth {
             // does not depend on how the host slices its buffers.
             let end = (pos + CONTROL_BLOCK - self.grid).min(next_event).min(n).max(pos + 1);
             self.render_block(&mut out_l[pos..end], &mut out_r[pos..end]);
+            self.advance_sample_swaps(end - pos);
             self.grid = (self.grid + end - pos) % CONTROL_BLOCK;
             pos = end;
         }
@@ -510,7 +512,6 @@ impl Synth {
             ev += 1;
         }
         self.events.len = 0;
-        self.advance_sample_swaps(n);
     }
 
     /// Finish sample swaps whose fade-out is over (old samples go back to the worker).
@@ -791,7 +792,11 @@ impl Synth {
             }
             let stealing = info.state == VoiceState::Stealing;
             let sampler = [0, 1, 2].map(|s| self.slots[s].voice_kind(v) == OscKind::Sampler);
-            let fm = if sampler.iter().any(|x| *x) { fm.for_voice(sampler) } else { fm };
+            let fm = if fm.any && sampler.iter().any(|x| *x) {
+                fm.for_voice(sampler, [slot[0].on, slot[1].on, slot[2].on])
+            } else {
+                fm
+            };
             let d = &mut self.dsp[v];
             let e0 = d.env.value();
             let e1 = d.env.advance(&self.adsr, len);
@@ -939,11 +944,19 @@ impl Synth {
                                 self.release_voice(v);
                             }
                         }
-                        None => self.voices.free(v),
+                        None => {
+                            self.voices.free(v);
+                            for s in &mut self.slots {
+                                s.sampler_mut().stop_voice(v);
+                            }
+                        }
                     }
                 }
             } else if self.dsp[v].env.stage() == Stage::Idle {
                 self.voices.free(v);
+                for s in &mut self.slots {
+                    s.sampler_mut().stop_voice(v);
+                }
             }
         }
 
@@ -1032,7 +1045,7 @@ impl FmBlock {
     /// The routes as heard by a voice whose slots marked in `sampler` play the sampler: those
     /// have no phase, so PM/FM routes into them and hard sync do nothing and are dropped here,
     /// so they don't force the per-sample path or 2× oversampling.
-    fn for_voice(&self, sampler: [bool; 3]) -> Self {
+    fn for_voice(&self, sampler: [bool; 3], slot_on: [bool; 3]) -> Self {
         let mut b = *self;
         for (s, &smp) in sampler.iter().enumerate() {
             if !smp {
@@ -1047,15 +1060,18 @@ impl FmBlock {
         }
         let on = |a: [f32; 2]| a[0] != 0.0 || a[1] != 0.0;
         b.used = [false; 5];
-        b.interleave = b.sync[1] || b.sync[2];
+        let mut route_interleave = false;
         for (src, row) in b.amt.iter().enumerate() {
             for (dst, a) in row.iter().enumerate() {
                 if on(*a) {
                     b.used[src] = true;
-                    b.interleave |= src < 3 && src <= dst;
+                    route_interleave |= src < 3 && src <= dst;
                 }
             }
         }
+        b.sync[1] &= slot_on[1] || b.used[1];
+        b.sync[2] &= slot_on[2] || b.used[2];
+        b.interleave = route_interleave || b.sync[1] || b.sync[2];
         b.any = b.used.iter().any(|u| *u) || b.sync[1] || b.sync[2];
         b
     }
@@ -1096,13 +1112,13 @@ impl FmBlock {
     }
 
     /// AM gain Π (1 − d + d·mod) over the routes into `dst` (overwritten): every factor stays in
-    /// [−1, 1] for modulators in [−1, 1], so stacking routes never boosts the level.
+    /// [−1, 1] by clamping modulators to [−1, 1], so stacking routes or >0 dBFS samples never boost.
     fn am_gain(&self, dst: usize, mods: &[[f32; CONTROL_BLOCK]; 5], out: &mut [f32]) {
         out.fill(1.0);
         for (src, a0, da) in self.routes(dst, out.len()) {
             let mut w = a0;
             for (o, x) in out.iter_mut().zip(&mods[src]) {
-                *o *= 1.0 - w + w * x;
+                *o *= 1.0 - w + w * x.clamp(-1.0, 1.0);
                 w += da;
             }
         }
@@ -1561,7 +1577,7 @@ fn render_interleaved(
             if am[s] {
                 for &(slot, a0, da, _) in rs {
                     let a = a0 + da * jf;
-                    gain *= 1.0 - a + a * vals[slot];
+                    gain *= 1.0 - a + a * vals[slot].clamp(-1.0, 1.0);
                 }
             } else {
                 for &(slot, a0, da, index) in rs {

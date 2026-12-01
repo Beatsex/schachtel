@@ -23,6 +23,15 @@ fn state_roundtrips_the_patch() {
     patch.set(Pid::Osc3Fine, -37.5);
     patch.set(Pid::Quality, 2.0);
     patch.blobs.wavetables[2] = schachtel_core::TableRef::File { path: "/some/table.wav".into() };
+    patch.blobs.samples[0] = Some(schachtel_core::SampleSource::File("/some/kick.wav".into()));
+    patch.blobs.samples[1] = Some(schachtel_core::SampleSource::Zones(vec![schachtel_core::ZoneSpec {
+        path: "/some/p_C3.wav".into(),
+        root: 60,
+        keys: [0, 63],
+        vels: [0, 127],
+        tune: -12.5,
+        gain_db: -3.0,
+    }]));
     let state = state_from_patch(&patch);
     // Through JSON, as nih-plug stores it in the host project.
     let json = serde_json::to_string(&state).unwrap();

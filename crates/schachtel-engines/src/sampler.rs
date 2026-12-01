@@ -102,10 +102,11 @@ pub struct SampleMap {
 
 impl SampleMap {
     /// From zones; an empty list gives one silent full-range zone.
-    pub fn new(zones: Vec<Zone>) -> Self {
+    pub fn new(mut zones: Vec<Zone>) -> Self {
         if zones.is_empty() {
             return Self::single(Arc::new(SampleData::silent()));
         }
+        zones.truncate(u16::MAX as usize);
         Self { zones }
     }
 
@@ -171,17 +172,16 @@ impl Region {
         let (a, b) = if s.loop_start <= s.loop_end { (s.loop_start, s.loop_end) } else { (s.loop_end, s.loop_start) };
         let mut ls = frac(a).min(end - MIN_LOOP).max(0.0);
         let mut le = frac(b).max(ls + MIN_LOOP).min(end);
+        // Hermite reads two frames ahead, so keep any loop end two frames inside the sample
+        // (avoids interpolating into the trailing zero guards on turns or short crossfades).
+        if mode != LoopMode::Off {
+            le = le.min(end - 2.0);
+            ls = ls.min(le - MIN_LOOP).max(0.0);
+        }
         let xf = match mode {
             LoopMode::Forward => (s.crossfade.clamp(0.0, 0.5) as f64 * (le - ls)).min(ls).floor(),
             _ => 0.0,
         };
-        // A turn or an uncrossfaded jump at the very end would interpolate into the zero guards
-        // (a dip or bump per pass); Hermite reads two frames ahead, so keep such a loop end two
-        // frames inside the sample.
-        if mode == LoopMode::PingPong || xf == 0.0 {
-            le = le.min(end - 2.0);
-            ls = ls.min(le - MIN_LOOP).max(0.0);
-        }
         if le - ls < MIN_LOOP {
             mode = LoopMode::Off; // sample shorter than a loop
         }
@@ -266,10 +266,11 @@ fn qsin(t: f32) -> f32 {
 fn read<const HERMITE: bool>(buf: &[f32], p: f64) -> f32 {
     let i = p as usize;
     let t = (p - i as f64) as f32;
+    let w = &buf[i..i + 4];
     if HERMITE {
-        hermite(buf[i], buf[i + 1], buf[i + 2], buf[i + 3], t)
+        hermite(w[0], w[1], w[2], w[3], t)
     } else {
-        linear(buf[i + 1], buf[i + 2], t)
+        linear(w[1], w[2], t)
     }
 }
 
@@ -358,7 +359,13 @@ impl SamplerEngine {
             return None;
         }
         for v in &mut self.voices {
-            *v = if v.deferred { start(next, &self.settings, v.note, v.vel) } else { SamplerVoice::default() };
+            *v = if v.deferred {
+                let mut s = start(next, &self.settings, v.note, v.vel);
+                s.duck_in = DUCK;
+                s
+            } else {
+                SamplerVoice::default()
+            };
         }
         let next = self.next.take()?;
         Some(std::mem::replace(&mut self.map, next))
@@ -394,6 +401,15 @@ impl SamplerEngine {
     /// Whether `voice` still produces sound (false after an unlooped sample ran out).
     pub fn is_active(&self, voice: usize) -> bool {
         self.voices.get(voice).is_some_and(|v| v.active || v.deferred)
+    }
+
+    /// Silence `voice` immediately (called when its amp envelope finished or it switched away
+    /// from the sampler, so a sample swap doesn't wait on an already-idle voice).
+    pub fn stop_voice(&mut self, voice: usize) {
+        if let Some(v) = self.voices.get_mut(voice) {
+            v.active = false;
+            v.deferred = false;
+        }
     }
 
     /// Render one block of `v`. Stretches that can't reach an edge of the region (crossfade
@@ -618,9 +634,13 @@ impl Engine for SamplerEngine {
     fn note_on(&mut self, voice: usize, note: u8, velocity: f32, _seed: u32) {
         let vel = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
         let swapping = self.next.is_some();
-        let fresh = start(&self.map, &self.settings, note, vel);
+        let next_voice = if swapping {
+            SamplerVoice { deferred: true, note, vel, ..SamplerVoice::default() }
+        } else {
+            start(&self.map, &self.settings, note, vel)
+        };
         if let Some(v) = self.voices.get_mut(voice) {
-            *v = if swapping { SamplerVoice { deferred: true, note, vel, ..SamplerVoice::default() } } else { fresh };
+            *v = next_voice;
         }
     }
 
@@ -640,8 +660,6 @@ impl Engine for SamplerEngine {
             return;
         }
         let v = &mut self.voices[voice];
-        let zone = self.map.zone(v.zone as usize);
-        let sample = &*zone.sample;
         if !v.active {
             if let Some(m) = mono {
                 let k = n.min(m.len());
@@ -649,6 +667,17 @@ impl Engine for SamplerEngine {
             }
             return;
         }
+        let zone = self.map.zone(v.zone as usize);
+        let sample = &*zone.sample;
+        // Frames per output sample: note frequency over root frequency, times the rate ratio.
+        // Control rate only (powf once per block).
+        let root = self.settings.root as f64 + zone.root as f64 - 60.0 - zone.tune as f64 / 100.0;
+        let root_hz = 440.0 * 2f64.powf((root - 69.0) / 12.0);
+        let k = sample.rate() as f64 / self.sample_rate as f64 / root_hz;
+        let inc0 = (mf.freq_hz[0].max(0.0) as f64 * k).min(MAX_INC);
+        let inc1 = (mf.freq_hz[1].max(0.0) as f64 * k).min(MAX_INC);
+        let dinc = (inc1 - inc0) / n as f64;
+        let inc_max = inc0.max(inc1);
         // Loop settings changed: a voice takes the new region at once when that moves nothing it
         // is reading. If its read position would jump it ducks out over DUCK samples on the old
         // region, jumps, and fades back in. Inside either crossfade zone the change would alter
@@ -662,9 +691,12 @@ impl Engine for SamplerEngine {
             // Entering the new crossfade part-way through would step its gains: fine only right
             // at its start (an automated crossfade grows a little per block).
             let deep_in_new = in_xf(&target, v.pos) && v.pos - (target.le - target.xf) > XF_ENTRY * target.xf;
+            // Toggling LoopMode::Off inside the end-fade window would step the end-fade gain.
+            let in_end_fade = (v.region.mode == LoopMode::Off) != (target.mode == LoopMode::Off)
+                && v.pos >= v.region.end - END_FADE * inc_max.max(1.0);
             if in_xf(&v.region, v.pos) && !jumps {
                 // Keep the old region until the voice leaves its crossfade (next loop pass).
-            } else if jumps || deep_in_new {
+            } else if jumps || deep_in_new || in_end_fade {
                 // Fade out from the current level (a fade-in may still be running).
                 v.duck_out = DUCK - v.duck_in.min(DUCK);
                 v.duck_in = 0;
@@ -680,14 +712,6 @@ impl Engine for SamplerEngine {
         }
         let r = v.region;
         let duck = (v.duck_out, v.duck_in);
-        // Frames per output sample: note frequency over root frequency, times the rate ratio.
-        // Control rate only (powf once per block).
-        let root = self.settings.root as f64 + zone.root as f64 - 60.0 - zone.tune as f64 / 100.0;
-        let root_hz = 440.0 * 2f64.powf((root - 69.0) / 12.0);
-        let k = sample.rate() as f64 / self.sample_rate as f64 / root_hz;
-        let inc0 = (mf.freq_hz[0].max(0.0) as f64 * k).min(MAX_INC);
-        let inc1 = (mf.freq_hz[1].max(0.0) as f64 * k).min(MAX_INC);
-        let dinc = (inc1 - inc0) / n as f64;
         let mut sl = [0.0f32; CONTROL_BLOCK];
         let mut sr = [0.0f32; CONTROL_BLOCK];
         let (sl, sr) = (&mut sl[..n], &mut sr[..n]);
@@ -723,20 +747,29 @@ impl Engine for SamplerEngine {
             }
         }
         if self.next.is_some() {
-            // Swap pending: this voice fades out over swap_len of its own samples (at 2× it is
-            // rendered twice per block, so the count is per voice, not per block).
-            let len = self.swap_len as f32;
-            let f0 = v.faded;
-            for (i, (l, r)) in sl.iter_mut().zip(sr.iter_mut()).enumerate() {
-                let g = (1.0 - (f0 + i as u32 + 1) as f32 / len).max(0.0);
-                *l *= g;
-                *r *= g;
+            // Swap pending: fade out over swap_len samples, anchored to swap_left so a slot
+            // unmuted mid-swap still reaches zero before advance_swap clears it, and capped at
+            // swap_len so a stalled garbage queue can never wrap.
+            let elapsed = self.swap_len.saturating_sub(self.swap_left);
+            let f0 = v.faded.max(elapsed);
+            if f0 >= self.swap_len {
+                sl.fill(0.0);
+                sr.fill(0.0);
+                v.faded = self.swap_len;
+            } else {
+                let len = self.swap_len as f32;
+                for (i, (l, r)) in sl.iter_mut().zip(sr.iter_mut()).enumerate() {
+                    let g = (1.0 - f0.saturating_add(i as u32 + 1) as f32 / len).max(0.0);
+                    *l *= g;
+                    *r *= g;
+                }
+                v.faded = f0.saturating_add(n as u32).min(self.swap_len);
             }
-            v.faded = f0.saturating_add(n as u32);
         }
         if let Some(m) = mono {
+            let zg = zone.gain;
             for ((m, l), r) in m.iter_mut().zip(sl.iter()).zip(sr.iter()) {
-                *m = 0.5 * (l + r);
+                *m = 0.5 * (l + r) * zg;
             }
         }
         // Level ramp and pan. A stereo sample keeps its image: pan acts as a balance that leaves
@@ -747,9 +780,9 @@ impl Engine for SamplerEngine {
         let (l0, l1) = (mf.level[0] * zone.gain, mf.level[1] * zone.gain);
         let dl = (l1 - l0) / n as f32;
         let mut g = l0;
-        for i in 0..n {
-            out_l[i] += sl[i] * g * gl;
-            out_r[i] += sr[i] * g * gr;
+        for ((ol, or), (&l, &r)) in out_l[..n].iter_mut().zip(&mut out_r[..n]).zip(sl.iter().zip(sr.iter())) {
+            *ol += l * g * gl;
+            *or += r * g * gr;
             g += dl;
         }
     }
@@ -758,6 +791,7 @@ impl Engine for SamplerEngine {
 
     fn reset(&mut self) {
         self.voices = [SamplerVoice::default(); MAX_VOICES];
+        self.swap_left = 0;
     }
 }
 
@@ -1176,6 +1210,7 @@ mod tests {
         assert!(e.voices[1].active);
         assert_eq!(e.voices[1].zone, 1);
         assert_eq!(e.voices[1].region.end, 12_000.0, "region of the zone's sample");
+        assert!(e.voices[1].duck_in > 0, "deferred note fades in on swap completion");
     }
 
     /// The segmented render equals the plain per-sample loop bit for bit, across loop modes,

@@ -118,18 +118,172 @@
     if (on && th) { th.style.width = on.offsetWidth + 'px'; th.style.transform = 'translateX(' + on.offsetLeft + 'px)'; }
   }
 
-  // ---- samples --------------------------------------------------------------------------------
-  // A WAV file dropped on the window: the plugin keeps its path and tells us its name; the page
-  // says which osc it was dropped on (the slot under the pointer during the drag).
+  // ---- samples & zones ------------------------------------------------------------------------
+  // WAV files (or a folder) dropped on the window: the plugin keeps the paths and tells us the
+  // summary and zone list (basenames only); the page names the slot and edits zones by index.
   var dropSlot = null;
+  var sampleSlots = [null, null, null];
+  var zonesSlot = null;
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function fmtNum(n) {
+    if (!n) return '0';
+    return (Math.round(n * 10) / 10).toString();
+  }
+
+  function highlightZone(i) {
+    $$('#zone-map .zm-rect').forEach(function (r) { r.classList.toggle('is-hi', +r.dataset.idx === i); });
+    $$('#zones-tbody tr').forEach(function (tr) { tr.classList.toggle('is-hi', +tr.dataset.idx === i); });
+  }
+
+  function renderZones() {
+    var box = $('#zones-box');
+    if (zonesSlot === null) { box.hidden = true; return; }
+    var s = sampleSlots[zonesSlot];
+    if (!s || !s.zones || !s.zones.length) { closeZones(); return; }
+    var zones = s.zones;
+    box.style.setProperty('--sg-accent', 'var(--osc-' + (zonesSlot + 1) + ')');
+    $('#zones-title').textContent = 'Osc ' + (zonesSlot + 1) + ' · ' + (zones.length === 1 ? '1 Zone' : zones.length + ' Zones');
+
+    // Mini key (0..127) × velocity (0..127) map.
+    var svg = $('#zone-map');
+    svg.innerHTML = '';
+    for (var oct = 0; oct <= 10; oct++) {
+      var note = oct * 12;
+      if (note > 127) break;
+      var gx = (note / 128) * 640;
+      var line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', gx.toFixed(1)); line.setAttribute('y1', '0');
+      line.setAttribute('x2', gx.toFixed(1)); line.setAttribute('y2', '84');
+      line.setAttribute('class', note === 60 ? 'zm-c3' : 'zm-grid');
+      svg.appendChild(line);
+      if (note === 36 || note === 60 || note === 84 || note === 108) {
+        var lbl = document.createElementNS(SVG_NS, 'text');
+        lbl.setAttribute('x', (gx + 3).toFixed(1)); lbl.setAttribute('y', '10');
+        lbl.setAttribute('class', 'zm-lbl');
+        lbl.textContent = 'C' + (oct - 2);
+        svg.appendChild(lbl);
+      }
+    }
+    zones.forEach(function (z, i) {
+      var klo = z.keys[0], khi = z.keys[1], vlo = z.vels[0], vhi = z.vels[1];
+      var x = (klo / 128) * 640, w = Math.max(3, ((khi - klo + 1) / 128) * 640);
+      var y = ((127 - vhi) / 128) * 84, h = Math.max(4, ((vhi - vlo + 1) / 128) * 84);
+      var rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', x.toFixed(1)); rect.setAttribute('y', y.toFixed(1));
+      rect.setAttribute('width', w.toFixed(1)); rect.setAttribute('height', h.toFixed(1));
+      rect.setAttribute('class', 'zm-rect');
+      rect.dataset.idx = i;
+      var title = document.createElementNS(SVG_NS, 'title');
+      title.textContent = z.name + ' · root ' + z.root_text + ' · keys ' + z.keys_text[0] + '–' + z.keys_text[1] + ' · vel ' + vlo + '–' + vhi;
+      rect.appendChild(title);
+      rect.addEventListener('pointerenter', function () { highlightZone(i); });
+      rect.addEventListener('pointerleave', function () { highlightZone(-1); });
+      rect.addEventListener('click', function () {
+        highlightZone(i);
+        var row = $('#zones-tbody tr[data-idx="' + i + '"]');
+        if (row) { row.scrollIntoView({ block: 'nearest' }); var inp = $('input', row); if (inp) inp.focus(); }
+      });
+      svg.appendChild(rect);
+      var rx = ((z.root + 0.5) / 128) * 640, ry = y + h * 0.5;
+      var dot = document.createElementNS(SVG_NS, 'circle');
+      dot.setAttribute('cx', rx.toFixed(1)); dot.setAttribute('cy', ry.toFixed(1)); dot.setAttribute('r', '2.5');
+      dot.setAttribute('class', 'zm-root');
+      svg.appendChild(dot);
+    });
+
+    // Editable table rows.
+    var tbody = $('#zones-tbody');
+    tbody.innerHTML = '';
+    var slot = zonesSlot;
+    function cellInput(i, field, value, cls, aria) {
+      var td = document.createElement('td');
+      var inp = document.createElement('input');
+      if (cls) inp.className = cls;
+      inp.value = value;
+      inp.setAttribute('aria-label', aria);
+      inp.dataset.field = field;
+      var orig = value, sent = false;
+      var commit = function () {
+        if (sent) return;
+        var v = inp.value.trim();
+        if (v === '' || v === orig) { inp.value = orig; return; }
+        sent = true;
+        var msg = { t: 'zone', slot: slot, index: i };
+        msg[field] = v;
+        send(msg);
+      };
+      inp.addEventListener('keydown', function (e) {
+        e.stopPropagation();
+        if (e.key === 'Enter') { commit(); inp.blur(); }
+        if (e.key === 'Escape') { sent = true; inp.value = orig; inp.blur(); }
+      });
+      inp.addEventListener('blur', commit);
+      inp.addEventListener('focus', function () { highlightZone(i); inp.select(); });
+      td.appendChild(inp);
+      return td;
+    }
+    zones.forEach(function (z, i) {
+      var tr = document.createElement('tr');
+      tr.dataset.idx = i;
+      tr.addEventListener('pointerenter', function () { highlightZone(i); });
+      tr.addEventListener('pointerleave', function () { highlightZone(-1); });
+      var nameTd = document.createElement('td');
+      nameTd.className = 'z-name';
+      nameTd.title = z.name + (z.missing ? ' (missing)' : '');
+      nameTd.textContent = z.name;
+      if (z.missing) {
+        var miss = document.createElement('span');
+        miss.className = 'z-miss';
+        miss.textContent = 'missing';
+        nameTd.appendChild(miss);
+      }
+      tr.appendChild(nameTd);
+      tr.appendChild(cellInput(i, 'root', z.root_text, '', z.name + ' root note'));
+      tr.appendChild(cellInput(i, 'key_lo', z.keys_text[0], '', z.name + ' low key'));
+      tr.appendChild(cellInput(i, 'key_hi', z.keys_text[1], '', z.name + ' high key'));
+      tr.appendChild(cellInput(i, 'vel_lo', String(z.vels[0]), 'z-vel', z.name + ' low velocity'));
+      tr.appendChild(cellInput(i, 'vel_hi', String(z.vels[1]), 'z-vel', z.name + ' high velocity'));
+      tr.appendChild(cellInput(i, 'tune', fmtNum(z.tune), 'z-num', z.name + ' tune cents'));
+      tr.appendChild(cellInput(i, 'gain_db', fmtNum(z.gain_db), 'z-num', z.name + ' gain dB'));
+      var delTd = document.createElement('td');
+      var del = document.createElement('button');
+      del.className = 'z-del';
+      del.textContent = '×';
+      del.title = 'Remove zone';
+      del.setAttribute('aria-label', 'Remove ' + z.name);
+      del.addEventListener('click', function () { send({ t: 'zone', slot: slot, index: i, remove: true }); });
+      delTd.appendChild(del);
+      tr.appendChild(delTd);
+      tbody.appendChild(tr);
+    });
+    box.hidden = false;
+  }
+
+  function openZones(slot) {
+    if (!sampleSlots[slot] || !sampleSlots[slot].zones || !sampleSlots[slot].zones.length) return;
+    zonesSlot = slot;
+    $$('.sample-zones').forEach(function (b) { b.setAttribute('aria-expanded', String(+b.closest('.sample').dataset.slot === slot)); });
+    renderZones();
+  }
+
+  function closeZones() {
+    zonesSlot = null;
+    $('#zones-box').hidden = true;
+    $$('.sample-zones').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
+
   function samples(list) {
+    sampleSlots = [list[0] || null, list[1] || null, list[2] || null];
     $$('.sample').forEach(function (box) {
-      var s = list[+box.dataset.slot];
-      $('.sample-name', box).textContent = s ? s.name : 'Drop a WAV file here';
-      box.title = s ? s.info : 'Drag a WAV file from your computer onto this box.';
+      var s = sampleSlots[+box.dataset.slot];
+      $('.sample-name', box).textContent = s ? s.name : 'Drop WAVs or a folder here';
+      box.title = s ? s.info : 'Drag WAV files or a folder from your computer onto this box.';
       box.classList.toggle('has', !!s);
+      $('.sample-zones', box).hidden = !s;
       $('.sample-clear', box).hidden = !s;
     });
+    if (zonesSlot !== null) renderZones();
   }
   function initSamples() {
     var over = function (e) {
@@ -142,8 +296,22 @@
     document.addEventListener('dragenter', over);
     document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); });
     document.addEventListener('drop', function (e) { e.preventDefault(); $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); });
+    $$('.sample-zones').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var slot = +b.closest('.sample').dataset.slot;
+        if (zonesSlot === slot) closeZones(); else openZones(slot);
+      });
+    });
     $$('.sample-clear').forEach(function (b) {
       b.addEventListener('click', function () { send({ t: 'sample', slot: +b.closest('.sample').dataset.slot, clear: true }); });
+    });
+    $('#zones-close').addEventListener('click', closeZones);
+    document.addEventListener('pointerdown', function (e) {
+      var box = $('#zones-box');
+      if (!box.hidden && !box.contains(e.target) && !e.target.closest('.sample-zones')) closeZones();
+    });
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && zonesSlot !== null && !e.target.closest('#zones-tbody input')) closeZones();
     });
   }
 

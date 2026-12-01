@@ -200,3 +200,107 @@ fn sample_swap_while_playing_is_click_free() {
     let y = render(&mut s, 9_600);
     assert!(rms(&y[4_800..]) > 0.02, "next note plays the new sample");
 }
+
+/// Multi-zone map via auto_map + custom tune/gain: key ranges, velocity layers, per-zone tune
+/// and gain, and shared Arc<SampleData> when two zones point at the same file.
+#[test]
+fn multi_zone_key_velocity_tune_gain_and_sharing() {
+    let dir = tmp_dir("zones");
+    let c3_soft = sine_wav(&dir, "p_C3_01_soft.wav", 261.625_58, 48_000, 1.0);
+    let c3_hard = sine_wav(&dir, "p_C3_02_hard.wav", 329.627_56, 48_000, 1.0);
+    let g3 = sine_wav(&dir, "p_G3.wav", 391.995_44, 48_000, 1.0);
+    let mut zones = schachtel_core::zones::auto_zones(&[g3.clone(), c3_hard.clone(), c3_soft.clone()]);
+    assert_eq!(zones.len(), 3);
+    zones[2].tune = 50.0;
+    zones[2].gain_db = -6.0206;
+    // Duplicate file in an extra high zone to prove SampleData is shared via Arc.
+    let mut extra = zones[0].clone();
+    extra.keys = [100, 127];
+    extra.vels = [0, 127];
+    zones.push(extra);
+
+    let mut s = synth();
+    s.table_loader().load_sample_blocking(0, Some(schachtel_core::SampleSource::Zones(zones.clone()))).unwrap();
+    s.install_pending_tables();
+    assert!(Arc::ptr_eq(&s.sample_map(0).zone(0).sample, &s.sample_map(0).zone(3).sample));
+
+    for (p, v) in [(Pid::Osc1Type, 1.0), (Pid::Osc1Root, 60.0), (Pid::AmpVel, 0.0)] {
+        s.set_param(p, v);
+    }
+
+    // Soft C3 -> zone 0 (261.63 Hz).
+    s.queue_midi(0, [0x90, 60, 30]);
+    let y0 = render(&mut s, 9_600);
+    assert!((1200.0 * (zc_hz(&y0[2_400..]) / 261.625_58).log2()).abs() < 1.0);
+    s.queue_midi(0, [0x80, 60, 0]);
+    render(&mut s, 48_000);
+
+    // Hard C3 -> zone 1 (329.63 Hz).
+    s.queue_midi(0, [0x90, 60, 110]);
+    let y1 = render(&mut s, 9_600);
+    assert!((1200.0 * (zc_hz(&y1[2_400..]) / 329.627_56).log2()).abs() < 1.0);
+    s.queue_midi(0, [0x80, 60, 0]);
+    render(&mut s, 48_000);
+
+    // G3 -> zone 2 (392 Hz + 50 ct, -6 dB ≈ 0.5x RMS of zone 0).
+    s.queue_midi(0, [0x90, 67, 100]);
+    let y2 = render(&mut s, 9_600);
+    let target_hz = 391.995_44 * 2f32.powf(50.0 / 1200.0);
+    assert!((1200.0 * (zc_hz(&y2[2_400..]) / target_hz).log2()).abs() < 1.0);
+    let ratio = rms(&y2[2_400..]) / rms(&y0[2_400..]);
+    assert!((ratio - 0.5).abs() < 0.03, "expected ~0.5 (-6 dB), got {ratio}");
+
+    // Patch JSON round-trip preserves both single-file and multi-zone sources.
+    let mut patch = schachtel_core::Patch::default();
+    patch.blobs.samples[0] = Some(schachtel_core::SampleSource::Zones(zones));
+    patch.blobs.samples[1] = Some(schachtel_core::SampleSource::File(c3_soft));
+    let json = patch.to_json();
+    let back = schachtel_core::Patch::from_json(&json).unwrap();
+    assert_eq!(back.blobs.samples, patch.blobs.samples);
+}
+
+/// After a looped sampler note finishes its amp release, swapping the sample installs immediately
+/// rather than waiting on the dead voice.
+#[test]
+fn swap_after_released_looped_note_installs_immediately() {
+    let dir = tmp_dir("idle_swap");
+    let mut s = sampler_synth(&dir);
+    s.set_param(Pid::AmpRelease, 0.005);
+    s.queue_midi(0, [0x90, 60, 100]);
+    render(&mut s, 4_800);
+    s.queue_midi(0, [0x80, 60, 0]);
+    render(&mut s, 9_600);
+    assert_eq!(s.active_voices(), 0);
+    let other = sine_wav(&dir, "new.wav", 330.0, 48_000, 0.5);
+    s.table_loader().load_sample_blocking(0, Some(other.into())).unwrap();
+    s.install_pending_tables();
+    assert_eq!(s.sample_map(0).zone(0).sample.len(), 24_000, "swapped immediately while idle");
+}
+
+/// AM self-feedback on a >0 dBFS float WAV stays finite and bounded (modulator clamped to [-1, 1]).
+#[test]
+fn am_feedback_with_hot_float_sample_stays_bounded() {
+    let dir = tmp_dir("am_hot");
+    let path = dir.join("hot.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for _ in 0..4_800 {
+        w.write_sample(4.0f32).unwrap();
+    }
+    w.finalize().unwrap();
+    let mut s = synth();
+    s.table_loader().load_sample_blocking(0, Some(path.into())).unwrap();
+    s.install_pending_tables();
+    for (p, v) in [(Pid::Osc1Type, 1.0), (Pid::Osc1Loop, 1.0), (Pid::Osc1FmMode, 2.0), (Pid::Fb1, 1.0)] {
+        s.set_param(p, v);
+    }
+    s.queue_midi(0, [0x90, 60, 100]);
+    let y = render(&mut s, 48_000);
+    let peak = y.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    assert!(peak.is_finite() && peak < 10.0, "AM feedback stayed bounded: {peak}");
+}

@@ -34,20 +34,68 @@ pub fn wav_smpl_root(path: &Path) -> Option<(u8, f32)> {
             }
             // The sample sounds `frac` of a semitone above the unity note.
             let cents = frac as f64 / 4_294_967_296.0 * 100.0;
-            return Some((unity as u8, -(cents as f32)));
+            let tune = if cents == 0.0 { 0.0 } else { -(cents as f32) };
+            return Some((unity as u8, tune));
         }
         f.seek(SeekFrom::Current((size + (size & 1)) as i64)).ok()?;
     }
     None
 }
 
-/// Root note from a file name: the last note name (`C3`, `F#2`, `Bb-1`; C3 = 60) or MIDI number
-/// (0..127) that ends a word.
+/// MIDI note as a name, C3 = 60 (as in Live): `C-2` .. `G8`.
+pub fn note_name(n: u8) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    let n = n.min(127);
+    format!("{}{}", NAMES[(n % 12) as usize], n as i32 / 12 - 2)
+}
+
+/// Parse a MIDI note from a note name (`C3`, `F#2`, `Bb-1`, `Cs3`; C3 = 60) or integer (`0..=127`).
+pub fn parse_note(s: &str) -> Option<u8> {
+    let t = s.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if let Ok(n) = t.parse::<u16>() {
+        return (n <= 127).then_some(n as u8);
+    }
+    let b = t.as_bytes();
+    let mut semi: i32 = match b[0].to_ascii_uppercase() {
+        b'C' => 0,
+        b'D' => 2,
+        b'E' => 4,
+        b'F' => 5,
+        b'G' => 7,
+        b'A' => 9,
+        b'B' => 11,
+        _ => return None,
+    };
+    let mut i = 1;
+    if i < b.len() {
+        match b[i] {
+            b'#' | b's' | b'S' => {
+                semi += 1;
+                i += 1;
+            }
+            b'b' | b'B' => {
+                semi -= 1;
+                i += 1;
+            }
+            _ => {}
+        }
+    }
+    let oct: i32 = t[i..].parse().ok()?;
+    let note = (oct + 2) * 12 + semi;
+    (0..=127).contains(&note).then_some(note as u8)
+}
+
+/// Root note from a file name: the last note name (`C3`, `F#2`, `Bb-1`; C3 = 60) that ends a word,
+/// or else the last standalone MIDI number (0..127).
 pub fn name_root(stem: &str) -> Option<u8> {
     let b = stem.as_bytes();
     let word_end = |i: usize| i >= b.len() || !b[i].is_ascii_alphanumeric();
     let word_start = |i: usize| i == 0 || !b[i - 1].is_ascii_alphabetic();
-    let mut found = None;
+    let mut note_found = None;
+    let mut num_found = None;
     let mut i = 0;
     while i < b.len() {
         let c = b[i].to_ascii_uppercase();
@@ -80,7 +128,7 @@ pub fn name_root(stem: &str) -> Option<u8> {
                 let oct = (b[d] - b'0') as i32 * if neg { -1 } else { 1 };
                 let note = (oct + 2) * 12 + semi;
                 if (0..=127).contains(&note) {
-                    found = Some(note as u8);
+                    note_found = Some(note as u8);
                 }
                 i = d + 1;
                 continue;
@@ -94,7 +142,7 @@ pub fn name_root(stem: &str) -> Option<u8> {
             if word_end(j) && j - i <= 3 {
                 if let Ok(n) = stem[i..j].parse::<u32>() {
                     if n <= 127 {
-                        found = Some(n as u8);
+                        num_found = Some(n as u8);
                     }
                 }
             }
@@ -103,7 +151,7 @@ pub fn name_root(stem: &str) -> Option<u8> {
         }
         i += 1;
     }
-    found
+    note_found.or(num_found)
 }
 
 /// Map `paths` to zones (see the module docs). One file gives a plain [`SampleSource::File`].
@@ -148,9 +196,9 @@ pub fn auto_zones(paths: &[PathBuf]) -> Vec<ZoneSpec> {
         let n = layer.len();
         for (j, &i) in layer.iter().enumerate() {
             zones[i].keys = [lo, hi];
-            let v0 = if j == 0 { 0 } else { (128 * j / n) as u8 };
-            let v1 = if j + 1 == n { 127 } else { (128 * (j + 1) / n - 1) as u8 };
-            zones[i].vels = [v0, v1];
+            let v0 = if j == 0 { 0 } else { (128 * j / n).min(127) as u8 };
+            let v1 = if j + 1 == n { 127 } else { (128 * (j + 1) / n).saturating_sub(1).min(127) as u8 };
+            zones[i].vels = [v0, v1.max(v0)];
         }
     }
     zones
@@ -170,11 +218,32 @@ mod tests {
         assert_eq!(name_root("pad-60"), Some(60));
         assert_eq!(name_root("pad 72 v2"), Some(72));
         assert_eq!(name_root("Ebow_G4_rr2"), Some(79));
+        assert_eq!(name_root("Piano_C3_01"), Some(60));
+        assert_eq!(name_root("Strings_G3_127"), Some(67));
         assert_eq!(name_root("Kick"), None);
         assert_eq!(name_root("v2"), None);
         assert_eq!(name_root("take 300"), None);
         assert_eq!(name_root("Fx 128"), None);
         assert_eq!(name_root("Cs3"), Some(61));
+    }
+
+    #[test]
+    fn note_name_and_parse_roundtrip() {
+        for n in 0..=127u8 {
+            let s = note_name(n);
+            assert_eq!(parse_note(&s), Some(n), "{n} -> {s}");
+            assert_eq!(parse_note(&n.to_string()), Some(n));
+        }
+        assert_eq!(note_name(0), "C-2");
+        assert_eq!(note_name(60), "C3");
+        assert_eq!(note_name(127), "G8");
+        assert_eq!(parse_note(" c#3 "), Some(61));
+        assert_eq!(parse_note("Bb-1"), Some(22));
+        assert_eq!(parse_note("Cs3"), Some(61));
+        assert_eq!(parse_note("128"), None);
+        assert_eq!(parse_note("C9"), None);
+        assert_eq!(parse_note("H3"), None);
+        assert_eq!(parse_note(""), None);
     }
 
     #[test]
@@ -189,6 +258,11 @@ mod tests {
         // No roots anywhere: consecutive from 60, name order.
         let z = auto_zones(&[p("b"), p("a")]);
         assert_eq!(z.iter().map(|z| (z.root, z.keys)).collect::<Vec<_>>(), vec![(60, [0, 60]), (61, [61, 127])]);
+        // More than 128 same-root layers never underflows or panics.
+        let many: Vec<PathBuf> = (0..140).map(|i| p(&format!("hit_C3_{i:03}"))).collect();
+        let zm = auto_zones(&many);
+        assert_eq!(zm.len(), 140);
+        assert!(zm.iter().all(|z| z.vels[0] <= z.vels[1] && z.vels[1] <= 127));
         assert_eq!(auto_map(&[p("one")]), Some(SampleSource::File(p("one"))));
         assert_eq!(auto_map(&[]), None);
     }

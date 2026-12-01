@@ -5,8 +5,9 @@
 //! The page talks to the plugin only through JSON messages:
 //! - page → plugin (`window.ipc.postMessage`): `{t:"hello"}`, `{t:"begin"|"set"|"end", id, v}`
 //!   (host parameter gestures, normalized values), `{t:"text", id, text}` (a typed value, set as
-//!   one gesture), `{t:"theme", name}`, `{t:"sample", slot, clear?}` (give osc `slot` the file
-//!   dropped last, or remove its sample), `{t:"ping", n, at}`;
+//!   one gesture), `{t:"theme", name}`, `{t:"sample", slot, clear?}` (give osc `slot` the files
+//!   dropped last, or remove its sample), `{t:"zone", slot, index, ...}` (edit or remove one
+//!   sampler zone), `{t:"ping", n, at}`;
 //! - plugin → page (`window.schachtel.receive`): `{t:"params", list, theme}`,
 //!   `{t:"param", id, v, text}`, `{t:"samples", list}`, `{t:"dropped"}` (files were dropped on the
 //!   window), `{t:"sample-error", text}`, `{t:"viz", pts}`, `{t:"meters", voices, cpu}`,
@@ -23,7 +24,7 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroIsize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -32,11 +33,11 @@ use std::sync::{Arc, Mutex};
 use baseview::{Event, EventStatus, Size, Window, WindowHandler, WindowOpenOptions, WindowScalePolicy};
 use nih_plug::prelude::*;
 use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
-use schachtel_core::SampleSource;
 use serde_json::{json, Value};
 
 use crate::page::{self, PAGE};
 use crate::presets;
+use crate::samples;
 use crate::viz::{VizTap, VIZ_POINTS};
 use crate::SchachtelParams;
 
@@ -220,76 +221,12 @@ impl WindowHandler for Handler {
     }
 }
 
-/// Most files one drop maps into zones.
-const MAX_DROP: usize = 128;
-
-/// The WAV files among dropped paths; a dropped folder contributes the WAVs directly inside it.
-fn dropped_wavs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    let is_wav = |p: &Path| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"));
-    let mut out = Vec::new();
-    for p in paths {
-        if p.is_dir() {
-            if let Ok(rd) = std::fs::read_dir(&p) {
-                let mut inner: Vec<PathBuf> =
-                    rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_wav(p)).collect();
-                inner.sort();
-                out.extend(inner);
-            }
-        } else if is_wav(&p) {
-            out.push(p);
-        }
-    }
-    out.truncate(MAX_DROP);
-    out
-}
-
-/// One line about a slot's sample source for the page (name and a tooltip), or null if none.
-fn sample_entry(source: Option<&SampleSource>) -> Value {
-    let Some(source) = source else { return Value::Null };
-    let path = match source {
-        SampleSource::File(p) => p.as_path(),
-        SampleSource::Zones(z) => {
-            let lines: Vec<String> = z
-                .iter()
-                .map(|z| {
-                    let missing = if z.path.is_file() { "" } else { " (missing)" };
-                    format!(
-                        "{}  root {}  keys {}–{}  vel {}–{}{missing}",
-                        z.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                        note_name(z.root),
-                        note_name(z.keys[0]),
-                        note_name(z.keys[1]),
-                        z.vels[0],
-                        z.vels[1]
-                    )
-                })
-                .collect();
-            return json!({"name": format!("{} zones", z.len()), "info": lines.join("\n"), "zones": z.len()});
-        }
-    };
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let info = match schachtel_core::tables::probe_wav(path) {
-        Ok((ch, rate, frames)) => format!(
-            "{} · {:.2} s · {} · {:.1} kHz",
-            path.display(),
-            frames as f64 / rate.max(1) as f64,
-            if ch == 1 { "mono" } else { "stereo" },
-            rate as f64 / 1000.0
-        ),
-        Err(_) => format!("{} (missing or unreadable)", path.display()),
-    };
-    json!({"name": name, "info": info})
-}
-
-/// MIDI note as a name, C3 = 60 (as in Live).
-fn note_name(n: u8) -> String {
-    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-    format!("{}{}", NAMES[(n % 12) as usize], n as i32 / 12 - 2)
-}
-
 fn samples_msg(params: &SchachtelParams) -> Value {
-    let list: Vec<Value> =
-        params.blobs.read().map(|b| b.samples.iter().map(|p| sample_entry(p.as_ref())).collect()).unwrap_or_default();
+    let list: Vec<Value> = params
+        .blobs
+        .read()
+        .map(|b| b.samples.iter().map(|p| samples::sample_entry(p.as_ref())).collect())
+        .unwrap_or_default();
     json!({"t": "samples", "list": list})
 }
 
@@ -346,7 +283,7 @@ impl Editor for WebEditor {
                 let (outbox, dropped) = (outbox.clone(), dropped.clone());
                 move |e: wry::DragDropEvent| {
                     if let wry::DragDropEvent::Drop { paths, .. } = e {
-                        let wavs = dropped_wavs(paths);
+                        let wavs = samples::dropped_wavs(paths);
                         let mut out = outbox.borrow_mut();
                         match wavs.is_empty() {
                             false => {
@@ -399,7 +336,7 @@ impl Editor for WebEditor {
                             }
                             out.push_back(samples_msg(&params));
                         }
-                        // Give osc `slot` the dropped file (or remove its sample): saved in the
+                        // Give osc `slot` the dropped files (or remove its sample): saved in the
                         // persisted blobs, loaded now on the worker, installed at the next block.
                         Some("sample") => {
                             let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
@@ -418,6 +355,19 @@ impl Editor for WebEditor {
                             loader.load_sample_detached(slot, source.clone());
                             if let Ok(mut b) = params.blobs.write() {
                                 b.samples[slot] = source;
+                            }
+                            outbox.borrow_mut().push_back(samples_msg(&params));
+                        }
+                        // Edit or remove one zone of osc `slot`.
+                        Some("zone") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let updated = params.blobs.write().ok().and_then(|mut b| {
+                                samples::apply_zone_edit(&mut b.samples[slot], &msg).then(|| b.samples[slot].clone())
+                            });
+                            if let Some(source) = updated {
+                                loader.load_sample_detached(slot, source);
                             }
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }

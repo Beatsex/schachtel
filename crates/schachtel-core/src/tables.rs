@@ -229,7 +229,7 @@ impl TableCache {
     fn sample_map(&mut self, source: Option<&SampleSource>) -> Result<Arc<SampleMap>, String> {
         let Some(source) = source else { return Ok(Arc::new(SampleMap::single(self.silent.clone()))) };
         let mut zones = Vec::new();
-        for z in source.zones() {
+        for z in source.zones().into_iter().take(u16::MAX as usize) {
             zones.push(Zone {
                 sample: self.sample(&z.path)?,
                 root: z.root.min(127) as f32,

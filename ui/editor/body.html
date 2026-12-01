@@ -38,6 +38,26 @@
     <div class="body zoom-msg" id="zoom-msg" role="status"></div>
   </div>
 
+  <div class="sg-glass is-strong zones-box" id="zones-box" hidden role="dialog" aria-label="Sampler zones">
+    <div class="zones-head">
+      <span class="title" id="zones-title">Osc 1 · Zones</span>
+      <span class="grow"></span>
+      <span class="body zones-hint">Drop WAVs or a folder on the osc box to map · click a cell to edit</span>
+      <button class="ib" id="zones-close" aria-label="Close zones" title="Close">×</button>
+    </div>
+    <svg class="zone-map" id="zone-map" viewBox="0 0 640 84" preserveAspectRatio="none" role="img" aria-label="Key and velocity zone map"></svg>
+    <div class="zones-table-wrap">
+      <table class="zones-table">
+        <thead>
+          <tr>
+            <th>Sample</th><th>Root</th><th>Key Lo</th><th>Key Hi</th><th>Vel Lo</th><th>Vel Hi</th><th>Tune (ct)</th><th>Gain (dB)</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="zones-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
   <main>
     <!-- OSCILLATORS -->
     <section class="page" data-page="osc">
@@ -62,7 +82,8 @@
           </div>
           <div data-engine="osc1_type" data-when="1" hidden>
             <div class="sample" data-slot="0">
-              <span class="sample-name">Drop a WAV file here</span>
+              <span class="sample-name">Drop WAVs or a folder here</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
               <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 1's sample" hidden>×</button>
             </div>
             <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc1_loop" aria-label="Osc 1 loop"></div></div>
@@ -95,7 +116,8 @@
           </div>
           <div data-engine="osc2_type" data-when="1" hidden>
             <div class="sample" data-slot="1">
-              <span class="sample-name">Drop a WAV file here</span>
+              <span class="sample-name">Drop WAVs or a folder here</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
               <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 2's sample" hidden>×</button>
             </div>
             <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc2_loop" aria-label="Osc 2 loop"></div></div>
@@ -128,7 +150,8 @@
           </div>
           <div data-engine="osc3_type" data-when="1" hidden>
             <div class="sample" data-slot="2">
-              <span class="sample-name">Drop a WAV file here</span>
+              <span class="sample-name">Drop WAVs or a folder here</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 3 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
               <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 3's sample" hidden>×</button>
             </div>
             <div class="inline"><div class="sg-seg is-flat" data-seg data-param="osc3_loop" aria-label="Osc 3 loop"></div></div>

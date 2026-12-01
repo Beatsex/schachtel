@@ -14,6 +14,41 @@
     if (p.labels) return p.labels[Math.round(p.v * p.steps)];
     return Math.round(p.v * 100) + ' %';
   }
+  var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  function noteName(n) { n = Math.max(0, Math.min(127, n | 0)); return NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 2); }
+  function parseNote(v) {
+    if (typeof v === 'number' && v >= 0 && v <= 127) return Math.round(v);
+    if (typeof v !== 'string') return null;
+    var s = v.trim();
+    if (/^\d+$/.test(s)) { var n = +s; return n <= 127 ? n : null; }
+    var m = /^([A-Ga-g])([#sSbB]?)(-?\d+)$/.exec(s);
+    if (!m) return null;
+    var semi = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1].toUpperCase()];
+    if (m[2] === '#' || m[2] === 's' || m[2] === 'S') semi += 1;
+    else if (m[2] === 'b' || m[2] === 'B') semi -= 1;
+    var note = (+m[3] + 2) * 12 + semi;
+    return note >= 0 && note <= 127 ? note : null;
+  }
+  function makeZone(z) {
+    var r = z.root != null ? z.root : 60, kl = z.keys ? z.keys[0] : 0, kh = z.keys ? z.keys[1] : 127;
+    var vl = z.vels ? z.vels[0] : 0, vh = z.vels ? z.vels[1] : 127;
+    return {
+      name: z.name || 'sample.wav',
+      root: r, root_text: noteName(r),
+      keys: [kl, kh], keys_text: [noteName(kl), noteName(kh)],
+      vels: [vl, vh],
+      tune: z.tune || 0, gain_db: z.gain_db || 0, missing: !!z.missing,
+    };
+  }
+  function makeSampleEntry(zones) {
+    if (!zones || !zones.length) return null;
+    var zs = zones.map(makeZone);
+    return {
+      name: zs.length === 1 ? zs[0].name : zs.length + ' zones',
+      info: zs.map(function (z) { return z.name + '  root ' + z.root_text + '  keys ' + z.keys_text[0] + '–' + z.keys_text[1] + '  vel ' + z.vels[0] + '–' + z.vels[1]; }).join('\n'),
+      zones: zs,
+    };
+  }
   window.ipc = {
     postMessage: function (s) {
       var m = JSON.parse(s);
@@ -56,10 +91,34 @@
         }
         case 'zoom': recv({ t: 'zoom', value: m.value, ok: true }); break;
         case 'sample':
-          // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) goes to the named slot.
-          samples[m.slot] = m.clear ? null : { name: window.SCHACHTEL_MOCK_DROP || 'sample.wav', info: '1.00 s · mono · 48.0 kHz' };
+          // Like the plugin: the file(s) dropped last (SCHACHTEL_MOCK_DROP) go to the named slot.
+          if (m.clear) samples[m.slot] = null;
+          else if (Array.isArray(window.SCHACHTEL_MOCK_DROP)) samples[m.slot] = makeSampleEntry(window.SCHACHTEL_MOCK_DROP);
+          else samples[m.slot] = makeSampleEntry([{ name: window.SCHACHTEL_MOCK_DROP || 'sample.wav' }]);
           recv({ t: 'samples', list: samples.slice() });
           break;
+        case 'zone': {
+          var cur = samples[m.slot];
+          if (cur && cur.zones && cur.zones[m.index]) {
+            var zs = cur.zones.slice();
+            if (m.remove) {
+              zs.splice(m.index, 1);
+            } else {
+              var z = Object.assign({}, zs[m.index], { keys: zs[m.index].keys.slice(), vels: zs[m.index].vels.slice() });
+              var rn = parseNote(m.root); if (rn !== null) z.root = rn;
+              var kl = parseNote(m.key_lo); if (kl !== null) { z.keys[0] = kl; if (z.keys[0] > z.keys[1]) z.keys[1] = z.keys[0]; }
+              var kh = parseNote(m.key_hi); if (kh !== null) { z.keys[1] = kh; if (z.keys[1] < z.keys[0]) z.keys[0] = z.keys[1]; }
+              if (m.vel_lo !== undefined && !isNaN(parseInt(m.vel_lo, 10))) { z.vels[0] = Math.max(0, Math.min(127, parseInt(m.vel_lo, 10))); if (z.vels[0] > z.vels[1]) z.vels[1] = z.vels[0]; }
+              if (m.vel_hi !== undefined && !isNaN(parseInt(m.vel_hi, 10))) { z.vels[1] = Math.max(0, Math.min(127, parseInt(m.vel_hi, 10))); if (z.vels[1] < z.vels[0]) z.vels[0] = z.vels[1]; }
+              if (m.tune !== undefined && !isNaN(parseFloat(m.tune))) z.tune = Math.max(-1200, Math.min(1200, Math.round(parseFloat(m.tune) * 10) / 10));
+              if (m.gain_db !== undefined && !isNaN(parseFloat(m.gain_db))) z.gain_db = Math.max(-96, Math.min(24, Math.round(parseFloat(m.gain_db) * 10) / 10));
+              zs[m.index] = z;
+            }
+            samples[m.slot] = makeSampleEntry(zs);
+          }
+          recv({ t: 'samples', list: samples.slice() });
+          break;
+        }
         case 'apply':
           Object.keys(m.values).forEach(function (id) {
             var q = byId[id];
