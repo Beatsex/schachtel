@@ -15,6 +15,7 @@ use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::rng::hash_seed;
 use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::smooth::LinearSmoother;
+use schachtel_dsp::stft::SPECTRUM_BANDS;
 use schachtel_dsp::subosc::{SubOsc, SubShape};
 use schachtel_dsp::wavetable::{sine_table, Wavetable};
 use schachtel_dsp::window::WindowShape;
@@ -22,7 +23,7 @@ use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     Engine, GranularSettings, GranularSource, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleMap,
-    SampleSettings, VoiceAllocator, VoiceState, WavetableEngine,
+    SampleSettings, SpectralSettings, SpectralSource, VoiceAllocator, VoiceState, WavetableEngine,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
@@ -188,6 +189,7 @@ struct SlotBlock {
     pan: f32,
     pos: [f32; 2],
     gr_pos: [f32; 2],
+    sp_pos: [f32; 2],
     unison: u8,
     detune: f32,
     width: f32,
@@ -309,11 +311,25 @@ impl Synth {
             root: v(ids.root),
             quality: v(Pid::Quality) as u32,
         };
+        let sp_settings = SpectralSettings {
+            source: SpectralSource::from_index(v(ids.sp_src) as u32),
+            freeze: v(ids.sp_freeze) >= 0.5,
+            speed: v(ids.sp_speed),
+            blur: v(ids.sp_blur),
+            bin_shift_hz: v(ids.sp_shift),
+            tilt_db: v(ids.sp_tilt),
+            lo_cut_hz: v(ids.sp_lo_cut),
+            hi_cut_hz: v(ids.sp_hi_cut),
+            phase_rand: v(ids.sp_phase),
+            root: v(ids.root),
+            quality: v(Pid::Quality) as u32,
+        };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
         slot.set_kind(kind);
         slot.sampler_mut().set_settings(settings);
         slot.granular_mut().set_settings(gr_settings);
+        slot.spectral_mut().set_settings(sp_settings);
     }
 
     /// Set sample rate / maximum block size. Resets all voices. Not real-time safe.
@@ -388,22 +404,54 @@ impl Synth {
         self.slots[slot.min(2)].granular_ref().cloud_snapshot(out)
     }
 
+    /// Enable or disable spectral magnitude aggregation for the editor's live spectrum display
+    /// (`false` = zero viz CPU when the editor is closed).
+    pub fn set_viz_enabled(&mut self, enabled: bool) {
+        for s in &mut self.slots {
+            s.spectral_mut().set_viz_enabled(enabled);
+        }
+    }
+
+    /// Snapshot 64 logarithmic spectrum bands (`0..=255`) for osc `slot` (0..3). Returns `true`
+    /// while `slot` is enabled and spectral voices are sounding on it. Call only when editor is open.
+    pub fn spectral_bands(&mut self, slot: usize, out: &mut [u8; SPECTRUM_BANDS]) -> bool {
+        let idx = slot.min(2);
+        if self.source_on_flags()[idx] < 0.5 {
+            out.fill(0);
+            return false;
+        }
+        self.slots[idx].spectral_mut().spectrum_snapshot(out)
+    }
+
+    /// Reported audio pipeline latency in samples.
+    /// Random-access oscillators (`Wavetable`, `Sampler`, `Granular`, `Spectral`) start outputting
+    /// from sample 0 with no streaming pre-delay, so host PDC stays `0` (keeping all oscillators
+    /// aligned in time; streaming STFT processors in later milestones will report `SPECTRAL_LATENCY`).
+    pub fn latency_samples(&self) -> u32 {
+        0
+    }
+
     /// Install tables finished by the worker. Called at the start of every [`process`](Self::process);
     /// call it directly to apply loads before the first block.
     pub fn install_pending_tables(&mut self) {
-        // Need room for 2 retired Arcs per message (wavetable/sampler + granular share each source).
-        while self.audio_side.garbage.slots() >= 2 {
+        // Need room for 3 retired Arcs per message (wt/smp + granular + spectral share each source).
+        while self.audio_side.garbage.slots() >= 3 {
             let Ok(msg) = self.audio_side.incoming.pop() else { break };
-            // Cannot fail: we checked for ≥ 2 free slots above and are the only producer.
+            // Cannot fail: we checked for ≥ 3 free slots above and are the only producer.
             match (self.slots.get_mut(msg.slot), msg.data) {
                 (Some(e), Payload::Table(t)) => {
+                    let old_sp = e.spectral_mut().swap_table(t.clone());
                     let old_gr = e.granular_mut().swap_table(t.clone());
                     let old_wt = e.wavetable_mut().swap_table(t);
                     let _ = self.audio_side.garbage.push(Payload::Table(old_wt));
                     let _ = self.audio_side.garbage.push(Payload::Table(old_gr));
+                    let _ = self.audio_side.garbage.push(Payload::Table(old_sp));
                 }
-                // Sounding sampler/granular notes fade out first; old maps retire in advance_sample_swaps.
+                // Sounding sampler/granular/spectral notes fade out first; old maps retire in advance_sample_swaps.
                 (Some(e), Payload::Sample(smp)) => {
+                    if let Some(old_sp) = e.spectral_mut().begin_swap(smp.clone()) {
+                        let _ = self.audio_side.garbage.push(Payload::Sample(old_sp));
+                    }
                     if let Some(old_gr) = e.granular_mut().begin_swap(smp.clone()) {
                         let _ = self.audio_side.garbage.push(Payload::Sample(old_gr));
                     }
@@ -464,6 +512,16 @@ impl Synth {
                 o.gr_pitch_spread,
                 o.gr_pan_spread,
                 o.gr_reverse,
+                o.sp_src,
+                o.sp_freeze,
+                o.sp_pos,
+                o.sp_speed,
+                o.sp_blur,
+                o.sp_shift,
+                o.sp_tilt,
+                o.sp_lo_cut,
+                o.sp_hi_cut,
+                o.sp_phase,
             ]
             .contains(&pid)
         }) {
@@ -572,7 +630,7 @@ impl Synth {
     /// Finish sample swaps whose fade-out is over (old samples go back to the worker).
     fn advance_sample_swaps(&mut self, n: usize) {
         for e in self.slots.iter_mut() {
-            let (_, smp, gr) = e.parts_mut();
+            let (_, smp, gr, sp) = e.parts_mut();
             if smp.swapping() {
                 let room = self.audio_side.garbage.slots() > 0;
                 if let Some(old) = smp.advance_swap(n, room) {
@@ -583,6 +641,12 @@ impl Synth {
             if gr.swapping() {
                 let room = self.audio_side.garbage.slots() > 0;
                 if let Some(old) = gr.advance_swap(n, room) {
+                    let _ = self.audio_side.garbage.push(Payload::Sample(old));
+                }
+            }
+            if sp.swapping() {
+                let room = self.audio_side.garbage.slots() > 0;
+                if let Some(old) = sp.advance_swap(n, room) {
                     let _ = self.audio_side.garbage.push(Payload::Sample(old));
                 }
             }
@@ -794,6 +858,7 @@ impl Synth {
             sb.pan = val(ids.pan);
             sb.pos = ramp(ids.pos);
             sb.gr_pos = ramp(ids.gr_pos);
+            sb.sp_pos = ramp(ids.sp_pos);
             sb.unison = (val(ids.unison) as u8).clamp(1, max_unison);
             sb.detune = val(ids.detune);
             sb.width = val(ids.width);
@@ -1195,7 +1260,13 @@ impl FmBlock {
 impl SlotBlock {
     /// Level and position ramps of the first (`h` = 0) or second half of the block.
     fn half(self, h: usize) -> Self {
-        Self { level: half(self.level, h), pos: half(self.pos, h), gr_pos: half(self.gr_pos, h), ..self }
+        Self {
+            level: half(self.level, h),
+            pos: half(self.pos, h),
+            gr_pos: half(self.gr_pos, h),
+            sp_pos: half(self.sp_pos, h),
+            ..self
+        }
     }
 }
 
@@ -1379,7 +1450,11 @@ fn render_oscs(
         d.last_off[s] = off(mode, buf.last().copied().unwrap_or(0.0));
         d.last_mode[s] = mode;
 
-        let base_pos = if kind == OscKind::Granular { sb.gr_pos } else { sb.pos };
+        let base_pos = match kind {
+            OscKind::Granular => sb.gr_pos,
+            OscKind::Spectral => sb.sp_pos,
+            _ => sb.pos,
+        };
         let mf = ModFrame {
             freq_hz,
             level: sb.level,
@@ -1547,10 +1622,11 @@ fn render_interleaved(
     let kinds = [0, 1, 2].map(|s| slots[s].voice_kind(v));
     let no_phase = kinds.map(|k| !k.has_phase());
     let [e0, e1, e2] = slots;
-    let ((w0, s0, g0), (w1, s1, g1), (w2, s2, g2)) = (e0.parts_mut(), e1.parts_mut(), e2.parts_mut());
+    let ((w0, s0, g0, p0), (w1, s1, g1, p1), (w2, s2, g2, p2)) = (e0.parts_mut(), e1.parts_mut(), e2.parts_mut());
     let eng: [&mut WavetableEngine; 3] = [w0, w1, w2];
     let smp = [s0, s1, s2];
     let gr = [g0, g1, g2];
+    let sp = [p0, p1, p2];
     let mut pre = [[0.0f32; CONTROL_BLOCK]; 3];
 
     // Block setup per osc: stepper, mode, routes (modulator, amount, change per sample, index),
@@ -1591,7 +1667,11 @@ fn render_interleaved(
         }
         x[s] = if d.last_mode[s] == Some(FmMode::Fm) && mode[s] == Some(FmMode::Fm) { d.last_off[s] } else { 0.0 };
         w[s] = ((TAU * freq_hz[0] / ctx.sr) as f64, (TAU * (freq_hz[1] - freq_hz[0]) / ctx.sr) as f64 / len as f64);
-        let base_pos = if kinds[s] == OscKind::Granular { sb.gr_pos } else { sb.pos };
+        let base_pos = match kinds[s] {
+            OscKind::Granular => sb.gr_pos,
+            OscKind::Spectral => sb.sp_pos,
+            _ => sb.pos,
+        };
         let mf = ModFrame {
             freq_hz,
             level: sb.level,
@@ -1613,6 +1693,12 @@ fn render_interleaved(
                 gr[s].set_rate_scale(ctx.freq_scale);
                 gr[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
                 gr[s].set_rate_scale(1.0);
+            }
+            OscKind::Spectral => {
+                let [ol, or] = &mut osc_out[s];
+                sp[s].set_rate_scale(ctx.freq_scale);
+                sp[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
+                sp[s].set_rate_scale(1.0);
             }
             OscKind::Wavetable => {
                 steps[s] = Some(eng[s].begin_steps(v, &mf, len));

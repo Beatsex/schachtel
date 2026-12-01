@@ -400,6 +400,96 @@ pub struct SchachtelParams {
     /// Granular: probability of playing grains backwards (0–100 %).
     #[id = "osc3_gr_reverse"]
     pub osc3_gr_reverse: FloatParam,
+    /// Spectral: audio source for Osc 1 (loaded Sample / zones, or loaded Wavetable).
+    #[id = "osc1_sp_src"]
+    pub osc1_sp_src: IntParam,
+    /// Spectral: freeze Osc 1's magnitude spectrum while phases advance smoothly.
+    #[id = "osc1_sp_freeze"]
+    pub osc1_sp_freeze: BoolParam,
+    /// Spectral: read position in Osc 1's sample or wavetable.
+    #[id = "osc1_sp_pos"]
+    pub osc1_sp_pos: FloatParam,
+    /// Spectral: time-stretch / scan speed (0 % = freeze position, 100 % = original speed).
+    #[id = "osc1_sp_speed"]
+    pub osc1_sp_speed: FloatParam,
+    /// Spectral: temporal smoothing of spectral magnitudes across frames.
+    #[id = "osc1_sp_blur"]
+    pub osc1_sp_blur: FloatParam,
+    /// Spectral: linear frequency shift of all bins (-500..+500 Hz, inharmonic).
+    #[id = "osc1_sp_shift"]
+    pub osc1_sp_shift: FloatParam,
+    /// Spectral: spectral slope around 1 kHz (-12..+12 dB/oct).
+    #[id = "osc1_sp_tilt"]
+    pub osc1_sp_tilt: FloatParam,
+    /// Spectral: 24 dB/oct spectral highpass cutoff.
+    #[id = "osc1_sp_lo_cut"]
+    pub osc1_sp_lo_cut: FloatParam,
+    /// Spectral: 24 dB/oct spectral lowpass cutoff.
+    #[id = "osc1_sp_hi_cut"]
+    pub osc1_sp_hi_cut: FloatParam,
+    /// Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo).
+    #[id = "osc1_sp_phase"]
+    pub osc1_sp_phase: FloatParam,
+    /// Spectral: audio source for Osc 2 (loaded Sample / zones, or loaded Wavetable).
+    #[id = "osc2_sp_src"]
+    pub osc2_sp_src: IntParam,
+    /// Spectral: freeze Osc 2's magnitude spectrum while phases advance smoothly.
+    #[id = "osc2_sp_freeze"]
+    pub osc2_sp_freeze: BoolParam,
+    /// Spectral: read position in Osc 2's sample or wavetable.
+    #[id = "osc2_sp_pos"]
+    pub osc2_sp_pos: FloatParam,
+    /// Spectral: time-stretch / scan speed (0 % = freeze position, 100 % = original speed).
+    #[id = "osc2_sp_speed"]
+    pub osc2_sp_speed: FloatParam,
+    /// Spectral: temporal smoothing of spectral magnitudes across frames.
+    #[id = "osc2_sp_blur"]
+    pub osc2_sp_blur: FloatParam,
+    /// Spectral: linear frequency shift of all bins (-500..+500 Hz, inharmonic).
+    #[id = "osc2_sp_shift"]
+    pub osc2_sp_shift: FloatParam,
+    /// Spectral: spectral slope around 1 kHz (-12..+12 dB/oct).
+    #[id = "osc2_sp_tilt"]
+    pub osc2_sp_tilt: FloatParam,
+    /// Spectral: 24 dB/oct spectral highpass cutoff.
+    #[id = "osc2_sp_lo_cut"]
+    pub osc2_sp_lo_cut: FloatParam,
+    /// Spectral: 24 dB/oct spectral lowpass cutoff.
+    #[id = "osc2_sp_hi_cut"]
+    pub osc2_sp_hi_cut: FloatParam,
+    /// Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo).
+    #[id = "osc2_sp_phase"]
+    pub osc2_sp_phase: FloatParam,
+    /// Spectral: audio source for Osc 3 (loaded Sample / zones, or loaded Wavetable).
+    #[id = "osc3_sp_src"]
+    pub osc3_sp_src: IntParam,
+    /// Spectral: freeze Osc 3's magnitude spectrum while phases advance smoothly.
+    #[id = "osc3_sp_freeze"]
+    pub osc3_sp_freeze: BoolParam,
+    /// Spectral: read position in Osc 3's sample or wavetable.
+    #[id = "osc3_sp_pos"]
+    pub osc3_sp_pos: FloatParam,
+    /// Spectral: time-stretch / scan speed (0 % = freeze position, 100 % = original speed).
+    #[id = "osc3_sp_speed"]
+    pub osc3_sp_speed: FloatParam,
+    /// Spectral: temporal smoothing of spectral magnitudes across frames.
+    #[id = "osc3_sp_blur"]
+    pub osc3_sp_blur: FloatParam,
+    /// Spectral: linear frequency shift of all bins (-500..+500 Hz, inharmonic).
+    #[id = "osc3_sp_shift"]
+    pub osc3_sp_shift: FloatParam,
+    /// Spectral: spectral slope around 1 kHz (-12..+12 dB/oct).
+    #[id = "osc3_sp_tilt"]
+    pub osc3_sp_tilt: FloatParam,
+    /// Spectral: 24 dB/oct spectral highpass cutoff.
+    #[id = "osc3_sp_lo_cut"]
+    pub osc3_sp_lo_cut: FloatParam,
+    /// Spectral: 24 dB/oct spectral lowpass cutoff.
+    #[id = "osc3_sp_hi_cut"]
+    pub osc3_sp_hi_cut: FloatParam,
+    /// Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo).
+    #[id = "osc3_sp_phase"]
+    pub osc3_sp_phase: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -617,7 +707,7 @@ impl Default for SchachtelParams {
             osc3_fm_mode: IntParam::new("Osc 3 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(75))
                 .with_string_to_value(s2v_int(75)),
-            osc1_type: IntParam::new("Osc 1 Type", 0, IntRange::Linear { min: 0, max: 2 })
+            osc1_type: IntParam::new("Osc 1 Type", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(76))
                 .with_string_to_value(s2v_int(76)),
             osc1_root: IntParam::new("Osc 1 Root", 60, IntRange::Linear { min: 0, max: 127 })
@@ -638,7 +728,7 @@ impl Default for SchachtelParams {
             osc1_xfade: FloatParam::new("Osc 1 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
                 .with_value_to_string(v2s(82))
                 .with_string_to_value(s2v(82)),
-            osc2_type: IntParam::new("Osc 2 Type", 0, IntRange::Linear { min: 0, max: 2 })
+            osc2_type: IntParam::new("Osc 2 Type", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(83))
                 .with_string_to_value(s2v_int(83)),
             osc2_root: IntParam::new("Osc 2 Root", 60, IntRange::Linear { min: 0, max: 127 })
@@ -659,7 +749,7 @@ impl Default for SchachtelParams {
             osc2_xfade: FloatParam::new("Osc 2 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
                 .with_value_to_string(v2s(89))
                 .with_string_to_value(s2v(89)),
-            osc3_type: IntParam::new("Osc 3 Type", 0, IntRange::Linear { min: 0, max: 2 })
+            osc3_type: IntParam::new("Osc 3 Type", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(90))
                 .with_string_to_value(s2v_int(90)),
             osc3_root: IntParam::new("Osc 3 Root", 60, IntRange::Linear { min: 0, max: 127 })
@@ -770,6 +860,90 @@ impl Default for SchachtelParams {
             osc3_gr_reverse: FloatParam::new("Osc 3 Grain Reverse", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(126))
                 .with_string_to_value(s2v(126)),
+            osc1_sp_src: IntParam::new("Osc 1 Spectral Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(127))
+                .with_string_to_value(s2v_int(127)),
+            osc1_sp_freeze: BoolParam::new("Osc 1 Spectral Freeze", false),
+            osc1_sp_pos: FloatParam::new("Osc 1 Spectral Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(129))
+                .with_string_to_value(s2v(129)),
+            osc1_sp_speed: FloatParam::new("Osc 1 Spectral Speed", 0.0_f32, FloatRange::Linear { min: -2.0_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(130))
+                .with_string_to_value(s2v(130)),
+            osc1_sp_blur: FloatParam::new("Osc 1 Spectral Blur", 0.15_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(131))
+                .with_string_to_value(s2v(131)),
+            osc1_sp_shift: FloatParam::new("Osc 1 Bin Shift", 0.0_f32, FloatRange::Linear { min: -500.0_f32, max: 500.0_f32 })
+                .with_value_to_string(v2s(132))
+                .with_string_to_value(s2v(132)),
+            osc1_sp_tilt: FloatParam::new("Osc 1 Spectral Tilt", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(133))
+                .with_string_to_value(s2v(133)),
+            osc1_sp_lo_cut: FloatParam::new("Osc 1 Spectral Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(134))
+                .with_string_to_value(s2v(134)),
+            osc1_sp_hi_cut: FloatParam::new("Osc 1 Spectral Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(135))
+                .with_string_to_value(s2v(135)),
+            osc1_sp_phase: FloatParam::new("Osc 1 Spectral Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(136))
+                .with_string_to_value(s2v(136)),
+            osc2_sp_src: IntParam::new("Osc 2 Spectral Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(137))
+                .with_string_to_value(s2v_int(137)),
+            osc2_sp_freeze: BoolParam::new("Osc 2 Spectral Freeze", false),
+            osc2_sp_pos: FloatParam::new("Osc 2 Spectral Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(139))
+                .with_string_to_value(s2v(139)),
+            osc2_sp_speed: FloatParam::new("Osc 2 Spectral Speed", 0.0_f32, FloatRange::Linear { min: -2.0_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(140))
+                .with_string_to_value(s2v(140)),
+            osc2_sp_blur: FloatParam::new("Osc 2 Spectral Blur", 0.15_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(141))
+                .with_string_to_value(s2v(141)),
+            osc2_sp_shift: FloatParam::new("Osc 2 Bin Shift", 0.0_f32, FloatRange::Linear { min: -500.0_f32, max: 500.0_f32 })
+                .with_value_to_string(v2s(142))
+                .with_string_to_value(s2v(142)),
+            osc2_sp_tilt: FloatParam::new("Osc 2 Spectral Tilt", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(143))
+                .with_string_to_value(s2v(143)),
+            osc2_sp_lo_cut: FloatParam::new("Osc 2 Spectral Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(144))
+                .with_string_to_value(s2v(144)),
+            osc2_sp_hi_cut: FloatParam::new("Osc 2 Spectral Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(145))
+                .with_string_to_value(s2v(145)),
+            osc2_sp_phase: FloatParam::new("Osc 2 Spectral Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(146))
+                .with_string_to_value(s2v(146)),
+            osc3_sp_src: IntParam::new("Osc 3 Spectral Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(147))
+                .with_string_to_value(s2v_int(147)),
+            osc3_sp_freeze: BoolParam::new("Osc 3 Spectral Freeze", false),
+            osc3_sp_pos: FloatParam::new("Osc 3 Spectral Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(149))
+                .with_string_to_value(s2v(149)),
+            osc3_sp_speed: FloatParam::new("Osc 3 Spectral Speed", 0.0_f32, FloatRange::Linear { min: -2.0_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(150))
+                .with_string_to_value(s2v(150)),
+            osc3_sp_blur: FloatParam::new("Osc 3 Spectral Blur", 0.15_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(151))
+                .with_string_to_value(s2v(151)),
+            osc3_sp_shift: FloatParam::new("Osc 3 Bin Shift", 0.0_f32, FloatRange::Linear { min: -500.0_f32, max: 500.0_f32 })
+                .with_value_to_string(v2s(152))
+                .with_string_to_value(s2v(152)),
+            osc3_sp_tilt: FloatParam::new("Osc 3 Spectral Tilt", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(153))
+                .with_string_to_value(s2v(153)),
+            osc3_sp_lo_cut: FloatParam::new("Osc 3 Spectral Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(154))
+                .with_string_to_value(s2v(154)),
+            osc3_sp_hi_cut: FloatParam::new("Osc 3 Spectral Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(155))
+                .with_string_to_value(s2v(155)),
+            osc3_sp_phase: FloatParam::new("Osc 3 Spectral Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(156))
+                .with_string_to_value(s2v(156)),
         }
     }
 }
@@ -904,5 +1078,35 @@ impl SchachtelParams {
         out[124] = self.osc3_gr_pitch_spread.value();
         out[125] = self.osc3_gr_pan_spread.value();
         out[126] = self.osc3_gr_reverse.value();
+        out[127] = self.osc1_sp_src.value() as f32;
+        out[128] = if self.osc1_sp_freeze.value() { 1.0 } else { 0.0 };
+        out[129] = self.osc1_sp_pos.value();
+        out[130] = self.osc1_sp_speed.value();
+        out[131] = self.osc1_sp_blur.value();
+        out[132] = self.osc1_sp_shift.value();
+        out[133] = self.osc1_sp_tilt.value();
+        out[134] = self.osc1_sp_lo_cut.value();
+        out[135] = self.osc1_sp_hi_cut.value();
+        out[136] = self.osc1_sp_phase.value();
+        out[137] = self.osc2_sp_src.value() as f32;
+        out[138] = if self.osc2_sp_freeze.value() { 1.0 } else { 0.0 };
+        out[139] = self.osc2_sp_pos.value();
+        out[140] = self.osc2_sp_speed.value();
+        out[141] = self.osc2_sp_blur.value();
+        out[142] = self.osc2_sp_shift.value();
+        out[143] = self.osc2_sp_tilt.value();
+        out[144] = self.osc2_sp_lo_cut.value();
+        out[145] = self.osc2_sp_hi_cut.value();
+        out[146] = self.osc2_sp_phase.value();
+        out[147] = self.osc3_sp_src.value() as f32;
+        out[148] = if self.osc3_sp_freeze.value() { 1.0 } else { 0.0 };
+        out[149] = self.osc3_sp_pos.value();
+        out[150] = self.osc3_sp_speed.value();
+        out[151] = self.osc3_sp_blur.value();
+        out[152] = self.osc3_sp_shift.value();
+        out[153] = self.osc3_sp_tilt.value();
+        out[154] = self.osc3_sp_lo_cut.value();
+        out[155] = self.osc3_sp_hi_cut.value();
+        out[156] = self.osc3_sp_phase.value();
     }
 }

@@ -5,6 +5,7 @@ pub mod granular;
 pub mod midi;
 pub mod osc;
 pub mod sampler;
+pub mod spectral;
 pub mod voice;
 pub mod wavetable;
 
@@ -14,5 +15,6 @@ pub use granular::{
 };
 pub use osc::{OscEngine, OscKind, OscVoiceState};
 pub use sampler::{LoopMode, SampleMap, SampleSettings, SamplerEngine, SamplerVoice, Zone};
+pub use spectral::{SpectralEngine, SpectralSettings, SpectralSource, SpectralVoice};
 pub use voice::{NoteOnResult, VoiceAllocator, VoiceState};
 pub use wavetable::{WavetableEngine, WtVoice};

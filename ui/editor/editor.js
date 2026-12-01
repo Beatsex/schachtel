@@ -346,12 +346,14 @@
       // Segmented thumbs measured while hidden have no width: place them again.
       if (show) $$('[data-seg]', block).forEach(placeThumb);
     });
-    // Granular sample box: visible only when Source = Sample (0).
-    $$('[data-gr-source="' + id + '"]').forEach(function (box) {
+    // Granular & Spectral sample box: visible only when Source = Sample (0).
+    $$('[data-gr-source="' + id + '"], [data-sp-source="' + id + '"]').forEach(function (box) {
       box.hidden = Math.round(p.v * p.steps) !== 0;
     });
     var grMatch = /^osc([123])_gr_(pos|spray)$/.exec(id);
     if (grMatch) drawCloud(+grMatch[1] - 1);
+    var spMatch = /^osc([123])_sp_(lo_cut|hi_cut|tilt|freeze)$/.exec(id);
+    if (spMatch) drawSpectrum(+spMatch[1] - 1);
     if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
     markPreset();
   }
@@ -360,6 +362,12 @@
     { active: 0, cap: 96, pts: [] },
     { active: 0, cap: 96, pts: [] },
     { active: 0, cap: 96, pts: [] },
+  ];
+
+  var spectrumSlots = [
+    { active: false, bands: [] },
+    { active: false, bands: [] },
+    { active: false, bands: [] },
   ];
 
   function drawCloud(slot) {
@@ -393,6 +401,67 @@
       cnt.textContent = g.active + ' / ' + g.cap;
       cnt.classList.toggle('is-cap', g.cap > 0 && g.active >= g.cap);
     }
+  }
+
+  // Maps a FreqHz parameter's normalized value (20..20000 Hz, skew 0.25 -> norm^4) onto the
+  // 20 Hz..20 kHz log axis of the 64-band live spectrum display (0..280 px).
+  function cutNormToX(norm) {
+    var hz = 20 + 19980 * Math.pow(Math.max(0, Math.min(1, norm)), 4);
+    var u = Math.log(hz / 20) / Math.log(1000);
+    return Math.max(0, Math.min(280, u * 280));
+  }
+
+  function drawSpectrum(slot) {
+    var svg = $('.sp-viz[data-slot="' + slot + '"]');
+    if (!svg) return;
+    var n = slot + 1;
+    var s = spectrumSlots[slot] || { active: false, bands: [] };
+    var loV = params['osc' + n + '_sp_lo_cut'] ? params['osc' + n + '_sp_lo_cut'].v : 0;
+    var hiV = params['osc' + n + '_sp_hi_cut'] ? params['osc' + n + '_sp_hi_cut'].v : 1;
+    var tiltV = params['osc' + n + '_sp_tilt'] ? params['osc' + n + '_sp_tilt'].v : 0.5;
+    var frozen = !!(params['osc' + n + '_sp_freeze'] && params['osc' + n + '_sp_freeze'].v >= 0.5);
+    var wrap = svg.parentElement;
+    if (wrap) wrap.classList.toggle('is-frozen', frozen);
+
+    // Subtle log frequency grid at 100 Hz, 1 kHz, 10 kHz.
+    var out = '<line class="sp-grid" x1="65.2" y1="0" x2="65.2" y2="22"/>' +
+              '<line class="sp-grid" x1="158.6" y1="0" x2="158.6" y2="22"/>' +
+              '<line class="sp-grid" x1="251.9" y1="0" x2="251.9" y2="22"/>';
+
+    var loX = cutNormToX(loV);
+    var hiX = cutNormToX(hiV);
+    if (loV > 0.005 && loX > 1) {
+      out += '<rect class="sp-shade" x="0" y="0" width="' + loX.toFixed(1) + '" height="22"/>';
+    }
+    if (hiV < 0.995 && hiX < 279) {
+      out += '<rect class="sp-shade" x="' + hiX.toFixed(1) + '" y="0" width="' + (280 - hiX).toFixed(1) + '" height="22"/>';
+    }
+    if (Math.abs(tiltV - 0.5) > 0.02) {
+      var slope = (tiltV - 0.5) * 14;
+      var yL = Math.max(2, Math.min(20, 11 + slope));
+      var yR = Math.max(2, Math.min(20, 11 - slope));
+      out += '<line class="sp-tilt" x1="0" y1="' + yL.toFixed(1) + '" x2="280" y2="' + yR.toFixed(1) + '"/>';
+    }
+
+    var bands = s.bands || [];
+    if (s.active && bands.length > 1) {
+      var nb = bands.length;
+      var line = '';
+      for (var i = 0; i < nb; i++) {
+        var x = (i / (nb - 1)) * 280;
+        var y = 21 - (Math.max(0, Math.min(255, bands[i])) / 255) * 19;
+        line += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      }
+      out += '<path class="sp-area" d="' + line + ' L280 22 L0 22 Z"/>';
+      out += '<path class="sp-line" d="' + line + '"/>';
+    }
+    if (loV > 0.005 && loX > 1) {
+      out += '<line class="sp-cut" x1="' + loX.toFixed(1) + '" y1="0" x2="' + loX.toFixed(1) + '" y2="22"/>';
+    }
+    if (hiV < 0.995 && hiX < 279) {
+      out += '<line class="sp-cut" x1="' + hiX.toFixed(1) + '" y1="0" x2="' + hiX.toFixed(1) + '" y2="22"/>';
+    }
+    svg.innerHTML = out;
   }
 
   function drawEnv() {
@@ -558,7 +627,7 @@
     });
     Object.keys(params).forEach(render);
     drawEnv();
-    for (var s = 0; s < 3; s++) drawCloud(s);
+    for (var s = 0; s < 3; s++) { drawCloud(s); drawSpectrum(s); }
   }
 
   window.schachtel = {
@@ -604,6 +673,13 @@
           if (m.slots) {
             for (var gi = 0; gi < 3; gi++) {
               if (m.slots[gi]) { grainSlots[gi] = m.slots[gi]; drawCloud(gi); }
+            }
+          }
+          break;
+        case 'spectrum':
+          if (m.slots) {
+            for (var si = 0; si < 3; si++) {
+              if (m.slots[si]) { spectrumSlots[si] = m.slots[si]; drawSpectrum(si); }
             }
           }
           break;

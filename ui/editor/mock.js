@@ -162,5 +162,30 @@
       return { active: count, cap: cap, pts: gpts };
     });
     window.schachtel.receive({ t: 'grains', slots: gslots });
+    var sslots = [1, 2, 3].map(function (n) {
+      var ty = byId['osc' + n + '_type'];
+      if (!ty || Math.round(ty.v * ty.steps) !== 3) return { active: false, bands: [] };
+      var tilt = byId['osc' + n + '_sp_tilt'] ? (byId['osc' + n + '_sp_tilt'].v - 0.5) * 2 : 0;
+      var lo = byId['osc' + n + '_sp_lo_cut'] ? byId['osc' + n + '_sp_lo_cut'].v : 0;
+      var hi = byId['osc' + n + '_sp_hi_cut'] ? byId['osc' + n + '_sp_hi_cut'].v : 1;
+      var frz = byId['osc' + n + '_sp_freeze'] && byId['osc' + n + '_sp_freeze'].v >= 0.5;
+      var t = frz ? 1.2 : ph;
+      var loF = 20 + 19980 * Math.pow(lo, 4);
+      var hiF = 20 + 19980 * Math.pow(hi, 4);
+      var bands = [];
+      for (var b = 0; b < 64; b++) {
+        var u = b / 63;
+        var f = 20 * Math.pow(1000, u);
+        var env = 0.72 * Math.exp(-Math.pow((u - 0.32) / 0.24, 2))
+                + 0.45 * Math.exp(-Math.pow((u - 0.62) / 0.16, 2))
+                + 0.18 * (0.5 + 0.5 * Math.sin(t * 1.1 + b * 0.45 + n));
+        env *= Math.pow(2, tilt * (u - 0.56) * 1.5);
+        if (f < loF) env *= Math.pow(f / loF, 2);
+        if (f > hiF) env *= Math.pow(hiF / f, 2);
+        bands.push(Math.max(0, Math.min(255, Math.round(env * 220))));
+      }
+      return { active: true, bands: bands };
+    });
+    window.schachtel.receive({ t: 'spectrum', slots: sslots });
   }, 100);
 })();

@@ -11,6 +11,7 @@ pub mod rng;
 pub mod sample;
 pub mod smooth;
 pub mod spectrum;
+pub mod stft;
 pub mod subosc;
 pub mod wavetable;
 pub mod window;

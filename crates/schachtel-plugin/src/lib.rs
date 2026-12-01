@@ -35,6 +35,8 @@ pub struct Schachtel {
     /// Output snapshot and meters for the editor (written only while it is open).
     viz: Arc<viz::VizTap>,
     sample_rate: f32,
+    /// Last latency reported to the host (`2048` while Spectral is active, `0` otherwise).
+    last_latency: u32,
 }
 
 impl Default for Schachtel {
@@ -44,6 +46,7 @@ impl Default for Schachtel {
             core: adapter::Core::new(),
             viz: Arc::default(),
             sample_rate: 48_000.0,
+            last_latency: 0,
         }
     }
 }
@@ -99,7 +102,7 @@ impl Plugin for Schachtel {
         &mut self,
         _layout: &AudioIOLayout,
         buffer_config: &BufferConfig,
-        _context: &mut impl InitContext<Self>,
+        context: &mut impl InitContext<Self>,
     ) -> bool {
         // nih-plug calls this again after a state restore — on the audio thread if the host is
         // playing — so nothing here may block: tables are requested from the worker and install
@@ -110,6 +113,9 @@ impl Plugin for Schachtel {
         let values = self.values();
         self.sample_rate = buffer_config.sample_rate;
         self.core.initialize(&values, buffer_config.sample_rate, buffer_config.max_buffer_size as usize);
+        let lat = self.core.synth.latency_samples();
+        self.last_latency = lat;
+        context.set_latency_samples(lat);
         true
     }
 
@@ -139,13 +145,22 @@ impl Plugin for Schachtel {
         let started = metering.then(std::time::Instant::now);
         let channels = buffer.as_slice();
         if let [l, r, ..] = channels {
+            self.core.synth.set_viz_enabled(metering);
             let events = std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event);
             self.core.process(&values, transport, events, l, r);
+            let lat = self.core.synth.latency_samples();
+            if lat != self.last_latency {
+                self.last_latency = lat;
+                context.set_latency_samples(lat);
+            }
             if metering {
                 let mut pts = [0u32; viz::CLOUD_POINTS];
+                let mut bands = [0u8; schachtel_core::SPECTRUM_BANDS];
                 for slot in 0..3 {
                     let (active, cap, n) = self.core.synth.granular_cloud(slot, &mut pts);
                     self.viz.write_grains(slot, active, cap, &pts[..n]);
+                    let sp_active = self.core.synth.spectral_bands(slot, &mut bands);
+                    self.viz.write_spectrum(slot, sp_active, &bands);
                 }
             }
             self.viz.write(l);

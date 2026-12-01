@@ -208,6 +208,25 @@ try {
       await page.waitForTimeout(100);
       check(!(await grBox.isVisible()), 'switching Granular Source back to Wavetable hides the sample box');
 
+      // Engine type: Spectral shows source/freeze, 64-band live spectrum, 2x4 knobs; Sample source reveals sample box.
+      await page.click('[data-param="osc2_type"] button:nth-child(4)');
+      await page.waitForTimeout(200);
+      const spBlock = page.locator('[data-engine="osc2_type"][data-when="3"]');
+      const spBox = spBlock.locator('.sample[data-slot="1"]');
+      check(await spBlock.isVisible() && !(await spBox.isVisible()), 'Spectral defaults to Wavetable source (sample box hidden)');
+      check((await spBlock.locator('.sp-viz .sp-line').count()) === 1, 'live 64-band spectrum curve renders');
+      await spBlock.locator('.sp-freeze').click();
+      await page.waitForTimeout(100);
+      check(await spBlock.locator('.sp-viz-wrap').evaluate((el) => el.classList.contains('is-frozen')), 'Freeze highlights spectrum frame');
+      await spBlock.locator('[data-param="osc2_sp_src"] button:nth-child(1)').click();
+      await page.waitForTimeout(100);
+      check(await spBox.isVisible(), 'switching Spectral Source to Sample shows the shared sample box');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-spectral.png') });
+      await spBlock.locator('[data-param="osc2_sp_src"] button:nth-child(2)').click();
+      await spBlock.locator('.sp-freeze').click();
+      await page.waitForTimeout(100);
+      check(!(await spBox.isVisible()), 'switching Spectral Source back to Wavetable hides the sample box');
+
       await page.click('[data-param="osc2_type"] button:nth-child(1)');
       await page.waitForTimeout(100);
       check(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows the wavetable controls again');

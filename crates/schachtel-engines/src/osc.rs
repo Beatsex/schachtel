@@ -11,6 +11,7 @@ use schachtel_dsp::MAX_VOICES;
 use crate::engine::{Engine, ModFrame};
 use crate::granular::GranularEngine;
 use crate::sampler::{SampleMap, SamplerEngine, SamplerVoice};
+use crate::spectral::SpectralEngine;
 use crate::wavetable::{WavetableEngine, WtVoice};
 
 /// Engine type of an osc slot. Order = registry option order (`oscN_type`); append only.
@@ -23,6 +24,8 @@ pub enum OscKind {
     Sampler,
     /// Granular cloud synthesis over sample or wavetable (no phase: AM carrier only).
     Granular,
+    /// STFT spectral phase-vocoder synthesis over sample or wavetable (no phase: AM carrier only).
+    Spectral,
 }
 
 impl OscKind {
@@ -31,6 +34,7 @@ impl OscKind {
         match i {
             1 => OscKind::Sampler,
             2 => OscKind::Granular,
+            3 => OscKind::Spectral,
             _ => OscKind::Wavetable,
         }
     }
@@ -43,12 +47,13 @@ impl OscKind {
 }
 
 /// Engine state of one voice in a slot, for render-twice-and-crossfade on 2× oversampling entry.
-/// Granular's snapshot lives preallocated inside [`GranularEngine`] so this stays tiny on the stack.
+/// Granular and Spectral snapshots live preallocated inside their engines so this stays tiny.
 #[derive(Clone, Copy)]
 pub struct OscVoiceState {
     wt: WtVoice,
     smp: SamplerVoice,
     has_gr: bool,
+    has_sp: bool,
 }
 
 /// An oscillator slot.
@@ -58,17 +63,19 @@ pub struct OscEngine {
     wt: WavetableEngine,
     smp: SamplerEngine,
     gr: GranularEngine,
+    sp: SpectralEngine,
 }
 
 impl OscEngine {
-    /// Slot with `table` for wavetable/granular and `samples` for sampler/granular.
+    /// Slot with `table` for wavetable/granular/spectral and `samples` for sampler/granular/spectral.
     pub fn new(table: Arc<Wavetable>, samples: Arc<SampleMap>) -> Self {
         Self {
             kind: OscKind::Wavetable,
             voice_kind: [OscKind::Wavetable; MAX_VOICES],
             wt: WavetableEngine::new(table.clone()),
             smp: SamplerEngine::new(samples.clone()),
-            gr: GranularEngine::new(table, samples),
+            gr: GranularEngine::new(table.clone(), samples.clone()),
+            sp: SpectralEngine::new(table, samples),
         }
     }
 
@@ -118,24 +125,42 @@ impl OscEngine {
         &self.gr
     }
 
+    /// The spectral engine.
+    pub fn spectral_mut(&mut self) -> &mut SpectralEngine {
+        &mut self.sp
+    }
+
+    /// Read-only access to the spectral engine.
+    pub fn spectral_ref(&self) -> &SpectralEngine {
+        &self.sp
+    }
+
     /// All engines at once (split borrow).
-    pub fn parts_mut(&mut self) -> (&mut WavetableEngine, &mut SamplerEngine, &mut GranularEngine) {
-        (&mut self.wt, &mut self.smp, &mut self.gr)
+    pub fn parts_mut(
+        &mut self,
+    ) -> (&mut WavetableEngine, &mut SamplerEngine, &mut GranularEngine, &mut SpectralEngine) {
+        (&mut self.wt, &mut self.smp, &mut self.gr, &mut self.sp)
     }
 
     /// Stop non-wavetable voice state when a voice finishes its amp envelope.
     pub fn stop_voice(&mut self, voice: usize) {
         self.smp.stop_voice(voice);
         self.gr.stop_voice(voice);
+        self.sp.stop_voice(voice);
     }
 
-    /// Save snapshot of `voice` in every engine (granular uses its preallocated scratch snapshot).
+    /// Save snapshot of `voice` in every engine (granular & spectral use preallocated snapshots).
     pub fn save_voice_state(&mut self, voice: usize) -> OscVoiceState {
-        let has_gr = self.voice_kind(voice) == OscKind::Granular;
+        let vk = self.voice_kind(voice);
+        let has_gr = vk == OscKind::Granular;
+        let has_sp = vk == OscKind::Spectral;
         if has_gr {
             self.gr.save_voice_state(voice);
         }
-        OscVoiceState { wt: self.wt.voice_state(voice), smp: self.smp.voice_state(voice), has_gr }
+        if has_sp {
+            self.sp.save_voice_state(voice);
+        }
+        OscVoiceState { wt: self.wt.voice_state(voice), smp: self.smp.voice_state(voice), has_gr, has_sp }
     }
 
     /// Restore a [`save_voice_state`](Self::save_voice_state) snapshot.
@@ -145,6 +170,9 @@ impl OscEngine {
         if st.has_gr {
             self.gr.restore_voice_state();
         }
+        if st.has_sp {
+            self.sp.restore_voice_state();
+        }
     }
 }
 
@@ -153,6 +181,7 @@ impl Engine for OscEngine {
         self.wt.prepare(sample_rate, max_block);
         self.smp.prepare(sample_rate, max_block);
         self.gr.prepare(sample_rate, max_block);
+        self.sp.prepare(sample_rate, max_block);
     }
 
     fn note_on(&mut self, voice: usize, note: u8, velocity: f32, seed: u32) {
@@ -163,15 +192,23 @@ impl Engine for OscEngine {
             OscKind::Wavetable => {
                 self.smp.stop_voice(voice);
                 self.gr.stop_voice(voice);
+                self.sp.stop_voice(voice);
                 self.wt.note_on(voice, note, velocity, seed);
             }
             OscKind::Sampler => {
                 self.gr.stop_voice(voice);
+                self.sp.stop_voice(voice);
                 self.smp.note_on(voice, note, velocity, seed);
             }
             OscKind::Granular => {
                 self.smp.stop_voice(voice);
+                self.sp.stop_voice(voice);
                 self.gr.note_on(voice, note, velocity, seed);
+            }
+            OscKind::Spectral => {
+                self.smp.stop_voice(voice);
+                self.gr.stop_voice(voice);
+                self.sp.note_on(voice, note, velocity, seed);
             }
         }
     }
@@ -181,6 +218,7 @@ impl Engine for OscEngine {
             OscKind::Wavetable => self.wt.note_off(voice),
             OscKind::Sampler => self.smp.note_off(voice),
             OscKind::Granular => self.gr.note_off(voice),
+            OscKind::Spectral => self.sp.note_off(voice),
         }
     }
 
@@ -197,6 +235,7 @@ impl Engine for OscEngine {
             OscKind::Wavetable => self.wt.process(voice, out, mods, pm, mono),
             OscKind::Sampler => self.smp.process(voice, out, mods, pm, mono),
             OscKind::Granular => self.gr.process(voice, out, mods, pm, mono),
+            OscKind::Spectral => self.sp.process(voice, out, mods, pm, mono),
         }
     }
 
@@ -205,6 +244,7 @@ impl Engine for OscEngine {
             OscKind::Wavetable => self.wt.shift_phase(voice, radians),
             OscKind::Sampler => self.smp.shift_phase(voice, radians),
             OscKind::Granular => self.gr.shift_phase(voice, radians),
+            OscKind::Spectral => self.sp.shift_phase(voice, radians),
         }
     }
 
@@ -212,5 +252,6 @@ impl Engine for OscEngine {
         self.wt.reset();
         self.smp.reset();
         self.gr.reset();
+        self.sp.reset();
     }
 }

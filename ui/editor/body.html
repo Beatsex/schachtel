@@ -122,6 +122,32 @@
               <div data-knob tabindex="0" data-param="osc1_gr_reverse" data-label="Reverse"></div>
             </div>
           </div>
+          <div data-engine="osc1_type" data-when="3" hidden>
+            <div class="sp-bar">
+              <div class="sg-seg is-flat" data-seg data-param="osc1_sp_src" aria-label="Osc 1 spectral source"></div>
+              <button class="tog sp-freeze" data-param="osc1_sp_freeze" data-on-text="Freeze" data-off-text="Freeze">Freeze</button>
+            </div>
+            <div class="sample" data-slot="0" data-sp-source="osc1_sp_src" hidden>
+              <span class="sample-name">Drop WAVs or a folder here</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 1's sample" hidden>×</button>
+            </div>
+            <div class="sp-viz-wrap">
+              <svg class="sp-viz" data-slot="0" viewBox="0 0 280 22" preserveAspectRatio="none" role="img" aria-label="Osc 1 live spectrum"></svg>
+            </div>
+            <div class="knobs gr-knobs">
+              <div data-knob tabindex="0" data-param="osc1_sp_pos" data-label="Pos"></div>
+              <div data-knob tabindex="0" data-param="osc1_sp_speed" data-label="Speed"></div>
+              <div data-knob tabindex="0" data-param="osc1_sp_blur" data-label="Blur"></div>
+              <div data-knob tabindex="0" data-param="osc1_sp_shift" data-label="Bin Shift"></div>
+            </div>
+            <div class="knobs gr-knobs">
+              <div data-knob tabindex="0" data-param="osc1_sp_tilt" data-label="Tilt"></div>
+              <div data-knob tabindex="0" data-param="osc1_sp_lo_cut" data-label="Lo Cut"></div>
+              <div data-knob tabindex="0" data-param="osc1_sp_hi_cut" data-label="Hi Cut"></div>
+              <div data-knob tabindex="0" data-param="osc1_sp_phase" data-label="Phase"></div>
+            </div>
+          </div>
         </section>
         <section class="panel" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Oscillator 2">
           <h3>Osc 2<span class="grow"></span><button class="tog" data-param="osc2_on">On</button></h3>
@@ -183,6 +209,32 @@
               <div data-knob tabindex="0" data-param="osc2_gr_reverse" data-label="Reverse"></div>
             </div>
           </div>
+          <div data-engine="osc2_type" data-when="3" hidden>
+            <div class="sp-bar">
+              <div class="sg-seg is-flat" data-seg data-param="osc2_sp_src" aria-label="Osc 2 spectral source"></div>
+              <button class="tog sp-freeze" data-param="osc2_sp_freeze" data-on-text="Freeze" data-off-text="Freeze">Freeze</button>
+            </div>
+            <div class="sample" data-slot="1" data-sp-source="osc2_sp_src" hidden>
+              <span class="sample-name">Drop WAVs or a folder here</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 2's sample" hidden>×</button>
+            </div>
+            <div class="sp-viz-wrap">
+              <svg class="sp-viz" data-slot="1" viewBox="0 0 280 22" preserveAspectRatio="none" role="img" aria-label="Osc 2 live spectrum"></svg>
+            </div>
+            <div class="knobs gr-knobs">
+              <div data-knob tabindex="0" data-param="osc2_sp_pos" data-label="Pos"></div>
+              <div data-knob tabindex="0" data-param="osc2_sp_speed" data-label="Speed"></div>
+              <div data-knob tabindex="0" data-param="osc2_sp_blur" data-label="Blur"></div>
+              <div data-knob tabindex="0" data-param="osc2_sp_shift" data-label="Bin Shift"></div>
+            </div>
+            <div class="knobs gr-knobs">
+              <div data-knob tabindex="0" data-param="osc2_sp_tilt" data-label="Tilt"></div>
+              <div data-knob tabindex="0" data-param="osc2_sp_lo_cut" data-label="Lo Cut"></div>
+              <div data-knob tabindex="0" data-param="osc2_sp_hi_cut" data-label="Hi Cut"></div>
+              <div data-knob tabindex="0" data-param="osc2_sp_phase" data-label="Phase"></div>
+            </div>
+          </div>
         </section>
         <section class="panel" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Oscillator 3">
           <h3>Osc 3<span class="grow"></span><button class="tog" data-param="osc3_on">On</button></h3>
@@ -242,6 +294,32 @@
               <div data-knob tabindex="0" data-param="osc3_gr_pitch_spread" data-label="Pitch Spr"></div>
               <div data-knob tabindex="0" data-param="osc3_gr_pan_spread" data-label="Pan Spr"></div>
               <div data-knob tabindex="0" data-param="osc3_gr_reverse" data-label="Reverse"></div>
+            </div>
+          </div>
+          <div data-engine="osc3_type" data-when="3" hidden>
+            <div class="sp-bar">
+              <div class="sg-seg is-flat" data-seg data-param="osc3_sp_src" aria-label="Osc 3 spectral source"></div>
+              <button class="tog sp-freeze" data-param="osc3_sp_freeze" data-on-text="Freeze" data-off-text="Freeze">Freeze</button>
+            </div>
+            <div class="sample" data-slot="2" data-sp-source="osc3_sp_src" hidden>
+              <span class="sample-name">Drop WAVs or a folder here</span>
+              <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 3 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-clear" title="Remove the sample" aria-label="Remove Osc 3's sample" hidden>×</button>
+            </div>
+            <div class="sp-viz-wrap">
+              <svg class="sp-viz" data-slot="2" viewBox="0 0 280 22" preserveAspectRatio="none" role="img" aria-label="Osc 3 live spectrum"></svg>
+            </div>
+            <div class="knobs gr-knobs">
+              <div data-knob tabindex="0" data-param="osc3_sp_pos" data-label="Pos"></div>
+              <div data-knob tabindex="0" data-param="osc3_sp_speed" data-label="Speed"></div>
+              <div data-knob tabindex="0" data-param="osc3_sp_blur" data-label="Blur"></div>
+              <div data-knob tabindex="0" data-param="osc3_sp_shift" data-label="Bin Shift"></div>
+            </div>
+            <div class="knobs gr-knobs">
+              <div data-knob tabindex="0" data-param="osc3_sp_tilt" data-label="Tilt"></div>
+              <div data-knob tabindex="0" data-param="osc3_sp_lo_cut" data-label="Lo Cut"></div>
+              <div data-knob tabindex="0" data-param="osc3_sp_hi_cut" data-label="Hi Cut"></div>
+              <div data-knob tabindex="0" data-param="osc3_sp_phase" data-label="Phase"></div>
             </div>
           </div>
         </section>

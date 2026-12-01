@@ -1,0 +1,33 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Spectral Freeze",
+    "author": "schachtel factory",
+    "comment": "Weicher diffuser Spektral-Pad auf Osc 1 (Wavetable-Quelle, Blur + Stereo-Phasen-Diffusion, leichte Hoehenanhebung) mit Sub-Fundament."
+  },
+  "params": {
+    "gain": 0.3,
+    "osc1_type": 3.0,
+    "osc1_level": 0.72,
+    "osc1_sp_src": 1.0,
+    "osc1_sp_freeze": 0.0,
+    "osc1_sp_pos": 0.4,
+    "osc1_sp_speed": 0.12,
+    "osc1_sp_blur": 0.55,
+    "osc1_sp_shift": 0.0,
+    "osc1_sp_tilt": 2.0,
+    "osc1_sp_lo_cut": 80.0,
+    "osc1_sp_hi_cut": 14000.0,
+    "osc1_sp_phase": 0.65,
+    "sub_on": 1.0,
+    "sub_shape": 0.0,
+    "sub_oct": 0.0,
+    "sub_level": 0.24,
+    "amp_attack": 0.4,
+    "amp_decay": 1.2,
+    "amp_sustain": 0.85,
+    "amp_release": 1.5,
+    "amp_vel": 0.5
+  }
+}

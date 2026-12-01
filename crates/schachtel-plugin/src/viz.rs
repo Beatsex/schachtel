@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub const VIZ_POINTS: usize = 128;
 /// Max grain cloud dots sent per oscillator slot per frame.
 pub const CLOUD_POINTS: usize = 32;
+/// Packed `u32` words holding 64 `u8` logarithmic spectrum bands per osc slot.
+pub const SPEC_WORDS: usize = schachtel_core::SPECTRUM_BANDS / 4;
 
 /// Shared between the audio thread (writer) and the editor (reader).
 pub struct VizTap {
@@ -28,6 +30,10 @@ pub struct VizTap {
     cloud_len: [AtomicU32; 3],
     /// Packed `(pos, pan, amp)` grain cloud points per osc slot.
     cloud: [[AtomicU32; CLOUD_POINTS]; 3],
+    /// Whether osc `slot` has active spectral voices (`0` or `1`, Release/Acquire fence for bands).
+    spec_active: [AtomicU32; 3],
+    /// Packed 64 logarithmic spectrum bands (4 `u8`s per `u32`) per osc slot.
+    spec_bands: [[AtomicU32; SPEC_WORDS]; 3],
 }
 
 impl Default for VizTap {
@@ -42,6 +48,8 @@ impl Default for VizTap {
             grain_cap: std::array::from_fn(|_| AtomicU32::new(96)),
             cloud_len: std::array::from_fn(|_| AtomicU32::new(0)),
             cloud: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
+            spec_active: std::array::from_fn(|_| AtomicU32::new(0)),
+            spec_bands: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
         }
     }
 }
@@ -116,6 +124,38 @@ impl VizTap {
         (active, cap, n)
     }
 
+    /// Audio thread: store 64 logarithmic spectrum bands for osc `slot` (only when `enabled()`).
+    #[inline]
+    pub fn write_spectrum(&self, slot: usize, active: bool, bands: &[u8; schachtel_core::SPECTRUM_BANDS]) {
+        if slot >= 3 || !self.enabled() {
+            return;
+        }
+        if active {
+            let mut packed = [0u32; SPEC_WORDS];
+            schachtel_core::pack_spectrum_bands(bands, &mut packed);
+            for (dst, &w) in self.spec_bands[slot].iter().zip(&packed) {
+                dst.store(w, Ordering::Relaxed);
+            }
+            self.spec_active[slot].store(1, Ordering::Release);
+        } else {
+            self.spec_active[slot].store(0, Ordering::Release);
+        }
+    }
+
+    /// Editor: read 64 logarithmic spectrum bands for osc `slot`. Returns `true` if active.
+    pub fn read_spectrum(&self, slot: usize, out: &mut [u8; schachtel_core::SPECTRUM_BANDS]) -> bool {
+        if slot >= 3 || self.spec_active[slot].load(Ordering::Acquire) == 0 {
+            out.fill(0);
+            return false;
+        }
+        let mut packed = [0u32; SPEC_WORDS];
+        for (dst, src) in packed.iter_mut().zip(&self.spec_bands[slot]) {
+            *dst = src.load(Ordering::Relaxed);
+        }
+        schachtel_core::unpack_spectrum_bands(&packed, out);
+        true
+    }
+
     /// Audio thread: voices sounding and the time the block took (`busy` of `budget` seconds).
     /// The load is smoothed (one-pole, ~0.5 s at typical block rates) so the readout is calm.
     #[inline]
@@ -158,5 +198,25 @@ mod tests {
         assert_eq!(out[1], p1);
         tap.close();
         assert!(!tap.enabled());
+    }
+
+    #[test]
+    fn spectrum_write_only_when_open_and_roundtrip() {
+        let tap = VizTap::default();
+        let mut bands = [0u8; schachtel_core::SPECTRUM_BANDS];
+        for (i, b) in bands.iter_mut().enumerate() {
+            *b = (i as u8).wrapping_mul(3);
+        }
+        let mut out = [0u8; schachtel_core::SPECTRUM_BANDS];
+        tap.write_spectrum(0, true, &bands);
+        assert!(!tap.read_spectrum(0, &mut out));
+
+        tap.open();
+        tap.write_spectrum(2, true, &bands);
+        assert!(tap.read_spectrum(2, &mut out));
+        assert_eq!(out, bands);
+        tap.write_spectrum(2, false, &bands);
+        assert!(!tap.read_spectrum(2, &mut out));
+        tap.close();
     }
 }

@@ -63,22 +63,30 @@ fn process_path_does_not_allocate() {
     s.set_param(Pid::Osc2Loop, 2.0);
     s.set_param(Pid::Fm2To1, 0.3);
     // Osc 3 as Granular (also receives a sample map so Source=Sample & Wavetable both run).
-    s.table_loader().load_sample_blocking(2, Some(path.into())).unwrap();
+    s.table_loader().load_sample_blocking(2, Some(path.clone().into())).unwrap();
     s.set_param(Pid::Osc3Type, 2.0);
     s.set_param(Pid::Osc3GrDensity, 120.0);
     s.set_param(Pid::Osc3GrSize, 0.18);
     s.set_param(Pid::Osc3GrScan, 0.5);
     s.set_param(Pid::Osc3GrReverse, 0.4);
     s.set_param(Pid::Osc3GrPanSpread, 0.8);
+    // Osc 1 gets a sample map too so Spectral can run both Wavetable and Sample sources.
+    s.table_loader().load_sample_blocking(0, Some(path.into())).unwrap();
+    s.set_param(Pid::Osc1Type, 3.0);
+    s.set_param(Pid::Osc1SpBlur, 0.35);
+    s.set_param(Pid::Osc1SpShift, 120.0);
+    s.set_param(Pid::Osc1SpTilt, 4.0);
+    s.set_param(Pid::Osc1SpPhase, 0.6);
 
     let mut l = vec![0.0f32; 256];
     let mut r = vec![0.0f32; 256];
     let mut cloud = [0u32; 32];
+    let mut bands = [0u8; schachtel_core::SPECTRUM_BANDS];
     let mut peak = 0.0f32;
     assert_no_alloc(|| {
         for block in 0..400u32 {
             if block % 10 == 0 {
-                // 20 notes over time → stealing + grain pool exhaustion.
+                // 20 notes over time → stealing + grain pool exhaustion + spectral voice reuse.
                 let note = 30 + (block / 10) as u8 % 40;
                 s.queue_midi(block % 200, [0x90, note, 100]);
             }
@@ -97,15 +105,21 @@ fn process_path_does_not_allocate() {
                 s.queue_midi(0, [0xB0, 120, 0]);
             }
             s.set_param(Pid::Osc1Pos, (block as f32 * 0.01).fract());
+            s.set_param(Pid::Osc1SpPos, (block as f32 * 0.009).fract());
+            s.set_param(Pid::Osc1SpTilt, ((block % 24) as f32) - 12.0);
             s.set_param(Pid::Quality, (block / 50 % 3) as f32);
             s.set_param(Pid::Osc2LoopStart, (block as f32 * 0.003).fract() * 0.5);
             s.set_param(Pid::Osc3GrPos, (block as f32 * 0.007).fract());
             if block % 40 == 0 {
+                s.set_param(Pid::Osc1SpSrc, (block / 40 % 2) as f32);
+                s.set_param(Pid::Osc1SpFreeze, (block / 80 % 2) as f32);
                 s.set_param(Pid::Osc3GrSrc, (block / 40 % 2) as f32);
                 s.set_param(Pid::Osc3GrWin, (block / 40 % 3) as f32);
             }
             s.process(&mut l, &mut r);
             let _ = s.granular_cloud(2, &mut cloud);
+            let _ = s.spectral_bands(0, &mut bands);
+            let _ = s.latency_samples();
             peak = peak.max(l.iter().fold(0.0, |m, v| m.max(v.abs())));
         }
     });

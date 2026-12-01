@@ -209,6 +209,7 @@ impl WindowHandler for Handler {
             let pts: Vec<f32> = pts.iter().map(|x| (x * 1000.0).round() / 1000.0).collect();
             self.send(&json!({"t": "viz", "pts": pts}));
             self.send(&page::grains_msg(&self.viz));
+            self.send(&page::spectrum_msg(&self.viz));
         }
         // Voice and CPU readouts at ~10 Hz.
         if self.frame.is_multiple_of(6) {

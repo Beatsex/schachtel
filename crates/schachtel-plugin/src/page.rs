@@ -108,6 +108,23 @@ pub fn grains_msg(viz: &crate::viz::VizTap) -> Value {
     json!({"t": "grains", "slots": slots})
 }
 
+/// `{t:"spectrum", slots:[{active, bands:[0..255, ...]}, ...]}` for the editor's live 64-band
+/// spectral displays (called at ≤ 30 Hz from `editor.rs`, tested on every OS here).
+pub fn spectrum_msg(viz: &crate::viz::VizTap) -> Value {
+    let mut bands = [0u8; schachtel_core::SPECTRUM_BANDS];
+    let slots: Vec<Value> = (0..3)
+        .map(|slot| {
+            let active = viz.read_spectrum(slot, &mut bands);
+            if active {
+                json!({"active": true, "bands": bands.as_slice()})
+            } else {
+                json!({"active": false, "bands": []})
+            }
+        })
+        .collect();
+    json!({"t": "spectrum", "slots": slots})
+}
+
 /// Every parameter at its default, as the browser mock loads it (`ui/editor/mock-params.js`).
 #[cfg(test)]
 fn mock_params_js() -> String {
@@ -202,6 +219,22 @@ mod tests {
         assert!((pt[2].as_f64().unwrap() - 0.75).abs() < 0.01);
         assert_eq!(slots[1]["active"], 0);
         assert_eq!(slots[1]["pts"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn spectrum_message_formats_active_and_idle_slots() {
+        let tap = crate::viz::VizTap::default();
+        tap.open();
+        let mut bands = [0u8; schachtel_core::SPECTRUM_BANDS];
+        bands[10] = 200;
+        tap.write_spectrum(1, true, &bands);
+        let m = spectrum_msg(&tap);
+        assert_eq!(m["t"], "spectrum");
+        let slots = m["slots"].as_array().unwrap();
+        assert_eq!(slots.len(), 3);
+        assert_eq!(slots[0]["active"], false);
+        assert_eq!(slots[1]["active"], true);
+        assert_eq!(slots[1]["bands"][10], 200);
     }
 
     /// The browser mock's parameter list is generated from the registry; a stale copy fails here.

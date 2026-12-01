@@ -216,6 +216,52 @@ const ROWS: &[Row] = &[
         notes: 16,
         mpe: false,
     },
+    Row {
+        name: "8v x 1 spectral osc (Wavetable, Normal 4x)",
+        budget_pct: 15.0,
+        setup: |s| {
+            s.set_param(Pid::Osc1Type, 3.0);
+            s.set_param(Pid::Osc1SpSrc, 1.0);
+            s.set_param(Pid::Osc1SpPos, 0.37);
+            s.set_param(Pid::Osc1SpBlur, 0.35);
+            s.set_param(Pid::Osc1SpShift, 120.0);
+            s.set_param(Pid::Osc1SpTilt, 3.0);
+            s.set_param(Pid::Osc1SpPhase, 0.5);
+        },
+        notes: 8,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 1 spectral osc (Wavetable, Normal 4x)",
+        budget_pct: 30.0,
+        setup: |s| {
+            s.set_param(Pid::Osc1Type, 3.0);
+            s.set_param(Pid::Osc1SpSrc, 1.0);
+            s.set_param(Pid::Osc1SpPos, 0.37);
+            s.set_param(Pid::Osc1SpBlur, 0.35);
+            s.set_param(Pid::Osc1SpShift, 120.0);
+            s.set_param(Pid::Osc1SpTilt, 3.0);
+            s.set_param(Pid::Osc1SpPhase, 0.5);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 1 spectral osc (Sample, Normal 4x)",
+        budget_pct: 30.0,
+        setup: |s| {
+            samplers(s);
+            s.set_param(Pid::Osc1Type, 3.0);
+            s.set_param(Pid::Osc1SpSrc, 0.0);
+            s.set_param(Pid::Osc1SpSpeed, 1.0);
+            s.set_param(Pid::Osc1SpBlur, 0.35);
+            s.set_param(Pid::Osc1SpShift, 120.0);
+            s.set_param(Pid::Osc1SpTilt, 3.0);
+            s.set_param(Pid::Osc1SpPhase, 0.5);
+        },
+        notes: 16,
+        mpe: false,
+    },
     Row { name: "idle (no notes)", budget_pct: 0.1, setup: |_| {}, notes: 0, mpe: false },
 ];
 
@@ -258,10 +304,18 @@ fn benches(c: &mut Criterion) {
 criterion_group!(group, benches);
 
 fn summary() {
+    let filters: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with('-') && a != "--bench")
+        .map(|a| a.to_ascii_lowercase())
+        .collect();
     let block_s = BLOCK as f64 / SR as f64;
     println!("\nBudget summary (48 kHz, {BLOCK}-sample blocks, one core):");
     println!("{:<42} {:>12} {:>9} {:>9}  ", "row", "µs/block", "CPU %", "budget %");
     for row in ROWS {
+        if !filters.is_empty() && !filters.iter().any(|f| row.name.to_ascii_lowercase().contains(f)) {
+            continue;
+        }
         let (mut s, mut l, mut r) = make(row);
         let iters = 20_000;
         let mut best = f64::MAX;

@@ -1,0 +1,42 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Spectral Glass",
+    "author": "schachtel factory",
+    "comment": "Zwei gegenlaeufig bin-verschobene Spektral-Layer (Osc 1 +42 Hz, Osc 2 +1 Oktave -28 Hz) fuer glaeserne, inharmonische Klangfarben. MPE Slide steuert die Position."
+  },
+  "params": {
+    "gain": 0.28,
+    "mpe": 1.0,
+    "osc1_type": 3.0,
+    "osc1_level": 0.64,
+    "osc1_sp_src": 1.0,
+    "osc1_sp_pos": 0.65,
+    "osc1_sp_speed": 0.2,
+    "osc1_sp_blur": 0.3,
+    "osc1_sp_shift": 42.0,
+    "osc1_sp_tilt": 3.5,
+    "osc1_sp_lo_cut": 120.0,
+    "osc1_sp_hi_cut": 16000.0,
+    "osc1_sp_phase": 0.25,
+    "osc2_on": 1.0,
+    "osc2_type": 3.0,
+    "osc2_oct": 1.0,
+    "osc2_level": 0.34,
+    "osc2_sp_src": 1.0,
+    "osc2_sp_pos": 0.3,
+    "osc2_sp_speed": -0.25,
+    "osc2_sp_blur": 0.45,
+    "osc2_sp_shift": -28.0,
+    "osc2_sp_tilt": 2.0,
+    "osc2_sp_lo_cut": 220.0,
+    "osc2_sp_hi_cut": 18000.0,
+    "osc2_sp_phase": 0.45,
+    "amp_attack": 0.04,
+    "amp_decay": 1.6,
+    "amp_sustain": 0.55,
+    "amp_release": 1.8,
+    "amp_vel": 0.7
+  }
+}

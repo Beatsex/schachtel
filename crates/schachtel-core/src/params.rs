@@ -28,6 +28,12 @@ pub enum Unit {
     Hz,
     /// Continuous semitones (0.01 st precision, e.g. granular pitch spread).
     FloatSemitones,
+    /// Audio frequency in Hz (displayed as kHz at >= 1000 Hz).
+    FreqHz,
+    /// Signed linear frequency shift in Hz.
+    ShiftHz,
+    /// Spectral tilt slope in dB/octave.
+    DbOct,
 }
 
 /// Value type and range.
@@ -187,6 +193,29 @@ impl ParamSpec {
             }
             Unit::Hz => format!("{v:.1} /s"),
             Unit::FloatSemitones => format!("{v:.2} st"),
+            Unit::FreqHz => {
+                if v >= 1000.0 {
+                    format!("{:.2} kHz", v / 1000.0)
+                } else {
+                    format!("{v:.0} Hz")
+                }
+            }
+            Unit::ShiftHz => {
+                let s = format!("{v:+.0} Hz");
+                if s == "-0 Hz" {
+                    "+0 Hz".into()
+                } else {
+                    s
+                }
+            }
+            Unit::DbOct => {
+                let s = format!("{v:+.1} dB/o");
+                if s == "-0.0 dB/o" {
+                    "+0.0 dB/o".into()
+                } else {
+                    s
+                }
+            }
             Unit::None => match self.kind {
                 ParamKind::Int { .. } => format!("{}", v.round() as i32),
                 _ => format!("{v:.2}"),
@@ -246,6 +275,15 @@ impl ParamSpec {
                 }
             }
             Unit::Hz => num(&lower.replace("/s", "").replace("hz", ""))?,
+            Unit::FreqHz => {
+                if lower.ends_with("khz") {
+                    num(&lower.replace("khz", ""))? * 1000.0
+                } else {
+                    num(&lower.replace("hz", ""))?
+                }
+            }
+            Unit::ShiftHz => num(&lower.replace("hz", ""))?,
+            Unit::DbOct => num(&lower.replace("db/oct", "").replace("db/o", "").replace("db", ""))?,
             _ => num(&lower.replace("ct", "").replace("st", "").replace("oct", ""))?,
         };
         Some(self.sanitize(v))
@@ -355,7 +393,7 @@ pub const CURVE_OPTIONS: &[&str] = &["Linear", "Exp", "S-Curve"];
 /// Options of `osc*_fm_mode`.
 pub const FM_MODE_OPTIONS: &[&str] = &["PM", "FM", "AM"];
 /// Options of `osc*_type` (append only: the index is stored in presets and automation).
-pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler", "Granular"];
+pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler", "Granular", "Spectral"];
 /// Options of `osc*_loop`.
 pub const LOOP_OPTIONS: &[&str] = &["Off", "Forward", "Ping-Pong"];
 /// Options of `osc*_gr_src`.
@@ -624,6 +662,72 @@ registry! {
         "Granular: random stereo pan spread per grain."),
     Osc3GrReverse => float("osc3_gr_reverse", "Osc 3 Grain Reverse", "O3 GRev", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
         "Granular: probability of playing grains backwards (0–100 %)."),
+
+    // Osc 1 spectral settings (applied per STFT hop).
+    Osc1SpSrc => choice("osc1_sp_src", "Osc 1 Spectral Source", "O1 SSrc", GR_SOURCE_OPTIONS, 1,
+        "Spectral: audio source for Osc 1 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc1SpFreeze => boolean("osc1_sp_freeze", "Osc 1 Spectral Freeze", "O1 SFrz", false,
+        "Spectral: freeze Osc 1's magnitude spectrum while phases advance smoothly."),
+    Osc1SpPos => float("osc1_sp_pos", "Osc 1 Spectral Pos", "O1 SPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Spectral: read position in Osc 1's sample or wavetable."),
+    Osc1SpSpeed => float("osc1_sp_speed", "Osc 1 Spectral Speed", "O1 SSpd", Unit::Percent, (-2.0, 2.0, 0.0, 1.0), 0.0,
+        "Spectral: time-stretch / scan speed (0 % = freeze position, 100 % = original speed)."),
+    Osc1SpBlur => float("osc1_sp_blur", "Osc 1 Spectral Blur", "O1 SBlr", Unit::Percent, (0.0, 1.0, 0.15, 1.0), 0.0,
+        "Spectral: temporal smoothing of spectral magnitudes across frames."),
+    Osc1SpShift => float("osc1_sp_shift", "Osc 1 Bin Shift", "O1 SShf", Unit::ShiftHz, (-500.0, 500.0, 0.0, 1.0), 0.0,
+        "Spectral: linear frequency shift of all bins (-500..+500 Hz, inharmonic)."),
+    Osc1SpTilt => float("osc1_sp_tilt", "Osc 1 Spectral Tilt", "O1 STlt", Unit::DbOct, (-12.0, 12.0, 0.0, 1.0), 0.0,
+        "Spectral: spectral slope around 1 kHz (-12..+12 dB/oct)."),
+    Osc1SpLoCut => float("osc1_sp_lo_cut", "Osc 1 Spectral Lo Cut", "O1 SLoC", Unit::FreqHz, (20.0, 20_000.0, 20.0, 0.25), 0.0,
+        "Spectral: 24 dB/oct spectral highpass cutoff."),
+    Osc1SpHiCut => float("osc1_sp_hi_cut", "Osc 1 Spectral Hi Cut", "O1 SHiC", Unit::FreqHz, (20.0, 20_000.0, 20_000.0, 0.25), 0.0,
+        "Spectral: 24 dB/oct spectral lowpass cutoff."),
+    Osc1SpPhase => float("osc1_sp_phase", "Osc 1 Spectral Phase", "O1 SPhs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo)."),
+
+    // Osc 2 spectral settings.
+    Osc2SpSrc => choice("osc2_sp_src", "Osc 2 Spectral Source", "O2 SSrc", GR_SOURCE_OPTIONS, 1,
+        "Spectral: audio source for Osc 2 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc2SpFreeze => boolean("osc2_sp_freeze", "Osc 2 Spectral Freeze", "O2 SFrz", false,
+        "Spectral: freeze Osc 2's magnitude spectrum while phases advance smoothly."),
+    Osc2SpPos => float("osc2_sp_pos", "Osc 2 Spectral Pos", "O2 SPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Spectral: read position in Osc 2's sample or wavetable."),
+    Osc2SpSpeed => float("osc2_sp_speed", "Osc 2 Spectral Speed", "O2 SSpd", Unit::Percent, (-2.0, 2.0, 0.0, 1.0), 0.0,
+        "Spectral: time-stretch / scan speed (0 % = freeze position, 100 % = original speed)."),
+    Osc2SpBlur => float("osc2_sp_blur", "Osc 2 Spectral Blur", "O2 SBlr", Unit::Percent, (0.0, 1.0, 0.15, 1.0), 0.0,
+        "Spectral: temporal smoothing of spectral magnitudes across frames."),
+    Osc2SpShift => float("osc2_sp_shift", "Osc 2 Bin Shift", "O2 SShf", Unit::ShiftHz, (-500.0, 500.0, 0.0, 1.0), 0.0,
+        "Spectral: linear frequency shift of all bins (-500..+500 Hz, inharmonic)."),
+    Osc2SpTilt => float("osc2_sp_tilt", "Osc 2 Spectral Tilt", "O2 STlt", Unit::DbOct, (-12.0, 12.0, 0.0, 1.0), 0.0,
+        "Spectral: spectral slope around 1 kHz (-12..+12 dB/oct)."),
+    Osc2SpLoCut => float("osc2_sp_lo_cut", "Osc 2 Spectral Lo Cut", "O2 SLoC", Unit::FreqHz, (20.0, 20_000.0, 20.0, 0.25), 0.0,
+        "Spectral: 24 dB/oct spectral highpass cutoff."),
+    Osc2SpHiCut => float("osc2_sp_hi_cut", "Osc 2 Spectral Hi Cut", "O2 SHiC", Unit::FreqHz, (20.0, 20_000.0, 20_000.0, 0.25), 0.0,
+        "Spectral: 24 dB/oct spectral lowpass cutoff."),
+    Osc2SpPhase => float("osc2_sp_phase", "Osc 2 Spectral Phase", "O2 SPhs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo)."),
+
+    // Osc 3 spectral settings.
+    Osc3SpSrc => choice("osc3_sp_src", "Osc 3 Spectral Source", "O3 SSrc", GR_SOURCE_OPTIONS, 1,
+        "Spectral: audio source for Osc 3 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc3SpFreeze => boolean("osc3_sp_freeze", "Osc 3 Spectral Freeze", "O3 SFrz", false,
+        "Spectral: freeze Osc 3's magnitude spectrum while phases advance smoothly."),
+    Osc3SpPos => float("osc3_sp_pos", "Osc 3 Spectral Pos", "O3 SPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Spectral: read position in Osc 3's sample or wavetable."),
+    Osc3SpSpeed => float("osc3_sp_speed", "Osc 3 Spectral Speed", "O3 SSpd", Unit::Percent, (-2.0, 2.0, 0.0, 1.0), 0.0,
+        "Spectral: time-stretch / scan speed (0 % = freeze position, 100 % = original speed)."),
+    Osc3SpBlur => float("osc3_sp_blur", "Osc 3 Spectral Blur", "O3 SBlr", Unit::Percent, (0.0, 1.0, 0.15, 1.0), 0.0,
+        "Spectral: temporal smoothing of spectral magnitudes across frames."),
+    Osc3SpShift => float("osc3_sp_shift", "Osc 3 Bin Shift", "O3 SShf", Unit::ShiftHz, (-500.0, 500.0, 0.0, 1.0), 0.0,
+        "Spectral: linear frequency shift of all bins (-500..+500 Hz, inharmonic)."),
+    Osc3SpTilt => float("osc3_sp_tilt", "Osc 3 Spectral Tilt", "O3 STlt", Unit::DbOct, (-12.0, 12.0, 0.0, 1.0), 0.0,
+        "Spectral: spectral slope around 1 kHz (-12..+12 dB/oct)."),
+    Osc3SpLoCut => float("osc3_sp_lo_cut", "Osc 3 Spectral Lo Cut", "O3 SLoC", Unit::FreqHz, (20.0, 20_000.0, 20.0, 0.25), 0.0,
+        "Spectral: 24 dB/oct spectral highpass cutoff."),
+    Osc3SpHiCut => float("osc3_sp_hi_cut", "Osc 3 Spectral Hi Cut", "O3 SHiC", Unit::FreqHz, (20.0, 20_000.0, 20_000.0, 0.25), 0.0,
+        "Spectral: 24 dB/oct spectral lowpass cutoff."),
+    Osc3SpPhase => float("osc3_sp_phase", "Osc 3 Spectral Phase", "O3 SPhs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo)."),
 }
 
 /// Modulator index of an FM route: osc 1–3 = 0..3, then the sub osc and noise.
@@ -706,6 +810,16 @@ pub struct OscPids {
     pub gr_pitch_spread: Pid,
     pub gr_pan_spread: Pid,
     pub gr_reverse: Pid,
+    pub sp_src: Pid,
+    pub sp_freeze: Pid,
+    pub sp_pos: Pid,
+    pub sp_speed: Pid,
+    pub sp_blur: Pid,
+    pub sp_shift: Pid,
+    pub sp_tilt: Pid,
+    pub sp_lo_cut: Pid,
+    pub sp_hi_cut: Pid,
+    pub sp_phase: Pid,
 }
 
 /// Parameter IDs per osc slot.
@@ -738,6 +852,16 @@ pub const OSC_PIDS: [OscPids; 3] = [
         gr_pitch_spread: Pid::Osc1GrPitchSpread,
         gr_pan_spread: Pid::Osc1GrPanSpread,
         gr_reverse: Pid::Osc1GrReverse,
+        sp_src: Pid::Osc1SpSrc,
+        sp_freeze: Pid::Osc1SpFreeze,
+        sp_pos: Pid::Osc1SpPos,
+        sp_speed: Pid::Osc1SpSpeed,
+        sp_blur: Pid::Osc1SpBlur,
+        sp_shift: Pid::Osc1SpShift,
+        sp_tilt: Pid::Osc1SpTilt,
+        sp_lo_cut: Pid::Osc1SpLoCut,
+        sp_hi_cut: Pid::Osc1SpHiCut,
+        sp_phase: Pid::Osc1SpPhase,
     },
     OscPids {
         on: Pid::Osc2On,
@@ -767,6 +891,16 @@ pub const OSC_PIDS: [OscPids; 3] = [
         gr_pitch_spread: Pid::Osc2GrPitchSpread,
         gr_pan_spread: Pid::Osc2GrPanSpread,
         gr_reverse: Pid::Osc2GrReverse,
+        sp_src: Pid::Osc2SpSrc,
+        sp_freeze: Pid::Osc2SpFreeze,
+        sp_pos: Pid::Osc2SpPos,
+        sp_speed: Pid::Osc2SpSpeed,
+        sp_blur: Pid::Osc2SpBlur,
+        sp_shift: Pid::Osc2SpShift,
+        sp_tilt: Pid::Osc2SpTilt,
+        sp_lo_cut: Pid::Osc2SpLoCut,
+        sp_hi_cut: Pid::Osc2SpHiCut,
+        sp_phase: Pid::Osc2SpPhase,
     },
     OscPids {
         on: Pid::Osc3On,
@@ -796,6 +930,16 @@ pub const OSC_PIDS: [OscPids; 3] = [
         gr_pitch_spread: Pid::Osc3GrPitchSpread,
         gr_pan_spread: Pid::Osc3GrPanSpread,
         gr_reverse: Pid::Osc3GrReverse,
+        sp_src: Pid::Osc3SpSrc,
+        sp_freeze: Pid::Osc3SpFreeze,
+        sp_pos: Pid::Osc3SpPos,
+        sp_speed: Pid::Osc3SpSpeed,
+        sp_blur: Pid::Osc3SpBlur,
+        sp_shift: Pid::Osc3SpShift,
+        sp_tilt: Pid::Osc3SpTilt,
+        sp_lo_cut: Pid::Osc3SpLoCut,
+        sp_hi_cut: Pid::Osc3SpHiCut,
+        sp_phase: Pid::Osc3SpPhase,
     },
 ];
 
