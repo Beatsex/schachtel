@@ -180,3 +180,23 @@ fn slots_loading_the_same_sample_share_it_and_bad_files_fail() {
     s.install_pending_tables();
     assert_eq!(s.sample(0).len(), 1);
 }
+
+/// Loading a new sample while a note of that slot holds: the note fades out (no click), then
+/// the new sample is in; a note started during the fade plays the new sample.
+#[test]
+fn sample_swap_while_playing_is_click_free() {
+    let dir = tmp_dir("swap");
+    let mut s = sampler_synth(&dir);
+    s.queue_midi(0, [0x90, 60, 100]);
+    let before = render(&mut s, 9_600);
+    let other = sine_wav(&dir, "b.wav", 330.0, 48_000, 1.0);
+    s.table_loader().load_sample_blocking(0, Some(other)).unwrap();
+    let y = render(&mut s, 4_800); // installs at the start, fades over ~2 ms
+    let slope = |x: &[f32]| x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    assert!(slope(&y) <= slope(&before[4_800..]) * 1.2, "no click: {} vs {}", slope(&y), slope(&before[4_800..]));
+    assert!(rms(&y[480..]) < 1e-6, "held note faded out and stopped");
+    assert_eq!(s.sample(0).len(), 48_000, "new sample is in");
+    s.queue_midi(0, [0x90, 69, 100]);
+    let y = render(&mut s, 9_600);
+    assert!(rms(&y[4_800..]) > 0.02, "next note plays the new sample");
+}

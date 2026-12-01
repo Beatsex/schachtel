@@ -108,6 +108,10 @@ pub struct SamplerVoice {
     back: bool,
     /// Still producing sound.
     active: bool,
+    /// Started while a sample swap fades out: begins on the new sample when the swap completes.
+    deferred: bool,
+    /// Samples of the swap fade-out this voice has rendered.
+    faded: u32,
 }
 
 /// Brings a playing voice back into the region after the loop points or mode changed under it,
@@ -156,6 +160,11 @@ fn read<const HERMITE: bool>(buf: &[f32], p: f64) -> f32 {
 /// Sampler for one osc slot (all voices).
 pub struct SamplerEngine {
     sample: Arc<SampleData>,
+    /// Sample waiting to replace `sample` once the sounding voices have faded out.
+    next: Option<Arc<SampleData>>,
+    /// Samples left of that fade, and its full length (~2 ms).
+    swap_left: u32,
+    swap_len: u32,
     settings: SampleSettings,
     sample_rate: f32,
     voices: [SamplerVoice; MAX_VOICES],
@@ -166,6 +175,9 @@ impl SamplerEngine {
     pub fn new(sample: Arc<SampleData>) -> Self {
         Self {
             sample,
+            next: None,
+            swap_left: 0,
+            swap_len: 96,
             settings: SampleSettings::default(),
             sample_rate: 48_000.0,
             voices: [SamplerVoice::default(); MAX_VOICES],
@@ -177,13 +189,61 @@ impl SamplerEngine {
         &self.sample
     }
 
-    /// Swap in a new sample; returns the old one so the caller can drop it off the audio thread.
-    /// Sounding voices stop (their positions belong to the old sample).
+    /// Swap in a new sample at once; returns the old one. Sounding voices stop (a click), a waiting
+    /// swap is dropped here: not for the audio thread, use [`begin_swap`](Self::begin_swap) there.
     pub fn swap_sample(&mut self, sample: Arc<SampleData>) -> Arc<SampleData> {
         for v in &mut self.voices {
             v.active = false;
+            v.deferred = false;
         }
+        self.swap_left = 0;
+        self.next = None;
         std::mem::replace(&mut self.sample, sample)
+    }
+
+    /// Replace the sample without a click: sounding voices fade out over ~2 ms first, notes
+    /// started meanwhile begin on the new sample when it is in. Returns a sample to drop off the
+    /// audio thread right away: the old one if nothing was sounding, or a sample that was still
+    /// waiting and got overtaken. Real-time safe.
+    pub fn begin_swap(&mut self, sample: Arc<SampleData>) -> Option<Arc<SampleData>> {
+        if let Some(waiting) = self.next.as_mut() {
+            return Some(std::mem::replace(waiting, sample));
+        }
+        if !self.voices.iter().any(|v| v.active || v.deferred) {
+            return Some(std::mem::replace(&mut self.sample, sample));
+        }
+        self.next = Some(sample);
+        self.swap_left = self.swap_len;
+        for v in &mut self.voices {
+            v.faded = 0;
+        }
+        None
+    }
+
+    /// Advance a pending swap by one control block of `n` samples (call once per block, after
+    /// rendering the voices). When the fade is done and `can_retire` (the caller has room to hand
+    /// the old sample off the audio thread) the new sample goes in and the old one is returned.
+    pub fn advance_swap(&mut self, n: usize, can_retire: bool) -> Option<Arc<SampleData>> {
+        let next = self.next.as_ref()?;
+        self.swap_left = self.swap_left.saturating_sub(n as u32);
+        if self.swap_left > 0 || !can_retire {
+            return None;
+        }
+        let r = Region::new(&self.settings, next.len());
+        for v in &mut self.voices {
+            *v = if v.deferred {
+                SamplerVoice { pos: r.start, active: true, ..SamplerVoice::default() }
+            } else {
+                SamplerVoice::default()
+            };
+        }
+        let next = self.next.take()?;
+        Some(std::mem::replace(&mut self.sample, next))
+    }
+
+    /// A swap is fading out.
+    pub fn swapping(&self) -> bool {
+        self.next.is_some()
     }
 
     /// Playback settings for the following blocks.
@@ -210,11 +270,147 @@ impl SamplerEngine {
 
     /// Whether `voice` still produces sound (false after an unlooped sample ran out).
     pub fn is_active(&self, voice: usize) -> bool {
-        self.voices.get(voice).is_some_and(|v| v.active)
+        self.voices.get(voice).is_some_and(|v| v.active || v.deferred)
     }
 
+    /// Render one block of `v`. Stretches that can't reach an edge of the region (crossfade
+    /// start, loop end or start, end fade) run branch-free; only the sample at an edge takes the
+    /// full per-sample path. Bit-identical to the plain per-sample loop (see the test).
     #[allow(clippy::too_many_arguments)]
     fn render<const HERMITE: bool, const STEREO: bool>(
+        sample: &SampleData,
+        r: &Region,
+        v: &mut SamplerVoice,
+        inc0: f64,
+        dinc: f64,
+        sl: &mut [f32],
+        sr: &mut [f32],
+    ) {
+        let (bl, br) = (sample.guarded(0), sample.guarded(1));
+        let n = sl.len().min(sr.len());
+        let mut inc = inc0;
+        let inc_max = inc0.max(inc0 + dinc * n as f64);
+        // The end fade lasts at least END_FADE output samples, however fast the sample plays.
+        let fade_len = END_FADE * inc_max.max(1.0);
+        let fade_from = r.end - fade_len;
+        let xf_from = r.le - r.xf;
+        let mut i = 0;
+        while i < n {
+            if !v.active {
+                sl[i..n].fill(0.0);
+                sr[i..n].fill(0.0);
+                return;
+            }
+            let p = v.pos;
+            let in_xf = r.mode == LoopMode::Forward && r.xf > 0.0 && p >= xf_from;
+            // Distance to the next edge in the direction of travel.
+            let room = match r.mode {
+                LoopMode::Off => fade_from - p,
+                LoopMode::Forward if in_xf || r.xf <= 0.0 => r.le - p,
+                LoopMode::Forward => xf_from - p,
+                LoopMode::PingPong if v.back => p - r.ls,
+                LoopMode::PingPong => r.le - p,
+            };
+            // Steps that stay strictly inside: every step is at most inc_max long.
+            let k = if inc_max > 0.0 && room > inc_max {
+                (((room / inc_max) as usize).saturating_sub(1)).min(n - i)
+            } else if inc_max <= 0.0 && room > 0.0 {
+                n - i
+            } else {
+                0
+            };
+            if k > 0 {
+                let (sl, sr) = (&mut sl[i..i + k], &mut sr[i..i + k]);
+                let mut p = p;
+                if in_xf {
+                    let shift = r.le - r.ls;
+                    for (ol, or) in sl.iter_mut().zip(sr.iter_mut()) {
+                        let t = (((p - xf_from) / r.xf) as f32).clamp(0.0, 1.0);
+                        let (ga, gb) = (qsin(1.0 - t), qsin(t));
+                        let q = p - shift;
+                        let (l, l2) = (read::<HERMITE>(bl, p), read::<HERMITE>(bl, q));
+                        *ol = l * ga + l2 * gb;
+                        *or = if STEREO { read::<HERMITE>(br, p) * ga + read::<HERMITE>(br, q) * gb } else { *ol };
+                        p += inc;
+                        inc += dinc;
+                    }
+                } else if v.back {
+                    for (ol, or) in sl.iter_mut().zip(sr.iter_mut()) {
+                        *ol = read::<HERMITE>(bl, p);
+                        *or = if STEREO { read::<HERMITE>(br, p) } else { *ol };
+                        p -= inc;
+                        inc += dinc;
+                    }
+                } else {
+                    for (ol, or) in sl.iter_mut().zip(sr.iter_mut()) {
+                        *ol = read::<HERMITE>(bl, p);
+                        *or = if STEREO { read::<HERMITE>(br, p) } else { *ol };
+                        p += inc;
+                        inc += dinc;
+                    }
+                }
+                v.pos = p.clamp(0.0, r.end);
+                i += k;
+                continue;
+            }
+            // At an edge: one sample with the full logic.
+            let mut l = read::<HERMITE>(bl, p);
+            let mut rr = if STEREO { read::<HERMITE>(br, p) } else { l };
+            match r.mode {
+                LoopMode::Forward if in_xf => {
+                    // Equal-power crossfade from the loop tail into the audio before the loop start,
+                    // which continues seamlessly at the loop start after the jump.
+                    let t = (((p - xf_from) / r.xf) as f32).clamp(0.0, 1.0);
+                    let (ga, gb) = (qsin(1.0 - t), qsin(t));
+                    let q = p - (r.le - r.ls);
+                    let l2 = read::<HERMITE>(bl, q);
+                    let r2 = if STEREO { read::<HERMITE>(br, q) } else { l2 };
+                    l = l * ga + l2 * gb;
+                    rr = rr * ga + r2 * gb;
+                }
+                LoopMode::Off if p >= fade_from => {
+                    let g = (((r.end - p) / fade_len) as f32).clamp(0.0, 1.0);
+                    l *= g;
+                    rr *= g;
+                }
+                _ => {}
+            }
+            sl[i] = l;
+            sr[i] = rr;
+            let mut np = if v.back { p - inc } else { p + inc };
+            inc += dinc;
+            match r.mode {
+                LoopMode::Off => {
+                    if np >= r.end {
+                        v.active = false;
+                    }
+                }
+                LoopMode::Forward => {
+                    if np >= r.le {
+                        np -= r.le - r.ls;
+                        if np >= r.le {
+                            np = r.ls; // increment longer than the loop
+                        }
+                    }
+                }
+                LoopMode::PingPong => {
+                    if !v.back && np >= r.le {
+                        np = (2.0 * r.le - np).max(r.ls);
+                        v.back = true;
+                    } else if v.back && np <= r.ls {
+                        np = (2.0 * r.ls - np).clamp(r.ls, r.le);
+                        v.back = false;
+                    }
+                }
+            }
+            v.pos = np.clamp(0.0, r.end);
+            i += 1;
+        }
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    fn render_reference<const HERMITE: bool, const STEREO: bool>(
         sample: &SampleData,
         r: &Region,
         v: &mut SamplerVoice,
@@ -293,12 +489,18 @@ impl SamplerEngine {
 impl Engine for SamplerEngine {
     fn prepare(&mut self, sample_rate: f32, _max_block: usize) {
         self.sample_rate = sample_rate.max(1.0);
+        self.swap_len = ((0.002 * self.sample_rate) as u32).max(1);
     }
 
     fn note_on(&mut self, voice: usize, _note: u8, _velocity: f32, _seed: u32) {
+        let swapping = self.next.is_some();
         let r = Region::new(&self.settings, self.sample.len());
         if let Some(v) = self.voices.get_mut(voice) {
-            *v = SamplerVoice { pos: r.start, back: false, active: true };
+            *v = if swapping {
+                SamplerVoice { deferred: true, ..SamplerVoice::default() }
+            } else {
+                SamplerVoice { pos: r.start, active: true, ..SamplerVoice::default() }
+            };
         }
     }
 
@@ -344,6 +546,18 @@ impl Engine for SamplerEngine {
             (InterpMode::Hermite, true) => Self::render::<true, true>(sample, &r, v, inc0, dinc, sl, sr),
             (InterpMode::Linear, false) => Self::render::<false, false>(sample, &r, v, inc0, dinc, sl, sr),
             (InterpMode::Linear, true) => Self::render::<false, true>(sample, &r, v, inc0, dinc, sl, sr),
+        }
+        if self.next.is_some() {
+            // Swap pending: this voice fades out over swap_len of its own samples (at 2× it is
+            // rendered twice per block, so the count is per voice, not per block).
+            let len = self.swap_len as f32;
+            let f0 = v.faded;
+            for (i, (l, r)) in sl.iter_mut().zip(sr.iter_mut()).enumerate() {
+                let g = (1.0 - (f0 + i as u32 + 1) as f32 / len).max(0.0);
+                *l *= g;
+                *r *= g;
+            }
+            v.faded = f0.saturating_add(n as u32);
         }
         if let Some(m) = mono {
             for ((m, l), r) in m.iter_mut().zip(sl.iter()).zip(sr.iter()) {
@@ -601,6 +815,74 @@ mod tests {
         // (Skip the onset: between frames 0 and 1 Hermite also sees the zero guard before the sample.)
         let worst = y[64..].iter().fold(0.0f32, |m, x| m.max((x - 0.5).abs()));
         assert!(worst < 1e-4, "dip/overshoot {worst}");
+    }
+
+    /// The segmented render equals the plain per-sample loop bit for bit, across loop modes,
+    /// crossfades, speeds (incl. ramps), start points, mono/stereo and both interpolations.
+    #[test]
+    fn segmented_render_is_bit_identical() {
+        let n = 3_000;
+        let l: Vec<f32> = (0..n).map(|i| ((i * 7919) % 1000) as f32 / 500.0 - 1.0).collect();
+        let r: Vec<f32> = l.iter().map(|x| -x * 0.5).collect();
+        let mono = SampleData::from_channels(&[&l], SR).unwrap();
+        let st = SampleData::from_channels(&[&l, &r], SR).unwrap();
+        let mut cases = 0;
+        for smp in [&mono, &st] {
+            for mode in [LoopMode::Off, LoopMode::Forward, LoopMode::PingPong] {
+                for (ls, le, xf) in [(0.0, 1.0, 0.0), (0.3, 0.32, 0.5), (0.2, 0.7, 0.2), (0.6, 0.4, 0.1)] {
+                    for (inc0, inc1) in [(1.0, 1.0), (0.37, 0.41), (3.3, 2.9), (17.0, 23.0), (0.0, 0.0)] {
+                        for start in [0.0, 0.5, 0.99] {
+                            let set = SampleSettings {
+                                root: 60.0,
+                                start,
+                                loop_mode: mode,
+                                loop_start: ls,
+                                loop_end: le,
+                                crossfade: xf,
+                            };
+                            let reg = Region::new(&set, smp.len());
+                            let mut a = SamplerVoice { pos: reg.start, active: true, ..SamplerVoice::default() };
+                            let mut b = a;
+                            for _ in 0..40 {
+                                let k = CONTROL_BLOCK;
+                                let dinc = (inc1 - inc0) / k as f64;
+                                let (mut al, mut ar, mut bl, mut br) = (
+                                    [0.0f32; CONTROL_BLOCK],
+                                    [0.0f32; CONTROL_BLOCK],
+                                    [0.0f32; CONTROL_BLOCK],
+                                    [0.0f32; CONTROL_BLOCK],
+                                );
+                                macro_rules! both {
+                                    ($h:literal, $s:literal) => {{
+                                        SamplerEngine::render::<$h, $s>(
+                                            smp, &reg, &mut a, inc0, dinc, &mut al, &mut ar,
+                                        );
+                                        SamplerEngine::render_reference::<$h, $s>(
+                                            smp, &reg, &mut b, inc0, dinc, &mut bl, &mut br,
+                                        );
+                                    }};
+                                }
+                                match (cases % 2 == 0, smp.channels() == 2) {
+                                    (true, true) => both!(true, true),
+                                    (true, false) => both!(true, false),
+                                    (false, true) => both!(false, true),
+                                    (false, false) => both!(false, false),
+                                }
+                                assert_eq!(
+                                    al.map(f32::to_bits),
+                                    bl.map(f32::to_bits),
+                                    "{mode:?} {ls} {le} {xf} {inc0} {start}"
+                                );
+                                assert_eq!(ar.map(f32::to_bits), br.map(f32::to_bits));
+                                assert_eq!((a.pos.to_bits(), a.back, a.active), (b.pos.to_bits(), b.back, b.active));
+                            }
+                            cases += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(cases > 300);
     }
 
     #[test]

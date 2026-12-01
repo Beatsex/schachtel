@@ -374,11 +374,14 @@ impl Synth {
             let Ok(msg) = self.audio_side.incoming.pop() else { break };
             // Cannot fail: we checked for a free slot above and are the only producer.
             let old = match (self.slots.get_mut(msg.slot), msg.data) {
-                (Some(e), Payload::Table(t)) => Payload::Table(e.wavetable_mut().swap_table(t)),
-                (Some(e), Payload::Sample(smp)) => Payload::Sample(e.sampler_mut().swap_sample(smp)),
-                (None, data) => data,
+                (Some(e), Payload::Table(t)) => Some(Payload::Table(e.wavetable_mut().swap_table(t))),
+                // Sounding sampler notes fade out first; the old sample comes back later.
+                (Some(e), Payload::Sample(smp)) => e.sampler_mut().begin_swap(smp).map(Payload::Sample),
+                (None, data) => Some(data),
             };
-            let _ = self.audio_side.garbage.push(old);
+            if let Some(old) = old {
+                let _ = self.audio_side.garbage.push(old);
+            }
         }
     }
 
@@ -479,6 +482,7 @@ impl Synth {
                 s.reset(f);
             }
             self.grid = (self.grid + n) % CONTROL_BLOCK;
+            self.advance_sample_swaps(n);
             return;
         }
 
@@ -506,6 +510,21 @@ impl Synth {
             ev += 1;
         }
         self.events.len = 0;
+        self.advance_sample_swaps(n);
+    }
+
+    /// Finish sample swaps whose fade-out is over (old samples go back to the worker).
+    fn advance_sample_swaps(&mut self, n: usize) {
+        for e in self.slots.iter_mut() {
+            let smp = e.sampler_mut();
+            if smp.swapping() {
+                let room = self.audio_side.garbage.slots() > 0;
+                if let Some(old) = smp.advance_swap(n, room) {
+                    // Cannot fail: room was checked and we are the only producer.
+                    let _ = self.audio_side.garbage.push(Payload::Sample(old));
+                }
+            }
+        }
     }
 
     /// Expression settings from the parameters (cheap no-op when unchanged).
