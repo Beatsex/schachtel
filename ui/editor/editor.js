@@ -346,8 +346,53 @@
       // Segmented thumbs measured while hidden have no width: place them again.
       if (show) $$('[data-seg]', block).forEach(placeThumb);
     });
+    // Granular sample box: visible only when Source = Sample (0).
+    $$('[data-gr-source="' + id + '"]').forEach(function (box) {
+      box.hidden = Math.round(p.v * p.steps) !== 0;
+    });
+    var grMatch = /^osc([123])_gr_(pos|spray)$/.exec(id);
+    if (grMatch) drawCloud(+grMatch[1] - 1);
     if (/^amp_(attack|decay|sustain|release)$/.test(id)) drawEnv();
     markPreset();
+  }
+
+  var grainSlots = [
+    { active: 0, cap: 96, pts: [] },
+    { active: 0, cap: 96, pts: [] },
+    { active: 0, cap: 96, pts: [] },
+  ];
+
+  function drawCloud(slot) {
+    var svg = $('.gr-cloud[data-slot="' + slot + '"]');
+    if (!svg) return;
+    var g = grainSlots[slot] || { active: 0, cap: 96, pts: [] };
+    var n = slot + 1;
+    var pos = params['osc' + n + '_gr_pos'] ? params['osc' + n + '_gr_pos'].v : 0.25;
+    var spray = params['osc' + n + '_gr_spray'] ? params['osc' + n + '_gr_spray'].v : 0.05;
+    var x0 = Math.max(0, pos - spray * 0.5) * 280;
+    var x1 = Math.min(1, pos + spray * 0.5) * 280;
+    var px = pos * 280;
+    var out = '<line class="gc-mid" x1="0" y1="14" x2="280" y2="14"/>';
+    if (x1 > x0 + 0.5) {
+      out += '<rect class="gc-spray" x="' + x0.toFixed(1) + '" y="0" width="' + (x1 - x0).toFixed(1) + '" height="28"/>';
+    }
+    out += '<line class="gc-pos" x1="' + px.toFixed(1) + '" y1="0" x2="' + px.toFixed(1) + '" y2="28"/>';
+    var pts = g.pts || [];
+    for (var i = 0; i < pts.length; i++) {
+      var pt = pts[i];
+      var cx = Math.max(2, Math.min(278, pt[0] * 280));
+      var cy = Math.max(3, Math.min(25, (0.5 - pt[1] * 0.42) * 28));
+      var a = Math.max(0, Math.min(1, pt[2]));
+      var r = 1.5 + a * 2.2;
+      var op = 0.25 + a * 0.75;
+      out += '<circle class="gc-dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r.toFixed(2) + '" fill-opacity="' + op.toFixed(2) + '"/>';
+    }
+    svg.innerHTML = out;
+    var cnt = $('.gr-count[data-slot="' + slot + '"]');
+    if (cnt) {
+      cnt.textContent = g.active + ' / ' + g.cap;
+      cnt.classList.toggle('is-cap', g.cap > 0 && g.active >= g.cap);
+    }
   }
 
   function drawEnv() {
@@ -513,6 +558,7 @@
     });
     Object.keys(params).forEach(render);
     drawEnv();
+    for (var s = 0; s < 3; s++) drawCloud(s);
   }
 
   window.schachtel = {
@@ -554,6 +600,13 @@
           break;
         case 'sample-error': $('#status').textContent = m.text; break;
         case 'viz': drawScope(m.pts); break;
+        case 'grains':
+          if (m.slots) {
+            for (var gi = 0; gi < 3; gi++) {
+              if (m.slots[gi]) { grainSlots[gi] = m.slots[gi]; drawCloud(gi); }
+            }
+          }
+          break;
         case 'meters': {
           $('#m-voices b').textContent = m.voices;
           var cpu = $('#m-cpu');

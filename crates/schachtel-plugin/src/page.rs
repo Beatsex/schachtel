@@ -88,6 +88,26 @@ pub fn parse_text(i: usize, text: &str) -> Option<f32> {
     spec.parse(text).map(|plain| spec.to_normalized(plain))
 }
 
+/// `{t:"grains", slots:[{active, cap, pts:[[pos, pan, amp], ...]}, ...]}` for the editor's live
+/// grain clouds (called at ≤ 30 Hz from `editor.rs`, tested on every OS here).
+pub fn grains_msg(viz: &crate::viz::VizTap) -> Value {
+    let mut raw = [0u32; crate::viz::CLOUD_POINTS];
+    let slots: Vec<Value> = (0..3)
+        .map(|slot| {
+            let (active, cap, n) = viz.read_grains(slot, &mut raw);
+            let pts: Vec<[f32; 3]> = raw[..n]
+                .iter()
+                .map(|&packed| {
+                    let (p, pn, a) = schachtel_core::unpack_grain_point(packed);
+                    [(p * 1000.0).round() / 1000.0, (pn * 1000.0).round() / 1000.0, (a * 1000.0).round() / 1000.0]
+                })
+                .collect();
+            json!({"active": active, "cap": cap, "pts": pts})
+        })
+        .collect();
+    json!({"t": "grains", "slots": slots})
+}
+
 /// Every parameter at its default, as the browser mock loads it (`ui/editor/mock-params.js`).
 #[cfg(test)]
 fn mock_params_js() -> String {
@@ -162,6 +182,26 @@ mod tests {
         assert!((bell["values"]["osc2_on"].as_f64().unwrap() - 1.0).abs() < 1e-6);
         assert_eq!(preset_msg("FM Glass Bell", None).unwrap()["key"], "factory/02_fm_glass_bell.schachtel");
         assert!(preset_msg("nope", None).is_none());
+    }
+
+    #[test]
+    fn grains_message_formats_slots_and_points() {
+        let tap = crate::viz::VizTap::default();
+        tap.open();
+        let p = schachtel_core::pack_grain_point(0.5, -0.25, 0.75);
+        tap.write_grains(0, 7, 96, &[p]);
+        let m = grains_msg(&tap);
+        assert_eq!(m["t"], "grains");
+        let slots = m["slots"].as_array().unwrap();
+        assert_eq!(slots.len(), 3);
+        assert_eq!(slots[0]["active"], 7);
+        assert_eq!(slots[0]["cap"], 96);
+        let pt = slots[0]["pts"][0].as_array().unwrap();
+        assert!((pt[0].as_f64().unwrap() - 0.5).abs() < 0.01);
+        assert!((pt[1].as_f64().unwrap() - (-0.25)).abs() < 0.01);
+        assert!((pt[2].as_f64().unwrap() - 0.75).abs() < 0.01);
+        assert_eq!(slots[1]["active"], 0);
+        assert_eq!(slots[1]["pts"].as_array().unwrap().len(), 0);
     }
 
     /// The browser mock's parameter list is generated from the registry; a stale copy fails here.

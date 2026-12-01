@@ -133,7 +133,7 @@
       }
     },
   };
-  // Fake output and meters so the header moves.
+  // Fake output, meters and grain clouds so the editor moves in dev.html.
   var ph = 0;
   setInterval(function () {
     if (!window.schachtel) return;
@@ -142,5 +142,25 @@
     ph += 0.3;
     window.schachtel.receive({ t: 'viz', pts: pts });
     window.schachtel.receive({ t: 'meters', voices: 3, cpu: 4.2 });
+    var q = byId.quality ? Math.round(byId.quality.v * byId.quality.steps) : 1;
+    var cap = q === 0 ? 32 : q === 2 ? 128 : 96;
+    var gslots = [1, 2, 3].map(function (n) {
+      var ty = byId['osc' + n + '_type'];
+      if (!ty || Math.round(ty.v * ty.steps) !== 2) return { active: 0, cap: cap, pts: [] };
+      var pos = byId['osc' + n + '_gr_pos'] ? byId['osc' + n + '_gr_pos'].v : 0.25;
+      var spray = byId['osc' + n + '_gr_spray'] ? byId['osc' + n + '_gr_spray'].v : 0.1;
+      var panS = byId['osc' + n + '_gr_pan_spread'] ? byId['osc' + n + '_gr_pan_spread'].v : 0.3;
+      var count = 12;
+      var gpts = [];
+      for (var k = 0; k < count; k++) {
+        var t = (ph * 0.4 + k * 0.73 + n) % 1;
+        var gp = Math.max(0, Math.min(1, pos + Math.sin(ph * 0.7 + k * 2.1) * Math.max(0.03, spray * 0.5)));
+        var gpan = Math.cos(ph * 0.5 + k * 1.7) * panS;
+        var gamp = Math.sin(t * Math.PI);
+        gpts.push([gp, gpan, gamp]);
+      }
+      return { active: count, cap: cap, pts: gpts };
+    });
+    window.schachtel.receive({ t: 'grains', slots: gslots });
   }, 100);
 })();

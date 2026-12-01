@@ -24,6 +24,10 @@ pub enum Unit {
     Pan,
     /// -1..1 displayed with a sign.
     Bipolar,
+    /// Rate in events per second (e.g. grains/s).
+    Hz,
+    /// Continuous semitones (0.01 st precision, e.g. granular pitch spread).
+    FloatSemitones,
 }
 
 /// Value type and range.
@@ -181,6 +185,8 @@ impl ParamSpec {
                     s
                 }
             }
+            Unit::Hz => format!("{v:.1} /s"),
+            Unit::FloatSemitones => format!("{v:.2} st"),
             Unit::None => match self.kind {
                 ParamKind::Int { .. } => format!("{}", v.round() as i32),
                 _ => format!("{v:.2}"),
@@ -239,6 +245,7 @@ impl ParamSpec {
                     num(&lower)?
                 }
             }
+            Unit::Hz => num(&lower.replace("/s", "").replace("hz", ""))?,
             _ => num(&lower.replace("ct", "").replace("st", "").replace("oct", ""))?,
         };
         Some(self.sanitize(v))
@@ -348,9 +355,13 @@ pub const CURVE_OPTIONS: &[&str] = &["Linear", "Exp", "S-Curve"];
 /// Options of `osc*_fm_mode`.
 pub const FM_MODE_OPTIONS: &[&str] = &["PM", "FM", "AM"];
 /// Options of `osc*_type` (append only: the index is stored in presets and automation).
-pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler"];
+pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler", "Granular"];
 /// Options of `osc*_loop`.
 pub const LOOP_OPTIONS: &[&str] = &["Off", "Forward", "Ping-Pong"];
+/// Options of `osc*_gr_src`.
+pub const GR_SOURCE_OPTIONS: &[&str] = &["Sample", "Wavetable"];
+/// Options of `osc*_gr_win`.
+pub const GR_WINDOW_OPTIONS: &[&str] = &["Hann", "Tukey", "Gauss"];
 /// Options of `noise_color`.
 pub const NOISE_COLOR_OPTIONS: &[&str] = &["White", "Pink", "Brown"];
 
@@ -547,6 +558,72 @@ registry! {
         "Sampler: Osc 3 loop end."),
     Osc3Xfade => float("osc3_xfade", "Osc 3 Loop Fade", "O3 XF", Unit::Percent, (0.0, 0.5, 0.0, 1.0), 0.0,
         "Sampler: equal-power crossfade at Osc 3's forward-loop seam, as a share of the loop."),
+
+    // Osc 1 granular settings (applied at control rate; grain parameters latch at grain spawn).
+    Osc1GrSrc => choice("osc1_gr_src", "Osc 1 Grain Source", "O1 GSrc", GR_SOURCE_OPTIONS, 1,
+        "Granular: audio source for Osc 1 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc1GrWin => choice("osc1_gr_win", "Osc 1 Grain Window", "O1 GWin", GR_WINDOW_OPTIONS, 0,
+        "Granular: grain envelope shape (Hann, Tukey, or Gauss)."),
+    Osc1GrPos => float("osc1_gr_pos", "Osc 1 Grain Pos", "O1 GPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Granular: read position in Osc 1's sample or wavetable."),
+    Osc1GrSpray => float("osc1_gr_spray", "Osc 1 Grain Spray", "O1 GSpr", Unit::Percent, (0.0, 1.0, 0.15, 1.0), 0.0,
+        "Granular: random position spread and organic trigger timing jitter (0 % = periodic)."),
+    Osc1GrSize => float("osc1_gr_size", "Osc 1 Grain Size", "O1 GSiz", Unit::Seconds, (0.005, 0.5, 0.08, 0.4), 0.0,
+        "Granular: grain duration (5–500 ms)."),
+    Osc1GrDensity => float("osc1_gr_density", "Osc 1 Grain Density", "O1 GDen", Unit::Hz, (0.0, 200.0, 20.0, 0.5), 0.0,
+        "Granular: grains triggered per second (0 = silence)."),
+    Osc1GrScan => float("osc1_gr_scan", "Osc 1 Grain Scan", "O1 GScn", Unit::Percent, (-2.0, 2.0, 0.0, 1.0), 0.0,
+        "Granular: automatic position scan speed (0 % = freeze, 100 % = original speed)."),
+    Osc1GrPitchSpread => float("osc1_gr_pitch_spread", "Osc 1 Pitch Spread", "O1 GPit", Unit::FloatSemitones, (0.0, 12.0, 0.15, 0.4), 0.0,
+        "Granular: bipolar random pitch offset per grain (0–12 semitones)."),
+    Osc1GrPanSpread => float("osc1_gr_pan_spread", "Osc 1 Pan Spread", "O1 GPan", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Granular: random stereo pan spread per grain."),
+    Osc1GrReverse => float("osc1_gr_reverse", "Osc 1 Grain Reverse", "O1 GRev", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Granular: probability of playing grains backwards (0–100 %)."),
+
+    // Osc 2 granular settings.
+    Osc2GrSrc => choice("osc2_gr_src", "Osc 2 Grain Source", "O2 GSrc", GR_SOURCE_OPTIONS, 1,
+        "Granular: audio source for Osc 2 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc2GrWin => choice("osc2_gr_win", "Osc 2 Grain Window", "O2 GWin", GR_WINDOW_OPTIONS, 0,
+        "Granular: grain envelope shape (Hann, Tukey, or Gauss)."),
+    Osc2GrPos => float("osc2_gr_pos", "Osc 2 Grain Pos", "O2 GPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Granular: read position in Osc 2's sample or wavetable."),
+    Osc2GrSpray => float("osc2_gr_spray", "Osc 2 Grain Spray", "O2 GSpr", Unit::Percent, (0.0, 1.0, 0.15, 1.0), 0.0,
+        "Granular: random position spread and organic trigger timing jitter (0 % = periodic)."),
+    Osc2GrSize => float("osc2_gr_size", "Osc 2 Grain Size", "O2 GSiz", Unit::Seconds, (0.005, 0.5, 0.08, 0.4), 0.0,
+        "Granular: grain duration (5–500 ms)."),
+    Osc2GrDensity => float("osc2_gr_density", "Osc 2 Grain Density", "O2 GDen", Unit::Hz, (0.0, 200.0, 20.0, 0.5), 0.0,
+        "Granular: grains triggered per second (0 = silence)."),
+    Osc2GrScan => float("osc2_gr_scan", "Osc 2 Grain Scan", "O2 GScn", Unit::Percent, (-2.0, 2.0, 0.0, 1.0), 0.0,
+        "Granular: automatic position scan speed (0 % = freeze, 100 % = original speed)."),
+    Osc2GrPitchSpread => float("osc2_gr_pitch_spread", "Osc 2 Pitch Spread", "O2 GPit", Unit::FloatSemitones, (0.0, 12.0, 0.15, 0.4), 0.0,
+        "Granular: bipolar random pitch offset per grain (0–12 semitones)."),
+    Osc2GrPanSpread => float("osc2_gr_pan_spread", "Osc 2 Pan Spread", "O2 GPan", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Granular: random stereo pan spread per grain."),
+    Osc2GrReverse => float("osc2_gr_reverse", "Osc 2 Grain Reverse", "O2 GRev", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Granular: probability of playing grains backwards (0–100 %)."),
+
+    // Osc 3 granular settings.
+    Osc3GrSrc => choice("osc3_gr_src", "Osc 3 Grain Source", "O3 GSrc", GR_SOURCE_OPTIONS, 1,
+        "Granular: audio source for Osc 3 (loaded Sample / zones, or loaded Wavetable)."),
+    Osc3GrWin => choice("osc3_gr_win", "Osc 3 Grain Window", "O3 GWin", GR_WINDOW_OPTIONS, 0,
+        "Granular: grain envelope shape (Hann, Tukey, or Gauss)."),
+    Osc3GrPos => float("osc3_gr_pos", "Osc 3 Grain Pos", "O3 GPos", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
+        "Granular: read position in Osc 3's sample or wavetable."),
+    Osc3GrSpray => float("osc3_gr_spray", "Osc 3 Grain Spray", "O3 GSpr", Unit::Percent, (0.0, 1.0, 0.15, 1.0), 0.0,
+        "Granular: random position spread and organic trigger timing jitter (0 % = periodic)."),
+    Osc3GrSize => float("osc3_gr_size", "Osc 3 Grain Size", "O3 GSiz", Unit::Seconds, (0.005, 0.5, 0.08, 0.4), 0.0,
+        "Granular: grain duration (5–500 ms)."),
+    Osc3GrDensity => float("osc3_gr_density", "Osc 3 Grain Density", "O3 GDen", Unit::Hz, (0.0, 200.0, 20.0, 0.5), 0.0,
+        "Granular: grains triggered per second (0 = silence)."),
+    Osc3GrScan => float("osc3_gr_scan", "Osc 3 Grain Scan", "O3 GScn", Unit::Percent, (-2.0, 2.0, 0.0, 1.0), 0.0,
+        "Granular: automatic position scan speed (0 % = freeze, 100 % = original speed)."),
+    Osc3GrPitchSpread => float("osc3_gr_pitch_spread", "Osc 3 Pitch Spread", "O3 GPit", Unit::FloatSemitones, (0.0, 12.0, 0.15, 0.4), 0.0,
+        "Granular: bipolar random pitch offset per grain (0–12 semitones)."),
+    Osc3GrPanSpread => float("osc3_gr_pan_spread", "Osc 3 Pan Spread", "O3 GPan", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Granular: random stereo pan spread per grain."),
+    Osc3GrReverse => float("osc3_gr_reverse", "Osc 3 Grain Reverse", "O3 GRev", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Granular: probability of playing grains backwards (0–100 %)."),
 }
 
 /// Modulator index of an FM route: osc 1–3 = 0..3, then the sub osc and noise.
@@ -619,6 +696,16 @@ pub struct OscPids {
     pub loop_start: Pid,
     pub loop_end: Pid,
     pub xfade: Pid,
+    pub gr_src: Pid,
+    pub gr_win: Pid,
+    pub gr_pos: Pid,
+    pub gr_spray: Pid,
+    pub gr_size: Pid,
+    pub gr_density: Pid,
+    pub gr_scan: Pid,
+    pub gr_pitch_spread: Pid,
+    pub gr_pan_spread: Pid,
+    pub gr_reverse: Pid,
 }
 
 /// Parameter IDs per osc slot.
@@ -641,6 +728,16 @@ pub const OSC_PIDS: [OscPids; 3] = [
         loop_start: Pid::Osc1LoopStart,
         loop_end: Pid::Osc1LoopEnd,
         xfade: Pid::Osc1Xfade,
+        gr_src: Pid::Osc1GrSrc,
+        gr_win: Pid::Osc1GrWin,
+        gr_pos: Pid::Osc1GrPos,
+        gr_spray: Pid::Osc1GrSpray,
+        gr_size: Pid::Osc1GrSize,
+        gr_density: Pid::Osc1GrDensity,
+        gr_scan: Pid::Osc1GrScan,
+        gr_pitch_spread: Pid::Osc1GrPitchSpread,
+        gr_pan_spread: Pid::Osc1GrPanSpread,
+        gr_reverse: Pid::Osc1GrReverse,
     },
     OscPids {
         on: Pid::Osc2On,
@@ -660,6 +757,16 @@ pub const OSC_PIDS: [OscPids; 3] = [
         loop_start: Pid::Osc2LoopStart,
         loop_end: Pid::Osc2LoopEnd,
         xfade: Pid::Osc2Xfade,
+        gr_src: Pid::Osc2GrSrc,
+        gr_win: Pid::Osc2GrWin,
+        gr_pos: Pid::Osc2GrPos,
+        gr_spray: Pid::Osc2GrSpray,
+        gr_size: Pid::Osc2GrSize,
+        gr_density: Pid::Osc2GrDensity,
+        gr_scan: Pid::Osc2GrScan,
+        gr_pitch_spread: Pid::Osc2GrPitchSpread,
+        gr_pan_spread: Pid::Osc2GrPanSpread,
+        gr_reverse: Pid::Osc2GrReverse,
     },
     OscPids {
         on: Pid::Osc3On,
@@ -679,6 +786,16 @@ pub const OSC_PIDS: [OscPids; 3] = [
         loop_start: Pid::Osc3LoopStart,
         loop_end: Pid::Osc3LoopEnd,
         xfade: Pid::Osc3Xfade,
+        gr_src: Pid::Osc3GrSrc,
+        gr_win: Pid::Osc3GrWin,
+        gr_pos: Pid::Osc3GrPos,
+        gr_spray: Pid::Osc3GrSpray,
+        gr_size: Pid::Osc3GrSize,
+        gr_density: Pid::Osc3GrDensity,
+        gr_scan: Pid::Osc3GrScan,
+        gr_pitch_spread: Pid::Osc3GrPitchSpread,
+        gr_pan_spread: Pid::Osc3GrPanSpread,
+        gr_reverse: Pid::Osc3GrReverse,
     },
 ];
 

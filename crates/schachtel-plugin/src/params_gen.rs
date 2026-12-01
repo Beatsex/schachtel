@@ -310,6 +310,96 @@ pub struct SchachtelParams {
     /// Sampler: equal-power crossfade at Osc 3's forward-loop seam, as a share of the loop.
     #[id = "osc3_xfade"]
     pub osc3_xfade: FloatParam,
+    /// Granular: audio source for Osc 1 (loaded Sample / zones, or loaded Wavetable).
+    #[id = "osc1_gr_src"]
+    pub osc1_gr_src: IntParam,
+    /// Granular: grain envelope shape (Hann, Tukey, or Gauss).
+    #[id = "osc1_gr_win"]
+    pub osc1_gr_win: IntParam,
+    /// Granular: read position in Osc 1's sample or wavetable.
+    #[id = "osc1_gr_pos"]
+    pub osc1_gr_pos: FloatParam,
+    /// Granular: random position spread and organic trigger timing jitter (0 % = periodic).
+    #[id = "osc1_gr_spray"]
+    pub osc1_gr_spray: FloatParam,
+    /// Granular: grain duration (5–500 ms).
+    #[id = "osc1_gr_size"]
+    pub osc1_gr_size: FloatParam,
+    /// Granular: grains triggered per second (0 = silence).
+    #[id = "osc1_gr_density"]
+    pub osc1_gr_density: FloatParam,
+    /// Granular: automatic position scan speed (0 % = freeze, 100 % = original speed).
+    #[id = "osc1_gr_scan"]
+    pub osc1_gr_scan: FloatParam,
+    /// Granular: bipolar random pitch offset per grain (0–12 semitones).
+    #[id = "osc1_gr_pitch_spread"]
+    pub osc1_gr_pitch_spread: FloatParam,
+    /// Granular: random stereo pan spread per grain.
+    #[id = "osc1_gr_pan_spread"]
+    pub osc1_gr_pan_spread: FloatParam,
+    /// Granular: probability of playing grains backwards (0–100 %).
+    #[id = "osc1_gr_reverse"]
+    pub osc1_gr_reverse: FloatParam,
+    /// Granular: audio source for Osc 2 (loaded Sample / zones, or loaded Wavetable).
+    #[id = "osc2_gr_src"]
+    pub osc2_gr_src: IntParam,
+    /// Granular: grain envelope shape (Hann, Tukey, or Gauss).
+    #[id = "osc2_gr_win"]
+    pub osc2_gr_win: IntParam,
+    /// Granular: read position in Osc 2's sample or wavetable.
+    #[id = "osc2_gr_pos"]
+    pub osc2_gr_pos: FloatParam,
+    /// Granular: random position spread and organic trigger timing jitter (0 % = periodic).
+    #[id = "osc2_gr_spray"]
+    pub osc2_gr_spray: FloatParam,
+    /// Granular: grain duration (5–500 ms).
+    #[id = "osc2_gr_size"]
+    pub osc2_gr_size: FloatParam,
+    /// Granular: grains triggered per second (0 = silence).
+    #[id = "osc2_gr_density"]
+    pub osc2_gr_density: FloatParam,
+    /// Granular: automatic position scan speed (0 % = freeze, 100 % = original speed).
+    #[id = "osc2_gr_scan"]
+    pub osc2_gr_scan: FloatParam,
+    /// Granular: bipolar random pitch offset per grain (0–12 semitones).
+    #[id = "osc2_gr_pitch_spread"]
+    pub osc2_gr_pitch_spread: FloatParam,
+    /// Granular: random stereo pan spread per grain.
+    #[id = "osc2_gr_pan_spread"]
+    pub osc2_gr_pan_spread: FloatParam,
+    /// Granular: probability of playing grains backwards (0–100 %).
+    #[id = "osc2_gr_reverse"]
+    pub osc2_gr_reverse: FloatParam,
+    /// Granular: audio source for Osc 3 (loaded Sample / zones, or loaded Wavetable).
+    #[id = "osc3_gr_src"]
+    pub osc3_gr_src: IntParam,
+    /// Granular: grain envelope shape (Hann, Tukey, or Gauss).
+    #[id = "osc3_gr_win"]
+    pub osc3_gr_win: IntParam,
+    /// Granular: read position in Osc 3's sample or wavetable.
+    #[id = "osc3_gr_pos"]
+    pub osc3_gr_pos: FloatParam,
+    /// Granular: random position spread and organic trigger timing jitter (0 % = periodic).
+    #[id = "osc3_gr_spray"]
+    pub osc3_gr_spray: FloatParam,
+    /// Granular: grain duration (5–500 ms).
+    #[id = "osc3_gr_size"]
+    pub osc3_gr_size: FloatParam,
+    /// Granular: grains triggered per second (0 = silence).
+    #[id = "osc3_gr_density"]
+    pub osc3_gr_density: FloatParam,
+    /// Granular: automatic position scan speed (0 % = freeze, 100 % = original speed).
+    #[id = "osc3_gr_scan"]
+    pub osc3_gr_scan: FloatParam,
+    /// Granular: bipolar random pitch offset per grain (0–12 semitones).
+    #[id = "osc3_gr_pitch_spread"]
+    pub osc3_gr_pitch_spread: FloatParam,
+    /// Granular: random stereo pan spread per grain.
+    #[id = "osc3_gr_pan_spread"]
+    pub osc3_gr_pan_spread: FloatParam,
+    /// Granular: probability of playing grains backwards (0–100 %).
+    #[id = "osc3_gr_reverse"]
+    pub osc3_gr_reverse: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -527,7 +617,7 @@ impl Default for SchachtelParams {
             osc3_fm_mode: IntParam::new("Osc 3 FM Mode", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(75))
                 .with_string_to_value(s2v_int(75)),
-            osc1_type: IntParam::new("Osc 1 Type", 0, IntRange::Linear { min: 0, max: 1 })
+            osc1_type: IntParam::new("Osc 1 Type", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(76))
                 .with_string_to_value(s2v_int(76)),
             osc1_root: IntParam::new("Osc 1 Root", 60, IntRange::Linear { min: 0, max: 127 })
@@ -548,7 +638,7 @@ impl Default for SchachtelParams {
             osc1_xfade: FloatParam::new("Osc 1 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
                 .with_value_to_string(v2s(82))
                 .with_string_to_value(s2v(82)),
-            osc2_type: IntParam::new("Osc 2 Type", 0, IntRange::Linear { min: 0, max: 1 })
+            osc2_type: IntParam::new("Osc 2 Type", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(83))
                 .with_string_to_value(s2v_int(83)),
             osc2_root: IntParam::new("Osc 2 Root", 60, IntRange::Linear { min: 0, max: 127 })
@@ -569,7 +659,7 @@ impl Default for SchachtelParams {
             osc2_xfade: FloatParam::new("Osc 2 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
                 .with_value_to_string(v2s(89))
                 .with_string_to_value(s2v(89)),
-            osc3_type: IntParam::new("Osc 3 Type", 0, IntRange::Linear { min: 0, max: 1 })
+            osc3_type: IntParam::new("Osc 3 Type", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(90))
                 .with_string_to_value(s2v_int(90)),
             osc3_root: IntParam::new("Osc 3 Root", 60, IntRange::Linear { min: 0, max: 127 })
@@ -590,6 +680,96 @@ impl Default for SchachtelParams {
             osc3_xfade: FloatParam::new("Osc 3 Loop Fade", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.5_f32 })
                 .with_value_to_string(v2s(96))
                 .with_string_to_value(s2v(96)),
+            osc1_gr_src: IntParam::new("Osc 1 Grain Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(97))
+                .with_string_to_value(s2v_int(97)),
+            osc1_gr_win: IntParam::new("Osc 1 Grain Window", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(98))
+                .with_string_to_value(s2v_int(98)),
+            osc1_gr_pos: FloatParam::new("Osc 1 Grain Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(99))
+                .with_string_to_value(s2v(99)),
+            osc1_gr_spray: FloatParam::new("Osc 1 Grain Spray", 0.15_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(100))
+                .with_string_to_value(s2v(100)),
+            osc1_gr_size: FloatParam::new("Osc 1 Grain Size", 0.08_f32, FloatRange::Skewed { min: 0.005_f32, max: 0.5_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(101))
+                .with_string_to_value(s2v(101)),
+            osc1_gr_density: FloatParam::new("Osc 1 Grain Density", 20.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 200.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(102))
+                .with_string_to_value(s2v(102)),
+            osc1_gr_scan: FloatParam::new("Osc 1 Grain Scan", 0.0_f32, FloatRange::Linear { min: -2.0_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(103))
+                .with_string_to_value(s2v(103)),
+            osc1_gr_pitch_spread: FloatParam::new("Osc 1 Pitch Spread", 0.15_f32, FloatRange::Skewed { min: 0.0_f32, max: 12.0_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(104))
+                .with_string_to_value(s2v(104)),
+            osc1_gr_pan_spread: FloatParam::new("Osc 1 Pan Spread", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(105))
+                .with_string_to_value(s2v(105)),
+            osc1_gr_reverse: FloatParam::new("Osc 1 Grain Reverse", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(106))
+                .with_string_to_value(s2v(106)),
+            osc2_gr_src: IntParam::new("Osc 2 Grain Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(107))
+                .with_string_to_value(s2v_int(107)),
+            osc2_gr_win: IntParam::new("Osc 2 Grain Window", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(108))
+                .with_string_to_value(s2v_int(108)),
+            osc2_gr_pos: FloatParam::new("Osc 2 Grain Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(109))
+                .with_string_to_value(s2v(109)),
+            osc2_gr_spray: FloatParam::new("Osc 2 Grain Spray", 0.15_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(110))
+                .with_string_to_value(s2v(110)),
+            osc2_gr_size: FloatParam::new("Osc 2 Grain Size", 0.08_f32, FloatRange::Skewed { min: 0.005_f32, max: 0.5_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(111))
+                .with_string_to_value(s2v(111)),
+            osc2_gr_density: FloatParam::new("Osc 2 Grain Density", 20.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 200.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(112))
+                .with_string_to_value(s2v(112)),
+            osc2_gr_scan: FloatParam::new("Osc 2 Grain Scan", 0.0_f32, FloatRange::Linear { min: -2.0_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(113))
+                .with_string_to_value(s2v(113)),
+            osc2_gr_pitch_spread: FloatParam::new("Osc 2 Pitch Spread", 0.15_f32, FloatRange::Skewed { min: 0.0_f32, max: 12.0_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(114))
+                .with_string_to_value(s2v(114)),
+            osc2_gr_pan_spread: FloatParam::new("Osc 2 Pan Spread", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(115))
+                .with_string_to_value(s2v(115)),
+            osc2_gr_reverse: FloatParam::new("Osc 2 Grain Reverse", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(116))
+                .with_string_to_value(s2v(116)),
+            osc3_gr_src: IntParam::new("Osc 3 Grain Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(117))
+                .with_string_to_value(s2v_int(117)),
+            osc3_gr_win: IntParam::new("Osc 3 Grain Window", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(118))
+                .with_string_to_value(s2v_int(118)),
+            osc3_gr_pos: FloatParam::new("Osc 3 Grain Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(119))
+                .with_string_to_value(s2v(119)),
+            osc3_gr_spray: FloatParam::new("Osc 3 Grain Spray", 0.15_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(120))
+                .with_string_to_value(s2v(120)),
+            osc3_gr_size: FloatParam::new("Osc 3 Grain Size", 0.08_f32, FloatRange::Skewed { min: 0.005_f32, max: 0.5_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(121))
+                .with_string_to_value(s2v(121)),
+            osc3_gr_density: FloatParam::new("Osc 3 Grain Density", 20.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 200.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(122))
+                .with_string_to_value(s2v(122)),
+            osc3_gr_scan: FloatParam::new("Osc 3 Grain Scan", 0.0_f32, FloatRange::Linear { min: -2.0_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(123))
+                .with_string_to_value(s2v(123)),
+            osc3_gr_pitch_spread: FloatParam::new("Osc 3 Pitch Spread", 0.15_f32, FloatRange::Skewed { min: 0.0_f32, max: 12.0_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(124))
+                .with_string_to_value(s2v(124)),
+            osc3_gr_pan_spread: FloatParam::new("Osc 3 Pan Spread", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(125))
+                .with_string_to_value(s2v(125)),
+            osc3_gr_reverse: FloatParam::new("Osc 3 Grain Reverse", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(126))
+                .with_string_to_value(s2v(126)),
         }
     }
 }
@@ -694,5 +874,35 @@ impl SchachtelParams {
         out[94] = self.osc3_loop_start.value();
         out[95] = self.osc3_loop_end.value();
         out[96] = self.osc3_xfade.value();
+        out[97] = self.osc1_gr_src.value() as f32;
+        out[98] = self.osc1_gr_win.value() as f32;
+        out[99] = self.osc1_gr_pos.value();
+        out[100] = self.osc1_gr_spray.value();
+        out[101] = self.osc1_gr_size.value();
+        out[102] = self.osc1_gr_density.value();
+        out[103] = self.osc1_gr_scan.value();
+        out[104] = self.osc1_gr_pitch_spread.value();
+        out[105] = self.osc1_gr_pan_spread.value();
+        out[106] = self.osc1_gr_reverse.value();
+        out[107] = self.osc2_gr_src.value() as f32;
+        out[108] = self.osc2_gr_win.value() as f32;
+        out[109] = self.osc2_gr_pos.value();
+        out[110] = self.osc2_gr_spray.value();
+        out[111] = self.osc2_gr_size.value();
+        out[112] = self.osc2_gr_density.value();
+        out[113] = self.osc2_gr_scan.value();
+        out[114] = self.osc2_gr_pitch_spread.value();
+        out[115] = self.osc2_gr_pan_spread.value();
+        out[116] = self.osc2_gr_reverse.value();
+        out[117] = self.osc3_gr_src.value() as f32;
+        out[118] = self.osc3_gr_win.value() as f32;
+        out[119] = self.osc3_gr_pos.value();
+        out[120] = self.osc3_gr_spray.value();
+        out[121] = self.osc3_gr_size.value();
+        out[122] = self.osc3_gr_density.value();
+        out[123] = self.osc3_gr_scan.value();
+        out[124] = self.osc3_gr_pitch_spread.value();
+        out[125] = self.osc3_gr_pan_spread.value();
+        out[126] = self.osc3_gr_reverse.value();
     }
 }

@@ -50,19 +50,35 @@ fn process_path_does_not_allocate() {
         tune: -10.0,
         gain_db: -1.5,
     };
-    let z1 = schachtel_core::ZoneSpec { path, root: 60, keys: [56, 127], vels: [0, 127], tune: 10.0, gain_db: 0.0 };
+    let z1 = schachtel_core::ZoneSpec {
+        path: path.clone(),
+        root: 60,
+        keys: [56, 127],
+        vels: [0, 127],
+        tune: 10.0,
+        gain_db: 0.0,
+    };
     s.table_loader().load_sample_blocking(1, Some(schachtel_core::SampleSource::Zones(vec![z0, z1]))).unwrap();
     s.set_param(Pid::Osc2Type, 1.0);
     s.set_param(Pid::Osc2Loop, 2.0);
     s.set_param(Pid::Fm2To1, 0.3);
+    // Osc 3 as Granular (also receives a sample map so Source=Sample & Wavetable both run).
+    s.table_loader().load_sample_blocking(2, Some(path.into())).unwrap();
+    s.set_param(Pid::Osc3Type, 2.0);
+    s.set_param(Pid::Osc3GrDensity, 120.0);
+    s.set_param(Pid::Osc3GrSize, 0.18);
+    s.set_param(Pid::Osc3GrScan, 0.5);
+    s.set_param(Pid::Osc3GrReverse, 0.4);
+    s.set_param(Pid::Osc3GrPanSpread, 0.8);
 
     let mut l = vec![0.0f32; 256];
     let mut r = vec![0.0f32; 256];
+    let mut cloud = [0u32; 32];
     let mut peak = 0.0f32;
     assert_no_alloc(|| {
         for block in 0..400u32 {
             if block % 10 == 0 {
-                // 20 notes over time → stealing.
+                // 20 notes over time → stealing + grain pool exhaustion.
                 let note = 30 + (block / 10) as u8 % 40;
                 s.queue_midi(block % 200, [0x90, note, 100]);
             }
@@ -83,10 +99,13 @@ fn process_path_does_not_allocate() {
             s.set_param(Pid::Osc1Pos, (block as f32 * 0.01).fract());
             s.set_param(Pid::Quality, (block / 50 % 3) as f32);
             s.set_param(Pid::Osc2LoopStart, (block as f32 * 0.003).fract() * 0.5);
+            s.set_param(Pid::Osc3GrPos, (block as f32 * 0.007).fract());
             if block % 40 == 0 {
-                s.set_param(Pid::Osc3Type, (block / 40 % 2) as f32);
+                s.set_param(Pid::Osc3GrSrc, (block / 40 % 2) as f32);
+                s.set_param(Pid::Osc3GrWin, (block / 40 % 3) as f32);
             }
             s.process(&mut l, &mut r);
+            let _ = s.granular_cloud(2, &mut cloud);
             peak = peak.max(l.iter().fold(0.0, |m, v| m.max(v.abs())));
         }
     });

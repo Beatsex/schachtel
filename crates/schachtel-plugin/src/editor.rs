@@ -199,7 +199,7 @@ impl WindowHandler for Handler {
                 self.send(&self.param_msg(i));
             }
         }
-        // Output scope at ≤ 30 Hz (baseview frames at ~60 Hz), only when the audio thread wrote.
+        // Output scope + grain clouds at ≤ 30 Hz (baseview frames at ~60 Hz), only when audio wrote.
         self.frame = self.frame.wrapping_add(1);
         let seq = self.viz.seq.load(Ordering::Acquire);
         if self.frame.is_multiple_of(2) && seq != self.viz_seq {
@@ -208,6 +208,7 @@ impl WindowHandler for Handler {
             self.viz.read(&mut pts);
             let pts: Vec<f32> = pts.iter().map(|x| (x * 1000.0).round() / 1000.0).collect();
             self.send(&json!({"t": "viz", "pts": pts}));
+            self.send(&page::grains_msg(&self.viz));
         }
         // Voice and CPU readouts at ~10 Hz.
         if self.frame.is_multiple_of(6) {

@@ -107,7 +107,7 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .modbar .mtabs button { text-align: left; min-width: 104px; height: 26px; padding: 0 var(--space-2); border: 0; border-radius: 8px; background: transparent; color: var(--ink-3); font: 600 11px/26px var(--font-sans); letter-spacing: .1em; text-transform: uppercase; }
 .modbar .mtabs button[aria-pressed="true"] { background: var(--ground-200); color: var(--ink); }
 .modbar .mbody { display: grid; grid-template-columns: minmax(160px, 320px) 1fr; gap: var(--space-3); align-items: center; }
-.curve { display: block; width: 100%; height: 72px; border-radius: 8px; background: var(--ground-000); margin: 0; }
+.curve { display: block; width: 100%; height: 60px; border-radius: 8px; background: var(--ground-000); margin: 0; }
 .curve path { fill: none; stroke: var(--osc-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
 
 /* Vellum: structure is drawn with 1.5px ink rules, pressed states invert to an ink block. */
@@ -119,7 +119,7 @@ main { flex: 1; min-height: 0; overflow: auto; }
 @media (prefers-reduced-motion: reduce) { .ib { transition: none; } }
 
 /* Engine selector and sampler block */
-.engine-row { margin: var(--space-2) 0; }
+.engine-row { margin: 5px 0 6px; }
 .sample { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; margin: 0 0 var(--space-2); padding: 0 var(--space-2);
   border: 1px dashed var(--ink-3); border-radius: var(--radius-sm); color: var(--ink-3); font: 12px/16px var(--font-sans); }
 .sample.has { border-style: solid; color: var(--ink); }
@@ -130,7 +130,25 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .sample-zones:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .sample-clear { border: 0; background: none; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; }
 .sample-clear:hover { color: var(--ink); }
-.panel.off .sample, .panel.off .engine-row { opacity: .45; }
+.panel.off .sample, .panel.off .engine-row, .panel.off .gr-bar, .panel.off .gr-cloud-wrap { opacity: .45; }
+
+/* Granular block: Source + Window row, compact live Grain Cloud, 2×4 knobs */
+.gr-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 4px; }
+.gr-bar .sg-seg button { min-width: 0; height: 22px; padding: 0 6px; font-size: 10px; line-height: 22px; }
+[data-when="2"] .sample { min-height: 22px; margin: 0 0 4px; font-size: 11px; }
+[data-when="2"] .sample-zones { line-height: 16px; }
+.gr-cloud-wrap { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; padding: 1px 6px 1px 2px; border-radius: var(--radius-sm); background: var(--ground-000); }
+.gr-cloud { flex: 1; min-width: 0; height: 22px; display: block; border-radius: calc(var(--radius-sm) - 2px); }
+.gr-cloud .gc-mid { stroke: var(--track); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gr-cloud .gc-spray { fill: var(--sg-accent, var(--osc-1)); fill-opacity: .14; }
+.gr-cloud .gc-pos { stroke: var(--sg-accent, var(--osc-1)); stroke-width: 1.25; stroke-opacity: .75; vector-effect: non-scaling-stroke; }
+.gr-cloud .gc-dot { fill: var(--sg-accent, var(--osc-1)); }
+.gr-count { flex: none; font: 600 10px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); min-width: 44px; text-align: right; }
+.gr-count.is-cap { color: var(--warn); }
+[data-theme="vellum"] .gr-cloud-wrap { background: var(--ground-200); box-shadow: inset 0 0 0 1.5px var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .gr-cloud-wrap { background: var(--ground-100); box-shadow: inset 0 0 0 1px var(--line); }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel.off .gr-bar,
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel.off .gr-cloud-wrap { opacity: .42; }
 
 /* Sampler zone list overlay */
 .app > .zones-box { position: absolute; left: 50%; top: 68px; transform: translateX(-50%); z-index: 6; width: min(820px, calc(100% - 32px)); max-height: calc(100% - 140px); padding: var(--space-3); border-radius: var(--radius-md); display: flex; flex-direction: column; gap: var(--space-2); }
@@ -279,3 +297,23 @@ main { flex: 1; min-height: 0; overflow: auto; }
 :is([data-theme="bone"], [data-theme="obsidian"]) main { background: transparent; }
 [data-theme="bone"] .panel:not([style*="--sg-accent"]) h3 .tog[aria-pressed="true"],
 [data-theme="obsidian"] .panel:not([style*="--sg-accent"]) h3 .tog[aria-pressed="true"] { color: var(--accent-ink); }
+
+/* Compact Granular 2×4 knobs (placed after Bone/Obsidian overrides so all 4 themes fit 1100×700). */
+:is([data-theme="dark"], [data-theme="vellum"]) .app { padding: 8px var(--space-4); gap: 8px; }
+:is([data-theme="dark"], [data-theme="vellum"]) .page { gap: 8px; }
+:is([data-theme="dark"], [data-theme="vellum"]) .panel { padding: 8px var(--space-3); }
+.row3 .panel { padding-bottom: 8px; }
+.row3 .sg-knob .dial,
+.row3 .sg-knob svg { width: 38px; height: 38px; }
+.panel .gr-knobs { margin-top: 2px; gap: 0; }
+.panel .gr-knobs .sg-knob { width: 76px; gap: 1px; }
+.panel .gr-knobs .sg-knob .dial,
+.panel .gr-knobs .sg-knob svg { width: 32px; height: 32px; }
+.panel .gr-knobs .sg-knob .lbl { margin-top: 1px; max-width: 74px; font-size: 9.5px; line-height: 11px; }
+.panel .gr-knobs .sg-knob .val { font-size: 10.5px; line-height: 13px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel .gr-bar .sg-seg button { height: 22px; padding: 0 6px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel h3 { margin-bottom: 8px; min-height: 36px; height: 36px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel .gr-knobs .sg-knob .dial,
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel .gr-knobs .sg-knob svg { width: 32px; height: 32px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel .gr-knobs .sg-knob .lbl { font-size: 10px; line-height: 12px; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .panel .gr-knobs .sg-knob .val { font-size: 11px; line-height: 13px; }

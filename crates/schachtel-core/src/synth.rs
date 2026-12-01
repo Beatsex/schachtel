@@ -17,11 +17,12 @@ use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::smooth::LinearSmoother;
 use schachtel_dsp::subosc::{SubOsc, SubShape};
 use schachtel_dsp::wavetable::{sine_table, Wavetable};
+use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    Engine, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleMap, SampleSettings, VoiceAllocator,
-    VoiceState, WavetableEngine,
+    Engine, GranularSettings, GranularSource, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleMap,
+    SampleSettings, VoiceAllocator, VoiceState, WavetableEngine,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
@@ -186,6 +187,7 @@ struct SlotBlock {
     level: [f32; 2],
     pan: f32,
     pos: [f32; 2],
+    gr_pos: [f32; 2],
     unison: u8,
     detune: f32,
     width: f32,
@@ -277,7 +279,7 @@ impl Synth {
         synth
     }
 
-    /// Push slot `i`'s engine type and sampler settings from the parameter values to the slot.
+    /// Push slot `i`'s engine type, sampler and granular settings from the parameter values.
     /// They apply from the next block (start point and engine type: from the next note-on).
     fn apply_slot_settings(&mut self, i: usize) {
         let ids = &OSC_PIDS[i];
@@ -294,10 +296,24 @@ impl Synth {
             loop_end: v(ids.loop_end),
             crossfade: v(ids.xfade),
         };
+        let gr_settings = GranularSettings {
+            source: GranularSource::from_index(v(ids.gr_src) as u32),
+            window: WindowShape::from_index(v(ids.gr_win) as u32),
+            spray: v(ids.gr_spray),
+            size_s: v(ids.gr_size),
+            density: v(ids.gr_density),
+            scan: v(ids.gr_scan),
+            pitch_spread: v(ids.gr_pitch_spread),
+            pan_spread: v(ids.gr_pan_spread),
+            reverse: v(ids.gr_reverse),
+            root: v(ids.root),
+            quality: v(Pid::Quality) as u32,
+        };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
         slot.set_kind(kind);
         slot.sampler_mut().set_settings(settings);
+        slot.granular_mut().set_settings(gr_settings);
     }
 
     /// Set sample rate / maximum block size. Resets all voices. Not real-time safe.
@@ -366,21 +382,38 @@ impl Synth {
         self.slots[slot.min(2)].sampler_ref().map()
     }
 
+    /// Snapshot of active grains for osc `slot` (0..3) into `out` (packed `(pos, pan, amp)`).
+    /// Returns `(active_grains, grain_cap, written_points)`. Call only when editor is open.
+    pub fn granular_cloud(&self, slot: usize, out: &mut [u32]) -> (usize, usize, usize) {
+        self.slots[slot.min(2)].granular_ref().cloud_snapshot(out)
+    }
+
     /// Install tables finished by the worker. Called at the start of every [`process`](Self::process);
     /// call it directly to apply loads before the first block.
     pub fn install_pending_tables(&mut self) {
-        // Only take a new table when the old one can be handed back for dropping off-thread.
-        while self.audio_side.garbage.slots() > 0 {
+        // Need room for 2 retired Arcs per message (wavetable/sampler + granular share each source).
+        while self.audio_side.garbage.slots() >= 2 {
             let Ok(msg) = self.audio_side.incoming.pop() else { break };
-            // Cannot fail: we checked for a free slot above and are the only producer.
-            let old = match (self.slots.get_mut(msg.slot), msg.data) {
-                (Some(e), Payload::Table(t)) => Some(Payload::Table(e.wavetable_mut().swap_table(t))),
-                // Sounding sampler notes fade out first; the old sample comes back later.
-                (Some(e), Payload::Sample(smp)) => e.sampler_mut().begin_swap(smp).map(Payload::Sample),
-                (None, data) => Some(data),
-            };
-            if let Some(old) = old {
-                let _ = self.audio_side.garbage.push(old);
+            // Cannot fail: we checked for ≥ 2 free slots above and are the only producer.
+            match (self.slots.get_mut(msg.slot), msg.data) {
+                (Some(e), Payload::Table(t)) => {
+                    let old_gr = e.granular_mut().swap_table(t.clone());
+                    let old_wt = e.wavetable_mut().swap_table(t);
+                    let _ = self.audio_side.garbage.push(Payload::Table(old_wt));
+                    let _ = self.audio_side.garbage.push(Payload::Table(old_gr));
+                }
+                // Sounding sampler/granular notes fade out first; old maps retire in advance_sample_swaps.
+                (Some(e), Payload::Sample(smp)) => {
+                    if let Some(old_gr) = e.granular_mut().begin_swap(smp.clone()) {
+                        let _ = self.audio_side.garbage.push(Payload::Sample(old_gr));
+                    }
+                    if let Some(old_smp) = e.sampler_mut().begin_swap(smp) {
+                        let _ = self.audio_side.garbage.push(Payload::Sample(old_smp));
+                    }
+                }
+                (None, data) => {
+                    let _ = self.audio_side.garbage.push(data);
+                }
             }
         }
     }
@@ -408,10 +441,32 @@ impl Synth {
             self.adsr_dirty = true;
         }
         let pid = Pid::ALL[index];
-        if let Some(i) = OSC_PIDS
-            .iter()
-            .position(|o| [o.kind, o.root, o.start, o.looping, o.loop_start, o.loop_end, o.xfade].contains(&pid))
-        {
+        if pid == Pid::Quality {
+            for i in 0..3 {
+                self.apply_slot_settings(i);
+            }
+        } else if let Some(i) = OSC_PIDS.iter().position(|o| {
+            [
+                o.kind,
+                o.root,
+                o.start,
+                o.looping,
+                o.loop_start,
+                o.loop_end,
+                o.xfade,
+                o.gr_src,
+                o.gr_win,
+                o.gr_pos,
+                o.gr_spray,
+                o.gr_size,
+                o.gr_density,
+                o.gr_scan,
+                o.gr_pitch_spread,
+                o.gr_pan_spread,
+                o.gr_reverse,
+            ]
+            .contains(&pid)
+        }) {
             self.apply_slot_settings(i);
         }
     }
@@ -517,11 +572,17 @@ impl Synth {
     /// Finish sample swaps whose fade-out is over (old samples go back to the worker).
     fn advance_sample_swaps(&mut self, n: usize) {
         for e in self.slots.iter_mut() {
-            let smp = e.sampler_mut();
+            let (_, smp, gr) = e.parts_mut();
             if smp.swapping() {
                 let room = self.audio_side.garbage.slots() > 0;
                 if let Some(old) = smp.advance_swap(n, room) {
                     // Cannot fail: room was checked and we are the only producer.
+                    let _ = self.audio_side.garbage.push(Payload::Sample(old));
+                }
+            }
+            if gr.swapping() {
+                let room = self.audio_side.garbage.slots() > 0;
+                if let Some(old) = gr.advance_swap(n, room) {
                     let _ = self.audio_side.garbage.push(Payload::Sample(old));
                 }
             }
@@ -732,6 +793,7 @@ impl Synth {
             sb.level = level;
             sb.pan = val(ids.pan);
             sb.pos = ramp(ids.pos);
+            sb.gr_pos = ramp(ids.gr_pos);
             sb.unison = (val(ids.unison) as u8).clamp(1, max_unison);
             sb.detune = val(ids.detune);
             sb.width = val(ids.width);
@@ -791,9 +853,9 @@ impl Synth {
                 continue;
             }
             let stealing = info.state == VoiceState::Stealing;
-            let sampler = [0, 1, 2].map(|s| self.slots[s].voice_kind(v) == OscKind::Sampler);
-            let fm = if fm.any && sampler.iter().any(|x| *x) {
-                fm.for_voice(sampler, [slot[0].on, slot[1].on, slot[2].on])
+            let no_phase = [0, 1, 2].map(|s| !self.slots[s].voice_kind(v).has_phase());
+            let fm = if fm.any && no_phase.iter().any(|x| *x) {
+                fm.for_voice(no_phase, [slot[0].on, slot[1].on, slot[2].on])
             } else {
                 fm
             };
@@ -878,13 +940,13 @@ impl Synth {
                 if os && !d.os && d.rendered {
                     // Entering 2× mid-note: render this block both ways from the same state and
                     // crossfade, so the decimator's delay doesn't click.
-                    let (saved, eng) = (*d, self.slots.each_ref().map(|e| e.voice_state(v)));
+                    let (saved, eng) = (*d, self.slots.each_mut().map(|e| e.save_voice_state(v)));
                     let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                     let mut m = mods;
                     render_oscs(&c, &mut self.slots, v, d, &mut m, len, &mut al[..len], &mut ar[..len]);
                     *d = saved;
                     for (e, st) in self.slots.iter_mut().zip(eng) {
-                        e.set_voice_state(v, st);
+                        e.restore_voice_state(v, st);
                     }
                     let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                     render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, &mut bl[..len], &mut br[..len], true);
@@ -947,7 +1009,7 @@ impl Synth {
                         None => {
                             self.voices.free(v);
                             for s in &mut self.slots {
-                                s.sampler_mut().stop_voice(v);
+                                s.stop_voice(v);
                             }
                         }
                     }
@@ -955,7 +1017,7 @@ impl Synth {
             } else if self.dsp[v].env.stage() == Stage::Idle {
                 self.voices.free(v);
                 for s in &mut self.slots {
-                    s.sampler_mut().stop_voice(v);
+                    s.stop_voice(v);
                 }
             }
         }
@@ -1133,7 +1195,7 @@ impl FmBlock {
 impl SlotBlock {
     /// Level and position ramps of the first (`h` = 0) or second half of the block.
     fn half(self, h: usize) -> Self {
-        Self { level: half(self.level, h), pos: half(self.pos, h), ..self }
+        Self { level: half(self.level, h), pos: half(self.pos, h), gr_pos: half(self.gr_pos, h), ..self }
     }
 }
 
@@ -1267,9 +1329,10 @@ fn render_oscs(
         ran[s] = true;
         let freq_hz =
             [note_to_hz(c.note + c.pitch[0] + sb.offset_semis), note_to_hz(c.note + c.pitch[1] + sb.offset_semis)];
-        // A sampler has no phase: as a carrier it only takes AM.
-        let smp = slots[s].voice_kind(v) == OscKind::Sampler;
-        let mode = fm.has_input(s).then_some(fm.mode[s]).filter(|m| !smp || *m == FmMode::Am);
+        // Non-phase engines (Sampler, Granular) only accept AM as carriers.
+        let kind = slots[s].voice_kind(v);
+        let no_phase = !kind.has_phase();
+        let mode = fm.has_input(s).then_some(fm.mode[s]).filter(|m| !no_phase || *m == FmMode::Am);
         // Per sample: phase offset in radians (PM, FM) or gain (AM).
         let mut buf = [0.0f32; CONTROL_BLOCK];
         let buf = &mut buf[..len];
@@ -1316,11 +1379,12 @@ fn render_oscs(
         d.last_off[s] = off(mode, buf.last().copied().unwrap_or(0.0));
         d.last_mode[s] = mode;
 
+        let base_pos = if kind == OscKind::Granular { sb.gr_pos } else { sb.pos };
         let mf = ModFrame {
             freq_hz,
             level: sb.level,
             pan: sb.pan,
-            position: [(sb.pos[0] + c.pos_off[0]).clamp(0.0, 1.0), (sb.pos[1] + c.pos_off[1]).clamp(0.0, 1.0)],
+            position: [(base_pos[0] + c.pos_off[0]).clamp(0.0, 1.0), (base_pos[1] + c.pos_off[1]).clamp(0.0, 1.0)],
             unison: sb.unison,
             detune_cents: sb.detune,
             width: sb.width,
@@ -1478,13 +1542,15 @@ fn render_interleaved(
     ran: &mut [bool; 3],
 ) {
     let fm = ctx.fm;
-    // Sampler voices have no phase to step: they render block-wise up front (output and
-    // mono signal); the loop below only applies AM to them and feeds them to their carriers.
-    let smp_voice = [0, 1, 2].map(|s| slots[s].voice_kind(v) == OscKind::Sampler);
+    // Non-phase voices (Sampler, Granular) have no phase to step: they render block-wise up front
+    // (output and mono signal); the loop below only applies AM to them and feeds them to carriers.
+    let kinds = [0, 1, 2].map(|s| slots[s].voice_kind(v));
+    let no_phase = kinds.map(|k| !k.has_phase());
     let [e0, e1, e2] = slots;
-    let ((w0, s0), (w1, s1), (w2, s2)) = (e0.parts_mut(), e1.parts_mut(), e2.parts_mut());
+    let ((w0, s0, g0), (w1, s1, g1), (w2, s2, g2)) = (e0.parts_mut(), e1.parts_mut(), e2.parts_mut());
     let eng: [&mut WavetableEngine; 3] = [w0, w1, w2];
     let smp = [s0, s1, s2];
+    let gr = [g0, g1, g2];
     let mut pre = [[0.0f32; CONTROL_BLOCK]; 3];
 
     // Block setup per osc: stepper, mode, routes (modulator, amount, change per sample, index),
@@ -1506,7 +1572,7 @@ fn render_interleaved(
             note_to_hz(ctx.note + ctx.pitch[0] + sb.offset_semis) * ctx.freq_scale,
             note_to_hz(ctx.note + ctx.pitch[1] + sb.offset_semis) * ctx.freq_scale,
         ];
-        mode[s] = fm.has_input(s).then_some(fm.mode[s]).filter(|m| !smp_voice[s] || *m == FmMode::Am);
+        mode[s] = fm.has_input(s).then_some(fm.mode[s]).filter(|m| !no_phase[s] || *m == FmMode::Am);
         let fm_hz = match mode[s] {
             Some(FmMode::Pm) => fm.deviation(s, |src| ctx.f_mod[src]),
             Some(FmMode::Fm) => fm.deviation(s, |_| freq_hz[0].max(freq_hz[1])),
@@ -1525,22 +1591,32 @@ fn render_interleaved(
         }
         x[s] = if d.last_mode[s] == Some(FmMode::Fm) && mode[s] == Some(FmMode::Fm) { d.last_off[s] } else { 0.0 };
         w[s] = ((TAU * freq_hz[0] / ctx.sr) as f64, (TAU * (freq_hz[1] - freq_hz[0]) / ctx.sr) as f64 / len as f64);
+        let base_pos = if kinds[s] == OscKind::Granular { sb.gr_pos } else { sb.pos };
         let mf = ModFrame {
             freq_hz,
             level: sb.level,
             pan: sb.pan,
-            position: [(sb.pos[0] + ctx.pos_off[0]).clamp(0.0, 1.0), (sb.pos[1] + ctx.pos_off[1]).clamp(0.0, 1.0)],
+            position: [(base_pos[0] + ctx.pos_off[0]).clamp(0.0, 1.0), (base_pos[1] + ctx.pos_off[1]).clamp(0.0, 1.0)],
             unison: sb.unison,
             detune_cents: sb.detune,
             width: sb.width,
             interp: ctx.interp,
             fm_hz,
         };
-        if smp_voice[s] {
-            let [ol, or] = &mut osc_out[s];
-            smp[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
-        } else {
-            steps[s] = Some(eng[s].begin_steps(v, &mf, len));
+        match kinds[s] {
+            OscKind::Sampler => {
+                let [ol, or] = &mut osc_out[s];
+                smp[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
+            }
+            OscKind::Granular => {
+                let [ol, or] = &mut osc_out[s];
+                gr[s].set_rate_scale(ctx.freq_scale);
+                gr[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
+                gr[s].set_rate_scale(1.0);
+            }
+            OscKind::Wavetable => {
+                steps[s] = Some(eng[s].begin_steps(v, &mf, len));
+            }
         }
     }
 
@@ -1584,7 +1660,7 @@ fn render_interleaved(
                     acc += (a0 + da * jf) * index * vals[slot];
                 }
             }
-            if smp_voice[s] {
+            if no_phase[s] {
                 let g = if am[s] { gain } else { 1.0 };
                 osc_out[s][0][j] *= g;
                 osc_out[s][1][j] *= g;

@@ -146,15 +146,16 @@ try {
       await page.click('[data-param="osc2_type"] button:nth-child(2)');
       await page.waitForTimeout(100);
       const smpBlock = page.locator('[data-engine="osc2_type"][data-when="1"]');
+      const smpBox = smpBlock.locator('.sample[data-slot="1"]');
       check(await smpBlock.isVisible() && !(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible()), 'Sampler type shows the sampler controls');
       check(await page.locator('[data-param="osc2_loop"] .seg-thumb').evaluate((t) => t.offsetWidth > 0), 'loop selector laid out after showing');
       await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'kick.wav'; });
-      await page.dispatchEvent('.sample[data-slot="1"] .sample-name', 'dragover');
+      await smpBox.locator('.sample-name').dispatchEvent('dragover');
       await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
       await page.waitForTimeout(100);
       const smpSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'sample').at(-1));
       check(smpSent && smpSent.slot === 1 && !smpSent.clear, 'a drop names the slot under the pointer');
-      check((await page.textContent('.sample[data-slot="1"] .sample-name')) === 'kick.wav', 'the sample name shows');
+      check((await smpBox.locator('.sample-name').textContent()) === 'kick.wav', 'the sample name shows');
 
       // Multi-zone drop + zone list dialog: open, edit root/tune, remove one zone, close.
       await page.evaluate(() => {
@@ -164,11 +165,11 @@ try {
           { name: 'piano_G3.wav', root: 67, keys: [64, 127], vels: [0, 127], tune: 0, gain_db: 0 },
         ];
       });
-      await page.dispatchEvent('.sample[data-slot="1"] .sample-name', 'dragover');
+      await smpBox.locator('.sample-name').dispatchEvent('dragover');
       await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
       await page.waitForTimeout(100);
-      check((await page.textContent('.sample[data-slot="1"] .sample-name')) === '3 zones', 'multi-file drop shows zone count');
-      await page.click('.sample[data-slot="1"] .sample-zones');
+      check((await smpBox.locator('.sample-name').textContent()) === '3 zones', 'multi-file drop shows zone count');
+      await smpBox.locator('.sample-zones').click();
       await page.waitForTimeout(100);
       check(await page.locator('#zones-box').isVisible(), 'Zones button opens the zone dialog');
       check((await page.locator('#zones-tbody tr').count()) === 3 && (await page.locator('#zone-map .zm-rect').count()) === 3, 'zone table and map render 3 zones');
@@ -182,14 +183,31 @@ try {
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-zones.png') });
       await page.locator('#zones-tbody tr').nth(1).locator('.z-del').click();
       await page.waitForTimeout(100);
-      check((await page.locator('#zones-tbody tr').count()) === 2 && (await page.textContent('.sample[data-slot="1"] .sample-name')) === '2 zones', 'removing a zone updates the list and badge');
+      check((await page.locator('#zones-tbody tr').count()) === 2 && (await smpBox.locator('.sample-name').textContent()) === '2 zones', 'removing a zone updates the list and badge');
       await page.click('#zones-close');
       check(!(await page.locator('#zones-box').isVisible()), 'close hides the zone dialog');
 
-      await page.click('.sample[data-slot="1"] .sample-clear');
+      await smpBox.locator('.sample-clear').click();
       await page.waitForTimeout(100);
-      check((await page.textContent('.sample[data-slot="1"] .sample-name')).startsWith('Drop'), 'the sample can be removed');
+      check((await smpBox.locator('.sample-name').textContent()).startsWith('Drop'), 'the sample can be removed');
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-sampler.png') });
+
+      // Engine type: Granular shows source/window, grain cloud + count, 2x4 knobs; Sample source reveals sample box.
+      await page.click('[data-param="osc2_type"] button:nth-child(3)');
+      await page.waitForTimeout(200);
+      const grBlock = page.locator('[data-engine="osc2_type"][data-when="2"]');
+      const grBox = grBlock.locator('.sample[data-slot="1"]');
+      check(await grBlock.isVisible() && !(await grBox.isVisible()), 'Granular defaults to Wavetable source (sample box hidden)');
+      check((await grBlock.locator('.gr-cloud .gc-dot').count()) > 0, 'live grain cloud renders active dots');
+      check((await grBlock.locator('.gr-count').textContent()).includes('/ 96'), 'grain count readout shows active / cap');
+      await grBlock.locator('[data-param="osc2_gr_src"] button:nth-child(1)').click();
+      await page.waitForTimeout(100);
+      check(await grBox.isVisible(), 'switching Granular Source to Sample shows the shared sample box');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-granular.png') });
+      await grBlock.locator('[data-param="osc2_gr_src"] button:nth-child(2)').click();
+      await page.waitForTimeout(100);
+      check(!(await grBox.isVisible()), 'switching Granular Source back to Wavetable hides the sample box');
+
       await page.click('[data-param="osc2_type"] button:nth-child(1)');
       await page.waitForTimeout(100);
       check(await page.locator('[data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows the wavetable controls again');

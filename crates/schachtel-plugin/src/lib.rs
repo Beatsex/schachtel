@@ -141,6 +141,13 @@ impl Plugin for Schachtel {
         if let [l, r, ..] = channels {
             let events = std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event);
             self.core.process(&values, transport, events, l, r);
+            if metering {
+                let mut pts = [0u32; viz::CLOUD_POINTS];
+                for slot in 0..3 {
+                    let (active, cap, n) = self.core.synth.granular_cloud(slot, &mut pts);
+                    self.viz.write_grains(slot, active, cap, &pts[..n]);
+                }
+            }
             self.viz.write(l);
             if let Some(t0) = started {
                 let budget = l.len() as f32 / self.sample_rate;

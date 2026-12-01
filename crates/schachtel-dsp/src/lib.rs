@@ -13,6 +13,7 @@ pub mod smooth;
 pub mod spectrum;
 pub mod subosc;
 pub mod wavetable;
+pub mod window;
 
 /// Control-rate block length in samples. Modulation, envelopes and parameter smoothing are
 /// evaluated once per control block and ramped linearly in between.

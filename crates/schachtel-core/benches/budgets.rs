@@ -184,6 +184,38 @@ const ROWS: &[Row] = &[
         notes: 16,
         mpe: false,
     },
+    Row {
+        name: "16v x 1 granular osc (Sample, 96 grains)",
+        budget_pct: 12.0,
+        setup: |s| {
+            samplers(s);
+            s.set_param(Pid::Osc1Type, 2.0);
+            s.set_param(Pid::Osc1GrSrc, 0.0);
+            s.set_param(Pid::Osc1GrDensity, 90.0);
+            s.set_param(Pid::Osc1GrSize, 0.14);
+            s.set_param(Pid::Osc1GrPanSpread, 0.7);
+            s.set_param(Pid::Osc1GrPitchSpread, 0.5);
+            s.set_param(Pid::Osc1GrReverse, 0.3);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 1 granular osc (Wavetable, 96 grains)",
+        budget_pct: 12.0,
+        setup: |s| {
+            s.set_param(Pid::Osc1Type, 2.0);
+            s.set_param(Pid::Osc1GrSrc, 1.0);
+            s.set_param(Pid::Osc1GrPos, 0.37);
+            s.set_param(Pid::Osc1GrDensity, 90.0);
+            s.set_param(Pid::Osc1GrSize, 0.14);
+            s.set_param(Pid::Osc1GrPanSpread, 0.7);
+            s.set_param(Pid::Osc1GrPitchSpread, 0.5);
+            s.set_param(Pid::Osc1GrReverse, 0.3);
+        },
+        notes: 16,
+        mpe: false,
+    },
     Row { name: "idle (no notes)", budget_pct: 0.1, setup: |_| {}, notes: 0, mpe: false },
 ];
 

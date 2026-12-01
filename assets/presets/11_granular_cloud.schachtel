@@ -1,0 +1,33 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Granular Cloud",
+    "author": "schachtel factory",
+    "comment": "Weiche Stereo-Grainwolke auf Osc 1 (Wavetable-Quelle, langsamer Scan, breites Panning) mit Sub-Fundament."
+  },
+  "params": {
+    "gain": 0.32,
+    "osc1_type": 2.0,
+    "osc1_level": 0.72,
+    "osc1_gr_src": 1.0,
+    "osc1_gr_win": 0.0,
+    "osc1_gr_pos": 0.35,
+    "osc1_gr_spray": 0.28,
+    "osc1_gr_size": 0.14,
+    "osc1_gr_density": 32.0,
+    "osc1_gr_scan": 0.18,
+    "osc1_gr_pitch_spread": 0.25,
+    "osc1_gr_pan_spread": 0.75,
+    "osc1_gr_reverse": 0.25,
+    "sub_on": 1.0,
+    "sub_shape": 0.0,
+    "sub_oct": 0.0,
+    "sub_level": 0.26,
+    "amp_attack": 0.45,
+    "amp_decay": 1.2,
+    "amp_sustain": 0.85,
+    "amp_release": 1.4,
+    "amp_vel": 0.45
+  }
+}
