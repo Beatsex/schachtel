@@ -149,17 +149,55 @@ enum SourceUpdate {
     Samples(Arc<SampleMap>),
 }
 
+/// Per-voice mod-matrix offsets for [`StretchEngine`] spectral chain (applied once per STFT hop).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StretchVoiceMod {
+    /// Additive harmonics emphasis offset (`±1.0`).
+    pub harmonics: f32,
+    /// Additive sub-octave mix offset (`±1.0`).
+    pub oct_sub: f32,
+    /// Additive upper-octave mix offset (`±1.0`).
+    pub oct_hi: f32,
+    /// Additive spectral spread offset (`±1.0`).
+    pub spread: f32,
+    /// Additive tonal ↔ noise offset (`±1.0`).
+    pub tonal: f32,
+    /// Lo-cut cutoff offset in octaves (`±4.0`).
+    pub lo_cut_oct: f32,
+    /// Hi-cut cutoff offset in octaves (`±4.0`).
+    pub hi_cut_oct: f32,
+    /// Additive spectral compressor offset (`±1.0`).
+    pub comp: f32,
+}
+
 /// Shared lock-free continuous modulation atomics (latest-value semantics; never overflows `cmd_tx`).
 struct SharedVoiceMod {
     freq_hz: [AtomicU32; MAX_VOICES],
     pos: [AtomicU32; MAX_VOICES],
+    harmonics: [AtomicU32; MAX_VOICES],
+    oct_sub: [AtomicU32; MAX_VOICES],
+    oct_hi: [AtomicU32; MAX_VOICES],
+    spread: [AtomicU32; MAX_VOICES],
+    tonal: [AtomicU32; MAX_VOICES],
+    lo_cut_oct: [AtomicU32; MAX_VOICES],
+    hi_cut_oct: [AtomicU32; MAX_VOICES],
+    comp: [AtomicU32; MAX_VOICES],
 }
 
 impl SharedVoiceMod {
     fn new() -> Self {
+        let zeros = || std::array::from_fn(|_| AtomicU32::new(0.0f32.to_bits()));
         Self {
             freq_hz: std::array::from_fn(|_| AtomicU32::new(261.6256f32.to_bits())),
             pos: std::array::from_fn(|_| AtomicU32::new(0.25f32.to_bits())),
+            harmonics: zeros(),
+            oct_sub: zeros(),
+            oct_hi: zeros(),
+            spread: zeros(),
+            tonal: zeros(),
+            lo_cut_oct: zeros(),
+            hi_cut_oct: zeros(),
+            comp: zeros(),
         }
     }
 
@@ -170,8 +208,34 @@ impl SharedVoiceMod {
     }
 
     #[inline]
+    fn set_chain_mod(&self, v: usize, m: StretchVoiceMod) {
+        self.harmonics[v].store(m.harmonics.to_bits(), Ordering::Relaxed);
+        self.oct_sub[v].store(m.oct_sub.to_bits(), Ordering::Relaxed);
+        self.oct_hi[v].store(m.oct_hi.to_bits(), Ordering::Relaxed);
+        self.spread[v].store(m.spread.to_bits(), Ordering::Relaxed);
+        self.tonal[v].store(m.tonal.to_bits(), Ordering::Relaxed);
+        self.lo_cut_oct[v].store(m.lo_cut_oct.to_bits(), Ordering::Relaxed);
+        self.hi_cut_oct[v].store(m.hi_cut_oct.to_bits(), Ordering::Relaxed);
+        self.comp[v].store(m.comp.to_bits(), Ordering::Relaxed);
+    }
+
+    #[inline]
     fn get(&self, v: usize) -> (f32, f32) {
         (f32::from_bits(self.freq_hz[v].load(Ordering::Relaxed)), f32::from_bits(self.pos[v].load(Ordering::Relaxed)))
+    }
+
+    #[inline]
+    fn get_chain_mod(&self, v: usize) -> StretchVoiceMod {
+        StretchVoiceMod {
+            harmonics: f32::from_bits(self.harmonics[v].load(Ordering::Relaxed)),
+            oct_sub: f32::from_bits(self.oct_sub[v].load(Ordering::Relaxed)),
+            oct_hi: f32::from_bits(self.oct_hi[v].load(Ordering::Relaxed)),
+            spread: f32::from_bits(self.spread[v].load(Ordering::Relaxed)),
+            tonal: f32::from_bits(self.tonal[v].load(Ordering::Relaxed)),
+            lo_cut_oct: f32::from_bits(self.lo_cut_oct[v].load(Ordering::Relaxed)),
+            hi_cut_oct: f32::from_bits(self.hi_cut_oct[v].load(Ordering::Relaxed)),
+            comp: f32::from_bits(self.comp[v].load(Ordering::Relaxed)),
+        }
     }
 }
 
@@ -556,19 +620,30 @@ impl WorkerState {
         let pitch_ratio =
             ((note_hz / root_hz.max(8.0)) * 2.0f32.powf(zone_tune_semis / 12.0) * sr_ratio).clamp(0.0625, 16.0);
 
+        let cm = self.voice_mod.get_chain_mod(v);
+        let lo_cut_hz = if cm.lo_cut_oct.abs() > 1e-4 {
+            (self.settings.lo_cut_hz * (2.0f32).powf(cm.lo_cut_oct)).clamp(20.0, 20_000.0)
+        } else {
+            self.settings.lo_cut_hz
+        };
+        let hi_cut_hz = if cm.hi_cut_oct.abs() > 1e-4 {
+            (self.settings.hi_cut_hz * (2.0f32).powf(cm.hi_cut_oct)).clamp(20.0, 20_000.0)
+        } else {
+            self.settings.hi_cut_hz
+        };
         let chain_params = PaulChainParams {
             pitch_ratio,
             freq_shift_hz: 0.0,
             note_hz,
             sample_rate: self.sample_rate,
-            harmonics: self.settings.harmonics,
-            oct_sub: self.settings.oct_sub,
-            oct_hi: self.settings.oct_hi,
-            spread: self.settings.spread,
-            tonal: self.settings.tonal,
-            lo_cut_hz: self.settings.lo_cut_hz,
-            hi_cut_hz: self.settings.hi_cut_hz,
-            comp: self.settings.comp,
+            harmonics: (self.settings.harmonics + cm.harmonics).clamp(0.0, 1.0),
+            oct_sub: (self.settings.oct_sub + cm.oct_sub).clamp(0.0, 1.0),
+            oct_hi: (self.settings.oct_hi + cm.oct_hi).clamp(0.0, 1.0),
+            spread: (self.settings.spread + cm.spread).clamp(0.0, 1.0),
+            tonal: (self.settings.tonal + cm.tonal).clamp(-1.0, 1.0),
+            lo_cut_hz,
+            hi_cut_hz,
+            comp: (self.settings.comp + cm.comp).clamp(0.0, 1.0),
         };
 
         let src_mag = &self.cache[cache_idx].mag[..bins];
@@ -855,6 +930,14 @@ impl StretchEngine {
         if self.settings != settings {
             self.settings = settings;
             self.push_cmd(StretchCmd::UpdateSettings(settings));
+        }
+    }
+
+    /// Set per-voice spectral chain mod-matrix offsets (lock-free, applied once per STFT hop).
+    #[inline]
+    pub fn set_voice_mod(&mut self, voice: usize, m: StretchVoiceMod) {
+        if voice < MAX_VOICES {
+            self.voice_mod.set_chain_mod(voice, m);
         }
     }
 

@@ -428,6 +428,12 @@ pub const GR_SOURCE_OPTIONS: &[&str] = &["Sample", "Wavetable"];
 pub const GR_WINDOW_OPTIONS: &[&str] = &["Hann", "Tukey", "Gauss"];
 /// Options of `noise_color`.
 pub const NOISE_COLOR_OPTIONS: &[&str] = &["White", "Pink", "Brown"];
+/// Options of `osc*_wt_warp`.
+pub const WT_WARP_OPTIONS: &[&str] = &["Off", "Tilt", "Odd/Even", "Stretch", "Shift", "Phase", "Spec Morph"];
+/// Options of `osc*_sp_mod_src`.
+pub const SP_MOD_SRC_OPTIONS: &[&str] = &["Off", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise"];
+/// Options of `osc*_sp_mod_mode`.
+pub const SP_MOD_MODE_OPTIONS: &[&str] = &["Vocode", "Morph", "Gate"];
 
 macro_rules! registry {
     ($( $var:ident => $spec:expr ),* $(,)?) => {
@@ -754,6 +760,52 @@ registry! {
         "Spectral: 24 dB/oct spectral lowpass cutoff."),
     Osc3SpPhase => float("osc3_sp_phase", "Osc 3 Spectral Phase", "O3 SPhs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
         "Spectral: phase randomization (0 % = phase-vocoder lock, 100 % = diffuse stereo)."),
+
+    // M4d: Wavetable spectral warps, cross-osc spectral modulation, and spectral motion.
+    Osc1WtWarp => choice("osc1_wt_warp", "Osc 1 Spectral Warp", "O1 WWrp", WT_WARP_OPTIONS, 0,
+        "Wavetable: off-thread harmonic spectral warp mode (cached per quantized step)."),
+    Osc1WtWarpAmt => float("osc1_wt_warp_amt", "Osc 1 Warp Amount", "O1 WAmt", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: spectral warp amount (-100..+100 %)."),
+    Osc1SpModSrc => choice("osc1_sp_mod_src", "Osc 1 Spectral Mod Src", "O1 SMSr", SP_MOD_SRC_OPTIONS, 0,
+        "Spectral: cross-oscillator spectral modulator source for Osc 1."),
+    Osc1SpModMode => choice("osc1_sp_mod_mode", "Osc 1 Spectral Mod Mode", "O1 SMMd", SP_MOD_MODE_OPTIONS, 0,
+        "Spectral: cross-osc spectral modulation mode (Vocode, Morph, Gate)."),
+    Osc1SpModAmt => float("osc1_sp_mod_amt", "Osc 1 Spectral Mod Amt", "O1 SMAm", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Spectral: cross-osc spectral modulation depth (0–100 %)."),
+    Osc1SpMotion => float("osc1_sp_motion", "Osc 1 Spectral Motion", "O1 SMot", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral: per-bin slow LFO/shimmer magnitude field depth (0–100 %)."),
+    Osc1SpMotionRate => float("osc1_sp_motion_rate", "Osc 1 Motion Rate", "O1 SMRt", Unit::FreqHz, (0.05, 20.0, 0.8, 0.25), 0.0,
+        "Spectral: evolution speed of the per-bin spectral motion field (0.05–20 Hz)."),
+
+    Osc2WtWarp => choice("osc2_wt_warp", "Osc 2 Spectral Warp", "O2 WWrp", WT_WARP_OPTIONS, 0,
+        "Wavetable: off-thread harmonic spectral warp mode (cached per quantized step)."),
+    Osc2WtWarpAmt => float("osc2_wt_warp_amt", "Osc 2 Warp Amount", "O2 WAmt", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: spectral warp amount (-100..+100 %)."),
+    Osc2SpModSrc => choice("osc2_sp_mod_src", "Osc 2 Spectral Mod Src", "O2 SMSr", SP_MOD_SRC_OPTIONS, 0,
+        "Spectral: cross-oscillator spectral modulator source for Osc 2."),
+    Osc2SpModMode => choice("osc2_sp_mod_mode", "Osc 2 Spectral Mod Mode", "O2 SMMd", SP_MOD_MODE_OPTIONS, 0,
+        "Spectral: cross-osc spectral modulation mode (Vocode, Morph, Gate)."),
+    Osc2SpModAmt => float("osc2_sp_mod_amt", "Osc 2 Spectral Mod Amt", "O2 SMAm", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Spectral: cross-osc spectral modulation depth (0–100 %)."),
+    Osc2SpMotion => float("osc2_sp_motion", "Osc 2 Spectral Motion", "O2 SMot", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral: per-bin slow LFO/shimmer magnitude field depth (0–100 %)."),
+    Osc2SpMotionRate => float("osc2_sp_motion_rate", "Osc 2 Motion Rate", "O2 SMRt", Unit::FreqHz, (0.05, 20.0, 0.8, 0.25), 0.0,
+        "Spectral: evolution speed of the per-bin spectral motion field (0.05–20 Hz)."),
+
+    Osc3WtWarp => choice("osc3_wt_warp", "Osc 3 Spectral Warp", "O3 WWrp", WT_WARP_OPTIONS, 0,
+        "Wavetable: off-thread harmonic spectral warp mode (cached per quantized step)."),
+    Osc3WtWarpAmt => float("osc3_wt_warp_amt", "Osc 3 Warp Amount", "O3 WAmt", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: spectral warp amount (-100..+100 %)."),
+    Osc3SpModSrc => choice("osc3_sp_mod_src", "Osc 3 Spectral Mod Src", "O3 SMSr", SP_MOD_SRC_OPTIONS, 0,
+        "Spectral: cross-oscillator spectral modulator source for Osc 3."),
+    Osc3SpModMode => choice("osc3_sp_mod_mode", "Osc 3 Spectral Mod Mode", "O3 SMMd", SP_MOD_MODE_OPTIONS, 0,
+        "Spectral: cross-osc spectral modulation mode (Vocode, Morph, Gate)."),
+    Osc3SpModAmt => float("osc3_sp_mod_amt", "Osc 3 Spectral Mod Amt", "O3 SMAm", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Spectral: cross-osc spectral modulation depth (0–100 %)."),
+    Osc3SpMotion => float("osc3_sp_motion", "Osc 3 Spectral Motion", "O3 SMot", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral: per-bin slow LFO/shimmer magnitude field depth (0–100 %)."),
+    Osc3SpMotionRate => float("osc3_sp_motion_rate", "Osc 3 Motion Rate", "O3 SMRt", Unit::FreqHz, (0.05, 20.0, 0.8, 0.25), 0.0,
+        "Spectral: evolution speed of the per-bin spectral motion field (0.05–20 Hz)."),
 
     // Osc 1 PaulStretch settings (M4c).
     Osc1StSrc => choice("osc1_st_src", "Osc 1 Stretch Source", "O1 PSrc", GR_SOURCE_OPTIONS, 1,
@@ -1189,6 +1241,13 @@ pub struct OscPids {
     pub sp_lo_cut: Pid,
     pub sp_hi_cut: Pid,
     pub sp_phase: Pid,
+    pub wt_warp: Pid,
+    pub wt_warp_amt: Pid,
+    pub sp_mod_src: Pid,
+    pub sp_mod_mode: Pid,
+    pub sp_mod_amt: Pid,
+    pub sp_motion: Pid,
+    pub sp_motion_rate: Pid,
     pub st_src: Pid,
     pub st_win: Pid,
     pub st_freeze: Pid,
@@ -1245,6 +1304,13 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc1SpLoCut,
         sp_hi_cut: Pid::Osc1SpHiCut,
         sp_phase: Pid::Osc1SpPhase,
+        wt_warp: Pid::Osc1WtWarp,
+        wt_warp_amt: Pid::Osc1WtWarpAmt,
+        sp_mod_src: Pid::Osc1SpModSrc,
+        sp_mod_mode: Pid::Osc1SpModMode,
+        sp_mod_amt: Pid::Osc1SpModAmt,
+        sp_motion: Pid::Osc1SpMotion,
+        sp_motion_rate: Pid::Osc1SpMotionRate,
         st_src: Pid::Osc1StSrc,
         st_win: Pid::Osc1StWin,
         st_freeze: Pid::Osc1StFreeze,
@@ -1298,6 +1364,13 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc2SpLoCut,
         sp_hi_cut: Pid::Osc2SpHiCut,
         sp_phase: Pid::Osc2SpPhase,
+        wt_warp: Pid::Osc2WtWarp,
+        wt_warp_amt: Pid::Osc2WtWarpAmt,
+        sp_mod_src: Pid::Osc2SpModSrc,
+        sp_mod_mode: Pid::Osc2SpModMode,
+        sp_mod_amt: Pid::Osc2SpModAmt,
+        sp_motion: Pid::Osc2SpMotion,
+        sp_motion_rate: Pid::Osc2SpMotionRate,
         st_src: Pid::Osc2StSrc,
         st_win: Pid::Osc2StWin,
         st_freeze: Pid::Osc2StFreeze,
@@ -1351,6 +1424,13 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_lo_cut: Pid::Osc3SpLoCut,
         sp_hi_cut: Pid::Osc3SpHiCut,
         sp_phase: Pid::Osc3SpPhase,
+        wt_warp: Pid::Osc3WtWarp,
+        wt_warp_amt: Pid::Osc3WtWarpAmt,
+        sp_mod_src: Pid::Osc3SpModSrc,
+        sp_mod_mode: Pid::Osc3SpModMode,
+        sp_mod_amt: Pid::Osc3SpModAmt,
+        sp_motion: Pid::Osc3SpMotion,
+        sp_motion_rate: Pid::Osc3SpMotionRate,
         st_src: Pid::Osc3StSrc,
         st_win: Pid::Osc3StWin,
         st_freeze: Pid::Osc3StFreeze,

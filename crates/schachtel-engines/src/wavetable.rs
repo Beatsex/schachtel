@@ -8,11 +8,12 @@ use schachtel_dsp::interp::{hermite, InterpMode};
 use schachtel_dsp::math::fast_exp2;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::rng::XorShift32;
-use schachtel_dsp::wavetable::{max_harmonic, Frame, Wavetable, FRAME_SIZE};
+use schachtel_dsp::wavetable::{max_harmonic, Frame, SpectralWarpMode, Wavetable, FRAME_SIZE};
 use schachtel_dsp::{CONTROL_BLOCK, MAX_UNISON, MAX_VOICES};
 use wide::f32x8;
 
 use crate::engine::{Engine, ModFrame};
+use crate::wt_warp::{amount_to_step_f, WtWarpCache};
 
 /// Per-voice oscillator state: one phase per unison lane, in table samples [0, FRAME_SIZE).
 /// Opaque outside this module (see [`WavetableEngine::voice_state`]).
@@ -112,7 +113,9 @@ impl Lanes {
 
 /// Band-limited wavetable oscillator for one osc slot (all voices).
 pub struct WavetableEngine {
-    table: Arc<Wavetable>,
+    warp: WtWarpCache,
+    warp_amt: [f32; 2],
+    voice_warp_mod: [[f32; 2]; MAX_VOICES],
     sample_rate: f32,
     voices: [WtVoice; MAX_VOICES],
     lanes: Lanes,
@@ -121,17 +124,43 @@ pub struct WavetableEngine {
 impl WavetableEngine {
     /// New engine reading `table`.
     pub fn new(table: Arc<Wavetable>) -> Self {
-        Self { table, sample_rate: 48_000.0, voices: [WtVoice::default(); MAX_VOICES], lanes: Lanes::new() }
+        Self {
+            warp: WtWarpCache::new(table),
+            warp_amt: [0.0; 2],
+            voice_warp_mod: [[0.0; 2]; MAX_VOICES],
+            sample_rate: 48_000.0,
+            voices: [WtVoice::default(); MAX_VOICES],
+            lanes: Lanes::new(),
+        }
     }
 
-    /// Current table.
+    /// Enable synchronous offline warp builds (for `schachtel-render` and deterministic tests).
+    pub fn set_offline(&mut self, offline: bool) {
+        self.warp.set_offline(offline);
+    }
+
+    /// Set the slot's spectral warp mode and base amount ramp (`[-1, 1]`). Control rate.
+    pub fn set_warp(&mut self, mode: SpectralWarpMode, amt: [f32; 2]) {
+        self.warp.set_mode(mode);
+        self.warp_amt = [amt[0].clamp(-1.0, 1.0), amt[1].clamp(-1.0, 1.0)];
+    }
+
+    /// Set per-voice additive warp amount modulation (`[-1, 1]`, start/end of block).
+    #[inline]
+    pub fn set_voice_warp_mod(&mut self, voice: usize, amt: [f32; 2]) {
+        if let Some(m) = self.voice_warp_mod.get_mut(voice) {
+            *m = amt;
+        }
+    }
+
+    /// Current base table.
     pub fn table(&self) -> &Arc<Wavetable> {
-        &self.table
+        self.warp.base()
     }
 
-    /// Swap in a new table; returns the old one so the caller can drop it off the audio thread.
+    /// Swap in a new base table; returns the old one so the caller can drop it off the audio thread.
     pub fn swap_table(&mut self, table: Arc<Wavetable>) -> Arc<Wavetable> {
-        std::mem::replace(&mut self.table, table)
+        self.warp.swap_base(table)
     }
 }
 
@@ -420,7 +449,7 @@ impl WavetableEngine {
     fn plan(&mut self, voice: usize, mf: &ModFrame, n: usize) -> Plan {
         self.lanes.update(mf.unison, mf.detune_cents, mf.width, mf.pan);
         let lanes = &self.lanes;
-        let table = &*self.table;
+        let table = self.warp.base();
         let sr = self.sample_rate;
         let f0 = mf.freq_hz[0].clamp(0.0, 0.45 * sr);
         let f1 = mf.freq_hz[1].clamp(0.0, 0.45 * sr);
@@ -478,8 +507,10 @@ impl WavetableEngine {
         let voice = voice.min(MAX_VOICES - 1);
         let n = n.clamp(1, CONTROL_BLOCK);
         let p = self.plan(voice, mf, n);
+        let amt = (self.warp_amt[1] + self.voice_warp_mod[voice][1]).clamp(-1.0, 1.0);
+        let (warp_step, _) = self.warp.resolve_indices(amt);
         let phase = self.voices[voice].phase;
-        let table = &*self.table;
+        let table = self.warp.table_at(warp_step);
         let setup = |level: usize, frame: usize, m: (f32, f32, bool), lanes: Lanes| StepSetup {
             fa: table.frame_index(level, frame),
             fb: table.frame_index(level, frame + 1),
@@ -491,6 +522,7 @@ impl WavetableEngine {
         };
         WtSteps {
             voice,
+            warp_step,
             new: setup(p.level, p.i1, p.morph, self.lanes),
             old: setup(p.old_level, p.i0, p.old_morph, p.old_lanes),
             xfade: p.xfade,
@@ -511,7 +543,7 @@ impl WavetableEngine {
         let j = st.j as f32;
         let inc = st.base_inc + st.dbase * st.j as f64;
         let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
-        let frames = self.table.frames();
+        let frames = self.warp.table_at(st.warp_step).frames();
         let sample = |s: &mut StepSetup| {
             if st.hermite {
                 step_setup::<true>(frames, s, j, inc, pm)
@@ -541,7 +573,7 @@ impl WavetableEngine {
         let jf = j as f32;
         let inc = st.base_inc + st.dbase * j as f64;
         let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
-        let frames = self.table.frames();
+        let frames = self.warp.table_at(st.warp_step).frames();
         let reset = |s: &mut StepSetup| {
             if st.hermite {
                 sync_setup::<true>(frames, s, jf, inc, pm, t)
@@ -596,6 +628,7 @@ struct StepSetup {
 #[derive(Clone, Copy)]
 pub struct WtSteps {
     voice: usize,
+    warp_step: usize,
     new: StepSetup,
     old: StepSetup,
     xfade: bool,
@@ -741,8 +774,16 @@ impl Engine for WavetableEngine {
             return;
         }
         let plan = self.plan(voice, mf, n);
+        let amt0 = (self.warp_amt[0] + self.voice_warp_mod[voice][0]).clamp(-1.0, 1.0);
+        let amt1 = (self.warp_amt[1] + self.voice_warp_mod[voice][1]).clamp(-1.0, 1.0);
+        let (lo_idx, hi_opt) = self.warp.resolve_indices(amt1);
         let lanes = &self.lanes;
-        let table = &*self.table;
+        let table = self.warp.table_at(lo_idx);
+        let table_hi = hi_opt.map(|(hi_idx, frac1)| {
+            let s0 = amount_to_step_f(amt0);
+            let frac0 = (s0 - lo_idx as f32).clamp(0.0, 1.0);
+            (self.warp.table_at(hi_idx), frac0, frac1)
+        });
         let v = &mut self.voices[voice];
         let mut tl = [0.0f32; CONTROL_BLOCK];
         let mut tr = [0.0f32; CONTROL_BLOCK];
@@ -751,55 +792,88 @@ impl Engine for WavetableEngine {
         let want_mono = mono.is_some();
         let tm = &mut tm[..if want_mono { n } else { 0 }];
         let (m0, dm, morph) = plan.morph;
-        let p = LaneParams {
-            fa: table.frame(plan.level, plan.i1),
-            fb: table.frame(plan.level, plan.i1 + 1),
-            base_inc: plan.base_inc,
-            dbase: plan.dbase,
-            m0,
-            dm,
-            hermite: plan.hermite,
-            morph,
-            pm: pm.map(|x| &x[..n.min(x.len())]),
-        };
-        if plan.xfade {
-            // Unison count, mipmap level or frame pair changed: render the old setup (block-start
-            // pair) and the new one from the same phases and crossfade over this block, so neither
-            // adding/removing lanes, a band-limit switch during a pitch glide nor a fast position
-            // sweep ever clicks.
-            let old = plan.old_lanes;
-            let (om0, odm, omorph) = plan.old_morph;
-            let po = LaneParams {
-                fa: table.frame(plan.old_level, plan.i0),
-                fb: table.frame(plan.old_level, plan.i0 + 1),
-                m0: om0,
-                dm: odm,
-                morph: omorph,
-                ..p
+        let pm_slice = pm.map(|x| &x[..n.min(x.len())]);
+        let render_with_table = |tab: &Wavetable,
+                                 phase: &mut [f64; MAX_UNISON],
+                                 dst_l: &mut [f32],
+                                 dst_r: &mut [f32],
+                                 dst_m: &mut [f32]| {
+            let p = LaneParams {
+                fa: tab.frame(plan.level, plan.i1),
+                fb: tab.frame(plan.level, plan.i1 + 1),
+                base_inc: plan.base_inc,
+                dbase: plan.dbase,
+                m0,
+                dm,
+                hermite: plan.hermite,
+                morph,
+                pm: pm_slice,
             };
-            let saved = v.phase;
-            let mut ol = [0.0f32; CONTROL_BLOCK];
-            let mut or = [0.0f32; CONTROL_BLOCK];
-            let mut om = [0.0f32; CONTROL_BLOCK];
-            let (ol, or) = (&mut ol[..n], &mut or[..n]);
-            let om = &mut om[..tm.len()];
-            render_lanes(&old, &mut v.phase, &po, ol, or, want_mono.then_some(&mut *om));
-            v.phase = saved;
-            render_lanes(lanes, &mut v.phase, &p, tl, tr, want_mono.then_some(&mut *tm));
-            let step = 1.0 / n as f32;
-            let mut x = 0.0f32;
-            for ((l, r), (a, b)) in tl.iter_mut().zip(tr.iter_mut()).zip(ol.iter().zip(or.iter())) {
-                x += step;
-                *l = *a + (*l - *a) * x;
-                *r = *b + (*r - *b) * x;
+            if plan.xfade {
+                // Unison count, mipmap level or frame pair changed: render the old setup
+                // (block-start pair) and the new one from the same phases and crossfade over this
+                // block, so neither adding/removing lanes, a band-limit switch during a pitch
+                // glide nor a fast position sweep ever clicks.
+                let old = plan.old_lanes;
+                let (om0, odm, omorph) = plan.old_morph;
+                let po = LaneParams {
+                    fa: tab.frame(plan.old_level, plan.i0),
+                    fb: tab.frame(plan.old_level, plan.i0 + 1),
+                    m0: om0,
+                    dm: odm,
+                    morph: omorph,
+                    ..p
+                };
+                let saved = *phase;
+                let mut ol = [0.0f32; CONTROL_BLOCK];
+                let mut or = [0.0f32; CONTROL_BLOCK];
+                let mut om = [0.0f32; CONTROL_BLOCK];
+                let (ol, or) = (&mut ol[..n], &mut or[..n]);
+                let om = &mut om[..dst_m.len()];
+                render_lanes(&old, phase, &po, ol, or, want_mono.then_some(&mut *om));
+                *phase = saved;
+                render_lanes(lanes, phase, &p, dst_l, dst_r, want_mono.then_some(&mut *dst_m));
+                let step = 1.0 / n as f32;
+                let mut x = 0.0f32;
+                for ((l, r), (a, b)) in dst_l.iter_mut().zip(dst_r.iter_mut()).zip(ol.iter().zip(or.iter())) {
+                    x += step;
+                    *l = *a + (*l - *a) * x;
+                    *r = *b + (*r - *b) * x;
+                }
+                let mut x = 0.0f32;
+                for (m, a) in dst_m.iter_mut().zip(om.iter()) {
+                    x += step;
+                    *m = *a + (*m - *a) * x;
+                }
+            } else {
+                render_lanes(lanes, phase, &p, dst_l, dst_r, want_mono.then_some(&mut *dst_m));
             }
-            let mut x = 0.0f32;
-            for (m, a) in tm.iter_mut().zip(om.iter()) {
-                x += step;
-                *m = *a + (*m - *a) * x;
+        };
+
+        if let Some((tab_hi, frac0, frac1)) = table_hi {
+            let saved = v.phase;
+            render_with_table(table, &mut v.phase, tl, tr, tm);
+            v.phase = saved;
+            let mut hl = [0.0f32; CONTROL_BLOCK];
+            let mut hr = [0.0f32; CONTROL_BLOCK];
+            let mut hm = [0.0f32; CONTROL_BLOCK];
+            let (hl, hr) = (&mut hl[..n], &mut hr[..n]);
+            let hm = &mut hm[..tm.len()];
+            render_with_table(tab_hi, &mut v.phase, hl, hr, hm);
+            let df = (frac1 - frac0) / n as f32;
+            let mut f = frac0;
+            for ((l, r), (a, b)) in tl.iter_mut().zip(tr.iter_mut()).zip(hl.iter().zip(hr.iter())) {
+                *l += (*a - *l) * f;
+                *r += (*b - *r) * f;
+                f += df;
+            }
+            let mut f = frac0;
+            for (m, a) in tm.iter_mut().zip(hm.iter()) {
+                *m += (*a - *m) * f;
+                f += df;
             }
         } else {
-            render_lanes(lanes, &mut v.phase, &p, tl, tr, want_mono.then_some(&mut *tm));
+            render_with_table(table, &mut v.phase, tl, tr, tm);
         }
         if let Some(mo) = mono {
             let k = n.min(mo.len());
@@ -829,6 +903,7 @@ impl Engine for WavetableEngine {
 
     fn reset(&mut self) {
         self.voices = [WtVoice::default(); MAX_VOICES];
+        self.voice_warp_mod = [[0.0; 2]; MAX_VOICES];
     }
 }
 

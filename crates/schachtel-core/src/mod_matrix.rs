@@ -299,11 +299,134 @@ pub enum ModTarget {
     Lfo3Rate = 39,
     /// LFO 4 rate (`±3` octaves).
     Lfo4Rate = 40,
+    // M4d: Osc 1 Wavetable Spectral Warp, Spectral Engine, and Stretch Engine targets
+    /// Osc 1 wavetable spectral warp amount (`±1.0`).
+    Osc1WtWarpAmt = 41,
+    /// Osc 1 spectral position (`±1.0`).
+    Osc1SpPos = 42,
+    /// Osc 1 spectral speed (`±2.0`).
+    Osc1SpSpeed = 43,
+    /// Osc 1 spectral blur (`±1.0`).
+    Osc1SpBlur = 44,
+    /// Osc 1 spectral bin shift (`±500 Hz`).
+    Osc1SpShift = 45,
+    /// Osc 1 spectral tilt (`±12 dB/oct`).
+    Osc1SpTilt = 46,
+    /// Osc 1 spectral lo-cut (`±4 octaves`).
+    Osc1SpLoCut = 47,
+    /// Osc 1 spectral hi-cut (`±4 octaves`).
+    Osc1SpHiCut = 48,
+    /// Osc 1 spectral phase randomization (`±1.0`).
+    Osc1SpPhase = 49,
+    /// Osc 1 cross-osc spectral mod amount (`±1.0`).
+    Osc1SpModAmt = 50,
+    /// Osc 1 spectral motion depth (`±1.0`).
+    Osc1SpMotion = 51,
+    /// Osc 1 stretch read position (`±1.0`).
+    Osc1StPos = 52,
+    /// Osc 1 stretch harmonics emphasis (`±1.0`).
+    Osc1StHarm = 53,
+    /// Osc 1 stretch sub-octave mix (`±1.0`).
+    Osc1StOctSub = 54,
+    /// Osc 1 stretch upper-octave mix (`±1.0`).
+    Osc1StOctHi = 55,
+    /// Osc 1 stretch spread (`±1.0`).
+    Osc1StSpread = 56,
+    /// Osc 1 stretch tonal ↔ noise (`±1.0`).
+    Osc1StTonal = 57,
+    /// Osc 1 stretch lo-cut (`±4 octaves`).
+    Osc1StLoCut = 58,
+    /// Osc 1 stretch hi-cut (`±4 octaves`).
+    Osc1StHiCut = 59,
+    /// Osc 1 stretch compressor (`±1.0`).
+    Osc1StComp = 60,
+    // M4d: Osc 2
+    /// Osc 2 wavetable spectral warp amount (`±1.0`).
+    Osc2WtWarpAmt = 61,
+    /// Osc 2 spectral position (`±1.0`).
+    Osc2SpPos = 62,
+    /// Osc 2 spectral speed (`±2.0`).
+    Osc2SpSpeed = 63,
+    /// Osc 2 spectral blur (`±1.0`).
+    Osc2SpBlur = 64,
+    /// Osc 2 spectral bin shift (`±500 Hz`).
+    Osc2SpShift = 65,
+    /// Osc 2 spectral tilt (`±12 dB/oct`).
+    Osc2SpTilt = 66,
+    /// Osc 2 spectral lo-cut (`±4 octaves`).
+    Osc2SpLoCut = 67,
+    /// Osc 2 spectral hi-cut (`±4 octaves`).
+    Osc2SpHiCut = 68,
+    /// Osc 2 spectral phase randomization (`±1.0`).
+    Osc2SpPhase = 69,
+    /// Osc 2 cross-osc spectral mod amount (`±1.0`).
+    Osc2SpModAmt = 70,
+    /// Osc 2 spectral motion depth (`±1.0`).
+    Osc2SpMotion = 71,
+    /// Osc 2 stretch read position (`±1.0`).
+    Osc2StPos = 72,
+    /// Osc 2 stretch harmonics emphasis (`±1.0`).
+    Osc2StHarm = 73,
+    /// Osc 2 stretch sub-octave mix (`±1.0`).
+    Osc2StOctSub = 74,
+    /// Osc 2 stretch upper-octave mix (`±1.0`).
+    Osc2StOctHi = 75,
+    /// Osc 2 stretch spread (`±1.0`).
+    Osc2StSpread = 76,
+    /// Osc 2 stretch tonal ↔ noise (`±1.0`).
+    Osc2StTonal = 77,
+    /// Osc 2 stretch lo-cut (`±4 octaves`).
+    Osc2StLoCut = 78,
+    /// Osc 2 stretch hi-cut (`±4 octaves`).
+    Osc2StHiCut = 79,
+    /// Osc 2 stretch compressor (`±1.0`).
+    Osc2StComp = 80,
+    // M4d: Osc 3
+    /// Osc 3 wavetable spectral warp amount (`±1.0`).
+    Osc3WtWarpAmt = 81,
+    /// Osc 3 spectral position (`±1.0`).
+    Osc3SpPos = 82,
+    /// Osc 3 spectral speed (`±2.0`).
+    Osc3SpSpeed = 83,
+    /// Osc 3 spectral blur (`±1.0`).
+    Osc3SpBlur = 84,
+    /// Osc 3 spectral bin shift (`±500 Hz`).
+    Osc3SpShift = 85,
+    /// Osc 3 spectral tilt (`±12 dB/oct`).
+    Osc3SpTilt = 86,
+    /// Osc 3 spectral lo-cut (`±4 octaves`).
+    Osc3SpLoCut = 87,
+    /// Osc 3 spectral hi-cut (`±4 octaves`).
+    Osc3SpHiCut = 88,
+    /// Osc 3 spectral phase randomization (`±1.0`).
+    Osc3SpPhase = 89,
+    /// Osc 3 cross-osc spectral mod amount (`±1.0`).
+    Osc3SpModAmt = 90,
+    /// Osc 3 spectral motion depth (`±1.0`).
+    Osc3SpMotion = 91,
+    /// Osc 3 stretch read position (`±1.0`).
+    Osc3StPos = 92,
+    /// Osc 3 stretch harmonics emphasis (`±1.0`).
+    Osc3StHarm = 93,
+    /// Osc 3 stretch sub-octave mix (`±1.0`).
+    Osc3StOctSub = 94,
+    /// Osc 3 stretch upper-octave mix (`±1.0`).
+    Osc3StOctHi = 95,
+    /// Osc 3 stretch spread (`±1.0`).
+    Osc3StSpread = 96,
+    /// Osc 3 stretch tonal ↔ noise (`±1.0`).
+    Osc3StTonal = 97,
+    /// Osc 3 stretch lo-cut (`±4 octaves`).
+    Osc3StLoCut = 98,
+    /// Osc 3 stretch hi-cut (`±4 octaves`).
+    Osc3StHiCut = 99,
+    /// Osc 3 stretch compressor (`±1.0`).
+    Osc3StComp = 100,
 }
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 41;
+    pub const COUNT: usize = 101;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -314,18 +437,78 @@ impl ModTarget {
         Self::Osc1Pitch,
         Self::Osc1Detune,
         Self::Osc1GrPos,
+        Self::Osc1WtWarpAmt,
+        Self::Osc1SpPos,
+        Self::Osc1SpSpeed,
+        Self::Osc1SpBlur,
+        Self::Osc1SpShift,
+        Self::Osc1SpTilt,
+        Self::Osc1SpLoCut,
+        Self::Osc1SpHiCut,
+        Self::Osc1SpPhase,
+        Self::Osc1SpModAmt,
+        Self::Osc1SpMotion,
+        Self::Osc1StPos,
+        Self::Osc1StHarm,
+        Self::Osc1StOctSub,
+        Self::Osc1StOctHi,
+        Self::Osc1StSpread,
+        Self::Osc1StTonal,
+        Self::Osc1StLoCut,
+        Self::Osc1StHiCut,
+        Self::Osc1StComp,
         Self::Osc2Pos,
         Self::Osc2Level,
         Self::Osc2Pan,
         Self::Osc2Pitch,
         Self::Osc2Detune,
         Self::Osc2GrPos,
+        Self::Osc2WtWarpAmt,
+        Self::Osc2SpPos,
+        Self::Osc2SpSpeed,
+        Self::Osc2SpBlur,
+        Self::Osc2SpShift,
+        Self::Osc2SpTilt,
+        Self::Osc2SpLoCut,
+        Self::Osc2SpHiCut,
+        Self::Osc2SpPhase,
+        Self::Osc2SpModAmt,
+        Self::Osc2SpMotion,
+        Self::Osc2StPos,
+        Self::Osc2StHarm,
+        Self::Osc2StOctSub,
+        Self::Osc2StOctHi,
+        Self::Osc2StSpread,
+        Self::Osc2StTonal,
+        Self::Osc2StLoCut,
+        Self::Osc2StHiCut,
+        Self::Osc2StComp,
         Self::Osc3Pos,
         Self::Osc3Level,
         Self::Osc3Pan,
         Self::Osc3Pitch,
         Self::Osc3Detune,
         Self::Osc3GrPos,
+        Self::Osc3WtWarpAmt,
+        Self::Osc3SpPos,
+        Self::Osc3SpSpeed,
+        Self::Osc3SpBlur,
+        Self::Osc3SpShift,
+        Self::Osc3SpTilt,
+        Self::Osc3SpLoCut,
+        Self::Osc3SpHiCut,
+        Self::Osc3SpPhase,
+        Self::Osc3SpModAmt,
+        Self::Osc3SpMotion,
+        Self::Osc3StPos,
+        Self::Osc3StHarm,
+        Self::Osc3StOctSub,
+        Self::Osc3StOctHi,
+        Self::Osc3StSpread,
+        Self::Osc3StTonal,
+        Self::Osc3StLoCut,
+        Self::Osc3StHiCut,
+        Self::Osc3StComp,
         Self::SubLevel,
         Self::SubPan,
         Self::NoiseLevel,
@@ -360,18 +543,78 @@ impl ModTarget {
             Self::Osc1Pitch => "OSC 1 PITCH",
             Self::Osc1Detune => "OSC 1 DET",
             Self::Osc1GrPos => "OSC 1 GR POS",
+            Self::Osc1WtWarpAmt => "O1 WT WARP",
+            Self::Osc1SpPos => "O1 SP POS",
+            Self::Osc1SpSpeed => "O1 SP SPD",
+            Self::Osc1SpBlur => "O1 SP BLUR",
+            Self::Osc1SpShift => "O1 SP SHF",
+            Self::Osc1SpTilt => "O1 SP TILT",
+            Self::Osc1SpLoCut => "O1 SP LO",
+            Self::Osc1SpHiCut => "O1 SP HI",
+            Self::Osc1SpPhase => "O1 SP PHS",
+            Self::Osc1SpModAmt => "O1 SP MOD",
+            Self::Osc1SpMotion => "O1 SP MOT",
+            Self::Osc1StPos => "O1 ST POS",
+            Self::Osc1StHarm => "O1 ST HARM",
+            Self::Osc1StOctSub => "O1 ST OCT-",
+            Self::Osc1StOctHi => "O1 ST OCT+",
+            Self::Osc1StSpread => "O1 ST SPRD",
+            Self::Osc1StTonal => "O1 ST TONE",
+            Self::Osc1StLoCut => "O1 ST LO",
+            Self::Osc1StHiCut => "O1 ST HI",
+            Self::Osc1StComp => "O1 ST COMP",
             Self::Osc2Pos => "OSC 2 POS",
             Self::Osc2Level => "OSC 2 LVL",
             Self::Osc2Pan => "OSC 2 PAN",
             Self::Osc2Pitch => "OSC 2 PITCH",
             Self::Osc2Detune => "OSC 2 DET",
             Self::Osc2GrPos => "OSC 2 GR POS",
+            Self::Osc2WtWarpAmt => "O2 WT WARP",
+            Self::Osc2SpPos => "O2 SP POS",
+            Self::Osc2SpSpeed => "O2 SP SPD",
+            Self::Osc2SpBlur => "O2 SP BLUR",
+            Self::Osc2SpShift => "O2 SP SHF",
+            Self::Osc2SpTilt => "O2 SP TILT",
+            Self::Osc2SpLoCut => "O2 SP LO",
+            Self::Osc2SpHiCut => "O2 SP HI",
+            Self::Osc2SpPhase => "O2 SP PHS",
+            Self::Osc2SpModAmt => "O2 SP MOD",
+            Self::Osc2SpMotion => "O2 SP MOT",
+            Self::Osc2StPos => "O2 ST POS",
+            Self::Osc2StHarm => "O2 ST HARM",
+            Self::Osc2StOctSub => "O2 ST OCT-",
+            Self::Osc2StOctHi => "O2 ST OCT+",
+            Self::Osc2StSpread => "O2 ST SPRD",
+            Self::Osc2StTonal => "O2 ST TONE",
+            Self::Osc2StLoCut => "O2 ST LO",
+            Self::Osc2StHiCut => "O2 ST HI",
+            Self::Osc2StComp => "O2 ST COMP",
             Self::Osc3Pos => "OSC 3 POS",
             Self::Osc3Level => "OSC 3 LVL",
             Self::Osc3Pan => "OSC 3 PAN",
             Self::Osc3Pitch => "OSC 3 PITCH",
             Self::Osc3Detune => "OSC 3 DET",
             Self::Osc3GrPos => "OSC 3 GR POS",
+            Self::Osc3WtWarpAmt => "O3 WT WARP",
+            Self::Osc3SpPos => "O3 SP POS",
+            Self::Osc3SpSpeed => "O3 SP SPD",
+            Self::Osc3SpBlur => "O3 SP BLUR",
+            Self::Osc3SpShift => "O3 SP SHF",
+            Self::Osc3SpTilt => "O3 SP TILT",
+            Self::Osc3SpLoCut => "O3 SP LO",
+            Self::Osc3SpHiCut => "O3 SP HI",
+            Self::Osc3SpPhase => "O3 SP PHS",
+            Self::Osc3SpModAmt => "O3 SP MOD",
+            Self::Osc3SpMotion => "O3 SP MOT",
+            Self::Osc3StPos => "O3 ST POS",
+            Self::Osc3StHarm => "O3 ST HARM",
+            Self::Osc3StOctSub => "O3 ST OCT-",
+            Self::Osc3StOctHi => "O3 ST OCT+",
+            Self::Osc3StSpread => "O3 ST SPRD",
+            Self::Osc3StTonal => "O3 ST TONE",
+            Self::Osc3StLoCut => "O3 ST LO",
+            Self::Osc3StHiCut => "O3 ST HI",
+            Self::Osc3StComp => "O3 ST COMP",
             Self::SubLevel => "SUB LVL",
             Self::SubPan => "SUB PAN",
             Self::NoiseLevel => "NSE LVL",
@@ -400,15 +643,84 @@ impl ModTarget {
     /// Accent color group for the Matrix row dot (`osc1`, `osc2`, `osc3`, `sub`, `flt`, `mod`).
     pub const fn color_group(self) -> &'static str {
         match self {
-            Self::Osc1Pos | Self::Osc1Level | Self::Osc1Pan | Self::Osc1Pitch | Self::Osc1Detune | Self::Osc1GrPos => {
-                "osc1"
-            }
-            Self::Osc2Pos | Self::Osc2Level | Self::Osc2Pan | Self::Osc2Pitch | Self::Osc2Detune | Self::Osc2GrPos => {
-                "osc2"
-            }
-            Self::Osc3Pos | Self::Osc3Level | Self::Osc3Pan | Self::Osc3Pitch | Self::Osc3Detune | Self::Osc3GrPos => {
-                "osc3"
-            }
+            Self::Osc1Pos
+            | Self::Osc1Level
+            | Self::Osc1Pan
+            | Self::Osc1Pitch
+            | Self::Osc1Detune
+            | Self::Osc1GrPos
+            | Self::Osc1WtWarpAmt
+            | Self::Osc1SpPos
+            | Self::Osc1SpSpeed
+            | Self::Osc1SpBlur
+            | Self::Osc1SpShift
+            | Self::Osc1SpTilt
+            | Self::Osc1SpLoCut
+            | Self::Osc1SpHiCut
+            | Self::Osc1SpPhase
+            | Self::Osc1SpModAmt
+            | Self::Osc1SpMotion
+            | Self::Osc1StPos
+            | Self::Osc1StHarm
+            | Self::Osc1StOctSub
+            | Self::Osc1StOctHi
+            | Self::Osc1StSpread
+            | Self::Osc1StTonal
+            | Self::Osc1StLoCut
+            | Self::Osc1StHiCut
+            | Self::Osc1StComp => "osc1",
+            Self::Osc2Pos
+            | Self::Osc2Level
+            | Self::Osc2Pan
+            | Self::Osc2Pitch
+            | Self::Osc2Detune
+            | Self::Osc2GrPos
+            | Self::Osc2WtWarpAmt
+            | Self::Osc2SpPos
+            | Self::Osc2SpSpeed
+            | Self::Osc2SpBlur
+            | Self::Osc2SpShift
+            | Self::Osc2SpTilt
+            | Self::Osc2SpLoCut
+            | Self::Osc2SpHiCut
+            | Self::Osc2SpPhase
+            | Self::Osc2SpModAmt
+            | Self::Osc2SpMotion
+            | Self::Osc2StPos
+            | Self::Osc2StHarm
+            | Self::Osc2StOctSub
+            | Self::Osc2StOctHi
+            | Self::Osc2StSpread
+            | Self::Osc2StTonal
+            | Self::Osc2StLoCut
+            | Self::Osc2StHiCut
+            | Self::Osc2StComp => "osc2",
+            Self::Osc3Pos
+            | Self::Osc3Level
+            | Self::Osc3Pan
+            | Self::Osc3Pitch
+            | Self::Osc3Detune
+            | Self::Osc3GrPos
+            | Self::Osc3WtWarpAmt
+            | Self::Osc3SpPos
+            | Self::Osc3SpSpeed
+            | Self::Osc3SpBlur
+            | Self::Osc3SpShift
+            | Self::Osc3SpTilt
+            | Self::Osc3SpLoCut
+            | Self::Osc3SpHiCut
+            | Self::Osc3SpPhase
+            | Self::Osc3SpModAmt
+            | Self::Osc3SpMotion
+            | Self::Osc3StPos
+            | Self::Osc3StHarm
+            | Self::Osc3StOctSub
+            | Self::Osc3StOctHi
+            | Self::Osc3StSpread
+            | Self::Osc3StTonal
+            | Self::Osc3StLoCut
+            | Self::Osc3StHiCut
+            | Self::Osc3StComp => "osc3",
             Self::SubLevel | Self::SubPan | Self::NoiseLevel | Self::NoiseTone | Self::NoisePan => "sub",
             Self::Flt1Cutoff
             | Self::Flt1Res

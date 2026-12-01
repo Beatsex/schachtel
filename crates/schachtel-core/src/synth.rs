@@ -26,8 +26,8 @@ use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     Engine, GranularSettings, GranularSource, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleMap,
-    SampleSettings, SpectralSettings, SpectralSource, StretchSettings, StretchSource, VoiceAllocator, VoiceState,
-    WavetableEngine,
+    SampleSettings, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
+    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, VoiceAllocator, VoiceState, WavetableEngine,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
@@ -361,6 +361,11 @@ impl Synth {
             lo_cut_hz: v(ids.sp_lo_cut),
             hi_cut_hz: v(ids.sp_hi_cut),
             phase_rand: v(ids.sp_phase),
+            mod_src: SpectralModSource::from_index(v(ids.sp_mod_src) as u32),
+            mod_mode: SpectralModMode::from_index(v(ids.sp_mod_mode) as u32),
+            mod_amt: v(ids.sp_mod_amt),
+            motion_depth: v(ids.sp_motion),
+            motion_rate_hz: v(ids.sp_motion_rate),
             root: v(ids.root),
             quality: v(Pid::Quality) as u32,
         };
@@ -382,19 +387,23 @@ impl Synth {
             loop_start: v(ids.loop_start),
             loop_end: v(ids.loop_end),
         };
+        let wt_warp_mode = SpectralWarpMode::from_index(v(ids.wt_warp) as u32);
+        let wt_warp_amt = v(ids.wt_warp_amt);
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
         slot.set_kind(kind);
+        slot.wavetable_mut().set_warp(wt_warp_mode, [wt_warp_amt, wt_warp_amt]);
         slot.sampler_mut().set_settings(settings);
         slot.granular_mut().set_settings(gr_settings);
         slot.spectral_mut().set_settings(sp_settings);
         slot.stretch_mut().set_settings(st_settings);
     }
 
-    /// Enable synchronous offline rendering for background-worker engines (PaulStretch).
+    /// Enable synchronous offline rendering for background-worker engines (PaulStretch, Wavetable warps).
     /// Call off the audio thread before offline rendering (`schachtel-render` and deterministic tests).
     pub fn set_offline(&mut self, offline: bool) {
         for s in self.slots.iter_mut() {
+            s.wavetable_mut().set_offline(offline);
             s.stretch_mut().set_offline(offline);
         }
     }
@@ -622,6 +631,12 @@ impl Synth {
                 o.sp_lo_cut,
                 o.sp_hi_cut,
                 o.sp_phase,
+                o.wt_warp,
+                o.sp_mod_src,
+                o.sp_mod_mode,
+                o.sp_mod_amt,
+                o.sp_motion,
+                o.sp_motion_rate,
                 o.st_src,
                 o.st_win,
                 o.st_freeze,
@@ -1048,6 +1063,9 @@ impl Synth {
             let base_semi = val(ids.oct) * 12.0 + val(ids.semi) + val(ids.fine) * 0.01;
             sb.offset_semis = [base_semi, base_semi];
             sb.flt_dest = val(ids.flt) as u32;
+            let wt_warp_mode = SpectralWarpMode::from_index(val(ids.wt_warp) as u32);
+            let wt_warp_ramp = ramp(ids.wt_warp_amt);
+            self.slots[i].wavetable_mut().set_warp(wt_warp_mode, wt_warp_ramp);
         }
         // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
         // An osc that only modulates (not heard) stays synced too, so its timbre doesn't change
@@ -1431,20 +1449,165 @@ impl Synth {
                     if fm_modded && no_phase.iter().any(|x| *x) {
                         fm = fm.for_voice(no_phase, [slot_v[0].on, slot_v[1].on, slot_v[2].on]);
                     }
+                    // M4d: Wavetable Spectral Warp, Spectral Engine, and Stretch Engine mod-matrix targets.
+                    #[allow(clippy::type_complexity)]
+                    const SPEC_MOD_TGTS: [(
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                        ModTarget,
+                    ); 3] = [
+                        (
+                            ModTarget::Osc1WtWarpAmt,
+                            ModTarget::Osc1SpPos,
+                            ModTarget::Osc1SpSpeed,
+                            ModTarget::Osc1SpBlur,
+                            ModTarget::Osc1SpShift,
+                            ModTarget::Osc1SpTilt,
+                            ModTarget::Osc1SpLoCut,
+                            ModTarget::Osc1SpHiCut,
+                            ModTarget::Osc1SpPhase,
+                            ModTarget::Osc1SpModAmt,
+                            ModTarget::Osc1SpMotion,
+                            ModTarget::Osc1StPos,
+                            ModTarget::Osc1StHarm,
+                            ModTarget::Osc1StOctSub,
+                            ModTarget::Osc1StOctHi,
+                            ModTarget::Osc1StSpread,
+                            ModTarget::Osc1StTonal,
+                            ModTarget::Osc1StLoCut,
+                            ModTarget::Osc1StHiCut,
+                            ModTarget::Osc1StComp,
+                        ),
+                        (
+                            ModTarget::Osc2WtWarpAmt,
+                            ModTarget::Osc2SpPos,
+                            ModTarget::Osc2SpSpeed,
+                            ModTarget::Osc2SpBlur,
+                            ModTarget::Osc2SpShift,
+                            ModTarget::Osc2SpTilt,
+                            ModTarget::Osc2SpLoCut,
+                            ModTarget::Osc2SpHiCut,
+                            ModTarget::Osc2SpPhase,
+                            ModTarget::Osc2SpModAmt,
+                            ModTarget::Osc2SpMotion,
+                            ModTarget::Osc2StPos,
+                            ModTarget::Osc2StHarm,
+                            ModTarget::Osc2StOctSub,
+                            ModTarget::Osc2StOctHi,
+                            ModTarget::Osc2StSpread,
+                            ModTarget::Osc2StTonal,
+                            ModTarget::Osc2StLoCut,
+                            ModTarget::Osc2StHiCut,
+                            ModTarget::Osc2StComp,
+                        ),
+                        (
+                            ModTarget::Osc3WtWarpAmt,
+                            ModTarget::Osc3SpPos,
+                            ModTarget::Osc3SpSpeed,
+                            ModTarget::Osc3SpBlur,
+                            ModTarget::Osc3SpShift,
+                            ModTarget::Osc3SpTilt,
+                            ModTarget::Osc3SpLoCut,
+                            ModTarget::Osc3SpHiCut,
+                            ModTarget::Osc3SpPhase,
+                            ModTarget::Osc3SpModAmt,
+                            ModTarget::Osc3SpMotion,
+                            ModTarget::Osc3StPos,
+                            ModTarget::Osc3StHarm,
+                            ModTarget::Osc3StOctSub,
+                            ModTarget::Osc3StOctHi,
+                            ModTarget::Osc3StSpread,
+                            ModTarget::Osc3StTonal,
+                            ModTarget::Osc3StLoCut,
+                            ModTarget::Osc3StHiCut,
+                            ModTarget::Osc3StComp,
+                        ),
+                    ];
+                    for (s, t) in SPEC_MOD_TGTS.iter().enumerate() {
+                        self.slots[s].wavetable_mut().set_voice_warp_mod(v, [m0.get(t.0), m1.get(t.0)]);
+                        slot_v[s].sp_pos[0] = (slot_v[s].sp_pos[0] + m0.get(t.1)).clamp(0.0, 1.0);
+                        slot_v[s].sp_pos[1] = (slot_v[s].sp_pos[1] + m1.get(t.1)).clamp(0.0, 1.0);
+                        self.slots[s].spectral_mut().set_voice_mod(
+                            v,
+                            SpectralVoiceMod {
+                                speed: m1.get(t.2) * 2.0,
+                                blur: m1.get(t.3),
+                                bin_shift_hz: m1.get(t.4) * 500.0,
+                                tilt_db: m1.get(t.5) * 12.0,
+                                lo_cut_oct: m1.get(t.6) * 4.0,
+                                hi_cut_oct: m1.get(t.7) * 4.0,
+                                phase_rand: m1.get(t.8),
+                                mod_amt: m1.get(t.9),
+                                motion_depth: m1.get(t.10),
+                            },
+                        );
+                        slot_v[s].st_pos[0] = (slot_v[s].st_pos[0] + m0.get(t.11)).clamp(0.0, 1.0);
+                        slot_v[s].st_pos[1] = (slot_v[s].st_pos[1] + m1.get(t.11)).clamp(0.0, 1.0);
+                        self.slots[s].stretch_mut().set_voice_mod(
+                            v,
+                            StretchVoiceMod {
+                                harmonics: m1.get(t.12),
+                                oct_sub: m1.get(t.13),
+                                oct_hi: m1.get(t.14),
+                                spread: m1.get(t.15),
+                                tonal: m1.get(t.16),
+                                lo_cut_oct: m1.get(t.17) * 4.0,
+                                hi_cut_oct: m1.get(t.18) * 4.0,
+                                comp: m1.get(t.19),
+                            },
+                        );
+                    }
+                } else {
+                    for s in 0..3 {
+                        self.slots[s].wavetable_mut().set_voice_warp_mod(v, [0.0; 2]);
+                        self.slots[s].spectral_mut().set_voice_mod(v, SpectralVoiceMod::default());
+                        self.slots[s].stretch_mut().set_voice_mod(v, StretchVoiceMod::default());
+                    }
                 }
 
-                // Mono signals of osc 1–3 (before level/pan), sub and noise: FM modulators.
+                // Cross-osc spectral modulation routing (Spectral engine slots reading another source).
+                let mut sp_mod_bus = [None; 3];
+                let mut sp_mod_needed = [false; 5];
+                for s in 0..3 {
+                    if self.slots[s].voice_kind(v) == OscKind::Spectral && slot_v[s].on {
+                        if let Some(bus) = self.slots[s].spectral_ref().settings().mod_src.bus_index() {
+                            if bus != s {
+                                sp_mod_bus[s] = Some(bus);
+                                sp_mod_needed[bus] = true;
+                            }
+                        }
+                    }
+                }
+
+                // Mono signals of osc 1–3 (before level/pan), sub and noise: FM & spectral modulators.
                 let mut mods = [[0.0f32; CONTROL_BLOCK]; 5];
 
                 // Sub and noise first: they can modulate the oscillators. Mixed after them.
-                if sub_on_v || fm.used[SRC_SUB] {
+                if sub_on_v || fm.used[SRC_SUB] || sp_mod_needed[SRC_SUB] {
                     let to_inc = 1.0 / (sub_div * sr) as f64;
                     let inc0 = (note_to_hz(note + p0 + slot_v[0].offset_semis[0]) as f64 * to_inc).min(0.45);
                     let inc1 = (note_to_hz(note + p1 + slot_v[0].offset_semis[1]) as f64 * to_inc).min(0.45);
                     let t = &mut mods[SRC_SUB][..len];
                     d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, self.sine.frame(0, 0), t);
                 }
-                if noise_on_v || fm.used[SRC_NOISE] {
+                if noise_on_v || fm.used[SRC_NOISE] || sp_mod_needed[SRC_NOISE] {
                     let t = &mut mods[SRC_NOISE][..len];
                     d.noise[0].fill(noise_color, t);
                     d.tilt[0].process(t, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
@@ -1454,6 +1617,8 @@ impl Synth {
                 let c = OscCtx {
                     fm: &fm,
                     slot: &slot_v,
+                    sp_mod_bus,
+                    sp_mod_needed,
                     note,
                     pitch: [p0, p1],
                     pos_off,
@@ -1995,6 +2160,10 @@ fn needs_oversampling(
 struct OscCtx<'a> {
     fm: &'a FmBlock,
     slot: &'a [SlotBlock; 3],
+    /// Cross-osc spectral modulator bus (`0..=4`) per osc slot, if active.
+    sp_mod_bus: [Option<usize>; 3],
+    /// Whether each bus (`0..=2` oscs, `3` sub, `4` noise) is needed as a spectral modulator.
+    sp_mod_needed: [bool; 5],
     note: f32,
     /// Expression pitch offset (semitones) at block start and end.
     pitch: [f32; 2],
@@ -2043,10 +2212,24 @@ fn render_oscs(
     }
     f_mod[SRC_SUB] = f_mod[0] / c.sub_div;
 
-    // Carriers in the fixed order 3 → 2 → 1, so every modulator of a route is ready.
-    // With routes active each osc renders into its own buffer and they are summed in
-    // the order 1, 2, 3 below, so an osc without input stays bit-identical.
-    let order = if fm.any { [2, 1, 0] } else { [0, 1, 2] };
+    // Carriers in the fixed order 3 → 2 → 1 when FM is active so every downward modulator is ready.
+    // Without FM, sort `[0, 1, 2]` so any cross-osc spectral modulator renders before its carrier.
+    let mut order = if fm.any { [2, 1, 0] } else { [0, 1, 2] };
+    if !fm.any {
+        for _ in 0..2 {
+            for idx in 0..2 {
+                let a = order[idx];
+                let b = order[idx + 1];
+                if c.sp_mod_bus[a] == Some(b) && c.sp_mod_bus[b] != Some(a) {
+                    order.swap(idx, idx + 1);
+                }
+            }
+        }
+        // Check first vs last pair as well (e.g. Osc 1 modulated by Osc 3).
+        if c.sp_mod_bus[order[0]] == Some(order[2]) && c.sp_mod_bus[order[2]] != Some(order[0]) {
+            order.swap(0, 2);
+        }
+    }
     let mut osc_out = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
     let mut ran = [false; 3];
     let stepped = fm.interleave || c.force_step;
@@ -2054,6 +2237,7 @@ fn render_oscs(
         let ctx = StepCtx {
             fm,
             slot,
+            sp_mod_bus: c.sp_mod_bus,
             note: c.note,
             pitch: c.pitch,
             pos_off: c.pos_off,
@@ -2071,7 +2255,7 @@ fn render_oscs(
             break;
         }
         let sb = &slot[s];
-        let is_mod = fm.used[s];
+        let is_mod = fm.used[s] || c.sp_mod_needed[s];
         if !sb.on && !is_mod {
             continue;
         }
@@ -2148,6 +2332,11 @@ fn render_oscs(
             fm_hz,
         };
         let pm = matches!(mode, Some(FmMode::Pm | FmMode::Fm)).then_some(&buf[..]);
+        if kind == OscKind::Spectral {
+            if let Some(src_bus) = c.sp_mod_bus[s] {
+                slots[s].spectral_mut().push_mod_audio(v, &mods[src_bus][..len]);
+            }
+        }
         let mono = if is_mod { Some(&mut mods[s][..len]) } else { None };
         if kind == OscKind::Stretch {
             slots[s].stretch_mut().set_rate_scale(c.freq_scale);
@@ -2329,6 +2518,7 @@ fn half(r: [f32; 2], h: usize) -> [f32; 2] {
 struct StepCtx<'a> {
     fm: &'a FmBlock,
     slot: &'a [SlotBlock; 3],
+    sp_mod_bus: [Option<usize>; 3],
     note: f32,
     /// Expression pitch offset (semitones) at block start and end.
     pitch: [f32; 2],
@@ -2443,6 +2633,13 @@ fn render_interleaved(
             OscKind::Spectral => {
                 let [ol, or] = &mut osc_out[s];
                 sp[s].set_rate_scale(ctx.freq_scale);
+                if let Some(src_bus) = ctx.sp_mod_bus[s] {
+                    if src_bus >= 3 {
+                        sp[s].push_mod_audio(v, &mods[src_bus][..len]);
+                    } else {
+                        sp[s].push_mod_audio(v, &pre[src_bus][..len]);
+                    }
+                }
                 sp[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, None, Some(&mut pre[s][..len]));
                 sp[s].set_rate_scale(1.0);
             }

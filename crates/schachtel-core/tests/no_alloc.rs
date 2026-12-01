@@ -190,3 +190,51 @@ fn stretch_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible Stretch output in no_alloc test, peak={peak}");
 }
+
+#[test]
+fn spectral_mod_process_allocates_nothing() {
+    let mut s = Synth::new();
+    // Osc 1: Wavetable with Spectral Warp (Odd/Even) swept live on worker thread.
+    s.set_param(Pid::Osc1On, 1.0);
+    s.set_param(Pid::Osc1Type, 0.0);
+    s.set_param(Pid::Osc1Pos, 0.5);
+    s.set_param(Pid::Osc1WtWarp, 2.0); // Odd/Even
+    s.set_param(Pid::Osc1WtWarpAmt, 0.25);
+    s.set_param(Pid::Osc1Level, 0.45);
+    // Osc 2: Spectral vocoded by Osc 1 with Spectral Motion enabled.
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Type, 3.0);
+    s.set_param(Pid::Osc2SpPos, 0.5);
+    s.set_param(Pid::Osc2SpModSrc, 1.0); // Osc 1
+    s.set_param(Pid::Osc2SpModMode, 0.0); // Vocode
+    s.set_param(Pid::Osc2SpModAmt, 0.8);
+    s.set_param(Pid::Osc2SpMotion, 0.6);
+    s.set_param(Pid::Osc2SpMotionRate, 2.5);
+    s.set_param(Pid::Osc2Level, 0.45);
+    s.prepare(48_000.0, 128);
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 57, 100]);
+    s.queue_midi(0, [0x90, 64, 100]);
+
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..80u32 {
+            // Sweep warp amount continuously and switch cross-osc mode mid-note.
+            let amt = -0.8 + 1.6 * (block as f32 / 79.0);
+            s.set_param(Pid::Osc1WtWarpAmt, amt);
+            if block == 25 {
+                s.set_param(Pid::Osc2SpModMode, 1.0); // Morph
+            } else if block == 50 {
+                s.set_param(Pid::Osc2SpModMode, 2.0); // Gate
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible M4d output in no_alloc test, peak={peak}");
+}

@@ -58,6 +58,112 @@ impl SpectralSource {
     }
 }
 
+/// Number of control points interpolated across FFT bins for Spectral Motion.
+const MOTION_CTRL_POINTS: usize = 16;
+
+/// Cross-oscillator spectral modulator source (`oscN_sp_mod_src` registry enum).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SpectralModSource {
+    /// Disabled (0 CPU cost).
+    #[default]
+    Off = 0,
+    /// Oscillator 1 mono audio.
+    Osc1 = 1,
+    /// Oscillator 2 mono audio.
+    Osc2 = 2,
+    /// Oscillator 3 mono audio.
+    Osc3 = 3,
+    /// Sub oscillator mono audio.
+    Sub = 4,
+    /// Noise generator mono audio.
+    Noise = 5,
+}
+
+impl SpectralModSource {
+    /// From registry choice index.
+    #[inline]
+    pub const fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::Osc1,
+            2 => Self::Osc2,
+            3 => Self::Osc3,
+            4 => Self::Sub,
+            5 => Self::Noise,
+            _ => Self::Off,
+        }
+    }
+
+    /// Modulator bus index in `Synth`'s `mods[0..5]` (`0..=2` Osc 1..3, `3` Sub, `4` Noise).
+    #[inline]
+    pub const fn bus_index(self) -> Option<usize> {
+        match self {
+            Self::Off => None,
+            Self::Osc1 => Some(0),
+            Self::Osc2 => Some(1),
+            Self::Osc3 => Some(2),
+            Self::Sub => Some(3),
+            Self::Noise => Some(4),
+        }
+    }
+}
+
+/// Cross-oscillator spectral modulation mode (`oscN_sp_mod_mode` registry enum).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SpectralModMode {
+    /// Envelope vocoder: carrier phases & harmonics shaped by modulator's band-smoothed envelope.
+    #[default]
+    Vocode = 0,
+    /// Magnitude morph: linearly interpolate carrier and modulator bin magnitudes.
+    Morph = 1,
+    /// Spectral gate / AM: modulator bin energy gates carrier bins.
+    Gate = 2,
+}
+
+impl SpectralModMode {
+    /// From registry choice index.
+    #[inline]
+    pub const fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::Morph,
+            2 => Self::Gate,
+            _ => Self::Vocode,
+        }
+    }
+}
+
+/// Per-voice mod-matrix offsets applied once per STFT hop (frame rate).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpectralVoiceMod {
+    /// Additive scan speed offset (`±2.0`).
+    pub speed: f32,
+    /// Additive temporal blur offset (`±1.0`).
+    pub blur: f32,
+    /// Additive bin shift offset in Hz (`±500.0`).
+    pub bin_shift_hz: f32,
+    /// Additive spectral tilt offset in dB/oct (`±12.0`).
+    pub tilt_db: f32,
+    /// Lo-cut cutoff offset in octaves (`±4.0`).
+    pub lo_cut_oct: f32,
+    /// Hi-cut cutoff offset in octaves (`±4.0`).
+    pub hi_cut_oct: f32,
+    /// Additive phase randomization offset (`±1.0`).
+    pub phase_rand: f32,
+    /// Additive cross-osc spectral mod amount offset (`±1.0`).
+    pub mod_amt: f32,
+    /// Additive spectral motion depth offset (`±1.0`).
+    pub motion_depth: f32,
+}
+
+impl SpectralVoiceMod {
+    /// True if any EQ parameter (tilt, lo-cut, hi-cut) is modulated for this voice.
+    #[inline]
+    pub fn has_eq_mod(&self) -> bool {
+        self.tilt_db.abs() > 1e-4 || self.lo_cut_oct.abs() > 1e-4 || self.hi_cut_oct.abs() > 1e-4
+    }
+}
+
 /// Slot-level spectral parameters (updated from `Synth` at control rate).
 /// Base position (with MPE Slide offset) arrives per control block via `ModFrame::position`.
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +186,16 @@ pub struct SpectralSettings {
     pub hi_cut_hz: f32,
     /// Phase randomization (`0` = phase-vocoder lock, `1` = diffuse random phases).
     pub phase_rand: f32,
+    /// Cross-oscillator spectral modulator source (`Off` = bypass).
+    pub mod_src: SpectralModSource,
+    /// Cross-oscillator spectral modulation mode (`Vocode` / `Morph` / `Gate`).
+    pub mod_mode: SpectralModMode,
+    /// Cross-oscillator spectral modulation depth (`0..1`).
+    pub mod_amt: f32,
+    /// Per-bin spectral motion field depth (`0..1`; `0` = bypass).
+    pub motion_depth: f32,
+    /// Spectral motion evolution rate in Hz (`0.05..20.0`).
+    pub motion_rate_hz: f32,
     /// Slot root note offset (`0..127`, `60` = zone's recorded pitch, same as `oscN_root`).
     pub root: f32,
     /// Global quality index (`0` Eco 2×, `1` Normal 4×, `2` High 8× overlap).
@@ -98,6 +214,11 @@ impl Default for SpectralSettings {
             lo_cut_hz: 20.0,
             hi_cut_hz: 20_000.0,
             phase_rand: 0.0,
+            mod_src: SpectralModSource::Off,
+            mod_mode: SpectralModMode::Vocode,
+            mod_amt: 0.5,
+            motion_depth: 0.0,
+            motion_rate_hz: 0.8,
             root: 60.0,
             quality: 1,
         }
@@ -147,6 +268,9 @@ pub struct SpectralVoice {
     os_cur_r: f32,
     /// Elapsed samples of swap fade-out on this voice.
     swap_faded: u32,
+    /// Per-voice Spectral Motion control-point LFO phases & irrational rate multipliers.
+    motion_phase: [f32; MOTION_CTRL_POINTS],
+    motion_mul: [f32; MOTION_CTRL_POINTS],
     rng: XorShift32,
 }
 
@@ -176,6 +300,8 @@ impl Default for SpectralVoice {
             os_cur_l: 0.0,
             os_cur_r: 0.0,
             swap_faded: 0,
+            motion_phase: [0.0; MOTION_CTRL_POINTS],
+            motion_mul: [1.0; MOTION_CTRL_POINTS],
             rng: XorShift32::new(1),
         }
     }
@@ -352,12 +478,38 @@ pub struct SpectralEngine {
     true_freq: Box<[f32]>,
     /// Preallocated 2× entry rollback snapshot.
     snapshot: Box<SpectralSnapshot>,
+    /// Per-voice mod-matrix offsets (applied once per STFT hop).
+    voice_mod: [SpectralVoiceMod; MAX_VOICES],
+    /// Per-voice circular buffer for incoming cross-osc modulator audio (`MAX_VOICES * FFT_SIZE`).
+    mod_ring: Box<[f32]>,
+    mod_pos: [usize; MAX_VOICES],
+    mod_filled: [bool; MAX_VOICES],
+    /// Scratch buffers for cross-osc spectral modulation & spectral motion (reused across hops).
+    mod_mag: Box<[f32; SPECTRUM_BINS]>,
+    mod_spec: Box<[Complex<f32>; SPECTRUM_BINS]>,
+    mod_env: Box<[f32; SPECTRUM_BINS]>,
+    car_env: Box<[f32; SPECTRUM_BINS]>,
+    prefix_sum: Box<[f64; SPECTRUM_BINS + 1]>,
+    motion_field: Box<[f32; SPECTRUM_BINS]>,
+    bin_ctrl_idx: Box<[u8; SPECTRUM_BINS]>,
+    bin_ctrl_frac: Box<[f32; SPECTRUM_BINS]>,
+    voice_eq_gain: Box<[f32; SPECTRUM_BINS]>,
 }
 
 impl SpectralEngine {
     /// New spectral engine reading `table` (Wavetable mode) and `map` (Sample mode). Allocates all
     /// FFT plans, scratch buffers and voice slabs once off the audio thread.
     pub fn new(table: Arc<Wavetable>, map: Arc<SampleMap>) -> Self {
+        let mut bin_ctrl_idx = Box::new([0u8; SPECTRUM_BINS]);
+        let mut bin_ctrl_frac = Box::new([0.0f32; SPECTRUM_BINS]);
+        let log_max = (SPECTRUM_BINS as f32).ln();
+        let max_pt = (MOTION_CTRL_POINTS - 1) as f32;
+        for k in 0..SPECTRUM_BINS {
+            let t = ((k as f32 + 1.0).ln() / log_max).clamp(0.0, 1.0) * max_pt;
+            let idx = (t.floor() as usize).min(MOTION_CTRL_POINTS - 2);
+            bin_ctrl_idx[k] = idx as u8;
+            bin_ctrl_frac[k] = (t - idx as f32).clamp(0.0, 1.0);
+        }
         let mut e = Self {
             table,
             map,
@@ -392,9 +544,49 @@ impl SpectralEngine {
             prev_syn: vec![0.0; MAX_VOICES * 2 * SPECTRUM_BINS].into_boxed_slice(),
             true_freq: vec![0.0; MAX_VOICES * 2 * SPECTRUM_BINS].into_boxed_slice(),
             snapshot: Box::new(SpectralSnapshot::new()),
+            voice_mod: [SpectralVoiceMod::default(); MAX_VOICES],
+            mod_ring: vec![0.0; MAX_VOICES * FFT_SIZE].into_boxed_slice(),
+            mod_pos: [0; MAX_VOICES],
+            mod_filled: [false; MAX_VOICES],
+            mod_mag: Box::new([0.0; SPECTRUM_BINS]),
+            mod_spec: Box::new([Complex::new(0.0, 0.0); SPECTRUM_BINS]),
+            mod_env: Box::new([0.0; SPECTRUM_BINS]),
+            car_env: Box::new([0.0; SPECTRUM_BINS]),
+            prefix_sum: Box::new([0.0; SPECTRUM_BINS + 1]),
+            motion_field: Box::new([1.0; SPECTRUM_BINS]),
+            bin_ctrl_idx,
+            bin_ctrl_frac,
+            voice_eq_gain: Box::new([1.0; SPECTRUM_BINS]),
         };
         e.prepare(48_000.0, CONTROL_BLOCK);
         e
+    }
+
+    /// Set per-voice mod-matrix offsets (applied once per STFT hop).
+    #[inline]
+    pub fn set_voice_mod(&mut self, voice: usize, m: SpectralVoiceMod) {
+        if let Some(slot) = self.voice_mod.get_mut(voice) {
+            *slot = m;
+        }
+    }
+
+    /// Push mono cross-osc modulator audio for `voice` into its STFT analysis ring buffer.
+    /// In 2× oversampled blocks (`rate_scale < 0.75`), decimates by 2 to match native STFT rate.
+    pub fn push_mod_audio(&mut self, voice: usize, audio: &[f32]) {
+        if voice >= MAX_VOICES || audio.is_empty() {
+            return;
+        }
+        let base = voice * FFT_SIZE;
+        let mut wp = self.mod_pos[voice];
+        let step = if self.rate_scale < 0.75 { 2 } else { 1 };
+        let mut i = 0;
+        while i < audio.len() {
+            self.mod_ring[base + wp] = audio[i];
+            wp = (wp + 1) & (FFT_SIZE - 1);
+            i += step;
+        }
+        self.mod_pos[voice] = wp;
+        self.mod_filled[voice] = true;
     }
 
     /// Enable or disable live magnitude aggregation for editor visualization (0 CPU when `false`).
@@ -618,21 +810,20 @@ impl SpectralEngine {
         true
     }
 
-    /// Recompute cached per-bin EQ gain (`tilt * 24 dB/oct lo_cut * 24 dB/oct hi_cut`).
-    fn rebuild_bin_gain(&mut self) {
-        let s = self.settings;
-        let bin_hz = self.sample_rate / FFT_SIZE as f32;
-        let tilt_exp = s.tilt_db / 6.020_6; // 6 dB/oct = linear slope f^1
-        let lo_on = s.lo_cut_hz > 20.5;
-        let hi_on = s.hi_cut_hz < 19_900.0;
-        let lo_f = s.lo_cut_hz.clamp(20.0, 20_000.0);
-        let hi_f = s.hi_cut_hz.clamp(20.0, 20_000.0);
+    /// Compute per-bin EQ gain (`tilt * 24 dB/oct lo_cut * 24 dB/oct hi_cut`) into `dst`.
+    fn compute_eq_curve(sr: f32, tilt_db: f32, lo_cut_hz: f32, hi_cut_hz: f32, dst: &mut [f32; SPECTRUM_BINS]) {
+        let bin_hz = sr / FFT_SIZE as f32;
+        let tilt_exp = tilt_db / 6.020_6; // 6 dB/oct = linear slope f^1
+        let lo_on = lo_cut_hz > 20.5;
+        let hi_on = hi_cut_hz < 19_900.0;
+        let lo_f = lo_cut_hz.clamp(20.0, 20_000.0);
+        let hi_f = hi_cut_hz.clamp(20.0, 20_000.0);
 
-        self.bin_gain[0] = if lo_on { 0.0 } else { 1.0 };
-        for k in 1..SPECTRUM_BINS {
+        dst[0] = if lo_on { 0.0 } else { 1.0 };
+        for (k, out) in dst.iter_mut().enumerate().skip(1) {
             let f = k as f32 * bin_hz;
             let mut g = 1.0f32;
-            if s.tilt_db.abs() > 1e-3 {
+            if tilt_db.abs() > 1e-3 {
                 // Clamp to [-36, +24] dB (0.0158 .. 15.85) for numerical safety.
                 g *= (f / 1000.0).powf(tilt_exp).clamp(0.015_85, 15.85);
             }
@@ -652,9 +843,152 @@ impl SpectralEngine {
                 let r8 = r4 * r4;
                 g *= (1.0 / (1.0 + r8)).sqrt();
             }
-            self.bin_gain[k] = g;
+            *out = g;
         }
+    }
+
+    /// Recompute cached per-bin EQ gain (`tilt * 24 dB/oct lo_cut * 24 dB/oct hi_cut`).
+    fn rebuild_bin_gain(&mut self) {
+        let s = self.settings;
+        Self::compute_eq_curve(self.sample_rate, s.tilt_db, s.lo_cut_hz, s.hi_cut_hz, &mut self.bin_gain);
         self.gain_dirty = false;
+    }
+
+    /// Effective per-voice settings combining slot settings with frame-rate mod-matrix offsets.
+    #[inline]
+    fn effective_settings(&self, voice: usize) -> SpectralSettings {
+        let mut s = self.settings;
+        let m = self.voice_mod[voice];
+        s.speed = (s.speed + m.speed).clamp(-2.0, 2.0);
+        s.blur = (s.blur + m.blur).clamp(0.0, 1.0);
+        s.bin_shift_hz = (s.bin_shift_hz + m.bin_shift_hz).clamp(-500.0, 500.0);
+        s.tilt_db = (s.tilt_db + m.tilt_db).clamp(-12.0, 12.0);
+        if m.lo_cut_oct.abs() > 1e-4 {
+            s.lo_cut_hz = (s.lo_cut_hz * (2.0f32).powf(m.lo_cut_oct)).clamp(20.0, 20_000.0);
+        }
+        if m.hi_cut_oct.abs() > 1e-4 {
+            s.hi_cut_hz = (s.hi_cut_hz * (2.0f32).powf(m.hi_cut_oct)).clamp(20.0, 20_000.0);
+        }
+        s.phase_rand = (s.phase_rand + m.phase_rand).clamp(0.0, 1.0);
+        s.mod_amt = (s.mod_amt + m.mod_amt).clamp(0.0, 1.0);
+        s.motion_depth = (s.motion_depth + m.motion_depth).clamp(0.0, 1.0);
+        s
+    }
+
+    /// Analyze the latest `FFT_SIZE` samples of `voice`'s cross-osc modulator ring into `self.mod_mag`.
+    fn analyze_mod_ring(&mut self, voice: usize) {
+        let base = voice * FFT_SIZE;
+        let wp = self.mod_pos[voice];
+        let first = FFT_SIZE - wp;
+        self.frame_in[..first].copy_from_slice(&self.mod_ring[base + wp..base + FFT_SIZE]);
+        if wp > 0 {
+            self.frame_in[first..].copy_from_slice(&self.mod_ring[base..base + wp]);
+        }
+        self.plan.analyze(&self.frame_in, &mut self.spec_ana);
+        self.mod_spec.copy_from_slice(&*self.spec_ana);
+        for k in 0..SPECTRUM_BINS {
+            let c = self.spec_ana[k];
+            self.mod_mag[k] = (c.re * c.re + c.im * c.im).sqrt();
+        }
+    }
+
+    /// Advance the 16 per-voice Spectral Motion control-point LFOs by one hop and interpolate
+    /// across all `SPECTRUM_BINS` into `self.motion_field`.
+    fn update_motion_field(&mut self, voice: usize, hop: usize, depth: f32, rate_hz: f32) {
+        let dt = hop as f32 / self.sample_rate;
+        let step = TAU * rate_hz.clamp(0.05, 20.0) * dt;
+        let mut ctrl = [0.0f32; MOTION_CTRL_POINTS];
+        let v = &mut self.voices[voice];
+        for (i, out) in ctrl.iter_mut().enumerate() {
+            let mut ph = v.motion_phase[i] + step * v.motion_mul[i];
+            if ph >= TAU {
+                ph -= (ph / TAU).floor() * TAU;
+            }
+            v.motion_phase[i] = ph;
+            *out = fast_sin_cos(ph).0;
+        }
+        let scale = depth.clamp(0.0, 1.0) * 0.75;
+        for k in 0..SPECTRUM_BINS {
+            let idx = self.bin_ctrl_idx[k] as usize;
+            let f = self.bin_ctrl_frac[k];
+            let val = ctrl[idx] + (ctrl[idx + 1] - ctrl[idx]) * f;
+            self.motion_field[k] = (1.0 + scale * val).max(0.0);
+        }
+    }
+
+    /// O(N) log-band spectral envelope smoother via `f64` prefix sums.
+    fn smooth_envelope(
+        src: &[f32; SPECTRUM_BINS],
+        prefix: &mut [f64; SPECTRUM_BINS + 1],
+        dst: &mut [f32; SPECTRUM_BINS],
+    ) {
+        prefix[0] = 0.0;
+        for k in 0..SPECTRUM_BINS {
+            prefix[k + 1] = prefix[k] + src[k] as f64;
+        }
+        for (k, out) in dst.iter_mut().enumerate() {
+            let r = (k / 16).clamp(2, 24);
+            let lo = k.saturating_sub(r);
+            let hi = (k + r + 1).min(SPECTRUM_BINS);
+            *out = ((prefix[hi] - prefix[lo]) / (hi - lo) as f64) as f32;
+        }
+    }
+
+    /// Apply cross-osc spectral modulation (`Vocode` / `Morph` / `Gate`) and Spectral Motion field
+    /// in-place to `mags` at STFT frame rate.
+    #[allow(clippy::too_many_arguments)]
+    fn apply_mod_and_motion(
+        mode: SpectralModMode,
+        mod_active: bool,
+        mod_amt: f32,
+        motion_active: bool,
+        mod_mag: &[f32; SPECTRUM_BINS],
+        mod_env: &mut [f32; SPECTRUM_BINS],
+        car_env: &mut [f32; SPECTRUM_BINS],
+        prefix: &mut [f64; SPECTRUM_BINS + 1],
+        motion_field: &[f32; SPECTRUM_BINS],
+        mags: &mut [f32; SPECTRUM_BINS],
+    ) {
+        if mod_active {
+            let amt = mod_amt.clamp(0.0, 1.0);
+            match mode {
+                SpectralModMode::Vocode => {
+                    Self::smooth_envelope(mags, prefix, car_env);
+                    Self::smooth_envelope(mod_mag, prefix, mod_env);
+                    for k in 0..SPECTRUM_BINS {
+                        let car = mags[k];
+                        let ce = car_env[k];
+                        let me = mod_env[k];
+                        let voc = if ce > 1e-6 { car * (me / ce).min(8.0) } else { me };
+                        mags[k] = car + (voc - car) * amt;
+                    }
+                }
+                SpectralModMode::Morph => {
+                    for k in 0..SPECTRUM_BINS {
+                        mags[k] += (mod_mag[k] - mags[k]) * amt;
+                    }
+                }
+                SpectralModMode::Gate => {
+                    let peak = mod_mag.iter().fold(0.0f32, |m, &v| m.max(v));
+                    let thresh = (peak * 0.35).max(1e-6);
+                    let inv_thresh = 1.0 / thresh;
+                    for k in 0..SPECTRUM_BINS {
+                        let g = if peak > 1e-6 {
+                            let r = (mod_mag[k] * inv_thresh).min(1.0);
+                            r * r
+                        } else {
+                            0.0
+                        };
+                        mags[k] *= 1.0 - amt + amt * g;
+                    }
+                }
+            }
+        }
+        if motion_active {
+            for k in 0..SPECTRUM_BINS {
+                mags[k] *= motion_field[k];
+            }
+        }
     }
 
     /// Fill `self.frame_in` from Wavetable at `origin` & `freq_hz`, advancing `wt_phase` by `hop`.
@@ -846,12 +1180,15 @@ impl SpectralEngine {
         &mut self,
         voice: usize,
         ch: usize,
+        s: SpectralSettings,
         hop: usize,
         scale: f32,
         eff_ana_hop: f32,
         update_viz: bool,
+        mod_active: bool,
+        motion_active: bool,
+        use_voice_eq: bool,
     ) -> (bool, bool) {
-        let s = self.settings;
         let bin_off = (voice * 2 + ch) * SPECTRUM_BINS;
         let bin_end = bin_off + SPECTRUM_BINS;
         let frozen_active = s.freeze && self.voices[voice].frozen_latched;
@@ -870,12 +1207,14 @@ impl SpectralEngine {
 
         // Stay in polar mode once entered (avoids incoherent phase jump back to raw analysis phases).
         let need_polar = had_prev || s.freeze || frozen_active || has_shift || s.phase_rand > 1e-4 || time_stretched;
+        let has_mag_fx = mod_active || motion_active;
+        let eq = if use_voice_eq { &*self.voice_eq_gain } else { &*self.bin_gain };
 
-        // Fast bypass path: no polar vocoder and no blur -> pure complex multiply by `bin_gain`.
-        if !need_polar && !has_blur {
+        // Fast bypass path: no polar vocoder, no blur, and no cross-osc/motion FX -> pure complex multiply.
+        if !need_polar && !has_blur && !has_mag_fx {
             if do_viz {
                 for k in 0..SPECTRUM_BINS {
-                    let c = self.spec_ana[k] * self.bin_gain[k];
+                    let c = self.spec_ana[k] * eq[k];
                     self.spec_syn[k] = c;
                     let m = (c.re * c.re + c.im * c.im).sqrt();
                     if m > self.viz_mag[k] {
@@ -885,7 +1224,7 @@ impl SpectralEngine {
                 self.viz_dirty = true;
             } else {
                 for k in 0..SPECTRUM_BINS {
-                    self.spec_syn[k] = self.spec_ana[k] * self.bin_gain[k];
+                    self.spec_syn[k] = self.spec_ana[k] * eq[k];
                 }
             }
             self.plan.synthesize(&self.spec_syn, scale, &mut self.frame_out);
@@ -902,7 +1241,7 @@ impl SpectralEngine {
             1.0
         };
 
-        // Cartesian Blur fast path: only Blur + EQ active (no freeze/stretch/shift/phase-rand/polar).
+        // Cartesian fast path: Blur, cross-osc mod, spectral motion, and/or EQ without polar vocoder.
         // Zero `atan2` and zero `sin_cos`!
         if !need_polar {
             let has_blur_prev = self.voices[voice].has_blur;
@@ -910,16 +1249,47 @@ impl SpectralEngine {
             for k in 0..SPECTRUM_BINS {
                 let c = self.spec_ana[k];
                 let raw_m = (c.re * c.re + c.im * c.im).sqrt();
-                let bm = if has_blur_prev { blur_slice[k] + blur_alpha * (raw_m - blur_slice[k]) } else { raw_m };
+                self.mag_tmp[k] = raw_m;
+                let bm = if has_blur && has_blur_prev {
+                    blur_slice[k] + blur_alpha * (raw_m - blur_slice[k])
+                } else {
+                    raw_m
+                };
                 blur_slice[k] = bm;
-                let g = self.bin_gain[k];
-                let ratio = if raw_m > 1e-12 { (bm / raw_m) * g } else { 0.0 };
-                self.spec_syn[k] = c * ratio;
-                if do_viz {
-                    let vm = bm * g;
-                    if vm > self.viz_mag[k] {
-                        self.viz_mag[k] = vm;
-                    }
+                self.shifted_mag[k] = bm;
+            }
+            if has_mag_fx {
+                Self::apply_mod_and_motion(
+                    s.mod_mode,
+                    mod_active,
+                    s.mod_amt,
+                    motion_active,
+                    &self.mod_mag,
+                    &mut self.mod_env,
+                    &mut self.car_env,
+                    &mut self.prefix_sum,
+                    &self.motion_field,
+                    &mut self.shifted_mag,
+                );
+            }
+            let eq = if use_voice_eq { &*self.voice_eq_gain } else { &*self.bin_gain };
+            for k in 0..SPECTRUM_BINS {
+                let c = self.spec_ana[k];
+                let raw_m = self.mag_tmp[k];
+                let out_m = self.shifted_mag[k] * eq[k];
+                let use_mod_phase = mod_active
+                    && s.mod_mode == SpectralModMode::Morph
+                    && self.mod_mag[k] > 1e-12
+                    && (raw_m <= 1e-12 || (s.mod_amt > 0.5 && raw_m < self.mod_mag[k] * 0.1));
+                self.spec_syn[k] = if use_mod_phase {
+                    self.mod_spec[k] * (out_m / self.mod_mag[k])
+                } else if raw_m > 1e-12 {
+                    c * (out_m / raw_m)
+                } else {
+                    Complex::new(0.0, 0.0)
+                };
+                if do_viz && out_m > self.viz_mag[k] {
+                    self.viz_mag[k] = out_m;
                 }
             }
             if do_viz {
@@ -927,7 +1297,7 @@ impl SpectralEngine {
             }
             self.plan.synthesize(&self.spec_syn, scale, &mut self.frame_out);
             self.add_ola(voice, ch);
-            return (false, true);
+            return (false, has_blur);
         }
 
         let inv_n = TAU / FFT_SIZE as f32;
@@ -1028,28 +1398,45 @@ impl SpectralEngine {
             }
         }
 
-        // 5. Apply spectral EQ (Tilt, Lo Cut, Hi Cut) + Phase Randomizer -> complex synthesis spectrum.
+        // 5. Apply cross-osc spectral modulation & spectral motion to magnitudes.
+        if has_mag_fx {
+            Self::apply_mod_and_motion(
+                s.mod_mode,
+                mod_active,
+                s.mod_amt,
+                motion_active,
+                &self.mod_mag,
+                &mut self.mod_env,
+                &mut self.car_env,
+                &mut self.prefix_sum,
+                &self.motion_field,
+                &mut self.shifted_mag,
+            );
+        }
+
+        // 6. Apply spectral EQ (Tilt, Lo Cut, Hi Cut) + Phase Randomizer -> complex synthesis spectrum.
         let pr = s.phase_rand.clamp(0.0, 1.0);
         let rng = &mut self.voices[voice].rng;
-        self.spec_syn[0] = Complex::new(self.shifted_mag[0] * self.bin_gain[0], 0.0);
+        let eq = if use_voice_eq { &*self.voice_eq_gain } else { &*self.bin_gain };
+        self.spec_syn[0] = Complex::new(self.shifted_mag[0] * eq[0], 0.0);
         self.spec_syn[SPECTRUM_BINS - 1] =
-            Complex::new(self.shifted_mag[SPECTRUM_BINS - 1] * self.bin_gain[SPECTRUM_BINS - 1], 0.0);
+            Complex::new(self.shifted_mag[SPECTRUM_BINS - 1] * eq[SPECTRUM_BINS - 1], 0.0);
         if pr <= 1e-4 {
             for k in 1..(SPECTRUM_BINS - 1) {
-                let mag = self.shifted_mag[k] * self.bin_gain[k];
+                let mag = self.shifted_mag[k] * eq[k];
                 let (sn, cs) = fast_sin_cos(prev_syn_slice[k]);
                 self.spec_syn[k] = Complex::new(mag * cs, mag * sn);
             }
         } else if pr >= 0.999 {
             for k in 1..(SPECTRUM_BINS - 1) {
-                let mag = self.shifted_mag[k] * self.bin_gain[k];
+                let mag = self.shifted_mag[k] * eq[k];
                 let rand_phi = rng.next_bipolar() * PI;
                 let (sn, cs) = fast_sin_cos(rand_phi);
                 self.spec_syn[k] = Complex::new(mag * cs, mag * sn);
             }
         } else {
             for k in 1..(SPECTRUM_BINS - 1) {
-                let mag = self.shifted_mag[k] * self.bin_gain[k];
+                let mag = self.shifted_mag[k] * eq[k];
                 let rand_phi = rng.next_bipolar() * PI;
                 let base_phi = prev_syn_slice[k];
                 let phi = wrap_pi(base_phi + pr * wrap_pi(rand_phi - base_phi));
@@ -1059,7 +1446,7 @@ impl SpectralEngine {
         }
         if do_viz {
             for k in 0..SPECTRUM_BINS {
-                let mag = self.shifted_mag[k] * self.bin_gain[k];
+                let mag = self.shifted_mag[k] * eq[k];
                 if mag > self.viz_mag[k] {
                     self.viz_mag[k] = mag;
                 }
@@ -1067,31 +1454,33 @@ impl SpectralEngine {
             self.viz_dirty = true;
         }
 
-        // 6. Inverse FFT + synthesis window + overlap-add into voice ring buffer.
+        // 7. Inverse FFT + synthesis window + overlap-add into voice ring buffer.
         self.plan.synthesize(&self.spec_syn, scale, &mut self.frame_out);
         self.add_ola(voice, ch);
         (true, true)
     }
 
     /// Decorrelated right-channel IFFT synthesis for mono/wavetable sources when `phase_rand > 0`:
-    /// reuses `shifted_mag * bin_gain` with fresh random phases so diffuse clouds open into stereo.
-    fn synthesize_diffuse_right(&mut self, voice: usize, scale: f32) {
-        let pr = self.settings.phase_rand.clamp(0.0, 1.0);
+    /// reuses `shifted_mag * eq` with fresh random phases so diffuse clouds open into stereo.
+    #[allow(clippy::needless_range_loop)]
+    fn synthesize_diffuse_right(&mut self, voice: usize, phase_rand: f32, scale: f32, use_voice_eq: bool) {
+        let pr = phase_rand.clamp(0.0, 1.0);
         let bin_off = voice * 2 * SPECTRUM_BINS;
         let rng = &mut self.voices[voice].rng;
-        self.spec_syn[0] = Complex::new(self.shifted_mag[0] * self.bin_gain[0], 0.0);
+        let eq = if use_voice_eq { &*self.voice_eq_gain } else { &*self.bin_gain };
+        self.spec_syn[0] = Complex::new(self.shifted_mag[0] * eq[0], 0.0);
         self.spec_syn[SPECTRUM_BINS - 1] =
-            Complex::new(self.shifted_mag[SPECTRUM_BINS - 1] * self.bin_gain[SPECTRUM_BINS - 1], 0.0);
+            Complex::new(self.shifted_mag[SPECTRUM_BINS - 1] * eq[SPECTRUM_BINS - 1], 0.0);
         if pr >= 0.999 {
             for k in 1..(SPECTRUM_BINS - 1) {
-                let mag = self.shifted_mag[k] * self.bin_gain[k];
+                let mag = self.shifted_mag[k] * eq[k];
                 let rand_phi = rng.next_bipolar() * PI;
                 let (sn, cs) = fast_sin_cos(rand_phi);
                 self.spec_syn[k] = Complex::new(mag * cs, mag * sn);
             }
         } else {
             for k in 1..(SPECTRUM_BINS - 1) {
-                let mag = self.shifted_mag[k] * self.bin_gain[k];
+                let mag = self.shifted_mag[k] * eq[k];
                 let rand_phi = rng.next_bipolar() * PI;
                 let base_phi = self.prev_syn[bin_off + k];
                 let phi = wrap_pi(base_phi + pr * wrap_pi(rand_phi - base_phi));
@@ -1129,11 +1518,23 @@ impl SpectralEngine {
 
     /// Trigger one complete STFT hop for `voice` at current `freq_hz` and `origin` (`Pos + Slide`).
     fn run_hop(&mut self, voice: usize, freq_hz: f32, origin: f32, hermite_on: bool) {
-        let s = self.settings;
+        let s = self.effective_settings(voice);
         let ov = self.voices[voice].overlap;
         let hop = ov.hop();
         let scale = ov.synthesis_scale();
         let frozen_active = s.freeze && self.voices[voice].frozen_latched;
+        let use_voice_eq = self.voice_mod[voice].has_eq_mod();
+        if use_voice_eq {
+            Self::compute_eq_curve(self.sample_rate, s.tilt_db, s.lo_cut_hz, s.hi_cut_hz, &mut self.voice_eq_gain);
+        }
+        let mod_active = s.mod_src != SpectralModSource::Off && s.mod_amt > 1e-4 && self.mod_filled[voice];
+        if mod_active {
+            self.analyze_mod_ring(voice);
+        }
+        let motion_active = s.motion_depth > 1e-4;
+        if motion_active {
+            self.update_motion_field(voice, hop, s.motion_depth, s.motion_rate_hz);
+        }
         let (ran_polar, ran_blur): (bool, bool);
 
         match s.source {
@@ -1157,9 +1558,20 @@ impl SpectralEngine {
                 if s.phase_rand > 1e-4 && !was_stereo {
                     self.prime_ola_right_from_left(voice);
                 }
-                (ran_polar, ran_blur) = self.process_hop_channel(voice, 0, hop, scale, hop as f32, true);
+                (ran_polar, ran_blur) = self.process_hop_channel(
+                    voice,
+                    0,
+                    s,
+                    hop,
+                    scale,
+                    hop as f32,
+                    true,
+                    mod_active,
+                    motion_active,
+                    use_voice_eq,
+                );
                 if s.phase_rand > 1e-4 {
-                    self.synthesize_diffuse_right(voice, scale);
+                    self.synthesize_diffuse_right(voice, s.phase_rand, scale, use_voice_eq);
                     self.voices[voice].stereo_out = true;
                     self.voices[voice].stereo_drain = 0;
                 } else if was_stereo {
@@ -1199,18 +1611,40 @@ impl SpectralEngine {
                     let sample = &*self.map.zone(z_idx).sample;
                     Self::fill_sample_frame(&mut self.frame_in, sample, 0, read_p, pitch_ratio, z_gain, hermite_on);
                 }
-                (ran_polar, ran_blur) = self.process_hop_channel(voice, 0, hop, scale, eff_ana_hop, true);
+                (ran_polar, ran_blur) = self.process_hop_channel(
+                    voice,
+                    0,
+                    s,
+                    hop,
+                    scale,
+                    eff_ana_hop,
+                    true,
+                    mod_active,
+                    motion_active,
+                    use_voice_eq,
+                );
 
                 if stereo {
                     if !frozen_active {
                         let sample = &*self.map.zone(z_idx).sample;
                         Self::fill_sample_frame(&mut self.frame_in, sample, 1, read_p, pitch_ratio, z_gain, hermite_on);
                     }
-                    let _ = self.process_hop_channel(voice, 1, hop, scale, eff_ana_hop, false);
+                    let _ = self.process_hop_channel(
+                        voice,
+                        1,
+                        s,
+                        hop,
+                        scale,
+                        eff_ana_hop,
+                        false,
+                        mod_active,
+                        motion_active,
+                        use_voice_eq,
+                    );
                     self.voices[voice].stereo_out = true;
                     self.voices[voice].stereo_drain = 0;
                 } else if s.phase_rand > 1e-4 {
-                    self.synthesize_diffuse_right(voice, scale);
+                    self.synthesize_diffuse_right(voice, s.phase_rand, scale, use_voice_eq);
                     self.voices[voice].stereo_out = true;
                     self.voices[voice].stereo_drain = 0;
                 } else if was_stereo {
@@ -1312,16 +1746,27 @@ impl Engine for SpectralEngine {
         let stagger = if voice == 0 { 0 } else { (voice * (hop / 16).max(1)) & (hop - 1) };
         let deferred = self.next_map.is_some() && self.settings.source == SpectralSource::Sample;
 
-        // Clear voice's OLA ring buffers and phase-vocoder history.
+        // Clear voice's OLA ring buffers, mod ring, and phase-vocoder history.
         let o0 = voice * FFT_SIZE;
         self.ola_l[o0..o0 + FFT_SIZE].fill(0.0);
         self.ola_r[o0..o0 + FFT_SIZE].fill(0.0);
+        self.mod_ring[o0..o0 + FFT_SIZE].fill(0.0);
+        self.mod_pos[voice] = 0;
+        self.mod_filled[voice] = false;
         let b0 = voice * 2 * SPECTRUM_BINS;
         let blen = 2 * SPECTRUM_BINS;
         self.blur_mag[b0..b0 + blen].fill(0.0);
         self.prev_ana[b0..b0 + blen].fill(0.0);
         self.prev_syn[b0..b0 + blen].fill(0.0);
         self.true_freq[b0..b0 + blen].fill(0.0);
+
+        let mut rng = XorShift32::new(hash_seed(seed, (voice as u32) << 16 | note as u32));
+        let mut motion_phase = [0.0f32; MOTION_CTRL_POINTS];
+        let mut motion_mul = [1.0f32; MOTION_CTRL_POINTS];
+        for i in 0..MOTION_CTRL_POINTS {
+            motion_phase[i] = rng.next_unipolar() * TAU;
+            motion_mul[i] = 0.65 + rng.next_unipolar() * 0.85;
+        }
 
         self.voices[voice] = SpectralVoice {
             active: true,
@@ -1347,7 +1792,9 @@ impl Engine for SpectralEngine {
             os_cur_l: 0.0,
             os_cur_r: 0.0,
             swap_faded: 0,
-            rng: XorShift32::new(hash_seed(seed, (voice as u32) << 16 | note as u32)),
+            motion_phase,
+            motion_mul,
+            rng,
         };
         if !was_active {
             self.active_count += 1;
@@ -1443,10 +1890,11 @@ impl Engine for SpectralEngine {
         // compensation for diffuse mono→stereo (no +3 dB step when Phase leaves 0), equal-power
         // pan for mono signals.
         let (gl, gr) = pan_gains(mf.pan);
+        let eff_pr = (s.phase_rand + self.voice_mod[voice].phase_rand).clamp(0.0, 1.0);
         let boost = if self.voices[voice].true_stereo_sample {
             SQRT_2
         } else if self.voices[voice].stereo_out {
-            1.0 + (SQRT_2 - 1.0) * s.phase_rand.clamp(0.0, 1.0)
+            1.0 + (SQRT_2 - 1.0) * eff_pr
         } else {
             1.0
         };
@@ -1465,8 +1913,12 @@ impl Engine for SpectralEngine {
 
     fn reset(&mut self) {
         self.voices = [SpectralVoice::default(); MAX_VOICES];
+        self.voice_mod = [SpectralVoiceMod::default(); MAX_VOICES];
         self.ola_l.fill(0.0);
         self.ola_r.fill(0.0);
+        self.mod_ring.fill(0.0);
+        self.mod_pos = [0; MAX_VOICES];
+        self.mod_filled = [false; MAX_VOICES];
         self.blur_mag.fill(0.0);
         self.prev_ana.fill(0.0);
         self.prev_syn.fill(0.0);

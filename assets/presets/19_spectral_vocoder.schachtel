@@ -1,0 +1,59 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Spectral Vocoder",
+    "author": "beatsexuell",
+    "category": "Pad",
+    "comment": "Cross-osc spectral vocoder with warped wavetable modulator, spectral motion, and LFO modulation."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_type": 3.0,
+    "osc1_level": 0.65,
+    "osc1_sp_src": 1.0,
+    "osc1_sp_pos": 0.55,
+    "osc1_sp_blur": 0.25,
+    "osc1_sp_tilt": 2.0,
+    "osc1_sp_phase": 0.35,
+    "osc1_sp_mod_src": 2.0,
+    "osc1_sp_mod_mode": 0.0,
+    "osc1_sp_mod_amt": 0.85,
+    "osc1_sp_motion": 0.55,
+    "osc1_sp_motion_rate": 1.2,
+    "osc2_on": 1.0,
+    "osc2_type": 0.0,
+    "osc2_level": 0.25,
+    "osc2_pos": 0.35,
+    "osc2_oct": 1.0,
+    "osc2_wt_warp": 3.0,
+    "osc2_wt_warp_amt": 0.35,
+    "amp_attack": 0.12,
+    "amp_decay": 0.4,
+    "amp_sustain": 0.85,
+    "amp_release": 0.8,
+    "gain": 0.45
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "lfo1",
+        "aux": "none",
+        "dst": "osc2_wt_warp_amt",
+        "amount": 0.45,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      },
+      {
+        "src": "lfo2",
+        "aux": "none",
+        "dst": "osc1_sp_tilt",
+        "amount": 0.35,
+        "curve": "s_curve",
+        "bipolar": true,
+        "muted": false
+      }
+    ]
+  }
+}

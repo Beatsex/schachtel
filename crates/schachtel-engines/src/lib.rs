@@ -9,6 +9,7 @@ pub mod spectral;
 pub mod stretch;
 pub mod voice;
 pub mod wavetable;
+pub mod wt_warp;
 
 pub use engine::{Engine, ModFrame};
 pub use granular::{
@@ -16,7 +17,11 @@ pub use granular::{
 };
 pub use osc::{OscEngine, OscKind, OscVoiceState};
 pub use sampler::{LoopMode, SampleMap, SampleSettings, SamplerEngine, SamplerVoice, Zone};
-pub use spectral::{SpectralEngine, SpectralSettings, SpectralSource, SpectralVoice};
-pub use stretch::{StretchEngine, StretchSettings, StretchSource, StretchVoice};
+pub use schachtel_dsp::wavetable::SpectralWarpMode;
+pub use spectral::{
+    SpectralEngine, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoice,
+    SpectralVoiceMod,
+};
+pub use stretch::{StretchEngine, StretchSettings, StretchSource, StretchVoice, StretchVoiceMod};
 pub use voice::{NoteOnResult, VoiceAllocator, VoiceState};
 pub use wavetable::{WavetableEngine, WtVoice};
