@@ -422,11 +422,24 @@ pub enum ModTarget {
     Osc3StHiCut = 99,
     /// Osc 3 stretch compressor (`±1.0`).
     Osc3StComp = 100,
+    // M5c: Phase-warp slot 1 & 2 amounts
+    /// Osc 1 phase-warp slot 1 amount (`±1.0`).
+    Osc1Warp1Amt = 101,
+    /// Osc 1 phase-warp slot 2 amount (`±1.0`).
+    Osc1Warp2Amt = 102,
+    /// Osc 2 phase-warp slot 1 amount (`±1.0`).
+    Osc2Warp1Amt = 103,
+    /// Osc 2 phase-warp slot 2 amount (`±1.0`).
+    Osc2Warp2Amt = 104,
+    /// Osc 3 phase-warp slot 1 amount (`±1.0`).
+    Osc3Warp1Amt = 105,
+    /// Osc 3 phase-warp slot 2 amount (`±1.0`).
+    Osc3Warp2Amt = 106,
 }
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 101;
+    pub const COUNT: usize = 107;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -438,6 +451,8 @@ impl ModTarget {
         Self::Osc1Detune,
         Self::Osc1GrPos,
         Self::Osc1WtWarpAmt,
+        Self::Osc1Warp1Amt,
+        Self::Osc1Warp2Amt,
         Self::Osc1SpPos,
         Self::Osc1SpSpeed,
         Self::Osc1SpBlur,
@@ -464,6 +479,8 @@ impl ModTarget {
         Self::Osc2Detune,
         Self::Osc2GrPos,
         Self::Osc2WtWarpAmt,
+        Self::Osc2Warp1Amt,
+        Self::Osc2Warp2Amt,
         Self::Osc2SpPos,
         Self::Osc2SpSpeed,
         Self::Osc2SpBlur,
@@ -490,6 +507,8 @@ impl ModTarget {
         Self::Osc3Detune,
         Self::Osc3GrPos,
         Self::Osc3WtWarpAmt,
+        Self::Osc3Warp1Amt,
+        Self::Osc3Warp2Amt,
         Self::Osc3SpPos,
         Self::Osc3SpSpeed,
         Self::Osc3SpBlur,
@@ -544,6 +563,8 @@ impl ModTarget {
             Self::Osc1Detune => "OSC 1 DET",
             Self::Osc1GrPos => "OSC 1 GR POS",
             Self::Osc1WtWarpAmt => "O1 WT WARP",
+            Self::Osc1Warp1Amt => "O1 WARP 1",
+            Self::Osc1Warp2Amt => "O1 WARP 2",
             Self::Osc1SpPos => "O1 SP POS",
             Self::Osc1SpSpeed => "O1 SP SPD",
             Self::Osc1SpBlur => "O1 SP BLUR",
@@ -570,6 +591,8 @@ impl ModTarget {
             Self::Osc2Detune => "OSC 2 DET",
             Self::Osc2GrPos => "OSC 2 GR POS",
             Self::Osc2WtWarpAmt => "O2 WT WARP",
+            Self::Osc2Warp1Amt => "O2 WARP 1",
+            Self::Osc2Warp2Amt => "O2 WARP 2",
             Self::Osc2SpPos => "O2 SP POS",
             Self::Osc2SpSpeed => "O2 SP SPD",
             Self::Osc2SpBlur => "O2 SP BLUR",
@@ -596,6 +619,8 @@ impl ModTarget {
             Self::Osc3Detune => "OSC 3 DET",
             Self::Osc3GrPos => "OSC 3 GR POS",
             Self::Osc3WtWarpAmt => "O3 WT WARP",
+            Self::Osc3Warp1Amt => "O3 WARP 1",
+            Self::Osc3Warp2Amt => "O3 WARP 2",
             Self::Osc3SpPos => "O3 SP POS",
             Self::Osc3SpSpeed => "O3 SP SPD",
             Self::Osc3SpBlur => "O3 SP BLUR",
@@ -650,6 +675,8 @@ impl ModTarget {
             | Self::Osc1Detune
             | Self::Osc1GrPos
             | Self::Osc1WtWarpAmt
+            | Self::Osc1Warp1Amt
+            | Self::Osc1Warp2Amt
             | Self::Osc1SpPos
             | Self::Osc1SpSpeed
             | Self::Osc1SpBlur
@@ -676,6 +703,8 @@ impl ModTarget {
             | Self::Osc2Detune
             | Self::Osc2GrPos
             | Self::Osc2WtWarpAmt
+            | Self::Osc2Warp1Amt
+            | Self::Osc2Warp2Amt
             | Self::Osc2SpPos
             | Self::Osc2SpSpeed
             | Self::Osc2SpBlur
@@ -702,6 +731,8 @@ impl ModTarget {
             | Self::Osc3Detune
             | Self::Osc3GrPos
             | Self::Osc3WtWarpAmt
+            | Self::Osc3Warp1Amt
+            | Self::Osc3Warp2Amt
             | Self::Osc3SpPos
             | Self::Osc3SpSpeed
             | Self::Osc3SpBlur

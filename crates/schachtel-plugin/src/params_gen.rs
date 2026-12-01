@@ -553,6 +553,93 @@ pub struct SchachtelParams {
     /// Spectral: evolution speed of the per-bin spectral motion field (0.05–20 Hz).
     #[id = "osc3_sp_motion_rate"]
     pub osc3_sp_motion_rate: FloatParam,
+    /// Wavetable: phase-domain warp slot 1 mode.
+    #[id = "osc1_warp1_mode"]
+    pub osc1_warp1_mode: IntParam,
+    /// Wavetable: phase-domain warp slot 1 amount (0–100 %).
+    #[id = "osc1_warp1_amt"]
+    pub osc1_warp1_amt: FloatParam,
+    /// Wavetable: phase-domain warp slot 2 mode (chained after slot 1).
+    #[id = "osc1_warp2_mode"]
+    pub osc1_warp2_mode: IntParam,
+    /// Wavetable: phase-domain warp slot 2 amount (0–100 %).
+    #[id = "osc1_warp2_amt"]
+    pub osc1_warp2_amt: FloatParam,
+    /// Unison: pitch-stacking preset for outer unison voices.
+    #[id = "osc1_uni_stack"]
+    pub osc1_uni_stack: IntParam,
+    /// Unison: detune spacing curve (Linear or Exponential).
+    #[id = "osc1_uni_curve"]
+    pub osc1_uni_curve: IntParam,
+    /// Unison: center vs. side voices level balance (50 % = uniform).
+    #[id = "osc1_uni_blend"]
+    pub osc1_uni_blend: FloatParam,
+    /// Unison: random start-phase spread on unison voices (0 % = locked, 100 % = full random).
+    #[id = "osc1_uni_phase"]
+    pub osc1_uni_phase: FloatParam,
+    /// Wavetable: phase-domain warp slot 1 mode.
+    #[id = "osc2_warp1_mode"]
+    pub osc2_warp1_mode: IntParam,
+    /// Wavetable: phase-domain warp slot 1 amount (0–100 %).
+    #[id = "osc2_warp1_amt"]
+    pub osc2_warp1_amt: FloatParam,
+    /// Wavetable: phase-domain warp slot 2 mode (chained after slot 1).
+    #[id = "osc2_warp2_mode"]
+    pub osc2_warp2_mode: IntParam,
+    /// Wavetable: phase-domain warp slot 2 amount (0–100 %).
+    #[id = "osc2_warp2_amt"]
+    pub osc2_warp2_amt: FloatParam,
+    /// Unison: pitch-stacking preset for outer unison voices.
+    #[id = "osc2_uni_stack"]
+    pub osc2_uni_stack: IntParam,
+    /// Unison: detune spacing curve (Linear or Exponential).
+    #[id = "osc2_uni_curve"]
+    pub osc2_uni_curve: IntParam,
+    /// Unison: center vs. side voices level balance (50 % = uniform).
+    #[id = "osc2_uni_blend"]
+    pub osc2_uni_blend: FloatParam,
+    /// Unison: random start-phase spread on unison voices (0 % = locked, 100 % = full random).
+    #[id = "osc2_uni_phase"]
+    pub osc2_uni_phase: FloatParam,
+    /// Wavetable: phase-domain warp slot 1 mode.
+    #[id = "osc3_warp1_mode"]
+    pub osc3_warp1_mode: IntParam,
+    /// Wavetable: phase-domain warp slot 1 amount (0–100 %).
+    #[id = "osc3_warp1_amt"]
+    pub osc3_warp1_amt: FloatParam,
+    /// Wavetable: phase-domain warp slot 2 mode (chained after slot 1).
+    #[id = "osc3_warp2_mode"]
+    pub osc3_warp2_mode: IntParam,
+    /// Wavetable: phase-domain warp slot 2 amount (0–100 %).
+    #[id = "osc3_warp2_amt"]
+    pub osc3_warp2_amt: FloatParam,
+    /// Unison: pitch-stacking preset for outer unison voices.
+    #[id = "osc3_uni_stack"]
+    pub osc3_uni_stack: IntParam,
+    /// Unison: detune spacing curve (Linear or Exponential).
+    #[id = "osc3_uni_curve"]
+    pub osc3_uni_curve: IntParam,
+    /// Unison: center vs. side voices level balance (50 % = uniform).
+    #[id = "osc3_uni_blend"]
+    pub osc3_uni_blend: FloatParam,
+    /// Unison: random start-phase spread on unison voices (0 % = locked, 100 % = full random).
+    #[id = "osc3_uni_phase"]
+    pub osc3_uni_phase: FloatParam,
+    /// Voicing: Polyphonic, Monophonic (retrigger), or Legato (smooth pitch glide).
+    #[id = "voice_mode"]
+    pub voice_mode: IntParam,
+    /// Maximum active polyphonic voices (1–16).
+    #[id = "voice_limit"]
+    pub voice_limit: IntParam,
+    /// Portamento / pitch glide duration (0–2 s).
+    #[id = "glide_time"]
+    pub glide_time: FloatParam,
+    /// Glide trigger: Always or only on overlapping Legato notes.
+    #[id = "glide_mode"]
+    pub glide_mode: IntParam,
+    /// Glide timing: constant Time regardless of interval, or constant Rate per octave.
+    #[id = "glide_type"]
+    pub glide_type: IntParam,
     /// Stretch: audio source for Osc 1 (loaded Sample / zones, or loaded Wavetable).
     #[id = "osc1_st_src"]
     pub osc1_st_src: IntParam,
@@ -1409,327 +1496,414 @@ impl Default for SchachtelParams {
             osc3_sp_motion_rate: FloatParam::new("Osc 3 Motion Rate", 0.8_f32, FloatRange::Skewed { min: 0.05_f32, max: 20.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(177))
                 .with_string_to_value(s2v(177)),
-            osc1_st_src: IntParam::new("Osc 1 Stretch Source", 1, IntRange::Linear { min: 0, max: 1 })
+            osc1_warp1_mode: IntParam::new("Osc 1 Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 9 })
                 .with_value_to_string(v2s_int(178))
                 .with_string_to_value(s2v_int(178)),
-            osc1_st_win: IntParam::new("Osc 1 Stretch Window", 4, IntRange::Linear { min: 0, max: 6 })
-                .with_value_to_string(v2s_int(179))
-                .with_string_to_value(s2v_int(179)),
-            osc1_st_freeze: BoolParam::new("Osc 1 Stretch Freeze", false),
-            osc1_st_stretch: FloatParam::new("Osc 1 Stretch Factor", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 10000.0_f32, factor: 0.2_f32 })
+            osc1_warp1_amt: FloatParam::new("Osc 1 Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(179))
+                .with_string_to_value(s2v(179)),
+            osc1_warp2_mode: IntParam::new("Osc 1 Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 9 })
+                .with_value_to_string(v2s_int(180))
+                .with_string_to_value(s2v_int(180)),
+            osc1_warp2_amt: FloatParam::new("Osc 1 Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(181))
                 .with_string_to_value(s2v(181)),
-            osc1_st_pos: FloatParam::new("Osc 1 Stretch Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(182))
-                .with_string_to_value(s2v(182)),
-            osc1_st_harm: FloatParam::new("Osc 1 Stretch Harmonics", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(183))
-                .with_string_to_value(s2v(183)),
-            osc1_st_oct_sub: FloatParam::new("Osc 1 Stretch Oct -1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc1_uni_stack: IntParam::new("Osc 1 Unison Stack", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(182))
+                .with_string_to_value(s2v_int(182)),
+            osc1_uni_curve: IntParam::new("Osc 1 Unison Curve", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(183))
+                .with_string_to_value(s2v_int(183)),
+            osc1_uni_blend: FloatParam::new("Osc 1 Unison Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(184))
                 .with_string_to_value(s2v(184)),
-            osc1_st_oct_hi: FloatParam::new("Osc 1 Stretch Oct +1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc1_uni_phase: FloatParam::new("Osc 1 Unison Phase", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(185))
                 .with_string_to_value(s2v(185)),
-            osc1_st_spread: FloatParam::new("Osc 1 Stretch Spread", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(186))
-                .with_string_to_value(s2v(186)),
-            osc1_st_tonal: FloatParam::new("Osc 1 Stretch Tonal", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            osc2_warp1_mode: IntParam::new("Osc 2 Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 9 })
+                .with_value_to_string(v2s_int(186))
+                .with_string_to_value(s2v_int(186)),
+            osc2_warp1_amt: FloatParam::new("Osc 2 Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(187))
                 .with_string_to_value(s2v(187)),
-            osc1_st_lo_cut: FloatParam::new("Osc 1 Stretch Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(188))
-                .with_string_to_value(s2v(188)),
-            osc1_st_hi_cut: FloatParam::new("Osc 1 Stretch Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            osc2_warp2_mode: IntParam::new("Osc 2 Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 9 })
+                .with_value_to_string(v2s_int(188))
+                .with_string_to_value(s2v_int(188)),
+            osc2_warp2_amt: FloatParam::new("Osc 2 Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(189))
                 .with_string_to_value(s2v(189)),
-            osc1_st_comp: FloatParam::new("Osc 1 Stretch Comp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(190))
-                .with_string_to_value(s2v(190)),
-            osc2_st_src: IntParam::new("Osc 2 Stretch Source", 1, IntRange::Linear { min: 0, max: 1 })
+            osc2_uni_stack: IntParam::new("Osc 2 Unison Stack", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(190))
+                .with_string_to_value(s2v_int(190)),
+            osc2_uni_curve: IntParam::new("Osc 2 Unison Curve", 0, IntRange::Linear { min: 0, max: 1 })
                 .with_value_to_string(v2s_int(191))
                 .with_string_to_value(s2v_int(191)),
-            osc2_st_win: IntParam::new("Osc 2 Stretch Window", 4, IntRange::Linear { min: 0, max: 6 })
-                .with_value_to_string(v2s_int(192))
-                .with_string_to_value(s2v_int(192)),
-            osc2_st_freeze: BoolParam::new("Osc 2 Stretch Freeze", false),
-            osc2_st_stretch: FloatParam::new("Osc 2 Stretch Factor", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 10000.0_f32, factor: 0.2_f32 })
-                .with_value_to_string(v2s(194))
-                .with_string_to_value(s2v(194)),
-            osc2_st_pos: FloatParam::new("Osc 2 Stretch Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_uni_blend: FloatParam::new("Osc 2 Unison Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(192))
+                .with_string_to_value(s2v(192)),
+            osc2_uni_phase: FloatParam::new("Osc 2 Unison Phase", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(193))
+                .with_string_to_value(s2v(193)),
+            osc3_warp1_mode: IntParam::new("Osc 3 Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 9 })
+                .with_value_to_string(v2s_int(194))
+                .with_string_to_value(s2v_int(194)),
+            osc3_warp1_amt: FloatParam::new("Osc 3 Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(195))
                 .with_string_to_value(s2v(195)),
-            osc2_st_harm: FloatParam::new("Osc 2 Stretch Harmonics", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(196))
-                .with_string_to_value(s2v(196)),
-            osc2_st_oct_sub: FloatParam::new("Osc 2 Stretch Oct -1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_warp2_mode: IntParam::new("Osc 3 Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 9 })
+                .with_value_to_string(v2s_int(196))
+                .with_string_to_value(s2v_int(196)),
+            osc3_warp2_amt: FloatParam::new("Osc 3 Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(197))
                 .with_string_to_value(s2v(197)),
-            osc2_st_oct_hi: FloatParam::new("Osc 2 Stretch Oct +1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(198))
-                .with_string_to_value(s2v(198)),
-            osc2_st_spread: FloatParam::new("Osc 2 Stretch Spread", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(199))
-                .with_string_to_value(s2v(199)),
-            osc2_st_tonal: FloatParam::new("Osc 2 Stretch Tonal", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            osc3_uni_stack: IntParam::new("Osc 3 Unison Stack", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(198))
+                .with_string_to_value(s2v_int(198)),
+            osc3_uni_curve: IntParam::new("Osc 3 Unison Curve", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(199))
+                .with_string_to_value(s2v_int(199)),
+            osc3_uni_blend: FloatParam::new("Osc 3 Unison Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(200))
                 .with_string_to_value(s2v(200)),
-            osc2_st_lo_cut: FloatParam::new("Osc 2 Stretch Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            osc3_uni_phase: FloatParam::new("Osc 3 Unison Phase", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(201))
                 .with_string_to_value(s2v(201)),
-            osc2_st_hi_cut: FloatParam::new("Osc 2 Stretch Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(202))
-                .with_string_to_value(s2v(202)),
-            osc2_st_comp: FloatParam::new("Osc 2 Stretch Comp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(203))
-                .with_string_to_value(s2v(203)),
-            osc3_st_src: IntParam::new("Osc 3 Stretch Source", 1, IntRange::Linear { min: 0, max: 1 })
-                .with_value_to_string(v2s_int(204))
-                .with_string_to_value(s2v_int(204)),
-            osc3_st_win: IntParam::new("Osc 3 Stretch Window", 4, IntRange::Linear { min: 0, max: 6 })
+            voice_mode: IntParam::new("Voice Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(202))
+                .with_string_to_value(s2v_int(202)),
+            voice_limit: IntParam::new("Voice Limit", 16, IntRange::Linear { min: 1, max: 16 })
+                .with_value_to_string(v2s_int(203))
+                .with_string_to_value(s2v_int(203)),
+            glide_time: FloatParam::new("Glide Time", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 2.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(204))
+                .with_string_to_value(s2v(204)),
+            glide_mode: IntParam::new("Glide Mode", 0, IntRange::Linear { min: 0, max: 1 })
                 .with_value_to_string(v2s_int(205))
                 .with_string_to_value(s2v_int(205)),
-            osc3_st_freeze: BoolParam::new("Osc 3 Stretch Freeze", false),
-            osc3_st_stretch: FloatParam::new("Osc 3 Stretch Factor", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 10000.0_f32, factor: 0.2_f32 })
-                .with_value_to_string(v2s(207))
-                .with_string_to_value(s2v(207)),
-            osc3_st_pos: FloatParam::new("Osc 3 Stretch Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(208))
-                .with_string_to_value(s2v(208)),
-            osc3_st_harm: FloatParam::new("Osc 3 Stretch Harmonics", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(209))
-                .with_string_to_value(s2v(209)),
-            osc3_st_oct_sub: FloatParam::new("Osc 3 Stretch Oct -1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            glide_type: IntParam::new("Glide Type", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(206))
+                .with_string_to_value(s2v_int(206)),
+            osc1_st_src: IntParam::new("Osc 1 Stretch Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(207))
+                .with_string_to_value(s2v_int(207)),
+            osc1_st_win: IntParam::new("Osc 1 Stretch Window", 4, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(208))
+                .with_string_to_value(s2v_int(208)),
+            osc1_st_freeze: BoolParam::new("Osc 1 Stretch Freeze", false),
+            osc1_st_stretch: FloatParam::new("Osc 1 Stretch Factor", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 10000.0_f32, factor: 0.2_f32 })
                 .with_value_to_string(v2s(210))
                 .with_string_to_value(s2v(210)),
-            osc3_st_oct_hi: FloatParam::new("Osc 3 Stretch Oct +1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc1_st_pos: FloatParam::new("Osc 1 Stretch Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(211))
                 .with_string_to_value(s2v(211)),
-            osc3_st_spread: FloatParam::new("Osc 3 Stretch Spread", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc1_st_harm: FloatParam::new("Osc 1 Stretch Harmonics", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(212))
                 .with_string_to_value(s2v(212)),
-            osc3_st_tonal: FloatParam::new("Osc 3 Stretch Tonal", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            osc1_st_oct_sub: FloatParam::new("Osc 1 Stretch Oct -1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(213))
                 .with_string_to_value(s2v(213)),
-            osc3_st_lo_cut: FloatParam::new("Osc 3 Stretch Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            osc1_st_oct_hi: FloatParam::new("Osc 1 Stretch Oct +1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(214))
                 .with_string_to_value(s2v(214)),
-            osc3_st_hi_cut: FloatParam::new("Osc 3 Stretch Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            osc1_st_spread: FloatParam::new("Osc 1 Stretch Spread", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(215))
                 .with_string_to_value(s2v(215)),
-            osc3_st_comp: FloatParam::new("Osc 3 Stretch Comp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc1_st_tonal: FloatParam::new("Osc 1 Stretch Tonal", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(216))
                 .with_string_to_value(s2v(216)),
-            flt1_on: BoolParam::new("Filter 1 On", false),
-            flt1_type: IntParam::new("Filter 1 Type", 0, IntRange::Linear { min: 0, max: 11 })
-                .with_value_to_string(v2s_int(218))
-                .with_string_to_value(s2v_int(218)),
-            flt1_cutoff: FloatParam::new("Filter 1 Cutoff", 1800.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            osc1_st_lo_cut: FloatParam::new("Osc 1 Stretch Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(217))
+                .with_string_to_value(s2v(217)),
+            osc1_st_hi_cut: FloatParam::new("Osc 1 Stretch Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(218))
+                .with_string_to_value(s2v(218)),
+            osc1_st_comp: FloatParam::new("Osc 1 Stretch Comp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(219))
                 .with_string_to_value(s2v(219)),
-            flt1_res: FloatParam::new("Filter 1 Resonance", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(220))
-                .with_string_to_value(s2v(220)),
-            flt1_drive: FloatParam::new("Filter 1 Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
-                .with_value_to_string(v2s(221))
-                .with_string_to_value(s2v(221)),
-            flt1_env: FloatParam::new("Filter 1 Env", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(222))
-                .with_string_to_value(s2v(222)),
-            flt1_keytrk: FloatParam::new("Filter 1 Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_st_src: IntParam::new("Osc 2 Stretch Source", 1, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(220))
+                .with_string_to_value(s2v_int(220)),
+            osc2_st_win: IntParam::new("Osc 2 Stretch Window", 4, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(221))
+                .with_string_to_value(s2v_int(221)),
+            osc2_st_freeze: BoolParam::new("Osc 2 Stretch Freeze", false),
+            osc2_st_stretch: FloatParam::new("Osc 2 Stretch Factor", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 10000.0_f32, factor: 0.2_f32 })
                 .with_value_to_string(v2s(223))
                 .with_string_to_value(s2v(223)),
-            flt1_mix: FloatParam::new("Filter 1 Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_st_pos: FloatParam::new("Osc 2 Stretch Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(224))
                 .with_string_to_value(s2v(224)),
-            flt2_on: BoolParam::new("Filter 2 On", false),
-            flt2_type: IntParam::new("Filter 2 Type", 3, IntRange::Linear { min: 0, max: 11 })
-                .with_value_to_string(v2s_int(226))
-                .with_string_to_value(s2v_int(226)),
-            flt2_cutoff: FloatParam::new("Filter 2 Cutoff", 180.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            osc2_st_harm: FloatParam::new("Osc 2 Stretch Harmonics", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(225))
+                .with_string_to_value(s2v(225)),
+            osc2_st_oct_sub: FloatParam::new("Osc 2 Stretch Oct -1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(226))
+                .with_string_to_value(s2v(226)),
+            osc2_st_oct_hi: FloatParam::new("Osc 2 Stretch Oct +1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(227))
                 .with_string_to_value(s2v(227)),
-            flt2_res: FloatParam::new("Filter 2 Resonance", 0.1_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_st_spread: FloatParam::new("Osc 2 Stretch Spread", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(228))
                 .with_string_to_value(s2v(228)),
-            flt2_drive: FloatParam::new("Filter 2 Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
+            osc2_st_tonal: FloatParam::new("Osc 2 Stretch Tonal", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(229))
                 .with_string_to_value(s2v(229)),
-            flt2_env: FloatParam::new("Filter 2 Env", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            osc2_st_lo_cut: FloatParam::new("Osc 2 Stretch Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(230))
                 .with_string_to_value(s2v(230)),
-            flt2_keytrk: FloatParam::new("Filter 2 Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_st_hi_cut: FloatParam::new("Osc 2 Stretch Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(231))
                 .with_string_to_value(s2v(231)),
-            flt2_mix: FloatParam::new("Filter 2 Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc2_st_comp: FloatParam::new("Osc 2 Stretch Comp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(232))
                 .with_string_to_value(s2v(232)),
-            flt_routing: IntParam::new("Filter Routing", 0, IntRange::Linear { min: 0, max: 1 })
+            osc3_st_src: IntParam::new("Osc 3 Stretch Source", 1, IntRange::Linear { min: 0, max: 1 })
                 .with_value_to_string(v2s_int(233))
                 .with_string_to_value(s2v_int(233)),
-            osc1_flt: IntParam::new("Osc 1 Filter", 0, IntRange::Linear { min: 0, max: 3 })
+            osc3_st_win: IntParam::new("Osc 3 Stretch Window", 4, IntRange::Linear { min: 0, max: 6 })
                 .with_value_to_string(v2s_int(234))
                 .with_string_to_value(s2v_int(234)),
-            osc2_flt: IntParam::new("Osc 2 Filter", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(235))
-                .with_string_to_value(s2v_int(235)),
-            osc3_flt: IntParam::new("Osc 3 Filter", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(236))
-                .with_string_to_value(s2v_int(236)),
-            sub_flt: IntParam::new("Sub Filter", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(237))
-                .with_string_to_value(s2v_int(237)),
-            noise_flt: IntParam::new("Noise Filter", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(238))
-                .with_string_to_value(s2v_int(238)),
-            macro_1: FloatParam::new("Macro 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_st_freeze: BoolParam::new("Osc 3 Stretch Freeze", false),
+            osc3_st_stretch: FloatParam::new("Osc 3 Stretch Factor", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 10000.0_f32, factor: 0.2_f32 })
+                .with_value_to_string(v2s(236))
+                .with_string_to_value(s2v(236)),
+            osc3_st_pos: FloatParam::new("Osc 3 Stretch Pos", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(237))
+                .with_string_to_value(s2v(237)),
+            osc3_st_harm: FloatParam::new("Osc 3 Stretch Harmonics", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(238))
+                .with_string_to_value(s2v(238)),
+            osc3_st_oct_sub: FloatParam::new("Osc 3 Stretch Oct -1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(239))
                 .with_string_to_value(s2v(239)),
-            macro_2: FloatParam::new("Macro 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_st_oct_hi: FloatParam::new("Osc 3 Stretch Oct +1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(240))
                 .with_string_to_value(s2v(240)),
-            macro_3: FloatParam::new("Macro 3", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_st_spread: FloatParam::new("Osc 3 Stretch Spread", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(241))
                 .with_string_to_value(s2v(241)),
-            macro_4: FloatParam::new("Macro 4", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_st_tonal: FloatParam::new("Osc 3 Stretch Tonal", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(242))
                 .with_string_to_value(s2v(242)),
-            macro_5: FloatParam::new("Macro 5", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_st_lo_cut: FloatParam::new("Osc 3 Stretch Lo Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(243))
                 .with_string_to_value(s2v(243)),
-            macro_6: FloatParam::new("Macro 6", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_st_hi_cut: FloatParam::new("Osc 3 Stretch Hi Cut", 20000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(244))
                 .with_string_to_value(s2v(244)),
-            macro_7: FloatParam::new("Macro 7", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            osc3_st_comp: FloatParam::new("Osc 3 Stretch Comp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(245))
                 .with_string_to_value(s2v(245)),
-            macro_8: FloatParam::new("Macro 8", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(246))
-                .with_string_to_value(s2v(246)),
-            env2_attack: FloatParam::new("Env 2 Attack", 0.01_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(247))
-                .with_string_to_value(s2v(247)),
-            env2_decay: FloatParam::new("Env 2 Decay", 0.4_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            flt1_on: BoolParam::new("Filter 1 On", false),
+            flt1_type: IntParam::new("Filter 1 Type", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(247))
+                .with_string_to_value(s2v_int(247)),
+            flt1_cutoff: FloatParam::new("Filter 1 Cutoff", 1800.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(248))
                 .with_string_to_value(s2v(248)),
-            env2_sustain: FloatParam::new("Env 2 Sustain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            flt1_res: FloatParam::new("Filter 1 Resonance", 0.25_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(249))
                 .with_string_to_value(s2v(249)),
-            env2_release: FloatParam::new("Env 2 Release", 0.3_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            flt1_drive: FloatParam::new("Filter 1 Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(250))
                 .with_string_to_value(s2v(250)),
-            env3_attack: FloatParam::new("Env 3 Attack", 0.05_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            flt1_env: FloatParam::new("Filter 1 Env", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(251))
                 .with_string_to_value(s2v(251)),
-            env3_decay: FloatParam::new("Env 3 Decay", 0.8_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            flt1_keytrk: FloatParam::new("Filter 1 Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(252))
                 .with_string_to_value(s2v(252)),
-            env3_sustain: FloatParam::new("Env 3 Sustain", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            flt1_mix: FloatParam::new("Filter 1 Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(253))
                 .with_string_to_value(s2v(253)),
-            env3_release: FloatParam::new("Env 3 Release", 0.5_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(254))
-                .with_string_to_value(s2v(254)),
-            lfo1_shape: IntParam::new("LFO 1 Shape", 0, IntRange::Linear { min: 0, max: 6 })
+            flt2_on: BoolParam::new("Filter 2 On", false),
+            flt2_type: IntParam::new("Filter 2 Type", 3, IntRange::Linear { min: 0, max: 11 })
                 .with_value_to_string(v2s_int(255))
                 .with_string_to_value(s2v_int(255)),
-            lfo1_mode: IntParam::new("LFO 1 Mode", 1, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(256))
-                .with_string_to_value(s2v_int(256)),
-            lfo1_sync: BoolParam::new("LFO 1 Sync", false),
-            lfo1_rate: FloatParam::new("LFO 1 Rate", 1.5_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+            flt2_cutoff: FloatParam::new("Filter 2 Cutoff", 180.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(256))
+                .with_string_to_value(s2v(256)),
+            flt2_res: FloatParam::new("Filter 2 Resonance", 0.1_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(257))
+                .with_string_to_value(s2v(257)),
+            flt2_drive: FloatParam::new("Filter 2 Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(258))
                 .with_string_to_value(s2v(258)),
-            lfo1_div: IntParam::new("LFO 1 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(259))
-                .with_string_to_value(s2v_int(259)),
-            lfo1_phase: FloatParam::new("LFO 1 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            flt2_env: FloatParam::new("Filter 2 Env", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(259))
+                .with_string_to_value(s2v(259)),
+            flt2_keytrk: FloatParam::new("Filter 2 Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(260))
                 .with_string_to_value(s2v(260)),
-            lfo1_delay: FloatParam::new("LFO 1 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+            flt2_mix: FloatParam::new("Filter 2 Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(261))
                 .with_string_to_value(s2v(261)),
-            lfo1_rise: FloatParam::new("LFO 1 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(262))
-                .with_string_to_value(s2v(262)),
-            lfo1_smooth: FloatParam::new("LFO 1 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(263))
-                .with_string_to_value(s2v(263)),
-            lfo2_shape: IntParam::new("LFO 2 Shape", 1, IntRange::Linear { min: 0, max: 6 })
+            flt_routing: IntParam::new("Filter Routing", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(262))
+                .with_string_to_value(s2v_int(262)),
+            osc1_flt: IntParam::new("Osc 1 Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(263))
+                .with_string_to_value(s2v_int(263)),
+            osc2_flt: IntParam::new("Osc 2 Filter", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(264))
                 .with_string_to_value(s2v_int(264)),
-            lfo2_mode: IntParam::new("LFO 2 Mode", 1, IntRange::Linear { min: 0, max: 2 })
+            osc3_flt: IntParam::new("Osc 3 Filter", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(265))
                 .with_string_to_value(s2v_int(265)),
-            lfo2_sync: BoolParam::new("LFO 2 Sync", true),
-            lfo2_rate: FloatParam::new("LFO 2 Rate", 0.5_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(267))
-                .with_string_to_value(s2v(267)),
-            lfo2_div: IntParam::new("LFO 2 Sync Div", 11, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(268))
-                .with_string_to_value(s2v_int(268)),
-            lfo2_phase: FloatParam::new("LFO 2 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            sub_flt: IntParam::new("Sub Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(266))
+                .with_string_to_value(s2v_int(266)),
+            noise_flt: IntParam::new("Noise Filter", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(267))
+                .with_string_to_value(s2v_int(267)),
+            macro_1: FloatParam::new("Macro 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(268))
+                .with_string_to_value(s2v(268)),
+            macro_2: FloatParam::new("Macro 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(269))
                 .with_string_to_value(s2v(269)),
-            lfo2_delay: FloatParam::new("LFO 2 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+            macro_3: FloatParam::new("Macro 3", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(270))
                 .with_string_to_value(s2v(270)),
-            lfo2_rise: FloatParam::new("LFO 2 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+            macro_4: FloatParam::new("Macro 4", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(271))
                 .with_string_to_value(s2v(271)),
-            lfo2_smooth: FloatParam::new("LFO 2 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            macro_5: FloatParam::new("Macro 5", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(272))
                 .with_string_to_value(s2v(272)),
-            lfo3_shape: IntParam::new("LFO 3 Shape", 5, IntRange::Linear { min: 0, max: 6 })
-                .with_value_to_string(v2s_int(273))
-                .with_string_to_value(s2v_int(273)),
-            lfo3_mode: IntParam::new("LFO 3 Mode", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(274))
-                .with_string_to_value(s2v_int(274)),
-            lfo3_sync: BoolParam::new("LFO 3 Sync", false),
-            lfo3_rate: FloatParam::new("LFO 3 Rate", 0.35_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+            macro_6: FloatParam::new("Macro 6", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(273))
+                .with_string_to_value(s2v(273)),
+            macro_7: FloatParam::new("Macro 7", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(274))
+                .with_string_to_value(s2v(274)),
+            macro_8: FloatParam::new("Macro 8", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(275))
+                .with_string_to_value(s2v(275)),
+            env2_attack: FloatParam::new("Env 2 Attack", 0.01_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(276))
                 .with_string_to_value(s2v(276)),
-            lfo3_div: IntParam::new("LFO 3 Sync Div", 12, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(277))
-                .with_string_to_value(s2v_int(277)),
-            lfo3_phase: FloatParam::new("LFO 3 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            env2_decay: FloatParam::new("Env 2 Decay", 0.4_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(277))
+                .with_string_to_value(s2v(277)),
+            env2_sustain: FloatParam::new("Env 2 Sustain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(278))
                 .with_string_to_value(s2v(278)),
-            lfo3_delay: FloatParam::new("LFO 3 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+            env2_release: FloatParam::new("Env 2 Release", 0.3_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(279))
                 .with_string_to_value(s2v(279)),
-            lfo3_rise: FloatParam::new("LFO 3 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+            env3_attack: FloatParam::new("Env 3 Attack", 0.05_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(280))
                 .with_string_to_value(s2v(280)),
-            lfo3_smooth: FloatParam::new("LFO 3 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            env3_decay: FloatParam::new("Env 3 Decay", 0.8_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(281))
                 .with_string_to_value(s2v(281)),
-            lfo4_shape: IntParam::new("LFO 4 Shape", 6, IntRange::Linear { min: 0, max: 6 })
-                .with_value_to_string(v2s_int(282))
-                .with_string_to_value(s2v_int(282)),
-            lfo4_mode: IntParam::new("LFO 4 Mode", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(283))
-                .with_string_to_value(s2v_int(283)),
-            lfo4_sync: BoolParam::new("LFO 4 Sync", false),
-            lfo4_rate: FloatParam::new("LFO 4 Rate", 0.8_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(285))
-                .with_string_to_value(s2v(285)),
-            lfo4_div: IntParam::new("LFO 4 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(286))
-                .with_string_to_value(s2v_int(286)),
-            lfo4_phase: FloatParam::new("LFO 4 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            env3_sustain: FloatParam::new("Env 3 Sustain", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(282))
+                .with_string_to_value(s2v(282)),
+            env3_release: FloatParam::new("Env 3 Release", 0.5_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(283))
+                .with_string_to_value(s2v(283)),
+            lfo1_shape: IntParam::new("LFO 1 Shape", 0, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(284))
+                .with_string_to_value(s2v_int(284)),
+            lfo1_mode: IntParam::new("LFO 1 Mode", 1, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(285))
+                .with_string_to_value(s2v_int(285)),
+            lfo1_sync: BoolParam::new("LFO 1 Sync", false),
+            lfo1_rate: FloatParam::new("LFO 1 Rate", 1.5_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(287))
                 .with_string_to_value(s2v(287)),
-            lfo4_delay: FloatParam::new("LFO 4 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(288))
-                .with_string_to_value(s2v(288)),
-            lfo4_rise: FloatParam::new("LFO 4 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+            lfo1_div: IntParam::new("LFO 1 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(288))
+                .with_string_to_value(s2v_int(288)),
+            lfo1_phase: FloatParam::new("LFO 1 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(289))
                 .with_string_to_value(s2v(289)),
-            lfo4_smooth: FloatParam::new("LFO 4 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            lfo1_delay: FloatParam::new("LFO 1 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(290))
                 .with_string_to_value(s2v(290)),
+            lfo1_rise: FloatParam::new("LFO 1 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(291))
+                .with_string_to_value(s2v(291)),
+            lfo1_smooth: FloatParam::new("LFO 1 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(292))
+                .with_string_to_value(s2v(292)),
+            lfo2_shape: IntParam::new("LFO 2 Shape", 1, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(293))
+                .with_string_to_value(s2v_int(293)),
+            lfo2_mode: IntParam::new("LFO 2 Mode", 1, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(294))
+                .with_string_to_value(s2v_int(294)),
+            lfo2_sync: BoolParam::new("LFO 2 Sync", true),
+            lfo2_rate: FloatParam::new("LFO 2 Rate", 0.5_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(296))
+                .with_string_to_value(s2v(296)),
+            lfo2_div: IntParam::new("LFO 2 Sync Div", 11, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(297))
+                .with_string_to_value(s2v_int(297)),
+            lfo2_phase: FloatParam::new("LFO 2 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(298))
+                .with_string_to_value(s2v(298)),
+            lfo2_delay: FloatParam::new("LFO 2 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(299))
+                .with_string_to_value(s2v(299)),
+            lfo2_rise: FloatParam::new("LFO 2 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(300))
+                .with_string_to_value(s2v(300)),
+            lfo2_smooth: FloatParam::new("LFO 2 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(301))
+                .with_string_to_value(s2v(301)),
+            lfo3_shape: IntParam::new("LFO 3 Shape", 5, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(302))
+                .with_string_to_value(s2v_int(302)),
+            lfo3_mode: IntParam::new("LFO 3 Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(303))
+                .with_string_to_value(s2v_int(303)),
+            lfo3_sync: BoolParam::new("LFO 3 Sync", false),
+            lfo3_rate: FloatParam::new("LFO 3 Rate", 0.35_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(305))
+                .with_string_to_value(s2v(305)),
+            lfo3_div: IntParam::new("LFO 3 Sync Div", 12, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(306))
+                .with_string_to_value(s2v_int(306)),
+            lfo3_phase: FloatParam::new("LFO 3 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(307))
+                .with_string_to_value(s2v(307)),
+            lfo3_delay: FloatParam::new("LFO 3 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(308))
+                .with_string_to_value(s2v(308)),
+            lfo3_rise: FloatParam::new("LFO 3 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(309))
+                .with_string_to_value(s2v(309)),
+            lfo3_smooth: FloatParam::new("LFO 3 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(310))
+                .with_string_to_value(s2v(310)),
+            lfo4_shape: IntParam::new("LFO 4 Shape", 6, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(311))
+                .with_string_to_value(s2v_int(311)),
+            lfo4_mode: IntParam::new("LFO 4 Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(312))
+                .with_string_to_value(s2v_int(312)),
+            lfo4_sync: BoolParam::new("LFO 4 Sync", false),
+            lfo4_rate: FloatParam::new("LFO 4 Rate", 0.8_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(314))
+                .with_string_to_value(s2v(314)),
+            lfo4_div: IntParam::new("LFO 4 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(315))
+                .with_string_to_value(s2v_int(315)),
+            lfo4_phase: FloatParam::new("LFO 4 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(316))
+                .with_string_to_value(s2v(316)),
+            lfo4_delay: FloatParam::new("LFO 4 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(317))
+                .with_string_to_value(s2v(317)),
+            lfo4_rise: FloatParam::new("LFO 4 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(318))
+                .with_string_to_value(s2v(318)),
+            lfo4_smooth: FloatParam::new("LFO 4 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(319))
+                .with_string_to_value(s2v(319)),
         }
     }
 }
@@ -1915,118 +2089,147 @@ impl SchachtelParams {
         out[175] = self.osc3_sp_mod_amt.value();
         out[176] = self.osc3_sp_motion.value();
         out[177] = self.osc3_sp_motion_rate.value();
-        out[178] = self.osc1_st_src.value() as f32;
-        out[179] = self.osc1_st_win.value() as f32;
-        out[180] = if self.osc1_st_freeze.value() { 1.0 } else { 0.0 };
-        out[181] = self.osc1_st_stretch.value();
-        out[182] = self.osc1_st_pos.value();
-        out[183] = self.osc1_st_harm.value();
-        out[184] = self.osc1_st_oct_sub.value();
-        out[185] = self.osc1_st_oct_hi.value();
-        out[186] = self.osc1_st_spread.value();
-        out[187] = self.osc1_st_tonal.value();
-        out[188] = self.osc1_st_lo_cut.value();
-        out[189] = self.osc1_st_hi_cut.value();
-        out[190] = self.osc1_st_comp.value();
-        out[191] = self.osc2_st_src.value() as f32;
-        out[192] = self.osc2_st_win.value() as f32;
-        out[193] = if self.osc2_st_freeze.value() { 1.0 } else { 0.0 };
-        out[194] = self.osc2_st_stretch.value();
-        out[195] = self.osc2_st_pos.value();
-        out[196] = self.osc2_st_harm.value();
-        out[197] = self.osc2_st_oct_sub.value();
-        out[198] = self.osc2_st_oct_hi.value();
-        out[199] = self.osc2_st_spread.value();
-        out[200] = self.osc2_st_tonal.value();
-        out[201] = self.osc2_st_lo_cut.value();
-        out[202] = self.osc2_st_hi_cut.value();
-        out[203] = self.osc2_st_comp.value();
-        out[204] = self.osc3_st_src.value() as f32;
-        out[205] = self.osc3_st_win.value() as f32;
-        out[206] = if self.osc3_st_freeze.value() { 1.0 } else { 0.0 };
-        out[207] = self.osc3_st_stretch.value();
-        out[208] = self.osc3_st_pos.value();
-        out[209] = self.osc3_st_harm.value();
-        out[210] = self.osc3_st_oct_sub.value();
-        out[211] = self.osc3_st_oct_hi.value();
-        out[212] = self.osc3_st_spread.value();
-        out[213] = self.osc3_st_tonal.value();
-        out[214] = self.osc3_st_lo_cut.value();
-        out[215] = self.osc3_st_hi_cut.value();
-        out[216] = self.osc3_st_comp.value();
-        out[217] = if self.flt1_on.value() { 1.0 } else { 0.0 };
-        out[218] = self.flt1_type.value() as f32;
-        out[219] = self.flt1_cutoff.value();
-        out[220] = self.flt1_res.value();
-        out[221] = self.flt1_drive.value();
-        out[222] = self.flt1_env.value();
-        out[223] = self.flt1_keytrk.value();
-        out[224] = self.flt1_mix.value();
-        out[225] = if self.flt2_on.value() { 1.0 } else { 0.0 };
-        out[226] = self.flt2_type.value() as f32;
-        out[227] = self.flt2_cutoff.value();
-        out[228] = self.flt2_res.value();
-        out[229] = self.flt2_drive.value();
-        out[230] = self.flt2_env.value();
-        out[231] = self.flt2_keytrk.value();
-        out[232] = self.flt2_mix.value();
-        out[233] = self.flt_routing.value() as f32;
-        out[234] = self.osc1_flt.value() as f32;
-        out[235] = self.osc2_flt.value() as f32;
-        out[236] = self.osc3_flt.value() as f32;
-        out[237] = self.sub_flt.value() as f32;
-        out[238] = self.noise_flt.value() as f32;
-        out[239] = self.macro_1.value();
-        out[240] = self.macro_2.value();
-        out[241] = self.macro_3.value();
-        out[242] = self.macro_4.value();
-        out[243] = self.macro_5.value();
-        out[244] = self.macro_6.value();
-        out[245] = self.macro_7.value();
-        out[246] = self.macro_8.value();
-        out[247] = self.env2_attack.value();
-        out[248] = self.env2_decay.value();
-        out[249] = self.env2_sustain.value();
-        out[250] = self.env2_release.value();
-        out[251] = self.env3_attack.value();
-        out[252] = self.env3_decay.value();
-        out[253] = self.env3_sustain.value();
-        out[254] = self.env3_release.value();
-        out[255] = self.lfo1_shape.value() as f32;
-        out[256] = self.lfo1_mode.value() as f32;
-        out[257] = if self.lfo1_sync.value() { 1.0 } else { 0.0 };
-        out[258] = self.lfo1_rate.value();
-        out[259] = self.lfo1_div.value() as f32;
-        out[260] = self.lfo1_phase.value();
-        out[261] = self.lfo1_delay.value();
-        out[262] = self.lfo1_rise.value();
-        out[263] = self.lfo1_smooth.value();
-        out[264] = self.lfo2_shape.value() as f32;
-        out[265] = self.lfo2_mode.value() as f32;
-        out[266] = if self.lfo2_sync.value() { 1.0 } else { 0.0 };
-        out[267] = self.lfo2_rate.value();
-        out[268] = self.lfo2_div.value() as f32;
-        out[269] = self.lfo2_phase.value();
-        out[270] = self.lfo2_delay.value();
-        out[271] = self.lfo2_rise.value();
-        out[272] = self.lfo2_smooth.value();
-        out[273] = self.lfo3_shape.value() as f32;
-        out[274] = self.lfo3_mode.value() as f32;
-        out[275] = if self.lfo3_sync.value() { 1.0 } else { 0.0 };
-        out[276] = self.lfo3_rate.value();
-        out[277] = self.lfo3_div.value() as f32;
-        out[278] = self.lfo3_phase.value();
-        out[279] = self.lfo3_delay.value();
-        out[280] = self.lfo3_rise.value();
-        out[281] = self.lfo3_smooth.value();
-        out[282] = self.lfo4_shape.value() as f32;
-        out[283] = self.lfo4_mode.value() as f32;
-        out[284] = if self.lfo4_sync.value() { 1.0 } else { 0.0 };
-        out[285] = self.lfo4_rate.value();
-        out[286] = self.lfo4_div.value() as f32;
-        out[287] = self.lfo4_phase.value();
-        out[288] = self.lfo4_delay.value();
-        out[289] = self.lfo4_rise.value();
-        out[290] = self.lfo4_smooth.value();
+        out[178] = self.osc1_warp1_mode.value() as f32;
+        out[179] = self.osc1_warp1_amt.value();
+        out[180] = self.osc1_warp2_mode.value() as f32;
+        out[181] = self.osc1_warp2_amt.value();
+        out[182] = self.osc1_uni_stack.value() as f32;
+        out[183] = self.osc1_uni_curve.value() as f32;
+        out[184] = self.osc1_uni_blend.value();
+        out[185] = self.osc1_uni_phase.value();
+        out[186] = self.osc2_warp1_mode.value() as f32;
+        out[187] = self.osc2_warp1_amt.value();
+        out[188] = self.osc2_warp2_mode.value() as f32;
+        out[189] = self.osc2_warp2_amt.value();
+        out[190] = self.osc2_uni_stack.value() as f32;
+        out[191] = self.osc2_uni_curve.value() as f32;
+        out[192] = self.osc2_uni_blend.value();
+        out[193] = self.osc2_uni_phase.value();
+        out[194] = self.osc3_warp1_mode.value() as f32;
+        out[195] = self.osc3_warp1_amt.value();
+        out[196] = self.osc3_warp2_mode.value() as f32;
+        out[197] = self.osc3_warp2_amt.value();
+        out[198] = self.osc3_uni_stack.value() as f32;
+        out[199] = self.osc3_uni_curve.value() as f32;
+        out[200] = self.osc3_uni_blend.value();
+        out[201] = self.osc3_uni_phase.value();
+        out[202] = self.voice_mode.value() as f32;
+        out[203] = self.voice_limit.value() as f32;
+        out[204] = self.glide_time.value();
+        out[205] = self.glide_mode.value() as f32;
+        out[206] = self.glide_type.value() as f32;
+        out[207] = self.osc1_st_src.value() as f32;
+        out[208] = self.osc1_st_win.value() as f32;
+        out[209] = if self.osc1_st_freeze.value() { 1.0 } else { 0.0 };
+        out[210] = self.osc1_st_stretch.value();
+        out[211] = self.osc1_st_pos.value();
+        out[212] = self.osc1_st_harm.value();
+        out[213] = self.osc1_st_oct_sub.value();
+        out[214] = self.osc1_st_oct_hi.value();
+        out[215] = self.osc1_st_spread.value();
+        out[216] = self.osc1_st_tonal.value();
+        out[217] = self.osc1_st_lo_cut.value();
+        out[218] = self.osc1_st_hi_cut.value();
+        out[219] = self.osc1_st_comp.value();
+        out[220] = self.osc2_st_src.value() as f32;
+        out[221] = self.osc2_st_win.value() as f32;
+        out[222] = if self.osc2_st_freeze.value() { 1.0 } else { 0.0 };
+        out[223] = self.osc2_st_stretch.value();
+        out[224] = self.osc2_st_pos.value();
+        out[225] = self.osc2_st_harm.value();
+        out[226] = self.osc2_st_oct_sub.value();
+        out[227] = self.osc2_st_oct_hi.value();
+        out[228] = self.osc2_st_spread.value();
+        out[229] = self.osc2_st_tonal.value();
+        out[230] = self.osc2_st_lo_cut.value();
+        out[231] = self.osc2_st_hi_cut.value();
+        out[232] = self.osc2_st_comp.value();
+        out[233] = self.osc3_st_src.value() as f32;
+        out[234] = self.osc3_st_win.value() as f32;
+        out[235] = if self.osc3_st_freeze.value() { 1.0 } else { 0.0 };
+        out[236] = self.osc3_st_stretch.value();
+        out[237] = self.osc3_st_pos.value();
+        out[238] = self.osc3_st_harm.value();
+        out[239] = self.osc3_st_oct_sub.value();
+        out[240] = self.osc3_st_oct_hi.value();
+        out[241] = self.osc3_st_spread.value();
+        out[242] = self.osc3_st_tonal.value();
+        out[243] = self.osc3_st_lo_cut.value();
+        out[244] = self.osc3_st_hi_cut.value();
+        out[245] = self.osc3_st_comp.value();
+        out[246] = if self.flt1_on.value() { 1.0 } else { 0.0 };
+        out[247] = self.flt1_type.value() as f32;
+        out[248] = self.flt1_cutoff.value();
+        out[249] = self.flt1_res.value();
+        out[250] = self.flt1_drive.value();
+        out[251] = self.flt1_env.value();
+        out[252] = self.flt1_keytrk.value();
+        out[253] = self.flt1_mix.value();
+        out[254] = if self.flt2_on.value() { 1.0 } else { 0.0 };
+        out[255] = self.flt2_type.value() as f32;
+        out[256] = self.flt2_cutoff.value();
+        out[257] = self.flt2_res.value();
+        out[258] = self.flt2_drive.value();
+        out[259] = self.flt2_env.value();
+        out[260] = self.flt2_keytrk.value();
+        out[261] = self.flt2_mix.value();
+        out[262] = self.flt_routing.value() as f32;
+        out[263] = self.osc1_flt.value() as f32;
+        out[264] = self.osc2_flt.value() as f32;
+        out[265] = self.osc3_flt.value() as f32;
+        out[266] = self.sub_flt.value() as f32;
+        out[267] = self.noise_flt.value() as f32;
+        out[268] = self.macro_1.value();
+        out[269] = self.macro_2.value();
+        out[270] = self.macro_3.value();
+        out[271] = self.macro_4.value();
+        out[272] = self.macro_5.value();
+        out[273] = self.macro_6.value();
+        out[274] = self.macro_7.value();
+        out[275] = self.macro_8.value();
+        out[276] = self.env2_attack.value();
+        out[277] = self.env2_decay.value();
+        out[278] = self.env2_sustain.value();
+        out[279] = self.env2_release.value();
+        out[280] = self.env3_attack.value();
+        out[281] = self.env3_decay.value();
+        out[282] = self.env3_sustain.value();
+        out[283] = self.env3_release.value();
+        out[284] = self.lfo1_shape.value() as f32;
+        out[285] = self.lfo1_mode.value() as f32;
+        out[286] = if self.lfo1_sync.value() { 1.0 } else { 0.0 };
+        out[287] = self.lfo1_rate.value();
+        out[288] = self.lfo1_div.value() as f32;
+        out[289] = self.lfo1_phase.value();
+        out[290] = self.lfo1_delay.value();
+        out[291] = self.lfo1_rise.value();
+        out[292] = self.lfo1_smooth.value();
+        out[293] = self.lfo2_shape.value() as f32;
+        out[294] = self.lfo2_mode.value() as f32;
+        out[295] = if self.lfo2_sync.value() { 1.0 } else { 0.0 };
+        out[296] = self.lfo2_rate.value();
+        out[297] = self.lfo2_div.value() as f32;
+        out[298] = self.lfo2_phase.value();
+        out[299] = self.lfo2_delay.value();
+        out[300] = self.lfo2_rise.value();
+        out[301] = self.lfo2_smooth.value();
+        out[302] = self.lfo3_shape.value() as f32;
+        out[303] = self.lfo3_mode.value() as f32;
+        out[304] = if self.lfo3_sync.value() { 1.0 } else { 0.0 };
+        out[305] = self.lfo3_rate.value();
+        out[306] = self.lfo3_div.value() as f32;
+        out[307] = self.lfo3_phase.value();
+        out[308] = self.lfo3_delay.value();
+        out[309] = self.lfo3_rise.value();
+        out[310] = self.lfo3_smooth.value();
+        out[311] = self.lfo4_shape.value() as f32;
+        out[312] = self.lfo4_mode.value() as f32;
+        out[313] = if self.lfo4_sync.value() { 1.0 } else { 0.0 };
+        out[314] = self.lfo4_rate.value();
+        out[315] = self.lfo4_div.value() as f32;
+        out[316] = self.lfo4_phase.value();
+        out[317] = self.lfo4_delay.value();
+        out[318] = self.lfo4_rise.value();
+        out[319] = self.lfo4_smooth.value();
     }
 }

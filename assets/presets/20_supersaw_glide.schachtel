@@ -1,0 +1,56 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Supersaw Glide",
+    "author": "beatsexuell",
+    "category": "Lead",
+    "comment": "16-voice exponential unison power stack with Sync + Bend phase warp and smooth legato portamento."
+  },
+  "params": {
+    "osc1_on": 1.0,
+    "osc1_type": 0.0,
+    "osc1_level": 0.72,
+    "osc1_pos": 0.67,
+    "osc1_unison": 16.0,
+    "osc1_detune": 24.0,
+    "osc1_width": 0.95,
+    "osc1_uni_stack": 4.0,
+    "osc1_uni_curve": 1.0,
+    "osc1_uni_blend": 0.62,
+    "osc1_uni_phase": 0.35,
+    "osc1_warp1_mode": 1.0,
+    "osc1_warp1_amt": 0.22,
+    "osc1_warp2_mode": 4.0,
+    "osc1_warp2_amt": 0.18,
+    "flt1_on": 1.0,
+    "flt1_type": 1.0,
+    "flt1_cutoff": 5200.0,
+    "flt1_res": 0.22,
+    "flt1_drive": 3.0,
+    "flt1_env": 0.35,
+    "flt1_keytrk": 0.5,
+    "voice_mode": 2.0,
+    "glide_time": 0.08,
+    "glide_mode": 1.0,
+    "glide_type": 0.0,
+    "amp_attack": 0.008,
+    "amp_decay": 0.35,
+    "amp_sustain": 0.82,
+    "amp_release": 0.28,
+    "gain": 0.42
+  },
+  "blobs": {
+    "mod_routes": [
+      {
+        "src": "lfo1",
+        "aux": "none",
+        "dst": "osc1_warp1_amt",
+        "amount": 0.28,
+        "curve": "linear",
+        "bipolar": true,
+        "muted": false
+      }
+    ]
+  }
+}

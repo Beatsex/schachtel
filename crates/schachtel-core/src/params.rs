@@ -434,6 +434,19 @@ pub const WT_WARP_OPTIONS: &[&str] = &["Off", "Tilt", "Odd/Even", "Stretch", "Sh
 pub const SP_MOD_SRC_OPTIONS: &[&str] = &["Off", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise"];
 /// Options of `osc*_sp_mod_mode`.
 pub const SP_MOD_MODE_OPTIONS: &[&str] = &["Vocode", "Morph", "Gate"];
+/// Options of `osc*_warp{1,2}_mode`.
+pub const PHASE_WARP_OPTIONS: &[&str] =
+    &["Off", "Sync", "Bend +", "Bend -", "Bend +/-", "Mirror", "PWM", "Quantize", "Flip", "Remap"];
+/// Options of `osc*_uni_stack`.
+pub const UNI_STACK_OPTIONS: &[&str] = &["Off", "Octave", "Fifth", "Oct +/-", "Power"];
+/// Options of `osc*_uni_curve`.
+pub const UNI_CURVE_OPTIONS: &[&str] = &["Linear", "Exp"];
+/// Options of `voice_mode`.
+pub const VOICE_MODE_OPTIONS: &[&str] = &["Poly", "Mono", "Legato"];
+/// Options of `glide_mode`.
+pub const GLIDE_MODE_OPTIONS: &[&str] = &["Always", "Legato"];
+/// Options of `glide_type`.
+pub const GLIDE_TYPE_OPTIONS: &[&str] = &["Time", "Rate"];
 
 macro_rules! registry {
     ($( $var:ident => $spec:expr ),* $(,)?) => {
@@ -806,6 +819,69 @@ registry! {
         "Spectral: per-bin slow LFO/shimmer magnitude field depth (0–100 %)."),
     Osc3SpMotionRate => float("osc3_sp_motion_rate", "Osc 3 Motion Rate", "O3 SMRt", Unit::FreqHz, (0.05, 20.0, 0.8, 0.25), 0.0,
         "Spectral: evolution speed of the per-bin spectral motion field (0.05–20 Hz)."),
+
+    // M5c: Wavetable phase-warp slots, unison extras (stack, curve, blend, phase), and voicing/glide.
+    Osc1Warp1Mode => choice("osc1_warp1_mode", "Osc 1 Warp 1 Mode", "O1 W1Md", PHASE_WARP_OPTIONS, 0,
+        "Wavetable: phase-domain warp slot 1 mode."),
+    Osc1Warp1Amt => float("osc1_warp1_amt", "Osc 1 Warp 1 Amt", "O1 W1Am", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: phase-domain warp slot 1 amount (0–100 %)."),
+    Osc1Warp2Mode => choice("osc1_warp2_mode", "Osc 1 Warp 2 Mode", "O1 W2Md", PHASE_WARP_OPTIONS, 0,
+        "Wavetable: phase-domain warp slot 2 mode (chained after slot 1)."),
+    Osc1Warp2Amt => float("osc1_warp2_amt", "Osc 1 Warp 2 Amt", "O1 W2Am", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: phase-domain warp slot 2 amount (0–100 %)."),
+    Osc1UniStack => choice("osc1_uni_stack", "Osc 1 Unison Stack", "O1 UStk", UNI_STACK_OPTIONS, 0,
+        "Unison: pitch-stacking preset for outer unison voices."),
+    Osc1UniCurve => choice("osc1_uni_curve", "Osc 1 Unison Curve", "O1 UCrv", UNI_CURVE_OPTIONS, 0,
+        "Unison: detune spacing curve (Linear or Exponential)."),
+    Osc1UniBlend => float("osc1_uni_blend", "Osc 1 Unison Blend", "O1 UBld", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Unison: center vs. side voices level balance (50 % = uniform)."),
+    Osc1UniPhase => float("osc1_uni_phase", "Osc 1 Unison Phase", "O1 UPhs", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Unison: random start-phase spread on unison voices (0 % = locked, 100 % = full random)."),
+
+    Osc2Warp1Mode => choice("osc2_warp1_mode", "Osc 2 Warp 1 Mode", "O2 W1Md", PHASE_WARP_OPTIONS, 0,
+        "Wavetable: phase-domain warp slot 1 mode."),
+    Osc2Warp1Amt => float("osc2_warp1_amt", "Osc 2 Warp 1 Amt", "O2 W1Am", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: phase-domain warp slot 1 amount (0–100 %)."),
+    Osc2Warp2Mode => choice("osc2_warp2_mode", "Osc 2 Warp 2 Mode", "O2 W2Md", PHASE_WARP_OPTIONS, 0,
+        "Wavetable: phase-domain warp slot 2 mode (chained after slot 1)."),
+    Osc2Warp2Amt => float("osc2_warp2_amt", "Osc 2 Warp 2 Amt", "O2 W2Am", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: phase-domain warp slot 2 amount (0–100 %)."),
+    Osc2UniStack => choice("osc2_uni_stack", "Osc 2 Unison Stack", "O2 UStk", UNI_STACK_OPTIONS, 0,
+        "Unison: pitch-stacking preset for outer unison voices."),
+    Osc2UniCurve => choice("osc2_uni_curve", "Osc 2 Unison Curve", "O2 UCrv", UNI_CURVE_OPTIONS, 0,
+        "Unison: detune spacing curve (Linear or Exponential)."),
+    Osc2UniBlend => float("osc2_uni_blend", "Osc 2 Unison Blend", "O2 UBld", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Unison: center vs. side voices level balance (50 % = uniform)."),
+    Osc2UniPhase => float("osc2_uni_phase", "Osc 2 Unison Phase", "O2 UPhs", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Unison: random start-phase spread on unison voices (0 % = locked, 100 % = full random)."),
+
+    Osc3Warp1Mode => choice("osc3_warp1_mode", "Osc 3 Warp 1 Mode", "O3 W1Md", PHASE_WARP_OPTIONS, 0,
+        "Wavetable: phase-domain warp slot 1 mode."),
+    Osc3Warp1Amt => float("osc3_warp1_amt", "Osc 3 Warp 1 Amt", "O3 W1Am", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: phase-domain warp slot 1 amount (0–100 %)."),
+    Osc3Warp2Mode => choice("osc3_warp2_mode", "Osc 3 Warp 2 Mode", "O3 W2Md", PHASE_WARP_OPTIONS, 0,
+        "Wavetable: phase-domain warp slot 2 mode (chained after slot 1)."),
+    Osc3Warp2Amt => float("osc3_warp2_amt", "Osc 3 Warp 2 Amt", "O3 W2Am", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Wavetable: phase-domain warp slot 2 amount (0–100 %)."),
+    Osc3UniStack => choice("osc3_uni_stack", "Osc 3 Unison Stack", "O3 UStk", UNI_STACK_OPTIONS, 0,
+        "Unison: pitch-stacking preset for outer unison voices."),
+    Osc3UniCurve => choice("osc3_uni_curve", "Osc 3 Unison Curve", "O3 UCrv", UNI_CURVE_OPTIONS, 0,
+        "Unison: detune spacing curve (Linear or Exponential)."),
+    Osc3UniBlend => float("osc3_uni_blend", "Osc 3 Unison Blend", "O3 UBld", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Unison: center vs. side voices level balance (50 % = uniform)."),
+    Osc3UniPhase => float("osc3_uni_phase", "Osc 3 Unison Phase", "O3 UPhs", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Unison: random start-phase spread on unison voices (0 % = locked, 100 % = full random)."),
+
+    VoiceMode => choice("voice_mode", "Voice Mode", "VoicMd", VOICE_MODE_OPTIONS, 0,
+        "Voicing: Polyphonic, Monophonic (retrigger), or Legato (smooth pitch glide)."),
+    VoiceLimit => int("voice_limit", "Voice Limit", "Voices", Unit::None, (1, 16, 16),
+        "Maximum active polyphonic voices (1–16)."),
+    GlideTime => float("glide_time", "Glide Time", "Glide", Unit::Seconds, (0.0, 2.0, 0.0, 0.35), 0.0,
+        "Portamento / pitch glide duration (0–2 s)."),
+    GlideMode => choice("glide_mode", "Glide Mode", "GldMd", GLIDE_MODE_OPTIONS, 0,
+        "Glide trigger: Always or only on overlapping Legato notes."),
+    GlideType => choice("glide_type", "Glide Type", "GldTp", GLIDE_TYPE_OPTIONS, 0,
+        "Glide timing: constant Time regardless of interval, or constant Rate per octave."),
 
     // Osc 1 PaulStretch settings (M4c).
     Osc1StSrc => choice("osc1_st_src", "Osc 1 Stretch Source", "O1 PSrc", GR_SOURCE_OPTIONS, 1,
@@ -1248,6 +1324,14 @@ pub struct OscPids {
     pub sp_mod_amt: Pid,
     pub sp_motion: Pid,
     pub sp_motion_rate: Pid,
+    pub warp1_mode: Pid,
+    pub warp1_amt: Pid,
+    pub warp2_mode: Pid,
+    pub warp2_amt: Pid,
+    pub uni_stack: Pid,
+    pub uni_curve: Pid,
+    pub uni_blend: Pid,
+    pub uni_phase: Pid,
     pub st_src: Pid,
     pub st_win: Pid,
     pub st_freeze: Pid,
@@ -1311,6 +1395,14 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_mod_amt: Pid::Osc1SpModAmt,
         sp_motion: Pid::Osc1SpMotion,
         sp_motion_rate: Pid::Osc1SpMotionRate,
+        warp1_mode: Pid::Osc1Warp1Mode,
+        warp1_amt: Pid::Osc1Warp1Amt,
+        warp2_mode: Pid::Osc1Warp2Mode,
+        warp2_amt: Pid::Osc1Warp2Amt,
+        uni_stack: Pid::Osc1UniStack,
+        uni_curve: Pid::Osc1UniCurve,
+        uni_blend: Pid::Osc1UniBlend,
+        uni_phase: Pid::Osc1UniPhase,
         st_src: Pid::Osc1StSrc,
         st_win: Pid::Osc1StWin,
         st_freeze: Pid::Osc1StFreeze,
@@ -1371,6 +1463,14 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_mod_amt: Pid::Osc2SpModAmt,
         sp_motion: Pid::Osc2SpMotion,
         sp_motion_rate: Pid::Osc2SpMotionRate,
+        warp1_mode: Pid::Osc2Warp1Mode,
+        warp1_amt: Pid::Osc2Warp1Amt,
+        warp2_mode: Pid::Osc2Warp2Mode,
+        warp2_amt: Pid::Osc2Warp2Amt,
+        uni_stack: Pid::Osc2UniStack,
+        uni_curve: Pid::Osc2UniCurve,
+        uni_blend: Pid::Osc2UniBlend,
+        uni_phase: Pid::Osc2UniPhase,
         st_src: Pid::Osc2StSrc,
         st_win: Pid::Osc2StWin,
         st_freeze: Pid::Osc2StFreeze,
@@ -1431,6 +1531,14 @@ pub const OSC_PIDS: [OscPids; 3] = [
         sp_mod_amt: Pid::Osc3SpModAmt,
         sp_motion: Pid::Osc3SpMotion,
         sp_motion_rate: Pid::Osc3SpMotionRate,
+        warp1_mode: Pid::Osc3Warp1Mode,
+        warp1_amt: Pid::Osc3Warp1Amt,
+        warp2_mode: Pid::Osc3Warp2Mode,
+        warp2_amt: Pid::Osc3Warp2Amt,
+        uni_stack: Pid::Osc3UniStack,
+        uni_curve: Pid::Osc3UniCurve,
+        uni_blend: Pid::Osc3UniBlend,
+        uni_phase: Pid::Osc3UniPhase,
         st_src: Pid::Osc3StSrc,
         st_win: Pid::Osc3StWin,
         st_freeze: Pid::Osc3StFreeze,

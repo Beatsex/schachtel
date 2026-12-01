@@ -25,9 +25,10 @@ use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    Engine, GranularSettings, GranularSource, LoopMode, ModFrame, NoteOnResult, OscEngine, OscKind, SampleMap,
-    SampleSettings, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
-    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, VoiceAllocator, VoiceState, WavetableEngine,
+    Engine, GranularSettings, GranularSource, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind,
+    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SpectralModMode, SpectralModSource, SpectralSettings,
+    SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve,
+    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
@@ -166,6 +167,12 @@ struct VoiceDsp {
     note_rand: f32,
     /// Modulation matrix offsets at the end of the previous block (for smooth ramping).
     prev_mod: ModOffsets,
+    /// Current portamento / glide pitch in MIDI note numbers.
+    glide_note: f32,
+    /// Target portamento / glide pitch in MIDI note numbers.
+    glide_target: f32,
+    /// Portamento / glide increment in semitones per sample (`0.0` when inactive).
+    glide_step: f32,
 }
 
 impl Default for VoiceDsp {
@@ -197,6 +204,9 @@ impl Default for VoiceDsp {
             lfos: [Lfo::new(1), Lfo::new(2), Lfo::new(3), Lfo::new(4)],
             note_rand: 0.5,
             prev_mod: ModOffsets::default(),
+            glide_note: 60.0,
+            glide_target: 60.0,
+            glide_step: 0.0,
         }
     }
 }
@@ -259,6 +269,8 @@ pub struct Synth {
     flt_on: [LinearSmoother; 2],
     /// Position inside the global 32-sample control grid (independent of host buffer size).
     grid: usize,
+    /// Last played MIDI note number (for portamento / glide starting pitch).
+    last_note_midi: Option<f32>,
     audio_side: AudioSide,
     loader: TableLoader,
     // Declared last: dropped after everything else, joins the worker thread.
@@ -310,10 +322,13 @@ impl Synth {
             src_on: [LinearSmoother::new(0.0); 5],
             flt_on: [LinearSmoother::new(0.0); 2],
             grid: 0,
+            last_note_midi: None,
             audio_side,
             loader,
             _worker: worker,
         };
+        synth.voices.set_mode(VoiceMode::from_index(synth.values[Pid::VoiceMode as usize] as u32));
+        synth.voices.set_limit(synth.values[Pid::VoiceLimit as usize] as usize);
         for i in 0..3 {
             synth.apply_slot_settings(i);
         }
@@ -389,10 +404,22 @@ impl Synth {
         };
         let wt_warp_mode = SpectralWarpMode::from_index(v(ids.wt_warp) as u32);
         let wt_warp_amt = v(ids.wt_warp_amt);
+        let phase_warps = [
+            PhaseWarpSlot { mode: PhaseWarpMode::from_index(v(ids.warp1_mode) as u32), amount: v(ids.warp1_amt) },
+            PhaseWarpSlot { mode: PhaseWarpMode::from_index(v(ids.warp2_mode) as u32), amount: v(ids.warp2_amt) },
+        ];
+        let uni_settings = UnisonSettings {
+            stack: UnisonStack::from_index(v(ids.uni_stack) as u32),
+            curve: UnisonCurve::from_index(v(ids.uni_curve) as u32),
+            blend: v(ids.uni_blend),
+            rand_phase: v(ids.uni_phase),
+        };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
         slot.set_kind(kind);
         slot.wavetable_mut().set_warp(wt_warp_mode, [wt_warp_amt, wt_warp_amt]);
+        slot.wavetable_mut().set_phase_warps(phase_warps);
+        slot.wavetable_mut().set_unison_settings(uni_settings);
         slot.sampler_mut().set_settings(settings);
         slot.granular_mut().set_settings(gr_settings);
         slot.spectral_mut().set_settings(sp_settings);
@@ -462,6 +489,7 @@ impl Synth {
         self.sustain = false;
         self.note_counter = 0;
         self.grid = 0;
+        self.last_note_midi = None;
     }
 
     /// Target on-gains (1/0) of osc 1–3, sub, noise from the current parameter values.
@@ -598,7 +626,11 @@ impl Synth {
             self.mod_adsr_dirty[1] = true;
         }
         let pid = Pid::ALL[index];
-        if pid == Pid::Quality {
+        if pid == Pid::VoiceMode {
+            self.voices.set_mode(VoiceMode::from_index(self.values[index] as u32));
+        } else if pid == Pid::VoiceLimit {
+            self.voices.set_limit(self.values[index] as usize);
+        } else if pid == Pid::Quality {
             for i in 0..3 {
                 self.apply_slot_settings(i);
             }
@@ -650,6 +682,12 @@ impl Synth {
                 o.st_lo_cut,
                 o.st_hi_cut,
                 o.st_comp,
+                o.warp1_mode,
+                o.warp2_mode,
+                o.uni_stack,
+                o.uni_curve,
+                o.uni_blend,
+                o.uni_phase,
             ]
             .contains(&pid)
         }) {
@@ -871,13 +909,17 @@ impl Synth {
         match msg {
             MidiMessage::NoteOn { channel, note, velocity } => {
                 let vel = velocity as f32 / 127.0;
+                let was_held = self.voices.any_held();
                 let result = if self.expr.is_per_note_channel(channel) {
                     self.voices.note_on_exclusive(channel, note, vel)
                 } else {
                     self.voices.note_on(channel, note, vel)
                 };
                 match result {
-                    NoteOnResult::Start(v) => self.start_voice(v, note, vel),
+                    NoteOnResult::Start(v) => {
+                        self.start_voice(v, note, vel);
+                        self.start_glide(v, note as f32, was_held, false);
+                    }
                     NoteOnResult::Retrigger(v) => {
                         self.note_counter = self.note_counter.wrapping_add(1);
                         let seed = hash_seed(self.note_counter, note as u32);
@@ -895,6 +937,14 @@ impl Synth {
                         }
                         d.gate_left = self.min_gate;
                         d.release_deferred = false;
+                        self.start_glide(v, note as f32, was_held, true);
+                    }
+                    NoteOnResult::Legato(v) => {
+                        let d = &mut self.dsp[v];
+                        d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                        d.gate_left = self.min_gate;
+                        d.release_deferred = false;
+                        self.start_glide(v, note as f32, true, true);
                     }
                     // The voice fades out (from wherever an earlier steal left it), then starts the
                     // pending note: see the lifecycle step in `render_block`.
@@ -902,12 +952,42 @@ impl Synth {
                 }
             }
             MidiMessage::NoteOff { channel, note, velocity } => {
-                if let Some(v) = self.voices.note_off(channel, note, self.sustain) {
-                    // Release velocity 0 ("not sent", common in hosts) and 64 (the MIDI default, also
-                    // what a note-on with velocity 0 becomes) are neutral.
-                    self.dsp[v].lift =
-                        if velocity == 0 || velocity == 64 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
-                    self.release_voice(v);
+                match self.voices.note_off_ex(channel, note, self.sustain) {
+                    NoteOffAction::None => {}
+                    NoteOffAction::Release(v) => {
+                        // Release velocity 0 ("not sent", common in hosts) and 64 (the MIDI default, also
+                        // what a note-on with velocity 0 becomes) are neutral.
+                        self.dsp[v].lift =
+                            if velocity == 0 || velocity == 64 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
+                        self.release_voice(v);
+                    }
+                    NoteOffAction::ReturnTo { voice: v, note: prev_note, velocity: prev_vel, retrigger, .. } => {
+                        if retrigger {
+                            self.note_counter = self.note_counter.wrapping_add(1);
+                            let seed = hash_seed(self.note_counter, prev_note as u32);
+                            let lfo_cfgs =
+                                [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
+                            let d = &mut self.dsp[v];
+                            d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                            d.env.note_on();
+                            for env in &mut d.mod_envs {
+                                env.note_on();
+                            }
+                            for (i, lfo) in d.lfos.iter_mut().enumerate() {
+                                if lfo_cfgs[i].mode != LfoMode::Free {
+                                    lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
+                                }
+                            }
+                            d.gate_left = self.min_gate;
+                            d.release_deferred = false;
+                        } else {
+                            let d = &mut self.dsp[v];
+                            d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
+                            d.gate_left = self.min_gate;
+                            d.release_deferred = false;
+                        }
+                        self.start_glide(v, prev_note as f32, true, true);
+                    }
                 }
                 // Unless a newer note already owns the channel (its note-on came first).
                 let newer = self
@@ -1000,6 +1080,38 @@ impl Synth {
         }
     }
 
+    /// Configure portamento / glide on voice `v` toward `target_note`.
+    /// `overlapping` is true when another note was already held; `from_current` uses the voice's
+    /// live `glide_note` instead of `last_note_midi`.
+    fn start_glide(&mut self, v: usize, target_note: f32, overlapping: bool, from_current: bool) {
+        let glide_time = self.values[Pid::GlideTime as usize];
+        let glide_legato_only = self.values[Pid::GlideMode as usize] >= 0.5;
+        let glide_rate = self.values[Pid::GlideType as usize] >= 0.5;
+        let d = &mut self.dsp[v];
+        let start = if from_current {
+            d.glide_note
+        } else if let Some(prev) = self.last_note_midi {
+            prev
+        } else {
+            target_note
+        };
+        let should_glide =
+            glide_time > 1e-6 && (!glide_legato_only || overlapping) && (start - target_note).abs() > 1e-6;
+        if should_glide {
+            let delta = target_note - start;
+            let duration_s = if glide_rate { glide_time * (delta.abs() / 12.0) } else { glide_time };
+            let samples = (duration_s * self.sample_rate).max(1.0);
+            d.glide_note = start;
+            d.glide_target = target_note;
+            d.glide_step = delta / samples;
+        } else {
+            d.glide_note = target_note;
+            d.glide_target = target_note;
+            d.glide_step = 0.0;
+        }
+        self.last_note_midi = Some(target_note);
+    }
+
     fn release_voice(&mut self, v: usize) {
         let rel = self.release_ctx();
         release(&mut self.dsp[v], &mut self.slots, v, rel);
@@ -1066,6 +1178,17 @@ impl Synth {
             let wt_warp_mode = SpectralWarpMode::from_index(val(ids.wt_warp) as u32);
             let wt_warp_ramp = ramp(ids.wt_warp_amt);
             self.slots[i].wavetable_mut().set_warp(wt_warp_mode, wt_warp_ramp);
+            let phase_warps = [
+                PhaseWarpSlot {
+                    mode: PhaseWarpMode::from_index(val(ids.warp1_mode) as u32),
+                    amount: val(ids.warp1_amt),
+                },
+                PhaseWarpSlot {
+                    mode: PhaseWarpMode::from_index(val(ids.warp2_mode) as u32),
+                    amount: val(ids.warp2_amt),
+                },
+            ];
+            self.slots[i].wavetable_mut().set_phase_warps(phase_warps);
         }
         // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
         // An osc that only modulates (not heard) stays synced too, so its timbre doesn't change
@@ -1242,15 +1365,28 @@ impl Synth {
             } else {
                 self.expr.voice(info.channel, info.note)
             };
-            let (p0, p1) = (d.pitch, ex.pitch);
-            d.pitch = p1;
+            let (ep0, ep1) = (d.pitch, ex.pitch);
+            d.pitch = ep1;
+            let base_note = info.note as f32;
+            let g0 = d.glide_note;
+            if d.glide_step != 0.0 && !stealing {
+                let next = g0 + d.glide_step * len as f32;
+                if (d.glide_step > 0.0 && next >= d.glide_target) || (d.glide_step < 0.0 && next <= d.glide_target) {
+                    d.glide_note = d.glide_target;
+                    d.glide_step = 0.0;
+                } else {
+                    d.glide_note = next;
+                }
+            }
+            let g1 = d.glide_note;
+            let (p0, p1) = (ep0 + (g0 - base_note), ep1 + (g1 - base_note));
             let s0 = d.slide;
             d.slide += (ex.slide - d.slide) * kx;
             let q0 = d.pressure;
             d.pressure += (ex.pressure - d.pressure) * kx;
             let (s1, q1) = (d.slide, d.pressure);
-            let voice_bend0 = (p0 * bend_norm_inv).clamp(-1.0, 1.0);
-            let voice_bend1 = (p1 * bend_norm_inv).clamp(-1.0, 1.0);
+            let voice_bend0 = (ep0 * bend_norm_inv).clamp(-1.0, 1.0);
+            let voice_bend1 = (ep1 * bend_norm_inv).clamp(-1.0, 1.0);
 
             // Evaluate M5a modulation matrix for this voice (skipped completely when empty).
             let (m0, m1) = if mod_active {
@@ -1574,9 +1710,18 @@ impl Synth {
                             },
                         );
                     }
+                    const PW_MOD_TGTS: [(ModTarget, ModTarget); 3] = [
+                        (ModTarget::Osc1Warp1Amt, ModTarget::Osc1Warp2Amt),
+                        (ModTarget::Osc2Warp1Amt, ModTarget::Osc2Warp2Amt),
+                        (ModTarget::Osc3Warp1Amt, ModTarget::Osc3Warp2Amt),
+                    ];
+                    for (s, &(w1, w2)) in PW_MOD_TGTS.iter().enumerate() {
+                        self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [m1.get(w1), m1.get(w2)]);
+                    }
                 } else {
                     for s in 0..3 {
                         self.slots[s].wavetable_mut().set_voice_warp_mod(v, [0.0; 2]);
+                        self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [0.0; 2]);
                         self.slots[s].spectral_mut().set_voice_mod(v, SpectralVoiceMod::default());
                         self.slots[s].stretch_mut().set_voice_mod(v, StretchVoiceMod::default());
                     }
@@ -1907,6 +2052,7 @@ impl Synth {
                     match self.voices.finish_steal(v) {
                         Some(p) => {
                             self.start_voice(v, p.note, p.velocity);
+                            self.start_glide(v, p.note as f32, true, false);
                             if p.released {
                                 self.release_voice(v);
                             }

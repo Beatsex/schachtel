@@ -56,31 +56,134 @@ impl Default for VoiceInfo {
     }
 }
 
+/// Voicing mode (`voice_mode` registry enum).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum VoiceMode {
+    /// Polyphonic up to `voice_limit` (1..=16) voices.
+    #[default]
+    Poly = 0,
+    /// Monophonic (voice 0), retriggers envelopes on every note-on, last-note priority stack.
+    Mono = 1,
+    /// Monophonic legato (voice 0), overlapping notes glide without retriggering envelopes.
+    Legato = 2,
+}
+
+impl VoiceMode {
+    /// From registry choice index.
+    #[inline]
+    pub const fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::Mono,
+            2 => Self::Legato,
+            _ => Self::Poly,
+        }
+    }
+
+    /// True if monophonic (`Mono` or `Legato`).
+    #[inline]
+    pub const fn is_mono(self) -> bool {
+        !matches!(self, Self::Poly)
+    }
+}
+
 /// What the synth has to do for a note-on.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum NoteOnResult {
     /// Start a fresh voice.
     Start(usize),
-    /// Same note already sounding on this voice: restart its envelope from the current level.
+    /// Same note (or mono retrigger) already sounding on this voice: restart envelopes from current level.
     Retrigger(usize),
+    /// Overlapping note in Legato mode: glide to the new pitch without restarting envelopes/phases.
+    Legato(usize),
     /// Voice is being stolen; fade it out, then call [`VoiceAllocator::finish_steal`].
     Steal(usize),
 }
+
+/// What the synth has to do for a note-off (supports mono note-stack return).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum NoteOffAction {
+    /// Nothing to release (sustained by pedal, or released key wasn't the active mono note).
+    None,
+    /// Release the voice's envelopes.
+    Release(usize),
+    /// In Mono/Legato mode, another held key remains on the stack: glide back to it.
+    ReturnTo { voice: usize, channel: u8, note: u8, velocity: f32, retrigger: bool },
+}
+
+const MONO_STACK_CAP: usize = 32;
 
 /// Fixed-size voice allocator (no allocation).
 #[derive(Clone, Debug)]
 pub struct VoiceAllocator {
     voices: [VoiceInfo; MAX_VOICES],
     counter: u64,
+    mode: VoiceMode,
+    limit: usize,
+    mono_stack: [(u8, u8, f32); MONO_STACK_CAP],
+    mono_len: usize,
 }
 
 impl Default for VoiceAllocator {
     fn default() -> Self {
-        Self { voices: [VoiceInfo::default(); MAX_VOICES], counter: 0 }
+        Self {
+            voices: [VoiceInfo::default(); MAX_VOICES],
+            counter: 0,
+            mode: VoiceMode::Poly,
+            limit: MAX_VOICES,
+            mono_stack: [(0, 0, 0.0); MONO_STACK_CAP],
+            mono_len: 0,
+        }
     }
 }
 
 impl VoiceAllocator {
+    /// Current voicing mode.
+    #[inline]
+    pub fn mode(&self) -> VoiceMode {
+        self.mode
+    }
+
+    /// Current polyphonic voice limit (`1..=MAX_VOICES`).
+    #[inline]
+    pub fn limit(&self) -> usize {
+        self.limit
+    }
+
+    /// Set voicing mode; fades out voices `1..` when switching into Mono/Legato.
+    pub fn set_mode(&mut self, mode: VoiceMode) {
+        if self.mode == mode {
+            return;
+        }
+        self.mode = mode;
+        self.mono_len = 0;
+        if mode.is_mono() {
+            for v in self.voices.iter_mut().skip(1) {
+                if v.state != VoiceState::Free {
+                    v.state = VoiceState::Stealing;
+                    v.pending = None;
+                    v.sustained = false;
+                }
+            }
+        }
+    }
+
+    /// Set maximum active voice count (`1..=MAX_VOICES`); fades out voices above `limit`.
+    pub fn set_limit(&mut self, limit: usize) {
+        let clamped = limit.clamp(1, MAX_VOICES);
+        if self.limit == clamped {
+            return;
+        }
+        self.limit = clamped;
+        for v in self.voices.iter_mut().skip(clamped) {
+            if v.state != VoiceState::Free {
+                v.state = VoiceState::Stealing;
+                v.pending = None;
+                v.sustained = false;
+            }
+        }
+    }
+
     /// Voice bookkeeping (read-only).
     pub fn voices(&self) -> &[VoiceInfo; MAX_VOICES] {
         &self.voices
@@ -96,16 +199,64 @@ impl VoiceAllocator {
         self.voices.iter().any(|v| v.state != VoiceState::Free)
     }
 
+    /// True if at least one voice is currently held (useful for Legato glide trigger).
+    pub fn any_held(&self) -> bool {
+        self.voices.iter().any(|v| v.state == VoiceState::Held)
+    }
+
     fn next_age(&mut self) -> u64 {
         self.counter += 1;
         self.counter
     }
 
+    fn push_mono(&mut self, channel: u8, note: u8, velocity: f32) {
+        // Remove any duplicate of (channel, note) first.
+        self.remove_mono(channel, note);
+        if self.mono_len >= MONO_STACK_CAP {
+            self.mono_stack.copy_within(1..MONO_STACK_CAP, 0);
+            self.mono_len = MONO_STACK_CAP - 1;
+        }
+        self.mono_stack[self.mono_len] = (channel, note, velocity);
+        self.mono_len += 1;
+    }
+
+    fn remove_mono(&mut self, channel: u8, note: u8) -> bool {
+        if let Some(pos) = self.mono_stack[..self.mono_len].iter().position(|&(c, n, _)| c == channel && n == note) {
+            self.mono_stack.copy_within(pos + 1..self.mono_len, pos);
+            self.mono_len -= 1;
+            true
+        } else {
+            false
+        }
+    }
+
     /// Allocate a voice for a note-on.
     pub fn note_on(&mut self, channel: u8, note: u8, velocity: f32) -> NoteOnResult {
         let age = self.next_age();
+        if self.mode.is_mono() {
+            self.push_mono(channel, note, velocity);
+            let v = &mut self.voices[0];
+            let was_held = v.state == VoiceState::Held;
+            let was_free = v.state == VoiceState::Free;
+            v.state = VoiceState::Held;
+            v.channel = channel;
+            v.note = note;
+            v.velocity = velocity;
+            v.age = age;
+            v.sustained = false;
+            v.pending = None;
+            return if was_free {
+                NoteOnResult::Start(0)
+            } else if was_held && self.mode == VoiceMode::Legato {
+                NoteOnResult::Legato(0)
+            } else {
+                NoteOnResult::Retrigger(0)
+            };
+        }
+
+        let lim = self.limit.clamp(1, MAX_VOICES);
         // Same key already sounding: retrigger in place.
-        if let Some(i) = self.voices.iter().position(|v| {
+        if let Some(i) = self.voices[..lim].iter().position(|v| {
             matches!(v.state, VoiceState::Held | VoiceState::Released) && v.channel == channel && v.note == note
         }) {
             let v = &mut self.voices[i];
@@ -115,18 +266,18 @@ impl VoiceAllocator {
             v.sustained = false;
             return NoteOnResult::Retrigger(i);
         }
-        if let Some(i) = self.voices.iter().position(|v| v.state == VoiceState::Free) {
+        if let Some(i) = self.voices[..lim].iter().position(|v| v.state == VoiceState::Free) {
             self.voices[i] =
                 VoiceInfo { state: VoiceState::Held, channel, note, velocity, age, sustained: false, pending: None };
             return NoteOnResult::Start(i);
         }
         // Steal: oldest released voice, else oldest held, else replace the oldest pending note.
-        let pick = |state: VoiceState, voices: &[VoiceInfo; MAX_VOICES]| {
+        let pick = |state: VoiceState, voices: &[VoiceInfo]| {
             voices.iter().enumerate().filter(|(_, v)| v.state == state).min_by_key(|(_, v)| v.age).map(|(i, _)| i)
         };
-        let i = pick(VoiceState::Released, &self.voices)
-            .or_else(|| pick(VoiceState::Held, &self.voices))
-            .or_else(|| pick(VoiceState::Stealing, &self.voices))
+        let i = pick(VoiceState::Released, &self.voices[..lim])
+            .or_else(|| pick(VoiceState::Held, &self.voices[..lim]))
+            .or_else(|| pick(VoiceState::Stealing, &self.voices[..lim]))
             .unwrap_or(0);
         let v = &mut self.voices[i];
         v.state = VoiceState::Stealing;
@@ -139,10 +290,13 @@ impl VoiceAllocator {
     /// (held or releasing) gives up the channel: it fades out (~2 ms) while the new note starts on
     /// a free voice, or, with no voice free, it is the voice that gets stolen.
     pub fn note_on_exclusive(&mut self, channel: u8, note: u8, velocity: f32) -> NoteOnResult {
+        if self.mode.is_mono() {
+            return self.note_on(channel, note, velocity);
+        }
+        let lim = self.limit.clamp(1, MAX_VOICES);
         // A note for this channel is still waiting for a steal fade: the new note replaces it, so
         // the channel never ends up with two notes.
-        if let Some(i) = self
-            .voices
+        if let Some(i) = self.voices[..lim]
             .iter()
             .position(|v| v.state == VoiceState::Stealing && v.pending.is_some_and(|p| p.channel == channel))
         {
@@ -152,11 +306,11 @@ impl VoiceAllocator {
             v.pending = Some(PendingNote { channel, note, velocity, released: false, sustained: false });
             return NoteOnResult::Steal(i);
         }
-        let owner = self.voices.iter().position(|v| {
+        let owner = self.voices[..lim].iter().position(|v| {
             matches!(v.state, VoiceState::Held | VoiceState::Released) && v.channel == channel && v.note != note
         });
         let Some(i) = owner else { return self.note_on(channel, note, velocity) };
-        let any_free = self.voices.iter().any(|v| v.state == VoiceState::Free);
+        let any_free = self.voices[..lim].iter().any(|v| v.state == VoiceState::Free);
         let age = self.next_age();
         let v = &mut self.voices[i];
         v.state = VoiceState::Stealing;
@@ -168,6 +322,41 @@ impl VoiceAllocator {
             v.age = age;
             v.pending = Some(PendingNote { channel, note, velocity, released: false, sustained: false });
             NoteOnResult::Steal(i)
+        }
+    }
+
+    /// Key up (extended): supports returning to a previously held note in Mono/Legato mode.
+    pub fn note_off_ex(&mut self, channel: u8, note: u8, sustain: bool) -> NoteOffAction {
+        if self.mode.is_mono() {
+            self.remove_mono(channel, note);
+            let v = &mut self.voices[0];
+            if v.state != VoiceState::Held || v.channel != channel || v.note != note || v.sustained {
+                return NoteOffAction::None;
+            }
+            if self.mono_len > 0 {
+                let (prev_ch, prev_note, prev_vel) = self.mono_stack[self.mono_len - 1];
+                v.channel = prev_ch;
+                v.note = prev_note;
+                v.velocity = prev_vel;
+                v.sustained = false;
+                return NoteOffAction::ReturnTo {
+                    voice: 0,
+                    channel: prev_ch,
+                    note: prev_note,
+                    velocity: prev_vel,
+                    retrigger: self.mode == VoiceMode::Mono,
+                };
+            }
+            if sustain {
+                v.sustained = true;
+                return NoteOffAction::None;
+            }
+            v.state = VoiceState::Released;
+            return NoteOffAction::Release(0);
+        }
+        match self.note_off(channel, note, sustain) {
+            Some(i) => NoteOffAction::Release(i),
+            None => NoteOffAction::None,
         }
     }
 
@@ -220,6 +409,7 @@ impl VoiceAllocator {
 
     /// Release every held voice (all notes off); `f` is called for each.
     pub fn release_all(&mut self, mut f: impl FnMut(usize)) {
+        self.mono_len = 0;
         for (i, v) in self.voices.iter_mut().enumerate() {
             if v.state == VoiceState::Held {
                 v.state = VoiceState::Released;
@@ -235,6 +425,7 @@ impl VoiceAllocator {
 
     /// All sound off: every sounding voice fades out (no pending note) and is then freed.
     pub fn kill_all(&mut self) {
+        self.mono_len = 0;
         for v in self.voices.iter_mut() {
             if v.state != VoiceState::Free {
                 v.state = VoiceState::Stealing;
@@ -263,9 +454,12 @@ impl VoiceAllocator {
         }
     }
 
-    /// Free everything.
+    /// Free everything (preserving mode and limit).
     pub fn reset(&mut self) {
+        let (mode, limit) = (self.mode, self.limit);
         *self = Self::default();
+        self.mode = mode;
+        self.limit = limit;
     }
 }
 

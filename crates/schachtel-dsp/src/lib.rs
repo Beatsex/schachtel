@@ -10,6 +10,7 @@ pub mod noise;
 pub mod oversample;
 pub mod pan;
 pub mod paulstretch;
+pub mod phase_warp;
 pub mod rng;
 pub mod sample;
 pub mod smooth;

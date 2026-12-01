@@ -238,3 +238,52 @@ fn spectral_mod_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible M4d output in no_alloc test, peak={peak}");
 }
+
+#[test]
+fn voicing_warp_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Pos, 0.67);
+    s.set_param(Pid::Osc1Unison, 16.0);
+    s.set_param(Pid::Osc1Detune, 22.0);
+    s.set_param(Pid::Osc1Width, 1.0);
+    s.set_param(Pid::Osc1UniStack, 4.0); // Power
+    s.set_param(Pid::Osc1UniCurve, 1.0); // Exp
+    s.set_param(Pid::Osc1UniBlend, 0.65);
+    s.set_param(Pid::Osc1UniPhase, 0.25);
+    s.set_param(Pid::Osc1Warp1Mode, 1.0); // Sync
+    s.set_param(Pid::Osc1Warp1Amt, 0.45);
+    s.set_param(Pid::Osc1Warp2Mode, 5.0); // Mirror
+    s.set_param(Pid::Osc1Warp2Amt, 0.3);
+    s.set_param(Pid::VoiceMode, 2.0); // Legato
+    s.set_param(Pid::GlideTime, 0.12);
+    s.set_param(Pid::GlideMode, 0.0);
+    s.set_param(Pid::GlideType, 1.0); // Rate
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..80u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 48, 110]),
+                15 => s.queue_midi(0, [0x90, 60, 115]),
+                30 => s.queue_midi(0, [0x90, 67, 105]),
+                45 => s.queue_midi(0, [0x80, 67, 0]),
+                55 => {
+                    s.set_param(Pid::VoiceMode, 1.0); // Mono
+                    s.queue_midi(0, [0x90, 72, 120]);
+                }
+                65 => s.queue_midi(0, [0x80, 72, 0]),
+                _ => {}
+            }
+            s.set_param(Pid::Osc1Warp1Amt, 0.2 + 0.6 * (block as f32 / 80.0));
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible M5c output in no_alloc test, peak={peak}");
+}

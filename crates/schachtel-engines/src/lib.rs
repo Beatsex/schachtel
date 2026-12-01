@@ -17,11 +17,12 @@ pub use granular::{
 };
 pub use osc::{OscEngine, OscKind, OscVoiceState};
 pub use sampler::{LoopMode, SampleMap, SampleSettings, SamplerEngine, SamplerVoice, Zone};
+pub use schachtel_dsp::phase_warp::{PhaseWarpMode, PhaseWarpSlot, REMAP_POINTS};
 pub use schachtel_dsp::wavetable::SpectralWarpMode;
 pub use spectral::{
     SpectralEngine, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoice,
     SpectralVoiceMod,
 };
 pub use stretch::{StretchEngine, StretchSettings, StretchSource, StretchVoice, StretchVoiceMod};
-pub use voice::{NoteOnResult, VoiceAllocator, VoiceState};
-pub use wavetable::{WavetableEngine, WtVoice};
+pub use voice::{NoteOffAction, NoteOnResult, VoiceAllocator, VoiceMode, VoiceState};
+pub use wavetable::{UnisonCurve, UnisonSettings, UnisonStack, WavetableEngine, WtVoice};
