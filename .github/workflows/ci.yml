@@ -61,7 +61,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libjack-jackd2-dev libx11-xcb-dev libxcursor-dev \
-            libgl-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxrandr-dev pkg-config
+            libgl-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxrandr-dev pkg-config zstd
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -125,6 +125,13 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
+      - name: Ensure zstd (for Serum 2 importer tests)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command zstd -ErrorAction SilentlyContinue)) {
+            choco install zstd -y --no-progress
+          }
+
       - name: Tests
         run: cargo test --workspace
 
@@ -132,8 +139,18 @@ jobs:
         shell: pwsh
         run: ./scripts/wrap_clap.ps1 -Install
 
-      - name: Standalone
-        run: cargo build -p schachtel-plugin --release --bin schachtel-standalone
+      - name: Standalone & Import CLI
+        run: |
+          cargo build -p schachtel-plugin --release --bin schachtel-standalone
+          cargo build -p schachtel-import --release --bin schachtel-import
+
+      - name: Build Windows Installer (Inno Setup 6)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and -not (Get-Command iscc.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+          }
+          ./scripts/build_windows_installer.ps1 -SkipBuild
 
       - name: Install clap-validator
         run: cargo install --locked --git https://github.com/free-audio/clap-validator --rev "$env:CLAP_VALIDATOR_REV" clap-validator
@@ -165,9 +182,11 @@ jobs:
           name: schachtel-windows-x86_64
           retention-days: 7
           path: |
+            target/installer/schachtel-setup-*.exe
             target/bundled/schachtel.clap
             target/bundled/schachtel.vst3
             target/release/schachtel-standalone.exe
+            target/release/schachtel-import.exe
 
   macos:
     needs: linux
