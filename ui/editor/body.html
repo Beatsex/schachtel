@@ -57,6 +57,25 @@
     </div>
   </div>
 
+  <div class="sg-glass is-strong import-box" id="import-box" hidden role="dialog" aria-label="Import report">
+    <div class="zones-head">
+      <span class="title" id="import-title">Import Report</span>
+      <span class="import-badge" id="import-fmt"></span>
+      <span class="grow"></span>
+      <span class="body import-summary" id="import-summary"></span>
+      <button class="ib" id="import-close" aria-label="Close import report" title="Close">×</button>
+    </div>
+    <div class="import-warns" id="import-warns" hidden></div>
+    <div class="zones-table-wrap import-table-wrap">
+      <table class="zones-table">
+        <thead>
+          <tr><th>Source</th><th>Target</th><th>Status</th><th>Note</th></tr>
+        </thead>
+        <tbody id="import-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
   <main>
     <!-- MAIN STUDIO PAGE (OSC RACK + MODULATION BAY) -->
     <section class="page page-studio" data-page="osc">

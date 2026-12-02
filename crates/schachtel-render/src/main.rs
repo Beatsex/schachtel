@@ -58,16 +58,41 @@ fn main() -> ExitCode {
     }
     let Some(out) = out else { return usage() };
     let patch = match patch_path {
-        Some(p) => match std::fs::read_to_string(&p)
-            .map_err(|e| e.to_string())
-            .and_then(|s| Patch::from_json(&s).map_err(|e| e.to_string()))
-        {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!("error: {}: {e}", p.display());
-                return ExitCode::FAILURE;
+        Some(p) => {
+            if matches!(
+                schachtel_import::ImportFormat::from_path(&p),
+                Some(schachtel_import::ImportFormat::Vital | schachtel_import::ImportFormat::Serum2)
+            ) {
+                match schachtel_import::import_file(&p, None) {
+                    Ok((patch, report)) => {
+                        eprintln!(
+                            "imported {} ({:?}): mapped={} approx={} dropped={}",
+                            p.display(),
+                            report.format,
+                            report.mapped,
+                            report.approximated,
+                            report.dropped,
+                        );
+                        patch
+                    }
+                    Err(e) => {
+                        eprintln!("error: {}: {e}", p.display());
+                        return ExitCode::FAILURE;
+                    }
+                }
+            } else {
+                match std::fs::read_to_string(&p)
+                    .map_err(|e| e.to_string())
+                    .and_then(|s| Patch::from_json(&s).map_err(|e| e.to_string()))
+                {
+                    Ok(p) => p,
+                    Err(e) => {
+                        eprintln!("error: {}: {e}", p.display());
+                        return ExitCode::FAILURE;
+                    }
+                }
             }
-        },
+        }
         None => Patch::default(),
     };
     let notes = match notes_path {

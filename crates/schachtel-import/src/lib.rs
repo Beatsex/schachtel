@@ -29,6 +29,19 @@ pub enum ImportFormat {
     WavetableWav,
 }
 
+impl ImportFormat {
+    /// Detect format from a file path's extension (case-insensitive).
+    pub fn from_path(path: &Path) -> Option<Self> {
+        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+        match ext.as_str() {
+            "vital" => Some(Self::Vital),
+            "serumpreset" => Some(Self::Serum2),
+            "wav" => Some(Self::WavetableWav),
+            _ => None,
+        }
+    }
+}
+
 /// Fatal container/IO errors (unknown/unsupported fields never cause an error).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ImportError {
@@ -129,6 +142,14 @@ impl ImportReport {
 /// Import a preset file from raw bytes without writing embedded wavetables to disk.
 pub fn import(bytes: &[u8], file_name: &str) -> Result<(Patch, ImportReport), ImportError> {
     import_with_dir(bytes, file_name, None)
+}
+
+/// Read a preset file from disk and import it, optionally writing embedded wavetables to
+/// `export_dir`.
+pub fn import_file(path: &Path, export_dir: Option<&Path>) -> Result<(Patch, ImportReport), ImportError> {
+    let bytes = std::fs::read(path).map_err(|e| ImportError::Io(e.to_string()))?;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("imported");
+    import_with_dir(&bytes, name, export_dir)
 }
 
 /// Import a preset file from raw bytes, optionally writing decoded embedded wavetables to

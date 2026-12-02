@@ -17,6 +17,8 @@ mod editor_state;
 mod fmt;
 // Used by the webview editor (macOS/Windows); tested on every OS.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+mod import_bridge;
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 mod page;
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 mod presets;

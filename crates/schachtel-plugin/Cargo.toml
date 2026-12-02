@@ -15,6 +15,7 @@ path = "src/bin/standalone.rs"
 
 [dependencies]
 schachtel-core.workspace = true
+schachtel-import.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # `standalone`: nih-plug's standalone wrapper (JACK/ALSA/CoreAudio/WASAPI via cpal, MIDI via midir).

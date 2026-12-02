@@ -1200,6 +1200,41 @@
     updateFooter();
   }
 
+  function showImportReport(m) {
+    var box = $('#import-box');
+    if (!box) return;
+    $('#import-title').textContent = (m.name || 'Imported') + ' · Import Report';
+    $('#import-fmt').textContent = m.format || '';
+    $('#import-summary').textContent =
+      'Mapped ' + (m.mapped || 0) + ' · Approx ' + (m.approximated || 0) + ' · Dropped ' + (m.dropped || 0);
+    var warns = $('#import-warns');
+    if (m.warnings && m.warnings.length) {
+      warns.textContent = m.warnings.join(' · ');
+      warns.hidden = false;
+    } else {
+      warns.textContent = '';
+      warns.hidden = true;
+    }
+    var tbody = $('#import-tbody');
+    tbody.innerHTML = '';
+    (m.items || []).forEach(function (it) {
+      var tr = document.createElement('tr');
+      var tdSrc = document.createElement('td'); tdSrc.textContent = it.source || '';
+      var tdDst = document.createElement('td'); tdDst.textContent = it.target || '—';
+      var tdSt = document.createElement('td');
+      var sp = document.createElement('span');
+      sp.className = 'imp-st ' + (it.status || 'mapped');
+      sp.textContent = it.status || 'mapped';
+      tdSt.appendChild(sp);
+      var tdNote = document.createElement('td'); tdNote.textContent = it.note || '';
+      tr.appendChild(tdSrc); tr.appendChild(tdDst); tr.appendChild(tdSt); tr.appendChild(tdNote);
+      tbody.appendChild(tr);
+    });
+    box.hidden = false;
+    var st = $('#status');
+    if (st) st.textContent = 'Imported ' + (m.name || 'preset') + ' (' + (m.format || '') + ')';
+  }
+
   window.schachtel = {
     receive: function (m) {
       switch (m.t) {
@@ -1240,6 +1275,14 @@
           if (dropSlot !== null) send({ t: 'sample', slot: dropSlot });
           else $('#status').textContent = 'Drop the file on an oscillator\'s display';
           dropSlot = null;
+          break;
+        case 'dropped-preset':
+          $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
+          dropSlot = null;
+          send({ t: 'import-preset' });
+          break;
+        case 'import-report':
+          showImportReport(m);
           break;
         case 'sample-error': $('#status').textContent = m.text; break;
         case 'viz': drawScope(m.pts); break;
@@ -1366,7 +1409,12 @@
     });
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
-    window.addEventListener('keydown', function (e) { if (e.key === ' ' && e.target === document.body) e.preventDefault(); });
+    var impClose = $('#import-close');
+    if (impClose) impClose.addEventListener('click', function () { $('#import-box').hidden = true; });
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('#import-box') && !$('#import-box').hidden) $('#import-box').hidden = true;
+      if (e.key === ' ' && e.target === document.body) e.preventDefault();
+    });
   }
 
   initChrome();

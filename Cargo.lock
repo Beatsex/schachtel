@@ -2647,6 +2647,7 @@ dependencies = [
  "raw-window-handle 0.5.2",
  "raw-window-handle 0.6.2",
  "schachtel-core",
+ "schachtel-import",
  "schachtel-render",
  "serde",
  "serde_json",
@@ -2660,6 +2661,7 @@ dependencies = [
  "hound",
  "schachtel-core",
  "schachtel-dsp",
+ "schachtel-import",
  "serde",
  "serde_json",
 ]

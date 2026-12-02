@@ -35,6 +35,7 @@ use nih_plug::prelude::*;
 use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
 
+use crate::import_bridge;
 use crate::page::{self, PAGE};
 use crate::presets;
 use crate::samples;
@@ -281,19 +282,26 @@ impl Editor for WebEditor {
             // WAV files dropped on the window (a folder counts as its WAVs), waiting for the page
             // to name the osc slot.
             let dropped: Rc<RefCell<Option<Vec<PathBuf>>>> = Rc::default();
+            let dropped_preset: Rc<RefCell<Option<PathBuf>>> = Rc::default();
             let on_drop = {
-                let (outbox, dropped) = (outbox.clone(), dropped.clone());
+                let (outbox, dropped, dropped_preset) = (outbox.clone(), dropped.clone(), dropped_preset.clone());
                 move |e: wry::DragDropEvent| {
                     if let wry::DragDropEvent::Drop { paths, .. } = e {
-                        let wavs = samples::dropped_wavs(paths);
                         let mut out = outbox.borrow_mut();
-                        match wavs.is_empty() {
-                            false => {
-                                *dropped.borrow_mut() = Some(wavs);
-                                out.push_back(json!({"t": "dropped"}));
-                            }
-                            true => {
-                                out.push_back(json!({"t": "sample-error", "text": "Only WAV files can be loaded."}))
+                        if let Some(preset_path) = import_bridge::dropped_preset(&paths) {
+                            *dropped_preset.borrow_mut() = Some(preset_path);
+                            out.push_back(json!({"t": "dropped-preset"}));
+                        } else {
+                            let wavs = samples::dropped_wavs(paths);
+                            match wavs.is_empty() {
+                                false => {
+                                    *dropped.borrow_mut() = Some(wavs);
+                                    out.push_back(json!({"t": "dropped"}));
+                                }
+                                true => out.push_back(json!({
+                                    "t": "sample-error",
+                                    "text": "Only WAV, .vital, or .SerumPreset files can be loaded."
+                                })),
                             }
                         }
                     }
@@ -303,7 +311,7 @@ impl Editor for WebEditor {
             };
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
-                let dropped = dropped.clone();
+                let (dropped, dropped_preset) = (dropped.clone(), dropped_preset.clone());
                 let (params, loader, viz) = (params.clone(), loader.clone(), viz.clone());
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
@@ -421,6 +429,39 @@ impl Editor for WebEditor {
                                 out.push_back(m);
                             }
                             out.push_back(samples_msg(&params));
+                        }
+                        // Import a dropped .vital or .SerumPreset file into the live plugin.
+                        Some("import-preset") => {
+                            let Some(path) = dropped_preset.borrow_mut().take() else { return };
+                            let dir = presets::user_dir();
+                            let wt_dir = import_bridge::imported_wt_dir(dir.as_deref());
+                            match import_bridge::import_preset_file(&path, &wt_dir) {
+                                Ok((patch, report_msg)) => {
+                                    let target = page::patch_normalized(&patch);
+                                    apply_values(&*context, &ptrs, &shared.registry, |r| Some(target[r]));
+                                    let blobs_differ = params.blobs.read().map(|b| *b != patch.blobs).unwrap_or(false);
+                                    if blobs_differ {
+                                        let mut state = context.get_state();
+                                        state.fields.insert(
+                                            crate::adapter::BLOBS_KEY.to_string(),
+                                            serde_json::to_string(&patch.blobs).unwrap_or_default(),
+                                        );
+                                        context.set_state(state);
+                                        viz.bump_routes();
+                                    }
+                                    let mut out = outbox.borrow_mut();
+                                    out.push_back(samples_msg(&params));
+                                    if let Ok(b) = params.blobs.read() {
+                                        out.push_back(page::routes_msg(&b.mod_routes));
+                                    }
+                                    out.push_back(report_msg);
+                                }
+                                Err(e) => {
+                                    outbox
+                                        .borrow_mut()
+                                        .push_back(json!({"t": "sample-error", "text": format!("Import failed: {e}")}));
+                                }
+                            }
                         }
                         // A/B compare: set the other slot's values (by ID, normalized), and keep
                         // the page's slots for the next time the editor opens.
