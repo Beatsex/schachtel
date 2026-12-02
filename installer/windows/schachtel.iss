@@ -43,7 +43,7 @@ Name: "plugins"; Description: "Plugins only (VST3 + CLAP)"
 Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
-Name: "vst3"; Description: "VST3 Plugin (C:\Program Files\Common Files\VST3\schachtel.vst3)"; Types: full plugins custom
+Name: "vst3"; Description: "VST3 Plugin (C:\Program Files\Common Files\VST3\schachtel.vst3, also installs the CLAP it loads)"; Types: full plugins custom
 Name: "clap"; Description: "CLAP Plugin (C:\Program Files\Common Files\CLAP\schachtel.clap)"; Types: full plugins custom
 Name: "standalone"; Description: "Standalone Application (schachtel-standalone.exe)"; Types: full custom
 Name: "cli"; Description: "Preset Importer CLI (schachtel-import.exe for .vital / .SerumPreset)"; Types: full custom
@@ -60,8 +60,8 @@ Source: "..\..\target\bundled\schachtel.vst3\*"; DestDir: "{commoncf64}\VST3\sch
 Source: "..\..\target\bundled\schachtel.vst3"; DestDir: "{commoncf64}\VST3"; Components: vst3; Flags: ignoreversion
 #endif
 
-; CLAP plugin
-Source: "..\..\target\bundled\schachtel.clap"; DestDir: "{commoncf64}\CLAP"; Components: clap; Flags: ignoreversion
+; CLAP plugin (also installed with the VST3, which loads schachtel.clap at runtime)
+Source: "..\..\target\bundled\schachtel.clap"; DestDir: "{commoncf64}\CLAP"; Components: clap or vst3; Flags: ignoreversion
 
 ; Standalone executable
 Source: "..\..\target\release\schachtel-standalone.exe"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
