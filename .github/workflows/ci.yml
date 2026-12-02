@@ -94,7 +94,10 @@ jobs:
 
       - name: clap-validator
         if: github.event_name != 'pull_request'
-        run: clap-validator validate target/bundled/schachtel.clap
+        # Windows gives the main thread 1 MB; hosts use part of it, so creating the plugin must fit in half.
+        run: |
+          ulimit -s 512
+          clap-validator validate target/bundled/schachtel.clap
 
       - name: VST3 via clap-wrapper
         if: github.event_name != 'pull_request'
