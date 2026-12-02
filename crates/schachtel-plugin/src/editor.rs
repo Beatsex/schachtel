@@ -312,7 +312,7 @@ impl Editor for WebEditor {
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
                 let (dropped, dropped_preset) = (dropped.clone(), dropped_preset.clone());
-                let (params, loader, viz) = (params.clone(), loader.clone(), viz.clone());
+                let (params, loader, viz) = (params.clone(), loader.clone(), viz_w.clone());
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
                     let param = || msg["id"].as_str().and_then(|id| shared.index.get(id)).map(|&i| ptrs[i]);
