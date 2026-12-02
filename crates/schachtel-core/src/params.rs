@@ -1204,7 +1204,7 @@ pub const FX_CONVOLVE_OPTIONS: &[&str] = &["Room", "Plate", "Hall", "Spring"];
 pub const FX_SPLIT_OPTIONS: &[&str] = &["Low/High", "L/R", "M/S"];
 
 /// LFO waveform shape names (`lfo{1..4}_shape`). Order matches [`schachtel_dsp::lfo::LfoShape`].
-pub const LFO_SHAPE_OPTIONS: &[&str] = &["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos"];
+pub const LFO_SHAPE_OPTIONS: &[&str] = &["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos", "Custom"];
 
 /// LFO trigger mode names (`lfo{1..4}_mode`). Order matches [`schachtel_dsp::lfo::LfoMode`].
 pub const LFO_MODE_OPTIONS: &[&str] = &["Free", "Retrig", "Env"];

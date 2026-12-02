@@ -166,6 +166,15 @@ impl From<schachtel_engines::SeqStep> for SeqStepSpec {
     }
 }
 
+/// Serializable breakpoint of a custom MSEG LFO curve (x in [0,1], y in [0,1], curve in [-1,1]).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LfoPointSpec {
+    pub x: f32,
+    pub y: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub curve: f32,
+}
+
 /// Non-numeric patch state.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PatchBlobs {
@@ -185,10 +194,17 @@ pub struct PatchBlobs {
     /// Custom 32-step sequencer pattern (M5e). Omitted from files using the default pattern.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seq_steps: Vec<SeqStepSpec>,
+    /// Custom MSEG LFO breakpoint curves for LFO 1..4 (`LfoShape::Custom`). Omitted when empty.
+    #[serde(default, skip_serializing_if = "no_lfo_curves")]
+    pub lfo_curves: [Vec<LfoPointSpec>; 4],
 }
 
 fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {
     s.iter().all(Option::is_none)
+}
+
+fn no_lfo_curves(c: &[Vec<LfoPointSpec>; 4]) -> bool {
+    c.iter().all(Vec::is_empty)
 }
 
 /// Descriptive metadata.

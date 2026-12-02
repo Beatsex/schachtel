@@ -14,7 +14,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use schachtel_core::{
-    FxModuleId, ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, TableRef, DEFAULT_FX_ORDER, FX_SLOTS,
+    FxModuleId, LfoPointSpec, ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, TableRef, DEFAULT_FX_ORDER,
+    FX_SLOTS,
 };
 use schachtel_dsp::wavetable::FRAME_SIZE;
 use serde_json::Value;
@@ -271,6 +272,41 @@ pub fn import_serum2(
                 if let Some(v) = pp.get("kParamOctave").and_then(CborValue::as_f32) {
                     set_p!(&format!("{key}.kParamOctave"), p_oct, v, MappingStatus::Mapped, "octave");
                 }
+                let (p_semi, p_fine, p_pan, p_ublend, p_ucurve, p_uphase) = match idx {
+                    0 => (
+                        Pid::Osc1Semi,
+                        Pid::Osc1Fine,
+                        Pid::Osc1Pan,
+                        Pid::Osc1UniBlend,
+                        Pid::Osc1UniCurve,
+                        Pid::Osc1UniPhase,
+                    ),
+                    1 => (
+                        Pid::Osc2Semi,
+                        Pid::Osc2Fine,
+                        Pid::Osc2Pan,
+                        Pid::Osc2UniBlend,
+                        Pid::Osc2UniCurve,
+                        Pid::Osc2UniPhase,
+                    ),
+                    _ => (
+                        Pid::Osc3Semi,
+                        Pid::Osc3Fine,
+                        Pid::Osc3Pan,
+                        Pid::Osc3UniBlend,
+                        Pid::Osc3UniCurve,
+                        Pid::Osc3UniPhase,
+                    ),
+                };
+                if let Some(v) = pp.get("kParamSemi").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamSemi"), p_semi, v, MappingStatus::Mapped, "semitones");
+                }
+                if let Some(v) = pp.get("kParamFine").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamFine"), p_fine, v, MappingStatus::Mapped, "fine cents");
+                }
+                if let Some(v) = pp.get("kParamPan").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamPan"), p_pan, v, MappingStatus::Mapped, "pan");
+                }
                 if let Some(v) = pp.get("kParamUnison").and_then(CborValue::as_f32) {
                     set_p!(&format!("{key}.kParamUnison"), p_uni, v.clamp(1.0, 16.0), MappingStatus::Mapped, "unison");
                 }
@@ -282,6 +318,18 @@ pub fn import_serum2(
                         MappingStatus::Approximated,
                         "detune",
                     );
+                }
+                if let Some(v) = pp.get("kParamUnisonBlend").and_then(CborValue::as_f32) {
+                    let norm = if v > 1.0 { v / 100.0 } else { v };
+                    set_p!(&format!("{key}.kParamUnisonBlend"), p_ublend, norm, MappingStatus::Mapped, "unison blend");
+                }
+                if let Some(v) = pp.get("kParamRandPhase").and_then(CborValue::as_f32) {
+                    let norm = if v > 1.0 { v / 100.0 } else { v };
+                    set_p!(&format!("{key}.kParamRandPhase"), p_uphase, norm, MappingStatus::Mapped, "random phase");
+                }
+                if let Some(c) = pp.get("kParamUnisonDetuneCurve").and_then(CborValue::as_str) {
+                    let cv = if c.to_ascii_lowercase().contains("exp") { 1.0 } else { 0.0 };
+                    set_p!(&format!("{key}.kParamUnisonDetuneCurve"), p_ucurve, cv, MappingStatus::Mapped, c);
                 }
                 if let Some(st) = pp.get("kParamUnisonStack").and_then(CborValue::as_str) {
                     let stk = match st {
@@ -343,14 +391,45 @@ pub fn import_serum2(
                             format!("decoded {} embedded float32 wavetable frame(s)", frames.len()),
                         );
                     }
-                } else if let Some(rel) = wt.get("relativePathToWT").and_then(CborValue::as_str) {
+                } else if let Some(rel) = wt
+                    .get("relativePathToWT")
+                    .or_else(|| wt.get("tablePath"))
+                    .or_else(|| wt.get("wtPath"))
+                    .and_then(CborValue::as_str)
+                {
                     if !rel.is_empty() {
-                        report.push(
-                            format!("{wt_key}.relativePathToWT"),
-                            None::<&str>,
-                            MappingStatus::Approximated,
-                            format!("external Serum table '{rel}' -> using built-in table"),
-                        );
+                        if let Some(local_path) = resolve_local_serum_wavetable(rel) {
+                            let linked_path = if let Some(dir) = export_dir {
+                                if let Ok(raw) = std::fs::read(&local_path) {
+                                    if let Ok(parsed) = crate::wavetable::read_wavetable_wav(&raw, None) {
+                                        std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
+                                        let out_path = dir.join(format!("osc{}_serum2_local_wt.wav", idx + 1));
+                                        write_wavetable_wav(&out_path, &parsed.frames)?;
+                                        out_path
+                                    } else {
+                                        local_path.clone()
+                                    }
+                                } else {
+                                    local_path.clone()
+                                }
+                            } else {
+                                local_path.clone()
+                            };
+                            patch.blobs.wavetables[idx] = TableRef::File { path: linked_path };
+                            report.push(
+                                format!("{wt_key}.relativePathToWT"),
+                                Some(format!("osc{}_wavetable", idx + 1)),
+                                MappingStatus::Mapped,
+                                format!("resolved local Serum table '{rel}'"),
+                            );
+                        } else {
+                            report.push(
+                                format!("{wt_key}.relativePathToWT"),
+                                None::<&str>,
+                                MappingStatus::Approximated,
+                                format!("external Serum table '{rel}' not found locally -> using built-in table"),
+                            );
+                        }
                     }
                 }
             }
@@ -456,25 +535,71 @@ pub fn import_serum2(
         }
     }
 
-    // --- LFO0..3 (LFO4..9 reported as dropped/gap) ---
-    for (idx, p_shp, p_mode, p_sync, p_rate) in [
-        (0usize, Pid::Lfo1Shape, Pid::Lfo1Mode, Pid::Lfo1Sync, Pid::Lfo1Rate),
-        (1, Pid::Lfo2Shape, Pid::Lfo2Mode, Pid::Lfo2Sync, Pid::Lfo2Rate),
-        (2, Pid::Lfo3Shape, Pid::Lfo3Mode, Pid::Lfo3Sync, Pid::Lfo3Rate),
-        (3, Pid::Lfo4Shape, Pid::Lfo4Mode, Pid::Lfo4Sync, Pid::Lfo4Rate),
+    // --- LFO0..3 (custom MSEG curves + Chaos + sync/smooth/delay/rise; LFO4..9 dropped) ---
+    for (idx, p_shp, p_mode, p_sync, p_rate, p_div, p_phase, p_delay, p_rise, p_smooth) in [
+        (
+            0usize,
+            Pid::Lfo1Shape,
+            Pid::Lfo1Mode,
+            Pid::Lfo1Sync,
+            Pid::Lfo1Rate,
+            Pid::Lfo1Div,
+            Pid::Lfo1Phase,
+            Pid::Lfo1Delay,
+            Pid::Lfo1Rise,
+            Pid::Lfo1Smooth,
+        ),
+        (
+            1,
+            Pid::Lfo2Shape,
+            Pid::Lfo2Mode,
+            Pid::Lfo2Sync,
+            Pid::Lfo2Rate,
+            Pid::Lfo2Div,
+            Pid::Lfo2Phase,
+            Pid::Lfo2Delay,
+            Pid::Lfo2Rise,
+            Pid::Lfo2Smooth,
+        ),
+        (
+            2,
+            Pid::Lfo3Shape,
+            Pid::Lfo3Mode,
+            Pid::Lfo3Sync,
+            Pid::Lfo3Rate,
+            Pid::Lfo3Div,
+            Pid::Lfo3Phase,
+            Pid::Lfo3Delay,
+            Pid::Lfo3Rise,
+            Pid::Lfo3Smooth,
+        ),
+        (
+            3,
+            Pid::Lfo4Shape,
+            Pid::Lfo4Mode,
+            Pid::Lfo4Sync,
+            Pid::Lfo4Rate,
+            Pid::Lfo4Div,
+            Pid::Lfo4Phase,
+            Pid::Lfo4Delay,
+            Pid::Lfo4Rise,
+            Pid::Lfo4Smooth,
+        ),
     ] {
         let key = format!("LFO{idx}");
         if let Some(lfo) = root.get(&key) {
+            let mut is_chaos = false;
             if let Some(pp) = lfo.get("plainParams") {
                 if let Some(ty) = pp.get("kParamType").and_then(CborValue::as_str) {
                     if matches!(ty, "Lorenz" | "Rossler") {
+                        is_chaos = true;
                         set_p!(&format!("{key}.kParamType"), p_shp, 6.0, MappingStatus::Mapped, "Chaos LFO");
                     }
                 }
                 if let Some(m) = pp.get("kParamMode").and_then(CborValue::as_str) {
                     let mv = match m {
                         "Free" => 0.0,
-                        "Envelope" => 2.0,
+                        "Envelope" | "Env" => 2.0,
                         _ => 1.0,
                     };
                     set_p!(&format!("{key}.kParamMode"), p_mode, mv, MappingStatus::Mapped, m);
@@ -488,8 +613,33 @@ pub fn import_serum2(
                         "sync",
                     );
                 }
-                if let Some(r) = pp.get("kParamRate").and_then(CborValue::as_f32) {
+                if let Some(r_str) = pp.get("kParamRate").and_then(CborValue::as_str) {
+                    if let Some(div_idx) = serum2_sync_div(r_str) {
+                        set_p!(&format!("{key}.kParamRate"), p_div, div_idx as f32, MappingStatus::Mapped, r_str);
+                    }
+                } else if let Some(r) = pp.get("kParamRate").and_then(CborValue::as_f32) {
                     set_p!(&format!("{key}.kParamRate"), p_rate, r, MappingStatus::Mapped, "rate");
+                }
+                if let Some(v) = pp.get("kParamPhase").and_then(CborValue::as_f32) {
+                    let norm = if v > 1.0 { v / 360.0 } else { v };
+                    set_p!(&format!("{key}.kParamPhase"), p_phase, norm, MappingStatus::Mapped, "phase");
+                }
+                if let Some(v) = pp.get("kParamDelay").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamDelay"), p_delay, v, MappingStatus::Mapped, "delay");
+                }
+                if let Some(v) = pp.get("kParamRise").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamRise"), p_rise, v, MappingStatus::Mapped, "rise");
+                }
+                if let Some(v) = pp.get("kParamSmooth").and_then(CborValue::as_f32) {
+                    let norm = if v > 1.0 { v / 100.0 } else { v };
+                    set_p!(&format!("{key}.kParamSmooth"), p_smooth, norm, MappingStatus::Mapped, "smooth");
+                }
+            }
+            if !is_chaos {
+                let pts = extract_serum2_lfo_curve(lfo);
+                if pts.len() >= 2 {
+                    patch.blobs.lfo_curves[idx] = pts;
+                    set_p!(&format!("{key}.curve"), p_shp, 7.0, MappingStatus::Mapped, "Custom MSEG curve",);
                 }
             }
         }
@@ -532,6 +682,13 @@ pub fn import_serum2(
         let raw_amt =
             slot.get("plainParams").and_then(|p| p.get("kParamAmount")).and_then(CborValue::as_f32).unwrap_or(0.0);
         let amount = if raw_amt.abs() > 1.0 { raw_amt / 100.0 } else { raw_amt }.clamp(-1.0, 1.0);
+        let bipolar = slot
+            .get("plainParams")
+            .and_then(|p| p.get("kParamBipolar"))
+            .or_else(|| slot.get("bipolar"))
+            .and_then(CborValue::as_f32)
+            .map(|b| b >= 0.5)
+            .unwrap_or(true);
         let aux = if aux_id > 0 { serum2_mod_source(aux_id).unwrap_or(ModSource::None) } else { ModSource::None };
 
         match (serum2_mod_source(src_id), serum2_mod_target(dst_mod, dst_id, dst_param)) {
@@ -542,7 +699,7 @@ pub fn import_serum2(
                     dst,
                     amount,
                     curve: ModCurve::Linear,
-                    bipolar: true,
+                    bipolar,
                     muted: false,
                 });
                 report.push(
@@ -563,21 +720,40 @@ pub fn import_serum2(
         }
     }
 
-    // --- FXRack0 ---
+    // --- FXRack0 (full per-FX parameter mapping + custom order) ---
     if let Some(rack) = root.get("FXRack0") {
         if let Some(fx_list) = rack.get("FX").and_then(CborValue::as_array) {
             let mut order: Vec<FxModuleId> = Vec::new();
             for fx in fx_list {
                 let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
-                let mix =
-                    fx.get("kUIParamMixOrGain")
-                        .and_then(CborValue::as_f32)
-                        .map(|x| if x > 1.0 { x / 100.0 } else { x });
+                let enabled = fx_f32(fx, "kParamEnable").map(|v| v >= 0.5).unwrap_or(true);
+                if !enabled {
+                    continue;
+                }
+                let mix = fx_f32(fx, "kUIParamMixOrGain")
+                    .or_else(|| fx_f32(fx, "kParamWet"))
+                    .or_else(|| fx_f32(fx, "kParamMix"))
+                    .map(|x| if x > 1.0 { x / 100.0 } else { x });
                 let mapped_id = match ty {
                     0 => {
                         set_p!("FXRack0.FXDistortion", Pid::FxDistOn, 1.0, MappingStatus::Mapped, "FX Distortion");
                         if let Some(m) = mix {
                             set_p!("FXDistortion.mix", Pid::FxDistMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        if let Some(d) = fx_f32(fx, "kParamDrive") {
+                            let db = if d <= 1.0 { d * 36.0 } else { d };
+                            set_p!("FXDistortion.drive", Pid::FxDistDrive, db, MappingStatus::Mapped, "drive");
+                        }
+                        if let Some(mode_s) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamType")) {
+                            let m = match mode_s.to_ascii_lowercase().as_str() {
+                                s if s.contains("soft") => 1.0,
+                                s if s.contains("hard") => 2.0,
+                                s if s.contains("diode") || s.contains("asym") => 3.0,
+                                s if s.contains("fold") || s.contains("sine") => 4.0,
+                                s if s.contains("down") || s.contains("bit") || s.contains("crush") => 5.0,
+                                _ => 0.0,
+                            };
+                            set_p!("FXDistortion.mode", Pid::FxDistMode, m, MappingStatus::Mapped, mode_s);
                         }
                         Some(FxModuleId::Distortion)
                     }
@@ -586,12 +762,33 @@ pub fn import_serum2(
                         if let Some(m) = mix {
                             set_p!("FXFlanger.mix", Pid::FxFlgMix, m, MappingStatus::Mapped, "mix");
                         }
+                        if let Some(r) = fx_f32(fx, "kParamRate") {
+                            set_p!("FXFlanger.rate", Pid::FxFlgRate, r, MappingStatus::Mapped, "rate");
+                        }
+                        if let Some(d) = fx_f32(fx, "kParamDepth") {
+                            set_p!("FXFlanger.depth", Pid::FxFlgDepth, norm01(d), MappingStatus::Mapped, "depth");
+                        }
+                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                            set_p!("FXFlanger.fb", Pid::FxFlgFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
+                        }
                         Some(FxModuleId::Flanger)
                     }
                     2 => {
                         set_p!("FXRack0.FXPhaser", Pid::FxPhsOn, 1.0, MappingStatus::Mapped, "FX Phaser");
                         if let Some(m) = mix {
                             set_p!("FXPhaser.mix", Pid::FxPhsMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        if let Some(r) = fx_f32(fx, "kParamRate") {
+                            set_p!("FXPhaser.rate", Pid::FxPhsRate, r, MappingStatus::Mapped, "rate");
+                        }
+                        if let Some(d) = fx_f32(fx, "kParamDepth") {
+                            set_p!("FXPhaser.depth", Pid::FxPhsDepth, norm01(d), MappingStatus::Mapped, "depth");
+                        }
+                        if let Some(f) = fx_f32(fx, "kParamFreq") {
+                            set_p!("FXPhaser.freq", Pid::FxPhsFreq, f, MappingStatus::Mapped, "freq");
+                        }
+                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                            set_p!("FXPhaser.fb", Pid::FxPhsFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
                         }
                         Some(FxModuleId::Phaser)
                     }
@@ -600,6 +797,15 @@ pub fn import_serum2(
                         if let Some(m) = mix {
                             set_p!("FXChorus.mix", Pid::FxChrMix, m, MappingStatus::Mapped, "mix");
                         }
+                        if let Some(r) = fx_f32(fx, "kParamRate") {
+                            set_p!("FXChorus.rate", Pid::FxChrRate, r, MappingStatus::Mapped, "rate");
+                        }
+                        if let Some(d) = fx_f32(fx, "kParamDepth") {
+                            set_p!("FXChorus.depth", Pid::FxChrDepth, norm01(d), MappingStatus::Mapped, "depth");
+                        }
+                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                            set_p!("FXChorus.fb", Pid::FxChrFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
+                        }
                         Some(FxModuleId::Chorus)
                     }
                     4 => {
@@ -607,12 +813,39 @@ pub fn import_serum2(
                         if let Some(m) = mix {
                             set_p!("FXDelay.mix", Pid::FxDlyMix, m, MappingStatus::Mapped, "mix");
                         }
+                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                            set_p!("FXDelay.fb", Pid::FxDlyFb, norm01(fb), MappingStatus::Mapped, "feedback");
+                        }
+                        if let Some(mode_s) = fx_str(fx, "kParamMode") {
+                            let dm = match mode_s.to_ascii_lowercase().as_str() {
+                                s if s.contains("ping") => 1.0,
+                                s if s.contains("tape") => 2.0,
+                                _ => 0.0,
+                            };
+                            set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
+                        }
+                        if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
+                            set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
+                        }
                         Some(FxModuleId::Delay)
                     }
                     5 => {
-                        set_p!("FXRack0.FXComp", Pid::FxMbOn, 1.0, MappingStatus::Mapped, "FX Multiband Comp");
+                        set_p!("FXRack0.FXComp", Pid::FxMbOn, 1.0, MappingStatus::Mapped, "FX Multiband Comp (OTT)");
                         if let Some(m) = mix {
                             set_p!("FXComp.mix", Pid::FxMbMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        if let Some(g) = fx_f32(fx, "kParamGain") {
+                            let amt = if g <= 1.0 { g } else { (g / 24.0).clamp(0.0, 1.0) };
+                            set_p!("FXComp.amt", Pid::FxMbAmt, amt, MappingStatus::Approximated, "OTT depth");
+                        }
+                        if let Some(lo) = fx_f32(fx, "kParamLowGain") {
+                            set_p!("FXComp.low", Pid::FxMbLow, lo, MappingStatus::Mapped, "low band gain");
+                        }
+                        if let Some(mid) = fx_f32(fx, "kParamMidGain") {
+                            set_p!("FXComp.mid", Pid::FxMbMid, mid, MappingStatus::Mapped, "mid band gain");
+                        }
+                        if let Some(hi) = fx_f32(fx, "kParamHighGain") {
+                            set_p!("FXComp.high", Pid::FxMbHigh, hi, MappingStatus::Mapped, "high band gain");
                         }
                         Some(FxModuleId::MultibandComp)
                     }
@@ -621,10 +854,37 @@ pub fn import_serum2(
                         if let Some(m) = mix {
                             set_p!("FXReverb.mix", Pid::FxRevMix, m, MappingStatus::Mapped, "mix");
                         }
+                        if let Some(sz) = fx_f32(fx, "kParamSize") {
+                            set_p!("FXReverb.size", Pid::FxRevSize, norm01(sz), MappingStatus::Mapped, "size");
+                        }
+                        if let Some(dc) = fx_f32(fx, "kParamDecay") {
+                            let sec = if dc <= 1.0 { 0.2 + dc * 12.0 } else { dc };
+                            set_p!("FXReverb.decay", Pid::FxRevDecay, sec, MappingStatus::Mapped, "decay");
+                        }
+                        if let Some(hc) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamDamp")) {
+                            let hz = if hc <= 1.0 { 1000.0 + (1.0 - hc) * 15000.0 } else { hc };
+                            set_p!("FXReverb.damp", Pid::FxRevDamp, hz, MappingStatus::Mapped, "damp");
+                        }
+                        if let Some(pre) = fx_f32(fx, "kParamPreDelay") {
+                            let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
+                            set_p!("FXReverb.pre", Pid::FxRevPre, sec, MappingStatus::Mapped, "predelay");
+                        }
                         Some(FxModuleId::Reverb)
                     }
                     7 => {
                         set_p!("FXRack0.FXEQ", Pid::FxEqOn, 1.0, MappingStatus::Mapped, "FX EQ");
+                        if let Some(g) = fx_f32(fx, "kParamLowGain") {
+                            set_p!("FXEQ.lo_gain", Pid::FxEqLoGain, g, MappingStatus::Mapped, "low gain");
+                        }
+                        if let Some(f) = fx_f32(fx, "kParamLowFreq") {
+                            set_p!("FXEQ.lo_freq", Pid::FxEqLoFreq, f, MappingStatus::Mapped, "low freq");
+                        }
+                        if let Some(g) = fx_f32(fx, "kParamHighGain") {
+                            set_p!("FXEQ.hi_gain", Pid::FxEqHiGain, g, MappingStatus::Mapped, "high gain");
+                        }
+                        if let Some(f) = fx_f32(fx, "kParamHighFreq") {
+                            set_p!("FXEQ.hi_freq", Pid::FxEqHiFreq, f, MappingStatus::Mapped, "high freq");
+                        }
                         Some(FxModuleId::Eq4)
                     }
                     9 => {
@@ -633,8 +893,40 @@ pub fn import_serum2(
                             Pid::FxChrOn,
                             1.0,
                             MappingStatus::Approximated,
-                            "HyperD -> Chorus approx",
+                            "Hyper/Dimension -> Chorus stereo widen",
                         );
+                        let hmix = fx_f32(fx, "kParamHyperMix").map(norm01).unwrap_or(0.0);
+                        let dmix = fx_f32(fx, "kParamDimMix").map(norm01).unwrap_or(0.0);
+                        let wet = hmix.max(dmix).max(mix.unwrap_or(0.35));
+                        set_p!("FXHyperD.mix", Pid::FxChrMix, wet, MappingStatus::Approximated, "Hyper/Dim mix");
+                        if let Some(r) = fx_f32(fx, "kParamHyperRate") {
+                            set_p!(
+                                "FXHyperD.rate",
+                                Pid::FxChrRate,
+                                r.clamp(0.05, 10.0),
+                                MappingStatus::Approximated,
+                                "Hyper rate"
+                            );
+                        }
+                        if let Some(det) = fx_f32(fx, "kParamHyperDetune") {
+                            set_p!(
+                                "FXHyperD.detune",
+                                Pid::FxChrDepth,
+                                norm01(det),
+                                MappingStatus::Approximated,
+                                "Hyper detune"
+                            );
+                        }
+                        if let Some(sz) = fx_f32(fx, "kParamDimSize") {
+                            let delay_s = 0.004 + norm01(sz) * 0.022;
+                            set_p!(
+                                "FXHyperD.dim_size",
+                                Pid::FxChrDelay,
+                                delay_s,
+                                MappingStatus::Approximated,
+                                "Dimension size"
+                            );
+                        }
                         Some(FxModuleId::Chorus)
                     }
                     _ => {
@@ -687,6 +979,145 @@ pub fn import_serum2(
     }
 
     Ok((patch, report))
+}
+
+fn fx_f32(fx: &CborValue, key: &str) -> Option<f32> {
+    fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)).and_then(CborValue::as_f32)
+}
+
+fn fx_str<'a>(fx: &'a CborValue, key: &str) -> Option<&'a str> {
+    fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)).and_then(CborValue::as_str)
+}
+
+fn norm01(v: f32) -> f32 {
+    (if v > 1.0 { v / 100.0 } else { v }).clamp(0.0, 1.0)
+}
+
+fn norm_signed(v: f32) -> f32 {
+    (if v.abs() > 1.0 { v / 100.0 } else { v }).clamp(-1.0, 1.0)
+}
+
+/// Map Serum 2 tempo-sync division strings to schachtel `SYNC_DIV_BEATS` index (`0..15`).
+fn serum2_sync_div(s: &str) -> Option<usize> {
+    match s.trim() {
+        "1/32" => Some(0),
+        "1/16T" | "1/16t" => Some(1),
+        "1/16" => Some(2),
+        "1/16D" | "1/16d" => Some(3),
+        "1/8T" | "1/8t" => Some(4),
+        "1/8" => Some(5),
+        "1/8D" | "1/8d" => Some(6),
+        "1/4T" | "1/4t" => Some(7),
+        "1/4" => Some(8),
+        "1/4D" | "1/4d" => Some(9),
+        "1/2" => Some(10),
+        "1 Bar" | "1/1" | "1 bar" => Some(11),
+        "2 Bars" | "2/1" | "2 bars" => Some(12),
+        "4 Bars" | "4/1" | "4 bars" => Some(13),
+        "8 Bars" | "8/1" | "8 bars" => Some(14),
+        _ => None,
+    }
+}
+
+/// Extract custom MSEG breakpoints from a Serum 2 LFO CBOR node (`points`/`nodes`/`msegPoints`/`graph`).
+fn extract_serum2_lfo_curve(lfo: &CborValue) -> Vec<LfoPointSpec> {
+    let arr = lfo
+        .get("points")
+        .or_else(|| lfo.get("nodes"))
+        .or_else(|| lfo.get("msegPoints"))
+        .or_else(|| lfo.get("graph"))
+        .and_then(CborValue::as_array);
+    let Some(items) = arr else { return Vec::new() };
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    // Case 1: Array of point objects [{x, y, curve/power}, ...]
+    if items.first().and_then(|v| v.get("x")).is_some() {
+        for pt in items {
+            if let (Some(x), Some(y)) =
+                (pt.get("x").and_then(CborValue::as_f32), pt.get("y").and_then(CborValue::as_f32))
+            {
+                let curve = pt
+                    .get("curve")
+                    .or_else(|| pt.get("power"))
+                    .and_then(CborValue::as_f32)
+                    .unwrap_or(0.0)
+                    .clamp(-1.0, 1.0);
+                out.push(LfoPointSpec { x: x.clamp(0.0, 1.0), y: y.clamp(0.0, 1.0), curve });
+            }
+        }
+        return out;
+    }
+    // Case 2: Flat numeric array [x0, y0, c0, x1, y1, c1, ...]
+    let nums: Vec<f32> = items.iter().filter_map(CborValue::as_f32).collect();
+    if nums.len() >= 6 && nums.len().is_multiple_of(3) {
+        for tri in nums.chunks_exact(3) {
+            out.push(LfoPointSpec {
+                x: tri[0].clamp(0.0, 1.0),
+                y: tri[1].clamp(0.0, 1.0),
+                curve: tri[2].clamp(-1.0, 1.0),
+            });
+        }
+    } else if nums.len() >= 4 && nums.len().is_multiple_of(2) {
+        for pair in nums.chunks_exact(2) {
+            out.push(LfoPointSpec { x: pair[0].clamp(0.0, 1.0), y: pair[1].clamp(0.0, 1.0), curve: 0.0 });
+        }
+    }
+    out
+}
+
+/// Candidate directories where a user's legally installed Serum / Serum 2 wavetables live.
+fn local_serum_table_roots() -> Vec<std::path::PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(custom) = std::env::var("SERUM_TABLES_DIR") {
+        if !custom.is_empty() {
+            roots.push(std::path::PathBuf::from(custom));
+        }
+    }
+    if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+        let h = std::path::PathBuf::from(home);
+        roots.push(h.join("Documents").join("Xfer").join("Serum 2 Presets").join("Tables"));
+        roots.push(h.join("Documents").join("Xfer").join("Serum Presets").join("Tables"));
+        roots.push(h.join("Library").join("Audio").join("Presets").join("Xfer Records").join("Serum 2 Presets").join("Tables"));
+        roots.push(h.join("Library").join("Audio").join("Presets").join("Xfer Records").join("Serum Presets").join("Tables"));
+    }
+    roots.push(std::path::PathBuf::from(r"C:\ProgramData\Xfer\Serum 2 Presets\Tables"));
+    roots.push(std::path::PathBuf::from("/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Tables"));
+    roots.push(std::path::PathBuf::from("/Library/Audio/Presets/Xfer Records/Serum Presets/Tables"));
+    roots
+}
+
+/// Resolve a Serum `relativePathToWT` (e.g. `"Analog/Basic Shapes.wav"` or `"Basic Shapes"`)
+/// against the user's local Serum / Serum 2 Tables folders.
+pub fn resolve_local_serum_wavetable(rel: &str) -> Option<std::path::PathBuf> {
+    let clean = rel.trim().replace('\\', "/");
+    if clean.is_empty() || clean.contains("..") {
+        return None;
+    }
+    let rel_path = std::path::Path::new(&clean);
+    if rel_path.is_absolute() && rel_path.is_file() {
+        return Some(rel_path.to_path_buf());
+    }
+    let with_wav = if clean.to_ascii_lowercase().ends_with(".wav") {
+        clean.clone()
+    } else {
+        format!("{clean}.wav")
+    };
+    for root in local_serum_table_roots() {
+        if !root.is_dir() {
+            continue;
+        }
+        let direct = root.join(&clean);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        let direct_wav = root.join(&with_wav);
+        if direct_wav.is_file() {
+            return Some(direct_wav);
+        }
+    }
+    None
 }
 
 /// Decompress a zstd frame using the system `zstd` CLI (off the audio thread).

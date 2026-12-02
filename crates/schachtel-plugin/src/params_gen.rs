@@ -2053,7 +2053,7 @@ impl Default for SchachtelParams {
             env3_release: FloatParam::new("Env 3 Release", 0.5_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(283))
                 .with_string_to_value(s2v(283)),
-            lfo1_shape: IntParam::new("LFO 1 Shape", 0, IntRange::Linear { min: 0, max: 6 })
+            lfo1_shape: IntParam::new("LFO 1 Shape", 0, IntRange::Linear { min: 0, max: 7 })
                 .with_value_to_string(v2s_int(284))
                 .with_string_to_value(s2v_int(284)),
             lfo1_mode: IntParam::new("LFO 1 Mode", 1, IntRange::Linear { min: 0, max: 2 })
@@ -2078,7 +2078,7 @@ impl Default for SchachtelParams {
             lfo1_smooth: FloatParam::new("LFO 1 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(292))
                 .with_string_to_value(s2v(292)),
-            lfo2_shape: IntParam::new("LFO 2 Shape", 1, IntRange::Linear { min: 0, max: 6 })
+            lfo2_shape: IntParam::new("LFO 2 Shape", 1, IntRange::Linear { min: 0, max: 7 })
                 .with_value_to_string(v2s_int(293))
                 .with_string_to_value(s2v_int(293)),
             lfo2_mode: IntParam::new("LFO 2 Mode", 1, IntRange::Linear { min: 0, max: 2 })
@@ -2103,7 +2103,7 @@ impl Default for SchachtelParams {
             lfo2_smooth: FloatParam::new("LFO 2 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(301))
                 .with_string_to_value(s2v(301)),
-            lfo3_shape: IntParam::new("LFO 3 Shape", 5, IntRange::Linear { min: 0, max: 6 })
+            lfo3_shape: IntParam::new("LFO 3 Shape", 5, IntRange::Linear { min: 0, max: 7 })
                 .with_value_to_string(v2s_int(302))
                 .with_string_to_value(s2v_int(302)),
             lfo3_mode: IntParam::new("LFO 3 Mode", 0, IntRange::Linear { min: 0, max: 2 })
@@ -2128,7 +2128,7 @@ impl Default for SchachtelParams {
             lfo3_smooth: FloatParam::new("LFO 3 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(310))
                 .with_string_to_value(s2v(310)),
-            lfo4_shape: IntParam::new("LFO 4 Shape", 6, IntRange::Linear { min: 0, max: 6 })
+            lfo4_shape: IntParam::new("LFO 4 Shape", 6, IntRange::Linear { min: 0, max: 7 })
                 .with_value_to_string(v2s_int(311))
                 .with_string_to_value(s2v_int(311)),
             lfo4_mode: IntParam::new("LFO 4 Mode", 0, IntRange::Linear { min: 0, max: 2 })

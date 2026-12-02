@@ -14,7 +14,7 @@ use schachtel_dsp::fx::{
     ReverbParams, SplitMode, SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
-use schachtel_dsp::lfo::{Lfo, LfoMode, LfoParams, LfoShape};
+use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoMode, LfoParams, LfoShape};
 use schachtel_dsp::math::{fast_exp2, flush_tiny, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
 use schachtel_dsp::oversample::Decimator2x;
@@ -248,6 +248,8 @@ pub struct Synth {
     mod_adsr_dirty: [bool; 2],
     /// Global free-running LFOs (used when `LfoMode::Free`).
     global_lfos: [Lfo; 4],
+    /// Pre-baked custom MSEG LFO curves for LFO 1..4 (`LfoShape::Custom`).
+    lfo_curves: [LfoCurveLut; 4],
     /// 64-slot modulation matrix (zero-cost when empty).
     mod_matrix: ModMatrix,
     slots: [OscEngine; 3],
@@ -310,6 +312,7 @@ impl Synth {
             mod_adsr: [AdsrCoefs::new(0.01, 0.4, 0.0, 0.3, 48_000.0), AdsrCoefs::new(0.05, 0.8, 0.5, 0.5, 48_000.0)],
             mod_adsr_dirty: [true; 2],
             global_lfos: [Lfo::new(101), Lfo::new(102), Lfo::new(103), Lfo::new(104)],
+            lfo_curves: [LfoCurveLut::default(); 4],
             mod_matrix: ModMatrix::default(),
             slots: [
                 OscEngine::new(basic.clone(), silent.clone()),
@@ -798,18 +801,21 @@ impl Synth {
         }
     }
 
-    /// Apply every parameter, modulation route, custom FX order, and sequencer steps of a patch
-    /// (smoothed like automation). Table sources in the patch are loaded separately through
-    /// [`table_loader`](Self::table_loader).
-    pub fn apply_patch_params(&mut self, patch: &Patch) {
-        for (i, v) in patch.values().iter().enumerate() {
-            self.set_param_index(i, *v);
+    /// Bake a custom MSEG breakpoint curve for LFO `slot` (`0..4`).
+    pub fn set_lfo_curve(&mut self, slot: usize, points: &[(f32, f32, f32)]) {
+        if slot < 4 {
+            self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(points);
         }
-        self.set_mod_routes(&patch.blobs.mod_routes);
-        if patch.blobs.fx_order.len() == FX_SLOTS {
+    }
+
+    /// Apply non-numeric patch blobs (mod routes, FX order, sequencer steps, custom LFO curves).
+    /// Wavetable/sample file loading is handled separately by [`TableLoader`].
+    pub fn apply_blobs(&mut self, blobs: &crate::patch::PatchBlobs) {
+        self.set_mod_routes(&blobs.mod_routes);
+        if blobs.fx_order.len() == FX_SLOTS {
             let mut order = DEFAULT_FX_ORDER;
             let mut ok = true;
-            for (dst, s) in order.iter_mut().zip(patch.blobs.fx_order.iter()) {
+            for (dst, s) in order.iter_mut().zip(blobs.fx_order.iter()) {
                 if let Some(m) = FxModuleId::from_id(s) {
                     *dst = m;
                 } else {
@@ -823,13 +829,31 @@ impl Synth {
         } else {
             self.fx_rack.set_order(DEFAULT_FX_ORDER);
         }
-        if !patch.blobs.seq_steps.is_empty() {
+        if !blobs.seq_steps.is_empty() {
             let mut steps = [SeqStep::default(); SEQ_STEPS];
-            for (dst, src) in steps.iter_mut().zip(patch.blobs.seq_steps.iter()) {
+            for (dst, src) in steps.iter_mut().zip(blobs.seq_steps.iter()) {
                 *dst = (*src).into();
             }
             self.arp.set_steps(&steps);
         }
+        for (slot, pts) in blobs.lfo_curves.iter().enumerate() {
+            if pts.len() >= 2 {
+                let raw: Vec<(f32, f32, f32)> = pts.iter().map(|p| (p.x, p.y, p.curve)).collect();
+                self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(&raw);
+            } else {
+                self.lfo_curves[slot] = LfoCurveLut::default();
+            }
+        }
+    }
+
+    /// Apply every parameter, modulation route, custom FX order, sequencer steps, and custom LFO
+    /// curves of a patch (smoothed like automation). Table sources in the patch are loaded
+    /// separately through [`table_loader`](Self::table_loader).
+    pub fn apply_patch_params(&mut self, patch: &Patch) {
+        for (i, v) in patch.values().iter().enumerate() {
+            self.set_param_index(i, *v);
+        }
+        self.apply_blobs(&patch.blobs);
     }
 
     /// Transport for the next block.
@@ -1474,7 +1498,14 @@ impl Synth {
                     if rmod != 0.0 {
                         cfg.rate_hz = (cfg.rate_hz * fast_exp2(rmod * 3.0)).clamp(0.02, 40.0);
                     }
-                    global_lfo_val[i] = self.global_lfos[i].advance(&cfg, sr, len, bpm, block_beats);
+                    global_lfo_val[i] = self.global_lfos[i].advance_with_curve(
+                        &cfg,
+                        Some(&self.lfo_curves[i]),
+                        sr,
+                        len,
+                        bpm,
+                        block_beats,
+                    );
                 }
             }
         }
@@ -1595,7 +1626,7 @@ impl Synth {
                             if rmod != 0.0 {
                                 cfg.rate_hz = (cfg.rate_hz * fast_exp2(rmod * 3.0)).clamp(0.02, 40.0);
                             }
-                            d.lfos[i].advance(&cfg, sr, len, bpm, block_beats)
+                            d.lfos[i].advance_with_curve(&cfg, Some(&self.lfo_curves[i]), sr, len, bpm, block_beats)
                         };
                         src.v[ModSource::Lfo1 as usize + i] = lv;
                     }

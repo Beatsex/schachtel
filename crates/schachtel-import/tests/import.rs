@@ -280,6 +280,35 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
             )]),
         ),
         (
+            "LFO1".into(),
+            CborValue::Map(vec![
+                (
+                    "plainParams".into(),
+                    CborValue::Map(vec![
+                        ("kParamMode".into(), CborValue::Text("Envelope".into())),
+                        ("kParamRate".into(), CborValue::Text("1/4".into())),
+                        ("kParamBeatSync".into(), CborValue::Float(1.0)),
+                    ]),
+                ),
+                (
+                    "points".into(),
+                    CborValue::Array(vec![
+                        CborValue::Map(vec![
+                            ("x".into(), CborValue::Float(0.0)),
+                            ("y".into(), CborValue::Float(1.0)),
+                            ("curve".into(), CborValue::Float(-0.4)),
+                        ]),
+                        CborValue::Map(vec![
+                            ("x".into(), CborValue::Float(0.3)),
+                            ("y".into(), CborValue::Float(0.25)),
+                            ("curve".into(), CborValue::Float(0.0)),
+                        ]),
+                        CborValue::Map(vec![("x".into(), CborValue::Float(1.0)), ("y".into(), CborValue::Float(0.0))]),
+                    ]),
+                ),
+            ]),
+        ),
+        (
             "LFO5".into(),
             CborValue::Map(vec![(
                 "plainParams".into(),
@@ -311,10 +340,19 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(6)), // Reverb first!
                         ("kUIParamMixOrGain".into(), CborValue::Float(35.0)),
+                        ("kParamSize".into(), CborValue::Float(0.75)),
+                        ("kParamDecay".into(), CborValue::Float(3.5)),
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(0)), // Distortion second!
                         ("kUIParamMixOrGain".into(), CborValue::Float(50.0)),
+                        ("kParamDrive".into(), CborValue::Float(18.0)),
+                        ("kParamMode".into(), CborValue::Text("HardClip".into())),
+                    ]),
+                    CborValue::Map(vec![
+                        ("type".into(), CborValue::Int(5)), // OTT Comp third!
+                        ("kUIParamMixOrGain".into(), CborValue::Float(60.0)),
+                        ("kParamHighGain".into(), CborValue::Float(4.0)),
                     ]),
                 ]),
             )]),
@@ -361,8 +399,10 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(patch.blobs.mod_routes[0].src, ModSource::Lfo1);
     assert_eq!(patch.blobs.mod_routes[0].aux, ModSource::Macro1);
     assert_eq!(patch.blobs.mod_routes[0].dst, ModTarget::Flt1Cutoff);
+    assert_eq!(patch.blobs.lfo_curves[1].len(), 3);
     assert_eq!(patch.blobs.fx_order[0], "reverb");
     assert_eq!(patch.blobs.fx_order[1], "distortion");
+    assert_eq!(patch.blobs.fx_order[2], "multiband");
     assert!(matches!(patch.blobs.wavetables[0], schachtel_core::TableRef::File { .. }));
     assert!(report.dropped >= 1, "LFO5 should be reported as dropped");
 
@@ -370,6 +410,10 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     synth.apply_patch_params(&patch);
     synth.prepare(48_000.0, 128);
     assert_eq!(synth.param(Pid::Lfo1Shape), 6.0); // Chaos
+    assert_eq!(synth.param(Pid::Lfo2Shape), 7.0); // Custom MSEG curve
+    assert_eq!(synth.param(Pid::FxDistMode), 2.0); // HardClip
+    assert_eq!(synth.param(Pid::FxDistDrive), 18.0);
+    assert_eq!(synth.param(Pid::FxMbHigh), 4.0);
     synth.queue_midi(0, [0x90, 60, 110]);
     let mut l = vec![0.0f32; 128];
     let mut r = vec![0.0f32; 128];

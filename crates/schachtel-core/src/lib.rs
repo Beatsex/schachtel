@@ -13,7 +13,7 @@ pub mod zones;
 pub use expression::{VoiceExpr, ZoneMode};
 pub use mod_matrix::{ModCurve, ModMatrix, ModRoute, ModSource, ModTarget, MAX_MOD_ROUTES};
 pub use params::{ParamKind, ParamSpec, Pid, Unit, NUM_PARAMS, PARAMS};
-pub use patch::{Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, ZoneSpec};
+pub use patch::{LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, ZoneSpec};
 pub use schachtel_dsp::fx::{FxLane, FxModuleId, FxRack, PreparedIr, CONVOLVE_LATENCY, DEFAULT_FX_ORDER, FX_SLOTS};
 pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTRAL_LATENCY, SPECTRUM_BANDS};
 pub use schachtel_engines::{pack_grain_point, unpack_grain_point, ArpMode, SeqStep, SEQ_STEPS};

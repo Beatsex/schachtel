@@ -55,6 +55,8 @@ pub enum LfoShape {
     SmoothRandom = 5,
     /// Deterministic bounded Lorenz chaotic attractor stepped at control rate.
     Chaos = 6,
+    /// Custom multi-segment envelope/LFO curve (MSEG) baked into a 256-point LUT.
+    Custom = 7,
 }
 
 impl LfoShape {
@@ -69,8 +71,95 @@ impl LfoShape {
             4 => Self::SampleAndHold,
             5 => Self::SmoothRandom,
             6 => Self::Chaos,
+            7 => Self::Custom,
             _ => Self::Sine,
         }
+    }
+}
+
+/// Resolution of a baked custom MSEG LFO curve table.
+pub const CUSTOM_CURVE_LEN: usize = 256;
+
+/// Pre-baked 256-point bipolar `[-1, 1]` lookup table for [`LfoShape::Custom`].
+/// Stored once per LFO slot on the synth (not per voice); `Copy` and zero-allocation.
+#[derive(Clone, Copy, Debug)]
+pub struct LfoCurveLut {
+    /// Sampled bipolar values at `x = i / (CUSTOM_CURVE_LEN - 1)` for `i in 0..256`.
+    pub table: [f32; CUSTOM_CURVE_LEN],
+}
+
+impl Default for LfoCurveLut {
+    fn default() -> Self {
+        // Default custom curve: smooth falling pluck ramp (+1 -> -1).
+        let mut table = [0.0f32; CUSTOM_CURVE_LEN];
+        for (i, dst) in table.iter_mut().enumerate() {
+            let x = i as f32 / (CUSTOM_CURVE_LEN - 1) as f32;
+            *dst = 1.0 - 2.0 * x;
+        }
+        Self { table }
+    }
+}
+
+impl LfoCurveLut {
+    /// Bake a sorted list of `(x, y, curve)` breakpoints into a 256-point bipolar LUT.
+    /// - `x`: normalized phase in `[0, 1]`
+    /// - `y`: unipolar height in `[0, 1]` (mapped to `[-1, 1]` via `2*y - 1`)
+    /// - `curve`: segment tension in `[-1, 1]` (`0` = linear, `>0` = convex/fast, `<0` = concave/slow)
+    pub fn from_breakpoints(points: &[(f32, f32, f32)]) -> Self {
+        if points.len() < 2 {
+            return Self::default();
+        }
+        let mut sorted: Vec<(f32, f32, f32)> = points
+            .iter()
+            .filter(|(x, y, _)| x.is_finite() && y.is_finite())
+            .map(|&(x, y, c)| {
+                (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0), if c.is_finite() { c.clamp(-1.0, 1.0) } else { 0.0 })
+            })
+            .collect();
+        if sorted.len() < 2 {
+            return Self::default();
+        }
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let mut table = [0.0f32; CUSTOM_CURVE_LEN];
+        for (i, dst) in table.iter_mut().enumerate() {
+            let x = i as f32 / (CUSTOM_CURVE_LEN - 1) as f32;
+            let y = if x <= sorted[0].0 {
+                sorted[0].1
+            } else if x >= sorted[sorted.len() - 1].0 {
+                sorted[sorted.len() - 1].1
+            } else {
+                // Find segment [a, b] containing x.
+                let mut seg = 0usize;
+                for k in 0..sorted.len() - 1 {
+                    if x >= sorted[k].0 && x <= sorted[k + 1].0 {
+                        seg = k;
+                        break;
+                    }
+                }
+                let (x0, y0, c0) = sorted[seg];
+                let (x1, y1, _) = sorted[seg + 1];
+                let dx = x1 - x0;
+                if dx <= 1e-6 {
+                    y1
+                } else {
+                    let t = ((x - x0) / dx).clamp(0.0, 1.0);
+                    let shaped = if c0.abs() <= 1e-4 { t } else { t.powf(2.0f32.powf(c0 * 4.0)) };
+                    y0 + (y1 - y0) * shaped
+                }
+            };
+            *dst = (2.0 * y - 1.0).clamp(-1.0, 1.0);
+        }
+        Self { table }
+    }
+
+    /// Evaluate the baked curve at normalized phase `phi` in `[0, 1]`.
+    #[inline]
+    pub fn eval(&self, phi: f32) -> f32 {
+        let pos = phi.clamp(0.0, 1.0) * (CUSTOM_CURVE_LEN - 1) as f32;
+        let idx = (pos as usize).min(CUSTOM_CURVE_LEN - 2);
+        let frac = pos - idx as f32;
+        self.table[idx] + (self.table[idx + 1] - self.table[idx]) * frac
     }
 }
 
@@ -201,7 +290,7 @@ impl Lfo {
         self.reseed(seed);
         self.elapsed_s = 0.0;
         self.phase = 0.0;
-        let raw = self.eval_shape(p.shape, (self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32);
+        let raw = self.eval_shape(p.shape, (self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32, None);
         let env = self.fade_gain(p.delay_s, p.rise_s);
         self.out = raw * env;
     }
@@ -266,9 +355,9 @@ impl Lfo {
         self.chaos = [x, y, z];
     }
 
-    /// Evaluate waveform at phase `phi` in `[0, 1)`.
+    /// Evaluate waveform at phase `phi` in `[0, 1]`.
     #[inline]
-    fn eval_shape(&self, shape: LfoShape, phi: f32) -> f32 {
+    fn eval_shape(&self, shape: LfoShape, phi: f32, curve: Option<&LfoCurveLut>) -> f32 {
         match shape {
             LfoShape::Sine => (phi * TAU).sin(),
             LfoShape::Triangle => {
@@ -290,11 +379,25 @@ impl Lfo {
                     .clamp(-1.0, 1.0)
             }
             LfoShape::Chaos => (self.chaos[0] * (1.0 / 22.0)).clamp(-1.0, 1.0),
+            LfoShape::Custom => curve.map_or(1.0 - 2.0 * phi, |c| c.eval(phi)),
         }
     }
 
     /// Advance by `n` samples at `sr` Hz and return the updated bipolar value in `[-1, 1]`.
     pub fn advance(&mut self, p: &LfoParams, sr: f32, n: usize, tempo_bpm: f64, beat_pos: Option<f64>) -> f32 {
+        self.advance_with_curve(p, None, sr, n, tempo_bpm, beat_pos)
+    }
+
+    /// Advance by `n` samples at `sr` Hz with an optional baked custom MSEG curve table.
+    pub fn advance_with_curve(
+        &mut self,
+        p: &LfoParams,
+        curve: Option<&LfoCurveLut>,
+        sr: f32,
+        n: usize,
+        tempo_bpm: f64,
+        beat_pos: Option<f64>,
+    ) -> f32 {
         if !self.seeded {
             self.reseed(0x5C4A_C47E);
         }
@@ -358,8 +461,12 @@ impl Lfo {
                 if self.phase < 1.0 {
                     self.phase = (self.phase + (rate_hz as f64) * (dt_s as f64)).min(1.0);
                 }
-                let p_clamped = self.phase.min(0.999_999);
-                (p_clamped + p.phase_offset as f64).rem_euclid(1.0) as f32
+                if p.shape == LfoShape::Custom && p.phase_offset.abs() <= 1e-6 {
+                    self.phase.clamp(0.0, 1.0) as f32
+                } else {
+                    let p_clamped = self.phase.min(0.999_999);
+                    (p_clamped + p.phase_offset as f64).rem_euclid(1.0) as f32
+                }
             }
         };
 
@@ -367,7 +474,7 @@ impl Lfo {
             self.step_chaos(dt_s, rate_hz);
         }
 
-        let raw = self.eval_shape(p.shape, phi);
+        let raw = self.eval_shape(p.shape, phi, curve);
         let target = raw * self.fade_gain(p.delay_s, p.rise_s);
 
         let sm = p.smooth.clamp(0.0, 1.0);
