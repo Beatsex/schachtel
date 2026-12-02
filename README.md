@@ -6,6 +6,15 @@ front ends over `schachtel-core`. A Max for Live edition follows on the same cor
 
 Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone), P1 (VST3/AU via clap-wrapper), M1c (MPE), M1b (FM / PM / AM matrix, feedback, hard sync, FM oversampling), M2 (sampler engine with key/velocity zones, loops and editor zone list in every osc slot — drop WAVs or a folder on the editor), M3 (granular engine with Sample & Wavetable sources, 128-grain pool, Hann/Tukey/Gauss windows, live Grain Cloud display and factory presets), M4 (spectral STFT phase-vocoder engine with Sample & Wavetable sources, Freeze, Blur, Bin Shift, Tilt, 24 dB/oct Lo/Hi Cut, diffuse stereo Phase, live 64-band spectrum display and factory presets). See `CLAUDE.md`.
 
+## Download
+
+**Windows (x64):** [schachtel 0.1.0 – Windows test build](https://github.com/Beatsex/schachtel/releases/tag/v0.1.0)
+→ download `schachtel-setup-0.1.0-x86_64.exe` under "Assets" and run it. It installs the VST3, the
+CLAP, the standalone app and the preset importer (all releases: [Releases](https://github.com/Beatsex/schachtel/releases)).
+The installer is not signed yet: when SmartScreen warns, click "More info" → "Run anyway".
+
+macOS and Linux: build from source (below) for now.
+
 ## Build
 
 Needs Rust stable (https://rustup.rs). Windows: Visual Studio Build Tools ("Desktop development with C++").
