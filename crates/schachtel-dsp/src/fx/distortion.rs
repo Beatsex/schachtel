@@ -3,6 +3,8 @@
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+use crate::oversample::{Decimator2x, Upsampler2x};
+
 /// Distortion waveshaper mode.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -56,10 +58,13 @@ impl Default for DistParams {
     }
 }
 
-/// Stereo distortion module with 1st-order ADAA and post-shaper tone filter.
+/// Stereo distortion module with 2× polyphase halfband oversampling + 1st-order ADAA and
+/// post-shaper tone filter.
 #[derive(Clone, Copy, Debug)]
 pub struct Distortion {
     sr: f32,
+    up: [Upsampler2x; 2],
+    down: [Decimator2x; 2],
     prev_x: [f32; 2],
     prev_ad: [f32; 2],
     lp_z: [f32; 2],
@@ -80,6 +85,8 @@ impl Distortion {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             sr: sample_rate.max(1.0),
+            up: [Upsampler2x::default(); 2],
+            down: [Decimator2x::default(); 2],
             prev_x: [0.0; 2],
             prev_ad: [0.0; 2],
             lp_z: [0.0; 2],
@@ -96,8 +103,10 @@ impl Distortion {
         self.reset();
     }
 
-    /// Clear filter and ADAA history.
+    /// Clear filter, oversampler, and ADAA history.
     pub fn reset(&mut self) {
+        self.up = [Upsampler2x::default(); 2];
+        self.down = [Decimator2x::default(); 2];
         self.prev_x = [0.0; 2];
         self.prev_ad = [0.0; 2];
         self.lp_z = [0.0; 2];
@@ -151,16 +160,22 @@ impl Distortion {
             let dry_s = [*sl, *sr_s];
             let mut out = [0.0f32; 2];
             for ch in 0..2 {
-                let x = (dry_s[ch] * drive).clamp(-64.0, 64.0);
-                let ad = antideriv(p.mode, x);
-                let dx = x - self.prev_x[ch];
-                let y_raw = if dx.abs() > 1e-4 {
-                    (ad - self.prev_ad[ch]) / dx
-                } else {
-                    eval_shaper(p.mode, 0.5 * (x + self.prev_x[ch]))
-                };
-                self.prev_x[ch] = x;
-                self.prev_ad[ch] = ad;
+                // 2× polyphase halfband upsample -> 1st-order ADAA waveshaper -> 2× decimate.
+                let os_in = self.up[ch].process_sample(dry_s[ch]);
+                let mut os_out = [0.0f32; 2];
+                for k in 0..2 {
+                    let x = (os_in[k] * drive).clamp(-64.0, 64.0);
+                    let ad = antideriv(p.mode, x);
+                    let dx = x - self.prev_x[ch];
+                    os_out[k] = if dx.abs() > 1e-4 {
+                        (ad - self.prev_ad[ch]) / dx
+                    } else {
+                        eval_shaper(p.mode, 0.5 * (x + self.prev_x[ch]))
+                    };
+                    self.prev_x[ch] = x;
+                    self.prev_ad[ch] = ad;
+                }
+                let y_raw = self.down[ch].process_sample(os_out[0], os_out[1]);
 
                 let mut y = y_raw * trim;
                 if needs_dc {
@@ -175,6 +190,10 @@ impl Distortion {
             *sl = out[0];
             *sr_s = out[1];
         }
+        self.up[0].flush_denormals();
+        self.up[1].flush_denormals();
+        self.down[0].flush_denormals();
+        self.down[1].flush_denormals();
         self.flush_denormals();
     }
 

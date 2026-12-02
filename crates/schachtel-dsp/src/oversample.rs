@@ -54,21 +54,77 @@ impl Decimator2x {
         self.odd = v;
     }
 
-    /// Decimate `input` (2·n samples at the oversampled rate) and add the n results to `out`.
-    pub fn process_add(&mut self, input: &[f32], out: &mut [f32]) {
+    /// Decimate one pair `(even, odd)` of 2× oversampled inputs into one base-rate sample.
+    #[inline(always)]
+    pub fn process_sample(&mut self, even: f32, odd: f32) -> f32 {
         const A0: [f32; 4] = [COEFS[0], COEFS[2], COEFS[4], COEFS[6]];
         const A1: [f32; 4] = [COEFS[1], COEFS[3], COEFS[5], COEFS[7]];
-        for (pair, o) in input.chunks_exact(2).zip(out.iter_mut()) {
-            let a = self.path0.process(pair[0], A0);
-            let b = self.path1.process(self.odd, A1);
-            self.odd = pair[1];
-            *o += 0.5 * (a + b);
-        }
+        let a = self.path0.process(even, A0);
+        let b = self.path1.process(self.odd, A1);
+        self.odd = odd;
+        0.5 * (a + b)
+    }
+
+    /// Flush denormals in all filter state variables (call at block end).
+    #[inline]
+    pub fn flush_denormals(&mut self) {
         for c in [&mut self.path0, &mut self.path1] {
             c.x = c.x.map(crate::math::flush_tiny);
             c.y = c.y.map(crate::math::flush_tiny);
         }
         self.odd = crate::math::flush_tiny(self.odd);
+    }
+
+    /// Decimate `input` (2·n samples at the oversampled rate) and add the n results to `out`.
+    pub fn process_add(&mut self, input: &[f32], out: &mut [f32]) {
+        for (pair, o) in input.chunks_exact(2).zip(out.iter_mut()) {
+            *o += self.process_sample(pair[0], pair[1]);
+        }
+        self.flush_denormals();
+    }
+}
+
+/// 2× polyphase halfband IIR upsampler (exact transpose of [`Decimator2x`]): turns one base-rate
+/// sample into `[even, odd]` at 2× rate with > 95 dB image rejection and zero heap allocation.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Upsampler2x {
+    path0: Chain,
+    path1: Chain,
+}
+
+impl Upsampler2x {
+    /// Clear filter state.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Prime all state to DC value `v` for click-free engagement.
+    pub fn prime(&mut self, v: f32) {
+        for c in [&mut self.path0, &mut self.path1] {
+            c.x = [v; 4];
+            c.y = [v; 4];
+        }
+    }
+
+    /// Upsample one base-rate sample into `[even, odd]` at 2× rate.
+    #[inline(always)]
+    pub fn process_sample(&mut self, x: f32) -> [f32; 2] {
+        const A0: [f32; 4] = [COEFS[0], COEFS[2], COEFS[4], COEFS[6]];
+        const A1: [f32; 4] = [COEFS[1], COEFS[3], COEFS[5], COEFS[7]];
+        // Polyphase halfband interpolator matching H(z) = A0(z^2) + z^-1 * A1(z^2):
+        // even samples come from A0, odd samples come from A1.
+        let even = self.path0.process(x, A0);
+        let odd = self.path1.process(x, A1);
+        [even, odd]
+    }
+
+    /// Flush denormals at block end.
+    #[inline]
+    pub fn flush_denormals(&mut self) {
+        for c in [&mut self.path0, &mut self.path1] {
+            c.x = c.x.map(crate::math::flush_tiny);
+            c.y = c.y.map(crate::math::flush_tiny);
+        }
     }
 }
 
@@ -96,6 +152,28 @@ mod tests {
         for f in [0.29, 0.33, 0.4, 0.49] {
             let db = 20.0 * gain(f).log10();
             assert!(db < -95.0, "stopband {f}: {db:.1} dB");
+        }
+    }
+
+    #[test]
+    fn upsample_then_decimate_is_unity_in_passband() {
+        let n = 8192usize;
+        for f in [0.02, 0.15, 0.35, 0.42] {
+            let mut up = Upsampler2x::default();
+            let mut dn = Decimator2x::default();
+            let mut rms_in = 0.0f64;
+            let mut rms_out = 0.0f64;
+            for i in 0..n {
+                let x = (std::f64::consts::TAU * f * i as f64).sin() as f32;
+                let [e, o] = up.process_sample(x);
+                let y = dn.process_sample(e, o);
+                if i >= n / 2 {
+                    rms_in += (x as f64).powi(2);
+                    rms_out += (y as f64).powi(2);
+                }
+            }
+            let db = 10.0 * (rms_out / rms_in).log10();
+            assert!(db.abs() < 0.05, "up+down passband f={f}: {db:.3} dB");
         }
     }
 }

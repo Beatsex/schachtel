@@ -1964,7 +1964,18 @@ impl Synth {
                 };
                 // Entering 2× mid-note needs a crossfade long enough to hide the decimator's
                 // delay: in a short block (split by a MIDI event) wait for the next one.
-                let want = d.os || needs_oversampling(&fm, &slot_v, note, p0.max(p1), sub_div, sr, quality);
+                let warp_os = quality >= 1
+                    && (quality >= 2 || note + p0.max(p1) > 72.0)
+                    && (0..3).any(|s| {
+                        let ids = &OSC_PIDS[s];
+                        slot_v[s].on
+                            && self.slots[s].kind() == OscKind::Wavetable
+                            && ((self.values[ids.warp1_mode as usize] >= 0.5
+                                && self.values[ids.warp1_amt as usize] > 1e-4)
+                                || (self.values[ids.warp2_mode as usize] >= 0.5
+                                    && self.values[ids.warp2_amt as usize] > 1e-4))
+                    });
+                let want = d.os || warp_os || needs_oversampling(&fm, &slot_v, note, p0.max(p1), sub_div, sr, quality);
                 let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
                 let mut osc_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
                 if os && !d.os && d.rendered {
@@ -2176,7 +2187,10 @@ impl Synth {
                                 (mix[1] + m1.get(ModTarget::Flt1Mix)).clamp(0.0, 1.0) * flt_on_ramp[0][1],
                             ],
                         };
-                        self.filters[v][0].process(&mut f1_l[..len], &mut f1_r[..len], &fp);
+                        let flt_os = quality >= 2
+                            || (quality == 1
+                                && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
+                        self.filters[v][0].process_os(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os);
                     }
                     if !flt_parallel {
                         // Serial topology: F1 output feeds into F2 input.
@@ -2204,7 +2218,10 @@ impl Synth {
                                 (mix[1] + m1.get(ModTarget::Flt2Mix)).clamp(0.0, 1.0) * flt_on_ramp[1][1],
                             ],
                         };
-                        self.filters[v][1].process(&mut f2_l[..len], &mut f2_r[..len], &fp);
+                        let flt_os = quality >= 2
+                            || (quality == 1
+                                && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
+                        self.filters[v][1].process_os(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os);
                     }
                     if flt_parallel {
                         for i in 0..len {

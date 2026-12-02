@@ -16,6 +16,7 @@ use std::f32::consts::PI;
 
 use crate::interp::hermite;
 use crate::math::{db_to_gain, flush_tiny};
+use crate::oversample::{Decimator2x, Upsampler2x};
 
 /// Comb delay buffer length (power of two; covers down to ~23 Hz at 48 kHz and ~47 Hz at 96 kHz,
 /// and 4096 covers down to ~11.7 Hz at 48 kHz / ~23.4 Hz at 96 kHz).
@@ -196,6 +197,10 @@ pub struct StereoFilter {
     comb_pos: usize,
     /// One-pole lowpass damping inside comb feedback loop (prevents harsh Nyquist ringing).
     comb_lp: [f32; 2],
+    /// 2× polyphase halfband upsampler/decimator for alias-free driven TPT filter saturation.
+    up: [Upsampler2x; 2],
+    down: [Decimator2x; 2],
+    os_active: bool,
 }
 
 impl StereoFilter {
@@ -214,6 +219,9 @@ impl StereoFilter {
             comb_buf: Box::new([[0.0; COMB_BUF_LEN]; 2]),
             comb_pos: 0,
             comb_lp: [0.0; 2],
+            up: [Upsampler2x::default(); 2],
+            down: [Decimator2x::default(); 2],
+            os_active: false,
         }
     }
 
@@ -227,6 +235,9 @@ impl StereoFilter {
     /// Clear all filter memories (called on `note_on` and `reset`).
     pub fn reset(&mut self) {
         self.bypassed = true;
+        self.os_active = false;
+        self.up = [Upsampler2x::default(); 2];
+        self.down = [Decimator2x::default(); 2];
         self.ladder = [[0.0; 4]; 2];
         for ch in &mut self.svf {
             for s in ch {
@@ -270,6 +281,70 @@ impl StereoFilter {
                 self.ap_fb = [0.0; 2];
             }
         }
+    }
+
+    /// Process one stereo control block in place, optionally running nonlinear TPT filter models
+    /// at 2× oversampling (zero heap allocation, stack-chunked by 32 samples).
+    pub fn process_os(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams, oversample_2x: bool) {
+        let supports_os = !matches!(p.kind, FilterType::CombPos | FilterType::CombNeg | FilterType::Phaser);
+        let use_os = oversample_2x && supports_os;
+        if !use_os {
+            if self.os_active {
+                self.os_active = false;
+                self.up = [Upsampler2x::default(); 2];
+                self.down = [Decimator2x::default(); 2];
+            }
+            self.process(l, r, p);
+            return;
+        }
+        let n = l.len().min(r.len());
+        if n == 0 {
+            return;
+        }
+        if !self.os_active {
+            self.os_active = true;
+            self.up[0].prime(l[0]);
+            self.up[1].prime(r[0]);
+            self.down[0].prime(l[0]);
+            self.down[1].prime(r[0]);
+        }
+        let base_sr = self.sr;
+        let mut os_l = [0.0f32; 64];
+        let mut os_r = [0.0f32; 64];
+        let mut pos = 0;
+        while pos < n {
+            let chunk = (n - pos).min(32);
+            let t0 = pos as f32 / n as f32;
+            let t1 = (pos + chunk) as f32 / n as f32;
+            let lerp = |a: [f32; 2], t: f32| a[0] + (a[1] - a[0]) * t;
+            let sub_p = FilterParams {
+                kind: p.kind,
+                cutoff_hz: [lerp(p.cutoff_hz, t0), lerp(p.cutoff_hz, t1)],
+                res: [lerp(p.res, t0), lerp(p.res, t1)],
+                drive_db: [lerp(p.drive_db, t0), lerp(p.drive_db, t1)],
+                mix: [lerp(p.mix, t0), lerp(p.mix, t1)],
+            };
+            for i in 0..chunk {
+                let [el, ol] = self.up[0].process_sample(l[pos + i]);
+                let [er, or] = self.up[1].process_sample(r[pos + i]);
+                os_l[2 * i] = el;
+                os_l[2 * i + 1] = ol;
+                os_r[2 * i] = er;
+                os_r[2 * i + 1] = or;
+            }
+            self.sr = base_sr * 2.0;
+            self.process(&mut os_l[..2 * chunk], &mut os_r[..2 * chunk], &sub_p);
+            self.sr = base_sr;
+            for i in 0..chunk {
+                l[pos + i] = self.down[0].process_sample(os_l[2 * i], os_l[2 * i + 1]);
+                r[pos + i] = self.down[1].process_sample(os_r[2 * i], os_r[2 * i + 1]);
+            }
+            pos += chunk;
+        }
+        self.up[0].flush_denormals();
+        self.up[1].flush_denormals();
+        self.down[0].flush_denormals();
+        self.down[1].flush_denormals();
     }
 
     /// Process one stereo control block in place (`l` and `r` must have equal length).
