@@ -423,11 +423,13 @@ pub fn import_serum2(
                                 format!("resolved local Serum table '{rel}'"),
                             );
                         } else {
+                            let fallback = match_cleanroom_builtin_wavetable(rel);
+                            patch.blobs.wavetables[idx] = TableRef::Builtin { name: fallback.to_string() };
                             report.push(
                                 format!("{wt_key}.relativePathToWT"),
-                                None::<&str>,
+                                Some(format!("osc{}_wavetable", idx + 1)),
                                 MappingStatus::Approximated,
-                                format!("external Serum table '{rel}' not found locally -> using built-in table"),
+                                format!("mapped '{rel}' -> built-in '{fallback}' (no local Serum install needed)"),
                             );
                         }
                     }
@@ -1079,8 +1081,12 @@ fn local_serum_table_roots() -> Vec<std::path::PathBuf> {
         let h = std::path::PathBuf::from(home);
         roots.push(h.join("Documents").join("Xfer").join("Serum 2 Presets").join("Tables"));
         roots.push(h.join("Documents").join("Xfer").join("Serum Presets").join("Tables"));
-        roots.push(h.join("Library").join("Audio").join("Presets").join("Xfer Records").join("Serum 2 Presets").join("Tables"));
-        roots.push(h.join("Library").join("Audio").join("Presets").join("Xfer Records").join("Serum Presets").join("Tables"));
+        roots.push(
+            h.join("Library").join("Audio").join("Presets").join("Xfer Records").join("Serum 2 Presets").join("Tables"),
+        );
+        roots.push(
+            h.join("Library").join("Audio").join("Presets").join("Xfer Records").join("Serum Presets").join("Tables"),
+        );
     }
     roots.push(std::path::PathBuf::from(r"C:\ProgramData\Xfer\Serum 2 Presets\Tables"));
     roots.push(std::path::PathBuf::from("/Library/Audio/Presets/Xfer Records/Serum 2 Presets/Tables"));
@@ -1099,11 +1105,7 @@ pub fn resolve_local_serum_wavetable(rel: &str) -> Option<std::path::PathBuf> {
     if rel_path.is_absolute() && rel_path.is_file() {
         return Some(rel_path.to_path_buf());
     }
-    let with_wav = if clean.to_ascii_lowercase().ends_with(".wav") {
-        clean.clone()
-    } else {
-        format!("{clean}.wav")
-    };
+    let with_wav = if clean.to_ascii_lowercase().ends_with(".wav") { clean.clone() } else { format!("{clean}.wav") };
     for root in local_serum_table_roots() {
         if !root.is_dir() {
             continue;
@@ -1118,6 +1120,51 @@ pub fn resolve_local_serum_wavetable(rel: &str) -> Option<std::path::PathBuf> {
         }
     }
     None
+}
+
+/// Map a Serum wavetable path/name to the closest clean-room built-in wavetable in `schachtel`
+/// so presets still sound faithful even when Serum is not installed on the user's machine.
+pub fn match_cleanroom_builtin_wavetable(rel: &str) -> &'static str {
+    let s = rel.to_ascii_lowercase();
+    if s.contains("pwm") || s.contains("pulse") {
+        "PWM Sweep"
+    } else if s.contains("bd_sin") || s.contains("sub") || s.contains("sine") || s.contains("sin") {
+        "Sub BD Sine"
+    } else if s.contains("monster") || s.contains("growl") || s.contains("filth") || s.contains("screech") {
+        "Growl Monster"
+    } else if s.contains("vowel")
+        || s.contains("formant")
+        || s.contains("vocal")
+        || s.contains("talk")
+        || s.contains("choir")
+    {
+        "Formant Vowel"
+    } else if s.contains("fm")
+        || s.contains("bell")
+        || s.contains("metal")
+        || s.contains("digital")
+        || s.contains("spectral")
+        || s.contains("fft")
+    {
+        "Digital FM"
+    } else if s.contains("acid")
+        || s.contains("reese")
+        || s.contains("303")
+        || s.contains("squelch")
+        || s.contains("detune")
+    {
+        "Acid Reese"
+    } else if s.contains("mini")
+        || s.contains("analog")
+        || s.contains("mg")
+        || s.contains("juno")
+        || s.contains("saw")
+        || s.contains("mb")
+    {
+        "Analog Mini"
+    } else {
+        "Basic Shapes"
+    }
 }
 
 /// Decompress a zstd frame using the system `zstd` CLI (off the audio thread).

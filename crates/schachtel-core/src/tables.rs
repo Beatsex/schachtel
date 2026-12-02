@@ -15,7 +15,7 @@ use realfft::num_complex::Complex;
 use realfft::RealFftPlanner;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use schachtel_dsp::sample::SampleData;
-use schachtel_dsp::wavetable::{basic_shapes, Wavetable, FRAME_SIZE, MAX_FRAMES};
+use schachtel_dsp::wavetable::{Wavetable, FRAME_SIZE, MAX_FRAMES};
 use schachtel_engines::{SampleMap, Zone};
 
 use crate::patch::{SampleSource, TableRef};
@@ -255,7 +255,15 @@ impl TableCache {
     fn get(&mut self, source: &TableRef) -> Result<Arc<Wavetable>, String> {
         match source {
             TableRef::Builtin { name } => {
-                self.builtin.get(name).cloned().ok_or_else(|| format!("unknown built-in table {name:?}"))
+                if let Some(t) = self.builtin.get(name) {
+                    return Ok(t.clone());
+                }
+                if let Some(wt) = builtin_table(name) {
+                    let arc = Arc::new(wt);
+                    self.builtin.insert(name.clone(), arc.clone());
+                    return Ok(arc);
+                }
+                Err(format!("unknown built-in table {name:?}"))
             }
             TableRef::File { path } => {
                 let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
@@ -277,7 +285,7 @@ impl TableCache {
 
 /// Built-in table by name (allocates; off the audio thread).
 pub fn builtin_table(name: &str) -> Option<Wavetable> {
-    (name == BUILTIN_BASIC).then(basic_shapes)
+    schachtel_dsp::wavetable::builtin_by_name(name)
 }
 
 /// Header facts of a WAV file without reading its samples: (channels, sample rate, frames).

@@ -475,6 +475,215 @@ pub fn sine_table() -> Wavetable {
     }
 }
 
+/// Names of all clean-room built-in wavetables shipped with schachtel.
+pub const BUILTIN_NAMES: &[&str] = &[
+    "Basic Shapes",
+    "Analog Mini",
+    "PWM Sweep",
+    "Sub BD Sine",
+    "Formant Vowel",
+    "Growl Monster",
+    "Digital FM",
+    "Acid Reese",
+];
+
+/// Generate any built-in clean-room wavetable by name (allocates; off the audio thread).
+pub fn builtin_by_name(name: &str) -> Option<Wavetable> {
+    match name {
+        "Basic Shapes" => Some(basic_shapes()),
+        "Analog Mini" => Some(analog_mini()),
+        "PWM Sweep" => Some(pwm_sweep()),
+        "Sub BD Sine" => Some(sub_bd_sine()),
+        "Formant Vowel" => Some(formant_vowel()),
+        "Growl Monster" => Some(growl_monster()),
+        "Digital FM" => Some(digital_fm()),
+        "Acid Reese" => Some(acid_reese()),
+        _ => None,
+    }
+}
+
+fn from_spectra_infallible(name: &str, spectra: Vec<Vec<Complex<f32>>>) -> Wavetable {
+    match Wavetable::from_spectra(name, spectra) {
+        Ok(t) => t,
+        Err(_) => unreachable!("built-in wavetable '{name}' is valid by construction"),
+    }
+}
+
+/// Clean-room "Analog Mini": 64 frames morphing Triangle -> Warm Saw -> Fat Square -> Narrow Pulse.
+pub fn analog_mini() -> Wavetable {
+    const FRAMES: usize = 64;
+    let n = FRAME_SIZE as f32;
+    let mut spectra = Vec::with_capacity(FRAMES);
+    for fi in 0..FRAMES {
+        let pos = fi as f32 / (FRAMES - 1) as f32 * 3.0; // 0..3
+        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+        for (k, bin) in s.iter_mut().enumerate().take(256).skip(1) {
+            let kf = k as f32;
+            let roll = 1.0 / (1.0 + (kf / 48.0).powi(2));
+            let tri = if k % 2 == 1 {
+                8.0 / (std::f32::consts::PI * std::f32::consts::PI * kf * kf)
+                    * if (k / 2) % 2 == 0 { 1.0 } else { -1.0 }
+            } else {
+                0.0
+            };
+            let saw = (2.0 / std::f32::consts::PI / kf) * roll;
+            let sq = if k % 2 == 1 { (4.0 / std::f32::consts::PI / kf) * roll } else { 0.0 };
+            let pulse = (2.0 / std::f32::consts::PI / kf) * (std::f32::consts::PI * kf * 0.15).sin() * roll;
+            let a = if pos <= 1.0 {
+                tri + (saw - tri) * pos
+            } else if pos <= 2.0 {
+                saw + (sq - saw) * (pos - 1.0)
+            } else {
+                sq + (pulse - sq) * (pos - 2.0)
+            };
+            *bin = Complex::new(0.0, -a * n * 0.5);
+        }
+        spectra.push(s);
+    }
+    from_spectra_infallible("Analog Mini", spectra)
+}
+
+/// Clean-room "PWM Sweep": 64 frames sweeping duty cycle from 50% square to 5% narrow pulse.
+pub fn pwm_sweep() -> Wavetable {
+    const FRAMES: usize = 64;
+    let n = FRAME_SIZE as f32;
+    let mut spectra = Vec::with_capacity(FRAMES);
+    for fi in 0..FRAMES {
+        let duty = 0.50 - 0.45 * (fi as f32 / (FRAMES - 1) as f32);
+        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+        for (k, bin) in s.iter_mut().enumerate().take(256).skip(1) {
+            let kf = k as f32;
+            let a = (2.0 / (std::f32::consts::PI * kf)) * (std::f32::consts::PI * kf * duty).sin();
+            *bin = Complex::new(0.0, -a * n * 0.5);
+        }
+        spectra.push(s);
+    }
+    from_spectra_infallible("PWM Sweep", spectra)
+}
+
+/// Clean-room "Sub BD Sine": 64 frames morphing pure sine -> warm saturated sub -> punchy bass saw.
+pub fn sub_bd_sine() -> Wavetable {
+    const FRAMES: usize = 64;
+    let n = FRAME_SIZE as f32;
+    let mut spectra = Vec::with_capacity(FRAMES);
+    for fi in 0..FRAMES {
+        let t = fi as f32 / (FRAMES - 1) as f32;
+        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+        for (k, bin) in s.iter_mut().enumerate().take(96).skip(1) {
+            let kf = k as f32;
+            let a = if k == 1 {
+                1.0
+            } else {
+                let slope = 1.1 + (1.0 - t) * 2.4;
+                (t * t) / kf.powf(slope)
+            };
+            *bin = Complex::new(0.0, -a * n * 0.5);
+        }
+        spectra.push(s);
+    }
+    from_spectra_infallible("Sub BD Sine", spectra)
+}
+
+/// Clean-room "Formant Vowel": 64 frames morphing spectral vowel formants A -> E -> I -> O -> U.
+pub fn formant_vowel() -> Wavetable {
+    const FRAMES: usize = 64;
+    // Formant peak harmonic positions (f1, f2, f3) for A, E, I, O, U.
+    const VOWELS: [(f32, f32, f32); 5] = [
+        (5.5, 11.0, 22.0), // A
+        (4.0, 17.5, 25.0), // E
+        (2.5, 21.0, 29.0), // I
+        (4.2, 7.5, 21.0),  // O
+        (2.8, 6.2, 20.0),  // U
+    ];
+    let n = FRAME_SIZE as f32;
+    let mut spectra = Vec::with_capacity(FRAMES);
+    for fi in 0..FRAMES {
+        let pos = fi as f32 / (FRAMES - 1) as f32 * 4.0;
+        let idx = (pos as usize).min(3);
+        let frac = pos - idx as f32;
+        let (a1, a2, a3) = VOWELS[idx];
+        let (b1, b2, b3) = VOWELS[idx + 1];
+        let f1 = a1 + (b1 - a1) * frac;
+        let f2 = a2 + (b2 - a2) * frac;
+        let f3 = a3 + (b3 - a3) * frac;
+        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+        for (k, bin) in s.iter_mut().enumerate().take(128).skip(1) {
+            let kf = k as f32;
+            let g1 = (-((kf - f1) / 2.2).powi(2)).exp();
+            let g2 = 0.75 * (-((kf - f2) / 3.2).powi(2)).exp();
+            let g3 = 0.45 * (-((kf - f3) / 4.0).powi(2)).exp();
+            let a = (0.18 / kf + g1 + g2 + g3) / (1.0 + kf * 0.06);
+            *bin = Complex::new(0.0, -a * n * 0.5);
+        }
+        spectra.push(s);
+    }
+    from_spectra_infallible("Formant Vowel", spectra)
+}
+
+/// Clean-room "Growl Monster": 64 frames of aggressive vocal-comb spectral bass harmonics.
+pub fn growl_monster() -> Wavetable {
+    const FRAMES: usize = 64;
+    let n = FRAME_SIZE as f32;
+    let mut spectra = Vec::with_capacity(FRAMES);
+    for fi in 0..FRAMES {
+        let t = fi as f32 / (FRAMES - 1) as f32;
+        let peak1 = 3.0 + t * 14.0;
+        let peak2 = 24.0 - t * 12.0;
+        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+        for (k, bin) in s.iter_mut().enumerate().take(160).skip(1) {
+            let kf = k as f32;
+            let comb = 0.5 + 0.5 * (kf * (0.45 + t * 0.9)).cos();
+            let f1 = (-((kf - peak1) / 2.5).powi(2)).exp();
+            let f2 = 0.85 * (-((kf - peak2) / 3.5).powi(2)).exp();
+            let a = ((if k == 1 { 0.8 } else { 0.0 }) + comb * (f1 + f2) + 0.25 / kf) / (1.0 + kf * 0.03);
+            let ph = kf * kf * 0.07 * t;
+            *bin = Complex::new(a * ph.sin() * n * 0.5, -a * ph.cos() * n * 0.5);
+        }
+        spectra.push(s);
+    }
+    from_spectra_infallible("Growl Monster", spectra)
+}
+
+/// Clean-room "Digital FM": 64 frames of 2-op FM sideband sweep (ratio 3:1, index 0 -> 7).
+pub fn digital_fm() -> Wavetable {
+    const FRAMES: usize = 64;
+    let mut flat = Vec::with_capacity(FRAMES * FRAME_SIZE);
+    for fi in 0..FRAMES {
+        let idx = (fi as f32 / (FRAMES - 1) as f32) * 7.0;
+        for si in 0..FRAME_SIZE {
+            let ph = (si as f32 / FRAME_SIZE as f32) * std::f32::consts::TAU;
+            let v = (ph + idx * (3.0 * ph).sin()).sin();
+            flat.push(v);
+        }
+    }
+    match Wavetable::from_samples("Digital FM", &flat) {
+        Ok(t) => t,
+        Err(_) => unreachable!("digital_fm wavetable is valid by construction"),
+    }
+}
+
+/// Clean-room "Acid Reese": 64 frames of phase-dispersed resonant saw/square bass sweep.
+pub fn acid_reese() -> Wavetable {
+    const FRAMES: usize = 64;
+    let n = FRAME_SIZE as f32;
+    let mut spectra = Vec::with_capacity(FRAMES);
+    for fi in 0..FRAMES {
+        let t = fi as f32 / (FRAMES - 1) as f32;
+        let res_k = 4.0 + t * 28.0;
+        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+        for (k, bin) in s.iter_mut().enumerate().take(192).skip(1) {
+            let kf = k as f32;
+            let base = (2.0 / std::f32::consts::PI / kf) * if k % 2 == 1 { 1.1 } else { 0.65 };
+            let peak = 0.7 * (-((kf - res_k) / 2.8).powi(2)).exp();
+            let a = base + peak * 0.5;
+            let ph = (kf * 0.35 * t).sin() * 1.4;
+            *bin = Complex::new(a * ph.sin() * n * 0.5, -a * ph.cos() * n * 0.5);
+        }
+        spectra.push(s);
+    }
+    from_spectra_infallible("Acid Reese", spectra)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
