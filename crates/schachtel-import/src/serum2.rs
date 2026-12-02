@@ -890,46 +890,50 @@ pub fn import_serum2(
                         Some(FxModuleId::Eq4)
                     }
                     9 => {
-                        set_p!(
-                            "FXRack0.FXHyperD",
-                            Pid::FxChrOn,
-                            1.0,
-                            MappingStatus::Approximated,
-                            "Hyper/Dimension -> Chorus stereo widen",
-                        );
-                        let hmix = fx_f32(fx, "kParamHyperMix").map(norm01).unwrap_or(0.0);
-                        let dmix = fx_f32(fx, "kParamDimMix").map(norm01).unwrap_or(0.0);
-                        let wet = hmix.max(dmix).max(mix.unwrap_or(0.35));
-                        set_p!("FXHyperD.mix", Pid::FxChrMix, wet, MappingStatus::Approximated, "Hyper/Dim mix");
+                        set_p!("FXRack0.FXHyperD", Pid::FxHypOn, 1.0, MappingStatus::Mapped, "FX Hyper / Dimension");
+                        if let Some(hmix) = fx_f32(fx, "kParamHyperMix").or(mix) {
+                            set_p!(
+                                "FXHyperD.hyper_mix",
+                                Pid::FxHypMix,
+                                norm01(hmix),
+                                MappingStatus::Mapped,
+                                "Hyper mix"
+                            );
+                        }
+                        if let Some(dmix) = fx_f32(fx, "kParamDimMix") {
+                            set_p!("FXHyperD.dim_mix", Pid::FxDimMix, norm01(dmix), MappingStatus::Mapped, "Dim mix");
+                        }
                         if let Some(r) = fx_f32(fx, "kParamHyperRate") {
                             set_p!(
                                 "FXHyperD.rate",
-                                Pid::FxChrRate,
+                                Pid::FxHypRate,
                                 r.clamp(0.05, 10.0),
-                                MappingStatus::Approximated,
+                                MappingStatus::Mapped,
                                 "Hyper rate"
                             );
                         }
                         if let Some(det) = fx_f32(fx, "kParamHyperDetune") {
                             set_p!(
                                 "FXHyperD.detune",
-                                Pid::FxChrDepth,
+                                Pid::FxHypDetune,
                                 norm01(det),
-                                MappingStatus::Approximated,
+                                MappingStatus::Mapped,
                                 "Hyper detune"
                             );
                         }
-                        if let Some(sz) = fx_f32(fx, "kParamDimSize") {
-                            let delay_s = 0.004 + norm01(sz) * 0.022;
+                        if let Some(vc) = fx_f32(fx, "kParamHyperVoices") {
                             set_p!(
-                                "FXHyperD.dim_size",
-                                Pid::FxChrDelay,
-                                delay_s,
-                                MappingStatus::Approximated,
-                                "Dimension size"
+                                "FXHyperD.voices",
+                                Pid::FxHypVoices,
+                                vc.clamp(1.0, 7.0),
+                                MappingStatus::Mapped,
+                                "Hyper voices"
                             );
                         }
-                        Some(FxModuleId::Chorus)
+                        if let Some(sz) = fx_f32(fx, "kParamDimSize") {
+                            set_p!("FXHyperD.dim_size", Pid::FxDimSize, norm01(sz), MappingStatus::Mapped, "Dim size");
+                        }
+                        Some(FxModuleId::HyperDim)
                     }
                     _ => {
                         report.push(

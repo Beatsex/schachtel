@@ -10,8 +10,8 @@ use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::filter::{FilterParams, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
     ChorusParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FlangerParams,
-    FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, IrPreset, MultibandParams, PhaserParams, PreparedIr,
-    ReverbParams, SplitMode, SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
+    FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams, IrPreset, MultibandParams, PhaserParams,
+    PreparedIr, ReverbParams, SplitMode, SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
 use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoMode, LfoParams, LfoShape};
@@ -2291,6 +2291,7 @@ impl Synth {
             val(Pid::FxFshOn) >= 0.5,
             val(Pid::FxUtilOn) >= 0.5,
             val(Pid::FxSplitOn) >= 0.5,
+            val(Pid::FxHypOn) >= 0.5,
         ];
         if fx_enabled.iter().any(|&on| on) {
             let fx_mod = if mod_active {
@@ -2393,6 +2394,14 @@ impl Synth {
                     gain_a_db: val(Pid::FxSplitA),
                     gain_b_db: val(Pid::FxSplitB),
                     mix: val(Pid::FxSplitMix),
+                },
+                hyper_dim: HyperDimParams {
+                    rate_hz: val(Pid::FxHypRate),
+                    detune: val(Pid::FxHypDetune),
+                    voices: val(Pid::FxHypVoices).round().clamp(1.0, 7.0) as u8,
+                    hyper_mix: val(Pid::FxHypMix),
+                    dim_size: val(Pid::FxDimSize),
+                    dim_mix: val(Pid::FxDimMix),
                 },
             };
             self.fx_rack.process(out_l, out_r, &fx_p);

@@ -1175,6 +1175,15 @@ registry! {
     FxSplitB => float("fx_split_b", "FX Splitter Lane B", "Spl B", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "Lane B gain in dB."),
     FxSplitMix => float("fx_split_mix", "FX Splitter Mix", "Spl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Splitter dry/wet mix."),
 
+    // 13. Hyper / Dimension (Q2)
+    FxHypOn => boolean("fx_hyp_on", "FX Hyper/Dim On", "Hyp On", false, "Enable Hyper unison + Dimension stereo expander."),
+    FxHypRate => float("fx_hyp_rate", "FX Hyper Rate", "Hyp Rt", Unit::FreqHz, (0.05, 10.0, 1.2, 0.3), SMOOTH, "Hyper unison LFO rate in Hz."),
+    FxHypDetune => float("fx_hyp_detune", "FX Hyper Detune", "Hyp Det", Unit::Percent, (0.0, 1.0, 0.35, 1.0), SMOOTH, "Hyper unison detune depth."),
+    FxHypVoices => int("fx_hyp_voices", "FX Hyper Voices", "Hyp Vc", Unit::None, (1, 7, 4), "Number of Hyper unison voices (1..7)."),
+    FxHypMix => float("fx_hyp_mix", "FX Hyper Mix", "Hyp Mix", Unit::Percent, (0.0, 1.0, 0.45, 1.0), SMOOTH, "Hyper unison dry/wet mix."),
+    FxDimSize => float("fx_dim_size", "FX Dimension Size", "Dim Sz", Unit::Percent, (0.0, 1.0, 0.45, 1.0), SMOOTH, "Dimension 4-tap expander room size."),
+    FxDimMix => float("fx_dim_mix", "FX Dimension Mix", "Dim Mix", Unit::Percent, (0.0, 1.0, 0.35, 1.0), SMOOTH, "Dimension mono-compatible stereo width mix."),
+
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
     ArpMode => choice("arp_mode", "Arp Mode", "Arp Mod", ARP_MODE_OPTIONS, 0, "Arpeggiator note order mode."),

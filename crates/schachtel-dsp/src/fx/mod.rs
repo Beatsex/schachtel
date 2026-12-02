@@ -6,6 +6,7 @@ pub mod delay;
 pub mod distortion;
 pub mod eq;
 pub mod freq_shift;
+pub mod hyper_dim;
 pub mod modulation;
 pub mod multiband;
 pub mod reverb;
@@ -21,6 +22,7 @@ pub use delay::{Delay, DelayMode, DelayParams};
 pub use distortion::{DistMode, DistParams, Distortion};
 pub use eq::{Eq4, EqParams};
 pub use freq_shift::{FreqShiftParams, FreqShifter};
+pub use hyper_dim::{HyperDimParams, HyperDimension};
 pub use modulation::{Chorus, ChorusParams, Flanger, FlangerParams, Phaser, PhaserParams};
 pub use multiband::{MultibandComp, MultibandParams};
 pub use reverb::{Reverb, ReverbParams};
@@ -46,11 +48,12 @@ pub enum FxModuleId {
     FreqShifter = 9,
     Utility = 10,
     Splitter = 11,
+    HyperDim = 12,
 }
 
 impl FxModuleId {
     /// Total number of distinct module types.
-    pub const COUNT: usize = 12;
+    pub const COUNT: usize = 13;
 
     /// Stable string identifier for patch serialization (`fx_order`).
     pub const fn id(self) -> &'static str {
@@ -67,6 +70,7 @@ impl FxModuleId {
             Self::FreqShifter => "freq_shift",
             Self::Utility => "utility",
             Self::Splitter => "splitter",
+            Self::HyperDim => "hyper_dim",
         }
     }
 
@@ -85,6 +89,7 @@ impl FxModuleId {
             "freq_shift" => Some(Self::FreqShifter),
             "utility" => Some(Self::Utility),
             "splitter" => Some(Self::Splitter),
+            "hyper_dim" => Some(Self::HyperDim),
             _ => None,
         }
     }
@@ -133,13 +138,14 @@ pub struct FxRackParams {
     pub freq_shift: FreqShiftParams,
     pub utility: UtilityParams,
     pub splitter: SplitterParams,
+    pub hyper_dim: HyperDimParams,
 }
 
 impl FxRackParams {
-    /// Returns `true` if at least one module in `order` is enabled.
+    /// Returns `true` if at least one module in `order` (or Hyper/Dimension) is enabled.
     #[inline]
     pub fn any_enabled(&self, order: &[FxModuleId; FX_SLOTS]) -> bool {
-        order.iter().any(|&m| self.enabled[m as usize])
+        order.iter().any(|&m| self.enabled[m as usize]) || self.enabled[FxModuleId::HyperDim as usize]
     }
 }
 
@@ -175,6 +181,7 @@ pub struct FxRack {
     freq_shift: FreqShifter,
     utility: Utility,
     splitter: Splitter,
+    hyper_dim: HyperDimension,
 }
 
 impl Default for FxRack {
@@ -184,7 +191,7 @@ impl Default for FxRack {
 }
 
 impl FxRack {
-    /// Create a new FX rack with all 12 modules preallocated at `sample_rate` Hz.
+    /// Create a new FX rack with all modules preallocated at `sample_rate` Hz.
     pub fn new(sample_rate: f32) -> Self {
         let sr = sample_rate.max(1.0);
         Self {
@@ -207,6 +214,7 @@ impl FxRack {
             freq_shift: FreqShifter::new(sr),
             utility: Utility::new(sr),
             splitter: Splitter::new(sr),
+            hyper_dim: HyperDimension::new(sr),
         }
     }
 
@@ -226,6 +234,7 @@ impl FxRack {
         self.freq_shift.prepare(self.sr);
         self.utility.prepare(self.sr);
         self.splitter.prepare(self.sr);
+        self.hyper_dim.prepare(self.sr);
         self.reset();
     }
 
@@ -243,6 +252,7 @@ impl FxRack {
         self.freq_shift.reset();
         self.utility.reset();
         self.splitter.reset();
+        self.hyper_dim.reset();
         self.reorder_state = ReorderState::Idle;
         self.reorder_gain = 1.0;
     }
@@ -304,6 +314,11 @@ impl FxRack {
         let mut br = [0.0f32; CONTROL_BLOCK];
 
         let order = self.order;
+        // If Hyper/Dimension is enabled but not explicitly placed in the 10-slot order, run it
+        // cleanly at the start of the rack (before Chorus/Delay/Reverb).
+        if p.enabled[FxModuleId::HyperDim as usize] && !order.contains(&FxModuleId::HyperDim) {
+            self.hyper_dim.process(l, r, p.hyper_dim);
+        }
         for (slot_idx, &mod_id) in order.iter().enumerate() {
             if !p.enabled[mod_id as usize] {
                 continue;
@@ -402,6 +417,7 @@ impl FxRack {
             FxModuleId::FreqShifter => self.freq_shift.process(l, r, p.freq_shift),
             FxModuleId::Utility => self.utility.process(l, r, p.utility),
             FxModuleId::Splitter => {}
+            FxModuleId::HyperDim => self.hyper_dim.process(l, r, p.hyper_dim),
         }
     }
 }

@@ -1198,6 +1198,27 @@ pub struct SchachtelParams {
     /// Splitter dry/wet mix.
     #[id = "fx_split_mix"]
     pub fx_split_mix: FloatParam,
+    /// Enable Hyper unison + Dimension stereo expander.
+    #[id = "fx_hyp_on"]
+    pub fx_hyp_on: BoolParam,
+    /// Hyper unison LFO rate in Hz.
+    #[id = "fx_hyp_rate"]
+    pub fx_hyp_rate: FloatParam,
+    /// Hyper unison detune depth.
+    #[id = "fx_hyp_detune"]
+    pub fx_hyp_detune: FloatParam,
+    /// Number of Hyper unison voices (1..7).
+    #[id = "fx_hyp_voices"]
+    pub fx_hyp_voices: IntParam,
+    /// Hyper unison dry/wet mix.
+    #[id = "fx_hyp_mix"]
+    pub fx_hyp_mix: FloatParam,
+    /// Dimension 4-tap expander room size.
+    #[id = "fx_dim_size"]
+    pub fx_dim_size: FloatParam,
+    /// Dimension mono-compatible stereo width mix.
+    #[id = "fx_dim_mix"]
+    pub fx_dim_mix: FloatParam,
     /// Enable arpeggiator / step sequencer before voice allocation.
     #[id = "arp_on"]
     pub arp_on: BoolParam,
@@ -2346,28 +2367,47 @@ impl Default for SchachtelParams {
             fx_split_mix: FloatParam::new("FX Splitter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(392))
                 .with_string_to_value(s2v(392)),
-            arp_on: BoolParam::new("Arp On", false),
-            arp_mode: IntParam::new("Arp Mode", 0, IntRange::Linear { min: 0, max: 5 })
-                .with_value_to_string(v2s_int(394))
-                .with_string_to_value(s2v_int(394)),
-            arp_rate: IntParam::new("Arp Rate", 2, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(395))
-                .with_string_to_value(s2v_int(395)),
-            arp_octaves: IntParam::new("Arp Octaves", 1, IntRange::Linear { min: 1, max: 4 })
+            fx_hyp_on: BoolParam::new("FX Hyper/Dim On", false),
+            fx_hyp_rate: FloatParam::new("FX Hyper Rate", 1.2_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(394))
+                .with_string_to_value(s2v(394)),
+            fx_hyp_detune: FloatParam::new("FX Hyper Detune", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(395))
+                .with_string_to_value(s2v(395)),
+            fx_hyp_voices: IntParam::new("FX Hyper Voices", 4, IntRange::Linear { min: 1, max: 7 })
                 .with_value_to_string(v2s_int(396))
                 .with_string_to_value(s2v_int(396)),
-            arp_gate: FloatParam::new("Arp Gate", 0.65_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+            fx_hyp_mix: FloatParam::new("FX Hyper Mix", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(397))
                 .with_string_to_value(s2v(397)),
-            arp_swing: FloatParam::new("Arp Swing", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.75_f32 })
+            fx_dim_size: FloatParam::new("FX Dimension Size", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(398))
                 .with_string_to_value(s2v(398)),
+            fx_dim_mix: FloatParam::new("FX Dimension Mix", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(399))
+                .with_string_to_value(s2v(399)),
+            arp_on: BoolParam::new("Arp On", false),
+            arp_mode: IntParam::new("Arp Mode", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(401))
+                .with_string_to_value(s2v_int(401)),
+            arp_rate: IntParam::new("Arp Rate", 2, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(402))
+                .with_string_to_value(s2v_int(402)),
+            arp_octaves: IntParam::new("Arp Octaves", 1, IntRange::Linear { min: 1, max: 4 })
+                .with_value_to_string(v2s_int(403))
+                .with_string_to_value(s2v_int(403)),
+            arp_gate: FloatParam::new("Arp Gate", 0.65_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(404))
+                .with_string_to_value(s2v(404)),
+            arp_swing: FloatParam::new("Arp Swing", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.75_f32 })
+                .with_value_to_string(v2s(405))
+                .with_string_to_value(s2v(405)),
             arp_latch: BoolParam::new("Arp Latch", false),
             arp_retrig: BoolParam::new("Arp Retrigger", true),
             seq_on: BoolParam::new("Sequencer On", false),
             seq_len: IntParam::new("Sequencer Length", 16, IntRange::Linear { min: 1, max: 32 })
-                .with_value_to_string(v2s_int(402))
-                .with_string_to_value(s2v_int(402)),
+                .with_value_to_string(v2s_int(409))
+                .with_string_to_value(s2v_int(409)),
         }
     }
 }
@@ -2768,15 +2808,22 @@ impl SchachtelParams {
         out[390] = self.fx_split_a.value();
         out[391] = self.fx_split_b.value();
         out[392] = self.fx_split_mix.value();
-        out[393] = if self.arp_on.value() { 1.0 } else { 0.0 };
-        out[394] = self.arp_mode.value() as f32;
-        out[395] = self.arp_rate.value() as f32;
-        out[396] = self.arp_octaves.value() as f32;
-        out[397] = self.arp_gate.value();
-        out[398] = self.arp_swing.value();
-        out[399] = if self.arp_latch.value() { 1.0 } else { 0.0 };
-        out[400] = if self.arp_retrig.value() { 1.0 } else { 0.0 };
-        out[401] = if self.seq_on.value() { 1.0 } else { 0.0 };
-        out[402] = self.seq_len.value() as f32;
+        out[393] = if self.fx_hyp_on.value() { 1.0 } else { 0.0 };
+        out[394] = self.fx_hyp_rate.value();
+        out[395] = self.fx_hyp_detune.value();
+        out[396] = self.fx_hyp_voices.value() as f32;
+        out[397] = self.fx_hyp_mix.value();
+        out[398] = self.fx_dim_size.value();
+        out[399] = self.fx_dim_mix.value();
+        out[400] = if self.arp_on.value() { 1.0 } else { 0.0 };
+        out[401] = self.arp_mode.value() as f32;
+        out[402] = self.arp_rate.value() as f32;
+        out[403] = self.arp_octaves.value() as f32;
+        out[404] = self.arp_gate.value();
+        out[405] = self.arp_swing.value();
+        out[406] = if self.arp_latch.value() { 1.0 } else { 0.0 };
+        out[407] = if self.arp_retrig.value() { 1.0 } else { 0.0 };
+        out[408] = if self.seq_on.value() { 1.0 } else { 0.0 };
+        out[409] = self.seq_len.value() as f32;
     }
 }
