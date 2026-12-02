@@ -1132,19 +1132,47 @@ pub fn match_cleanroom_builtin_wavetable(rel: &str) -> &'static str {
     let s = rel.to_ascii_lowercase();
     if s.contains("pwm") || s.contains("pulse") {
         "PWM Sweep"
-    } else if s.contains("bd_sin") || s.contains("sub") || s.contains("sine") || s.contains("sin") {
+    } else if s.contains("juno") || s.contains("dco") {
+        "Juno Saw"
+    } else if s.contains("ober") || s.contains("sem") || s.contains("tri") {
+        "Oberheim Tri-Saw"
+    } else if s.contains("sync") || s.contains("ms") {
+        "MS Sync"
+    } else if s.contains("square") || s.contains("sqr") {
+        "Warm Square"
+    } else if s.contains("bd_sin") || s.contains("808") {
         "Sub BD Sine"
+    } else if s.contains("sub") || s.contains("sine") || s.contains("sin") {
+        "Sub Harmonics"
+    } else if s.contains("neuro") || s.contains("comb") {
+        "Neuro Comb"
+    } else if s.contains("donk") || s.contains("ukg") {
+        "Donk FM Bass"
+    } else if s.contains("hoover") || s.contains("rave") {
+        "Hoover Detune"
     } else if s.contains("monster") || s.contains("growl") || s.contains("filth") || s.contains("screech") {
         "Growl Monster"
-    } else if s.contains("vowel")
-        || s.contains("formant")
-        || s.contains("vocal")
-        || s.contains("talk")
-        || s.contains("choir")
-    {
+    } else if s.contains("choir") || s.contains("pad") {
+        "Choir Pad"
+    } else if s.contains("talk") {
+        "Talkbox Sweep"
+    } else if s.contains("throat") {
+        "Throat Bass"
+    } else if s.contains("air") || s.contains("whisper") || s.contains("breath") {
+        "Airy Whisper"
+    } else if s.contains("vowel") || s.contains("formant") || s.contains("vocal") {
         "Formant Vowel"
+    } else if s.contains("bell") || s.contains("glass") || s.contains("chime") {
+        "Glass Bell"
+    } else if s.contains("fold") || s.contains("cheb") {
+        "Chebyshev Fold"
+    } else if s.contains("organ") || s.contains("drawbar") {
+        "Additive Organ"
+    } else if s.contains("bit") || s.contains("crush") || s.contains("chip") {
+        "Bitstep Crush"
+    } else if s.contains("disperse") || s.contains("laser") || s.contains("zap") {
+        "Phase Dispersed"
     } else if s.contains("fm")
-        || s.contains("bell")
         || s.contains("metal")
         || s.contains("digital")
         || s.contains("spectral")
@@ -1158,13 +1186,19 @@ pub fn match_cleanroom_builtin_wavetable(rel: &str) -> &'static str {
         || s.contains("detune")
     {
         "Acid Reese"
-    } else if s.contains("mini")
-        || s.contains("analog")
-        || s.contains("mg")
-        || s.contains("juno")
-        || s.contains("saw")
-        || s.contains("mb")
-    {
+    } else if s.contains("pluck") || s.contains("harp") || s.contains("guitar") {
+        "Pluck Karplus"
+    } else if s.contains("string") || s.contains("violin") || s.contains("cello") || s.contains("bow") {
+        "Bowed String"
+    } else if s.contains("marimba") || s.contains("mallet") || s.contains("wood") {
+        "Marimba Harmonics"
+    } else if s.contains("flute") || s.contains("reed") || s.contains("wind") || s.contains("clarinet") {
+        "Wind Reed"
+    } else if s.contains("crystal") || s.contains("shimmer") || s.contains("sparkle") {
+        "Crystal Shimmer"
+    } else if s.contains("tape") || s.contains("lofi") || s.contains("warm") {
+        "Tape Drift"
+    } else if s.contains("mini") || s.contains("analog") || s.contains("mg") || s.contains("saw") || s.contains("mb") {
         "Analog Mini"
     } else {
         "Basic Shapes"

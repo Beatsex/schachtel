@@ -475,16 +475,45 @@ pub fn sine_table() -> Wavetable {
     }
 }
 
-/// Names of all clean-room built-in wavetables shipped with schachtel.
+/// Names of all 32 clean-room built-in wavetables shipped with schachtel.
 pub const BUILTIN_NAMES: &[&str] = &[
+    // Analog (8)
     "Basic Shapes",
     "Analog Mini",
     "PWM Sweep",
     "Sub BD Sine",
-    "Formant Vowel",
-    "Growl Monster",
-    "Digital FM",
+    "Juno Saw",
+    "Oberheim Tri-Saw",
+    "MS Sync",
+    "Warm Square",
+    // Bass & Acid (6)
     "Acid Reese",
+    "Growl Monster",
+    "Neuro Comb",
+    "Donk FM Bass",
+    "Hoover Detune",
+    "Sub Harmonics",
+    // Vocal & Formant (6)
+    "Formant Vowel",
+    "Choir Pad",
+    "Talkbox Sweep",
+    "Throat Bass",
+    "Airy Whisper",
+    "Metallic Vocal",
+    // Digital & Spectral (6)
+    "Digital FM",
+    "Glass Bell",
+    "Chebyshev Fold",
+    "Additive Organ",
+    "Bitstep Crush",
+    "Phase Dispersed",
+    // Botanica & Organic (6)
+    "Pluck Karplus",
+    "Bowed String",
+    "Marimba Harmonics",
+    "Wind Reed",
+    "Crystal Shimmer",
+    "Tape Drift",
 ];
 
 /// Generate any built-in clean-room wavetable by name (allocates; off the audio thread).
@@ -494,10 +523,34 @@ pub fn builtin_by_name(name: &str) -> Option<Wavetable> {
         "Analog Mini" => Some(analog_mini()),
         "PWM Sweep" => Some(pwm_sweep()),
         "Sub BD Sine" => Some(sub_bd_sine()),
-        "Formant Vowel" => Some(formant_vowel()),
-        "Growl Monster" => Some(growl_monster()),
-        "Digital FM" => Some(digital_fm()),
+        "Juno Saw" => Some(juno_saw()),
+        "Oberheim Tri-Saw" => Some(oberheim_tri_saw()),
+        "MS Sync" => Some(ms_sync()),
+        "Warm Square" => Some(warm_square()),
         "Acid Reese" => Some(acid_reese()),
+        "Growl Monster" => Some(growl_monster()),
+        "Neuro Comb" => Some(neuro_comb()),
+        "Donk FM Bass" => Some(donk_fm_bass()),
+        "Hoover Detune" => Some(hoover_detune()),
+        "Sub Harmonics" => Some(sub_harmonics()),
+        "Formant Vowel" => Some(formant_vowel()),
+        "Choir Pad" => Some(choir_pad()),
+        "Talkbox Sweep" => Some(talkbox_sweep()),
+        "Throat Bass" => Some(throat_bass()),
+        "Airy Whisper" => Some(airy_whisper()),
+        "Metallic Vocal" => Some(metallic_vocal()),
+        "Digital FM" => Some(digital_fm()),
+        "Glass Bell" => Some(glass_bell()),
+        "Chebyshev Fold" => Some(chebyshev_fold()),
+        "Additive Organ" => Some(additive_organ()),
+        "Bitstep Crush" => Some(bitstep_crush()),
+        "Phase Dispersed" => Some(phase_dispersed()),
+        "Pluck Karplus" => Some(pluck_karplus()),
+        "Bowed String" => Some(bowed_string()),
+        "Marimba Harmonics" => Some(marimba_harmonics()),
+        "Wind Reed" => Some(wind_reed()),
+        "Crystal Shimmer" => Some(crystal_shimmer()),
+        "Tape Drift" => Some(tape_drift()),
         _ => None,
     }
 }
@@ -507,6 +560,35 @@ fn from_spectra_infallible(name: &str, spectra: Vec<Vec<Complex<f32>>>) -> Wavet
         Ok(t) => t,
         Err(_) => unreachable!("built-in wavetable '{name}' is valid by construction"),
     }
+}
+
+fn from_samples_infallible(name: &str, flat: &[f32]) -> Wavetable {
+    match Wavetable::from_samples(name, flat) {
+        Ok(t) => t,
+        Err(_) => unreachable!("built-in wavetable '{name}' is valid by construction"),
+    }
+}
+
+fn synth_spectral_table<F>(name: &str, max_h: usize, mut harmonic: F) -> Wavetable
+where
+    F: FnMut(f32, usize) -> (f32, f32),
+{
+    const FRAMES: usize = 64;
+    let n = FRAME_SIZE as f32;
+    let max_k = max_h.min(FRAME_SIZE / 2 - 1);
+    let mut spectra = Vec::with_capacity(FRAMES);
+    for fi in 0..FRAMES {
+        let t = fi as f32 / (FRAMES - 1) as f32;
+        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+        for (k, bin) in s.iter_mut().enumerate().take(max_k + 1).skip(1) {
+            let (amp, ph) = harmonic(t, k);
+            if amp.abs() > 1e-7 {
+                *bin = Complex::new(amp * ph.sin() * n * 0.5, -amp * ph.cos() * n * 0.5);
+            }
+        }
+        spectra.push(s);
+    }
+    from_spectra_infallible(name, spectra)
 }
 
 /// Clean-room "Analog Mini": 64 frames morphing Triangle -> Warm Saw -> Fat Square -> Narrow Pulse.
@@ -684,6 +766,323 @@ pub fn acid_reese() -> Wavetable {
     from_spectra_infallible("Acid Reese", spectra)
 }
 
+/// Clean-room "Juno Saw": warm DCO sawtooth + sub-square blend with gentle analog rolloff.
+pub fn juno_saw() -> Wavetable {
+    synth_spectral_table("Juno Saw", 220, |t, k| {
+        let kf = k as f32;
+        let roll = 1.0 / (1.0 + (kf / (24.0 + t * 80.0)).powi(2));
+        let saw = (2.0 / std::f32::consts::PI / kf) * roll;
+        let sub_sq = if k % 2 == 1 { (1.5 / std::f32::consts::PI / kf) * t * roll } else { 0.0 };
+        (saw + sub_sq, 0.0)
+    })
+}
+
+/// Clean-room "Oberheim Tri-Saw": smooth triangle -> notched SEM saw -> brassy pulse.
+pub fn oberheim_tri_saw() -> Wavetable {
+    synth_spectral_table("Oberheim Tri-Saw", 200, |t, k| {
+        let kf = k as f32;
+        let notch = 1.0 - 0.65 * (-((kf - (3.0 + t * 14.0)) / 2.2).powi(2)).exp();
+        let saw = (2.0 / std::f32::consts::PI / kf) * notch;
+        let tri = if k % 2 == 1 { 8.0 / (std::f32::consts::PI * std::f32::consts::PI * kf * kf) } else { 0.0 };
+        (tri * (1.0 - t) + saw * t, kf * 0.04 * t)
+    })
+}
+
+/// Clean-room "MS Sync": hard-sync harmonic sweep (slave ratio 1.0 -> 6.0).
+pub fn ms_sync() -> Wavetable {
+    const FRAMES: usize = 64;
+    let mut flat = Vec::with_capacity(FRAMES * FRAME_SIZE);
+    for fi in 0..FRAMES {
+        let ratio = 1.0 + (fi as f32 / (FRAMES - 1) as f32) * 5.0;
+        let mut frame = [0.0f32; FRAME_SIZE];
+        let mut mean = 0.0f32;
+        for (si, dst) in frame.iter_mut().enumerate() {
+            let ph = si as f32 / FRAME_SIZE as f32;
+            let sp = (ph * ratio).fract();
+            let v = 2.0 * sp - 1.0;
+            *dst = v;
+            mean += v;
+        }
+        mean /= FRAME_SIZE as f32;
+        for v in &mut frame {
+            *v -= mean;
+        }
+        flat.extend_from_slice(&frame);
+    }
+    from_samples_infallible("MS Sync", &flat)
+}
+
+/// Clean-room "Warm Square": soft-edged hollow square -> asymmetric resonant pulse.
+pub fn warm_square() -> Wavetable {
+    synth_spectral_table("Warm Square", 180, |t, k| {
+        let kf = k as f32;
+        let roll = 1.0 / (1.0 + (kf / 22.0).powi(2));
+        let odd = if k % 2 == 1 { 4.0 / std::f32::consts::PI / kf } else { 0.0 };
+        let even = if k % 2 == 0 { (1.8 / std::f32::consts::PI / kf) * t } else { 0.0 };
+        ((odd + even) * roll, 0.0)
+    })
+}
+
+/// Clean-room "Choir Pad": lush open vocal formants with gentle harmonic phase spread.
+pub fn choir_pad() -> Wavetable {
+    synth_spectral_table("Choir Pad", 96, |t, k| {
+        let kf = k as f32;
+        let f1 = 3.0 + t * 3.5;
+        let f2 = 9.0 + (1.0 - t) * 7.0;
+        let a = (0.35 / kf + (-((kf - f1) / 2.5).powi(2)).exp() + 0.6 * (-((kf - f2) / 3.5).powi(2)).exp())
+            / (1.0 + kf * 0.08);
+        (a, (kf * 1.7 + t * 2.0).sin() * 0.9)
+    })
+}
+
+/// Clean-room "Talkbox Sweep": sharp twin-peak talkbox formant sweep.
+pub fn talkbox_sweep() -> Wavetable {
+    synth_spectral_table("Talkbox Sweep", 140, |t, k| {
+        let kf = k as f32;
+        let p1 = 4.0 + (t * std::f32::consts::PI).sin() * 9.0;
+        let p2 = 14.0 + t * 14.0;
+        let g = 1.2 * (-((kf - p1) / 1.6).powi(2)).exp() + 0.9 * (-((kf - p2) / 2.4).powi(2)).exp();
+        ((0.25 / kf + g) / (1.0 + kf * 0.04), 0.0)
+    })
+}
+
+/// Clean-room "Throat Bass": deep fundamental + raspy low-mid throat formants.
+pub fn throat_bass() -> Wavetable {
+    synth_spectral_table("Throat Bass", 128, |t, k| {
+        let kf = k as f32;
+        let f1 = 3.5 + t * 5.0;
+        let f2 = 11.0 + t * 8.0;
+        let sub = if k == 1 {
+            1.2
+        } else if k == 2 {
+            0.55
+        } else {
+            0.0
+        };
+        let g = (-((kf - f1) / 1.8).powi(2)).exp() + 0.65 * (-((kf - f2) / 2.5).powi(2)).exp();
+        ((sub + g * 0.85) / (1.0 + kf * 0.04), kf * 0.12 * t)
+    })
+}
+
+/// Clean-room "Airy Whisper": delicate high-harmonic shimmer over soft sine core.
+pub fn airy_whisper() -> Wavetable {
+    synth_spectral_table("Airy Whisper", 160, |t, k| {
+        let kf = k as f32;
+        let core = if k == 1 { 1.0 } else { 0.15 / (kf * kf) };
+        let air = t * 0.35 * (-((kf - (18.0 + t * 24.0)) / 10.0).powi(2)).exp();
+        (core + air, (kf * 2.31).sin() * 2.5)
+    })
+}
+
+/// Clean-room "Metallic Vocal": inharmonic ring-like vocal peaks.
+pub fn metallic_vocal() -> Wavetable {
+    synth_spectral_table("Metallic Vocal", 150, |t, k| {
+        let kf = k as f32;
+        let ring = if k % 3 == 1 || k % 5 == 0 { 1.0 } else { 0.15 };
+        let f1 = 5.0 + t * 12.0;
+        let a = ring * (0.2 / kf + (-((kf - f1) / 3.0).powi(2)).exp()) / (1.0 + kf * 0.03);
+        (a, kf * 0.25 * t)
+    })
+}
+
+/// Clean-room "Neuro Comb": sweeping comb-notched reese spectrum for neurofunk bass.
+pub fn neuro_comb() -> Wavetable {
+    synth_spectral_table("Neuro Comb", 200, |t, k| {
+        let kf = k as f32;
+        let comb = (kf * (0.35 + t * 1.45)).cos().powi(2);
+        let a = (0.9 / kf.powf(0.85)) * (0.15 + 0.85 * comb);
+        (a, (kf * 0.5 * t).sin() * 1.8)
+    })
+}
+
+/// Clean-room "Donk FM Bass": hollow 2:1 / 3:1 FM bass sweep (UKG / Hardbass donk).
+pub fn donk_fm_bass() -> Wavetable {
+    const FRAMES: usize = 64;
+    let mut flat = Vec::with_capacity(FRAMES * FRAME_SIZE);
+    for fi in 0..FRAMES {
+        let idx = (fi as f32 / (FRAMES - 1) as f32) * 4.5;
+        for si in 0..FRAME_SIZE {
+            let ph = (si as f32 / FRAME_SIZE as f32) * std::f32::consts::TAU;
+            let v = (ph + idx * (2.0 * ph).sin() + 0.35 * idx * (3.0 * ph).sin()).sin();
+            flat.push(v);
+        }
+    }
+    from_samples_infallible("Donk FM Bass", &flat)
+}
+
+/// Clean-room "Hoover Detune": dense PWM-like stacked harmonic cluster.
+pub fn hoover_detune() -> Wavetable {
+    synth_spectral_table("Hoover Detune", 180, |t, k| {
+        let kf = k as f32;
+        let mod_amp = 0.55 + 0.45 * (kf * (0.8 + t * 1.8)).sin();
+        let a = (1.6 / kf.powf(0.9)) * mod_amp;
+        (a, kf * 0.33 * (1.0 + t * 3.0))
+    })
+}
+
+/// Clean-room "Sub Harmonics": clean 808/sub fundamental morphing into warm odd/even harmonics.
+pub fn sub_harmonics() -> Wavetable {
+    synth_spectral_table("Sub Harmonics", 48, |t, k| {
+        let a = match k {
+            1 => 1.0,
+            2 => 0.45 * t,
+            3 => 0.38 * t * t,
+            4 => 0.22 * t,
+            5 => 0.25 * t * t,
+            _ => (0.3 * t * t * t) / (k as f32).powi(2),
+        };
+        (a, 0.0)
+    })
+}
+
+/// Clean-room "Glass Bell": crystalline FM bell partials.
+pub fn glass_bell() -> Wavetable {
+    synth_spectral_table("Glass Bell", 140, |t, k| {
+        let a = match k {
+            1 => 1.0,
+            2 => 0.25 * (1.0 - 0.5 * t),
+            4 => 0.55 * t,
+            7 => 0.72 * (0.3 + 0.7 * t),
+            11 => 0.48 * t,
+            15 => 0.35 * t * t,
+            22 => 0.28 * t * t,
+            _ => 0.0,
+        };
+        (a, (k as f32) * 0.4 * t)
+    })
+}
+
+/// Clean-room "Chebyshev Fold": wavefolder-style odd Chebyshev harmonic bloom.
+pub fn chebyshev_fold() -> Wavetable {
+    const FRAMES: usize = 64;
+    let mut flat = Vec::with_capacity(FRAMES * FRAME_SIZE);
+    for fi in 0..FRAMES {
+        let gain = 1.0 + (fi as f32 / (FRAMES - 1) as f32) * 6.5;
+        for si in 0..FRAME_SIZE {
+            let ph = (si as f32 / FRAME_SIZE as f32) * std::f32::consts::TAU;
+            flat.push((gain * ph.sin()).sin());
+        }
+    }
+    from_samples_infallible("Chebyshev Fold", &flat)
+}
+
+/// Clean-room "Additive Organ": drawbar organ harmonics (1, 2, 3, 4, 6, 8, 10, 12, 16).
+pub fn additive_organ() -> Wavetable {
+    synth_spectral_table("Additive Organ", 32, |t, k| {
+        let a = match k {
+            1 => 1.0,
+            2 => 0.85,
+            3 => 0.65 * (0.4 + 0.6 * t),
+            4 => 0.55 * t,
+            6 => 0.42 * t,
+            8 => 0.38 * t * t,
+            10 => 0.28 * t * t,
+            12 => 0.25 * t * t,
+            16 => 0.22 * t * t,
+            _ => 0.0,
+        };
+        (a, 0.0)
+    })
+}
+
+/// Clean-room "Bitstep Crush": stepped DAC staircase morph (smooth sine -> 3-bit crunch).
+pub fn bitstep_crush() -> Wavetable {
+    const FRAMES: usize = 64;
+    let mut flat = Vec::with_capacity(FRAMES * FRAME_SIZE);
+    for fi in 0..FRAMES {
+        let t = fi as f32 / (FRAMES - 1) as f32;
+        let steps = (32.0 - t * 28.0).max(3.0);
+        for si in 0..FRAME_SIZE {
+            let ph = (si as f32 / FRAME_SIZE as f32) * std::f32::consts::TAU;
+            let raw = ph.sin();
+            flat.push((raw * steps).round() / steps);
+        }
+    }
+    from_samples_infallible("Bitstep Crush", &flat)
+}
+
+/// Clean-room "Phase Dispersed": allpass-dispersed laser/zap saw sweep.
+pub fn phase_dispersed() -> Wavetable {
+    synth_spectral_table("Phase Dispersed", 200, |t, k| {
+        let kf = k as f32;
+        (1.8 / kf, kf * kf * 0.14 * t)
+    })
+}
+
+/// Clean-room "Pluck Karplus": damped plucked-string harmonic decay spectrum.
+pub fn pluck_karplus() -> Wavetable {
+    synth_spectral_table("Pluck Karplus", 160, |t, k| {
+        let kf = k as f32;
+        let damp = (-kf * (0.015 + (1.0 - t) * 0.18)).exp();
+        let bridge = (kf * 0.42).sin().abs().max(0.2);
+        ((1.4 / kf.powf(0.8)) * damp * bridge, 0.0)
+    })
+}
+
+/// Clean-room "Bowed String": rich sawtooth with violin-body woody resonances.
+pub fn bowed_string() -> Wavetable {
+    synth_spectral_table("Bowed String", 180, |t, k| {
+        let kf = k as f32;
+        let body = 1.0 + 0.7 * (-((kf - 3.5) / 1.5).powi(2)).exp() + 0.5 * (-((kf - 10.5) / 3.0).powi(2)).exp();
+        let roll = 1.0 / (1.0 + (kf / (14.0 + t * 44.0)).powi(2));
+        ((1.8 / kf) * body * roll, 0.0)
+    })
+}
+
+/// Clean-room "Marimba Harmonics": woody bar partials (1, 4, 10) morphing with mallet hardness.
+pub fn marimba_harmonics() -> Wavetable {
+    synth_spectral_table("Marimba Harmonics", 64, |t, k| {
+        let a = match k {
+            1 => 1.0,
+            2 => 0.12 * t,
+            4 => 0.52 * (0.2 + 0.8 * t),
+            10 => 0.28 * t * t,
+            19 => 0.14 * t * t,
+            _ => 0.0,
+        };
+        (a, 0.0)
+    })
+}
+
+/// Clean-room "Wind Reed": clarinet/flute odd-harmonic breath morph.
+pub fn wind_reed() -> Wavetable {
+    synth_spectral_table("Wind Reed", 96, |t, k| {
+        let kf = k as f32;
+        let odd_bias = if k % 2 == 1 { 1.0 } else { 0.15 + 0.45 * t };
+        let roll = 1.0 / (1.0 + (kf / (5.0 + t * 18.0)).powi(2));
+        ((1.6 / kf) * odd_bias * roll, 0.0)
+    })
+}
+
+/// Clean-room "Crystal Shimmer": octave + fifth sparkling upper-harmonic bloom (Botanica).
+pub fn crystal_shimmer() -> Wavetable {
+    synth_spectral_table("Crystal Shimmer", 128, |t, k| {
+        let a = match k {
+            1 => 1.0,
+            2 => 0.65,
+            3 => 0.50 * (0.3 + 0.7 * t),
+            4 => 0.45 * t,
+            6 => 0.38 * t,
+            8 => 0.34 * t * t,
+            12 => 0.28 * t * t,
+            16 => 0.24 * t * t,
+            24 => 0.18 * t * t,
+            _ => 0.0,
+        };
+        (a, (k as f32) * 0.22 * t)
+    })
+}
+
+/// Clean-room "Tape Drift": warm lo-fi saturated tri-saw with gentle phase drift.
+pub fn tape_drift() -> Wavetable {
+    synth_spectral_table("Tape Drift", 120, |t, k| {
+        let kf = k as f32;
+        let roll = 1.0 / (1.0 + (kf / (10.0 + t * 22.0)).powi(2));
+        let a = (1.8 / kf.powf(1.15)) * roll;
+        (a, (kf * 0.7 + t * std::f32::consts::PI).sin() * 0.55)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -783,5 +1182,27 @@ mod tests {
         let xe: Vec<f32> = (0..FRAME_SIZE * 4).map(|i| saw_e[1 + i % FRAME_SIZE]).collect();
         let me = hann_magnitudes(&xe);
         assert!(me[4] < me[8] * 1e-3, "odd harmonic 1 should be suppressed: h1={} h2={}", me[4], me[8]);
+    }
+
+    #[test]
+    fn all_32_builtin_wavetables_are_valid_and_dc_free() {
+        assert_eq!(BUILTIN_NAMES.len(), 32);
+        for &name in BUILTIN_NAMES {
+            let wt = builtin_by_name(name).unwrap_or_else(|| panic!("missing builtin '{name}'"));
+            assert_eq!(wt.num_frames(), 64, "{name}: expected 64 frames");
+            for fi in [0, 31, 63] {
+                let f = wt.frame(0, fi);
+                let mut sum = 0.0f32;
+                let mut peak = 0.0f32;
+                for &v in &f[1..=FRAME_SIZE] {
+                    assert!(v.is_finite(), "{name} frame {fi} has NaN/Inf");
+                    sum += v;
+                    peak = peak.max(v.abs());
+                }
+                let dc = sum / FRAME_SIZE as f32;
+                assert!(dc.abs() < 1e-3, "{name} frame {fi} DC offset {dc}");
+                assert!(peak > 0.2 && peak <= 1.001, "{name} frame {fi} peak {peak}");
+            }
+        }
     }
 }

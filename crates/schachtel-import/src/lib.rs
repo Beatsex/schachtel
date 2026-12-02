@@ -7,6 +7,7 @@
 //!   modulation matrix, voicing/glide, FX rack, and embedded base64 wavetables).
 //! - **I3:** Serum 2 `.SerumPreset` containers (`XferJson` + JSON header + MD5 + zstd → CBOR).
 
+pub mod audio_to_wt;
 pub mod cbor;
 pub mod serum2;
 pub mod vital;

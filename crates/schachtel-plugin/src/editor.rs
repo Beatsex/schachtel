@@ -347,6 +347,23 @@ impl Editor for WebEditor {
                             out.push_back(samples_msg(&params));
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
+                                out.push_back(import_bridge::wavetables_msg(&b));
+                            }
+                        }
+                        // Select a built-in clean-room wavetable for osc `slot`.
+                        Some("wavetable") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let Some(name) = msg["name"].as_str() else { return };
+                            if !schachtel_core::BUILTIN_NAMES.contains(&name) {
+                                return;
+                            }
+                            let src = schachtel_core::TableRef::Builtin { name: name.to_string() };
+                            loader.load_detached(slot, src.clone());
+                            if let Ok(mut b) = params.blobs.write() {
+                                b.wavetables[slot] = src;
+                                outbox.borrow_mut().push_back(import_bridge::wavetables_msg(&b));
                             }
                         }
                         // Give osc `slot` the dropped files (or remove its sample): saved in the

@@ -73,6 +73,25 @@ pub fn report_msg(name: &str, report: &ImportReport) -> Value {
     })
 }
 
+/// Serialize the list of built-in clean-room wavetables and the active wavetable label per osc slot.
+pub fn wavetables_msg(blobs: &schachtel_core::PatchBlobs) -> Value {
+    let slots: Vec<String> = blobs
+        .wavetables
+        .iter()
+        .map(|t| match t {
+            schachtel_core::TableRef::Builtin { name } => name.clone(),
+            schachtel_core::TableRef::File { path } => {
+                path.file_stem().and_then(|s| s.to_str()).unwrap_or("Custom").to_string()
+            }
+        })
+        .collect();
+    json!({
+        "t": "wavetables",
+        "builtin": schachtel_core::BUILTIN_NAMES,
+        "slots": slots,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

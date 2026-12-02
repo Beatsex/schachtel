@@ -1235,6 +1235,33 @@
     if (st) st.textContent = 'Imported ' + (m.name || 'preset') + ' (' + (m.format || '') + ')';
   }
 
+  function updateWavetables(m) {
+    var builtin = m.builtin || [];
+    var slots = m.slots || [];
+    $$('[data-wt-slot]').forEach(function (sel) {
+      var slot = +sel.dataset.wtSlot;
+      if (sel.options.length !== builtin.length) {
+        sel.innerHTML = '';
+        builtin.forEach(function (name) {
+          var opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = name;
+          sel.appendChild(opt);
+        });
+        if (!sel.dataset.wtBound) {
+          sel.dataset.wtBound = '1';
+          sel.addEventListener('change', function () {
+            send({ t: 'wavetable', slot: slot, name: sel.value });
+          });
+        }
+      }
+      var cur = slots[slot] || 'Basic Shapes';
+      if (builtin.indexOf(cur) >= 0) sel.value = cur;
+      var lbl = $('[data-vbl="' + slot + '"]');
+      if (lbl) lbl.textContent = cur.toUpperCase();
+    });
+  }
+
   window.schachtel = {
     receive: function (m) {
       switch (m.t) {
@@ -1283,6 +1310,9 @@
           break;
         case 'import-report':
           showImportReport(m);
+          break;
+        case 'wavetables':
+          updateWavetables(m);
           break;
         case 'sample-error': $('#status').textContent = m.text; break;
         case 'viz': drawScope(m.pts); break;

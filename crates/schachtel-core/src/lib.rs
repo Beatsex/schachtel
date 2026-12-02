@@ -16,6 +16,7 @@ pub use params::{ParamKind, ParamSpec, Pid, Unit, NUM_PARAMS, PARAMS};
 pub use patch::{LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, ZoneSpec};
 pub use schachtel_dsp::fx::{FxLane, FxModuleId, FxRack, PreparedIr, CONVOLVE_LATENCY, DEFAULT_FX_ORDER, FX_SLOTS};
 pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTRAL_LATENCY, SPECTRUM_BANDS};
+pub use schachtel_dsp::wavetable::BUILTIN_NAMES;
 pub use schachtel_engines::{pack_grain_point, unpack_grain_point, ArpMode, SeqStep, SEQ_STEPS};
 pub use synth::Synth;
 pub use tables::TableLoader;
