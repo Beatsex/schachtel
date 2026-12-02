@@ -1,0 +1,386 @@
+//! I1 + I2 import tests (CLAUDE.md "4h"): unit conversions, synthetic WAVs with/without `clm `,
+//! odd frame sizes, synthetic `.vital` roundtrip through `Synth`, and malformed/truncated fuzzing.
+
+use std::io::Cursor;
+
+use schachtel_core::{ModSource, ModTarget, Pid, Synth};
+use schachtel_dsp::rng::XorShift32;
+use schachtel_import::vital::{
+    vital_cutoff_to_hz, vital_detune_to_cents, vital_env_time_to_s, vital_filter_type, vital_mod_source,
+    vital_mod_target, vital_portamento_to_s,
+};
+use schachtel_import::{import, import_with_dir, read_wavetable_wav, ImportFormat, MappingStatus};
+
+fn make_wav_bytes(samples: &[f32], bits: u16, float: bool, clm_frame: Option<usize>) -> Vec<u8> {
+    let mut cursor = Cursor::new(Vec::<u8>::new());
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 44_100,
+        bits_per_sample: bits,
+        sample_format: if float { hound::SampleFormat::Float } else { hound::SampleFormat::Int },
+    };
+    {
+        let mut w = hound::WavWriter::new(&mut cursor, spec).unwrap();
+        if float {
+            for &s in samples {
+                w.write_sample(s).unwrap();
+            }
+        } else {
+            let max_i = ((1i64 << (bits - 1)) - 1) as f32;
+            for &s in samples {
+                w.write_sample((s.clamp(-1.0, 1.0) * max_i) as i32).unwrap();
+            }
+        }
+        w.finalize().unwrap();
+    }
+    let mut bytes = cursor.into_inner();
+    if let Some(frame_len) = clm_frame {
+        let payload = format!("<!>{frame_len} 00000000 wavetable").into_bytes();
+        bytes.extend_from_slice(b"clm ");
+        bytes.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(&payload);
+        if payload.len() % 2 == 1 {
+            bytes.push(0);
+        }
+        let riff_size = (bytes.len() - 8) as u32;
+        bytes[4..8].copy_from_slice(&riff_size.to_le_bytes());
+    }
+    bytes
+}
+
+#[test]
+fn vital_unit_conversions_and_maps() {
+    assert!((vital_cutoff_to_hz(69.0) - 440.0).abs() < 1e-3);
+    assert!((vital_cutoff_to_hz(81.0) - 880.0).abs() < 1e-2);
+    assert!((vital_env_time_to_s(0.5) - 0.25).abs() < 1e-4);
+    assert!((vital_env_time_to_s(1.0) - 4.0).abs() < 1e-4);
+    assert!((vital_detune_to_cents(5.0) - 25.0).abs() < 1e-3);
+    assert_eq!(vital_portamento_to_s(-10.0), 0.0);
+    assert!((vital_portamento_to_s(0.0) - 1.0).abs() < 1e-4);
+    assert_eq!(vital_filter_type(5, 0).0, 10.0); // Formant
+    assert_eq!(vital_mod_source("lfo_1"), Some(ModSource::Lfo1));
+    assert_eq!(vital_mod_target("filter_1_cutoff"), Some(ModTarget::Flt1Cutoff));
+}
+
+#[test]
+fn wavetable_wav_reads_all_bit_depths_and_clm_odd_frame_sizes() {
+    // 2 frames of 600 samples each (odd non-power-of-two frame size) with Serum `clm ` chunk.
+    let mut src = Vec::with_capacity(1200);
+    for i in 0..600 {
+        src.push((i as f32 / 600.0 * std::f32::consts::TAU).sin());
+    }
+    for i in 0..600 {
+        src.push(2.0 * (i as f32 / 600.0) - 1.0);
+    }
+
+    for &(bits, float) in &[(8, false), (16, false), (24, false), (32, false), (32, true)] {
+        let bytes = make_wav_bytes(&src, bits, float, Some(600));
+        let wt = read_wavetable_wav(&bytes, None).unwrap();
+        assert!(wt.had_clm_chunk);
+        assert_eq!(wt.source_frame_size, 600);
+        assert_eq!(wt.frames.len(), 2);
+        // Frame 0 is a sine wave: value at 1/4 cycle (sample 512 of 2048) should be near +1.0.
+        assert!(wt.frames[0][512] > 0.95, "bits={bits} float={float} sin(pi/2)={}", wt.frames[0][512]);
+        assert!(wt.build_wavetable().is_ok());
+    }
+
+    // Plain WAV without `clm ` chunk defaults to 2048-sample frames.
+    let plain_src: Vec<f32> = (0..4096).map(|i| (i as f32 / 2048.0 * std::f32::consts::TAU).sin()).collect();
+    let plain_bytes = make_wav_bytes(&plain_src, 16, false, None);
+    let wt = read_wavetable_wav(&plain_bytes, None).unwrap();
+    assert!(!wt.had_clm_chunk);
+    assert_eq!(wt.source_frame_size, 2048);
+    assert_eq!(wt.frames.len(), 2);
+}
+
+#[test]
+fn synthetic_vital_preset_imports_and_renders_cleanly_in_synth() {
+    // Build a tiny synthetic base64-encoded 64-sample sine wave_data payload.
+    let mut pcm = Vec::with_capacity(128);
+    for i in 0..64 {
+        let s = ((i as f32 / 64.0 * std::f32::consts::TAU).sin() * 30_000.0) as i16;
+        pcm.extend_from_slice(&s.to_le_bytes());
+    }
+    const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut b64 = String::new();
+    for chunk in pcm.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        b64.push(B64[((n >> 18) & 63) as usize] as char);
+        b64.push(B64[((n >> 12) & 63) as usize] as char);
+        b64.push(if chunk.len() > 1 { B64[((n >> 6) & 63) as usize] as char } else { '=' });
+        b64.push(if chunk.len() > 2 { B64[(n & 63) as usize] as char } else { '=' });
+    }
+
+    let vital_json = format!(
+        r#"{{
+  "preset_name": "Synthetic Vital Lead",
+  "author": "test",
+  "comments": "Synthetic fixture",
+  "settings": {{
+    "osc_1_on": 1.0,
+    "osc_1_level": 0.75,
+    "osc_1_transpose": 12.0,
+    "osc_1_wave_frame": 128.0,
+    "osc_1_unison_voices": 4.0,
+    "osc_1_unison_detune": 4.0,
+    "osc_1_distortion_type": 1.0,
+    "osc_1_distortion_amount": 0.75,
+    "filter_1_on": 1.0,
+    "filter_1_model": 0.0,
+    "filter_1_cutoff": 81.0,
+    "filter_1_resonance": 0.35,
+    "env_1_attack": 0.15,
+    "env_1_sustain": 0.85,
+    "polyphony": 1.0,
+    "legato": 1.0,
+    "portamento_time": -3.0,
+    "reverb_on": 1.0,
+    "reverb_dry_wet": 0.3,
+    "modulation_1_amount": 0.5,
+    "modulation_1_bipolar": 1.0,
+    "modulations": [
+      {{ "source": "lfo_1", "destination": "filter_1_cutoff" }},
+      {{ "source": "unknown_mod", "destination": "unknown_dst" }}
+    ],
+    "wavetables": [
+      {{
+        "name": "SynSine",
+        "groups": [{{ "components": [{{ "keyframes": [{{ "wave_data": "{b64}" }}] }}] }}]
+      }}
+    ]
+  }}
+}}"#
+    );
+
+    let export_dir = std::env::temp_dir().join(format!("schachtel-vital-import-{}", std::process::id()));
+    let (patch, report) = import_with_dir(vital_json.as_bytes(), "test_lead.vital", Some(&export_dir)).unwrap();
+    assert_eq!(report.format, ImportFormat::Vital);
+    assert_eq!(patch.meta.name, "Synthetic Vital Lead");
+    assert!(report.mapped >= 15);
+    assert_eq!(report.dropped, 1, "unknown mod route should be reported as dropped");
+    assert_eq!(patch.blobs.mod_routes.len(), 1);
+    assert_eq!(patch.blobs.mod_routes[0].src, ModSource::Lfo1);
+    assert_eq!(patch.blobs.mod_routes[0].dst, ModTarget::Flt1Cutoff);
+    assert!(matches!(patch.blobs.wavetables[0], schachtel_core::TableRef::File { .. }));
+    assert!(report.items.iter().any(|i| i.status == MappingStatus::Dropped));
+
+    // Apply imported patch to real Synth and verify it renders clean, finite, audible audio.
+    let mut synth = Synth::new();
+    synth.apply_patch_params(&patch);
+    synth.prepare(48_000.0, 128);
+    assert!((synth.param(Pid::Flt1Cutoff) - 880.0).abs() < 1.0);
+    synth.queue_midi(0, [0x90, 60, 110]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    for _ in 0..24 {
+        synth.process(&mut l, &mut r);
+        for &x in l.iter().chain(r.iter()) {
+            assert!(x.is_finite());
+            peak = peak.max(x.abs());
+        }
+    }
+    assert!(peak > 0.01 && peak < 2.0, "imported Vital patch peak={peak}");
+    let _ = std::fs::remove_dir_all(&export_dir);
+}
+
+#[test]
+fn malformed_and_truncated_inputs_return_error_never_panic() {
+    let mut rng = XorShift32::new(0xF022_1234);
+    for len in [0usize, 1, 4, 12, 43, 44, 64, 128, 512] {
+        let mut junk = vec![0u8; len];
+        for b in &mut junk {
+            *b = (rng.next_u32() & 0xFF) as u8;
+        }
+        let _ = read_wavetable_wav(&junk, None);
+        let _ = import(&junk, "fuzz.wav");
+        let _ = import(&junk, "fuzz.vital");
+        assert!(import(&junk, "fuzz.unknown").is_err());
+    }
+    // Truncated valid WAV header
+    let valid = make_wav_bytes(&[0.0; 256], 16, false, Some(256));
+    assert!(read_wavetable_wav(&valid[..40], None).is_err());
+    // Truncated JSON
+    assert!(import(b"{\"settings\": {\"osc_1_on\":", "trunc.vital").is_err());
+    // Truncated / malformed Serum 2 container
+    assert!(import(b"XferJson\0\x05\0\0\0\0\0\0\0{}", "trunc.SerumPreset").is_err());
+    assert!(import(b"NotXferJson", "bad.SerumPreset").is_err());
+}
+
+#[test]
+fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    use schachtel_import::cbor::{self, CborValue};
+    use schachtel_import::serum2::md5_hex;
+
+    // Verify RFC 1321 MD5 against standard test vector.
+    assert_eq!(md5_hex(b""), "d41d8cd98f00b204e9800998ecf8427e");
+    assert_eq!(md5_hex(b"abc"), "900150983cd24fb0d6963f7d28e17f72");
+
+    // Build a synthetic 2048-sample embedded float32 sine wavetable.
+    let wt_samples: Vec<CborValue> =
+        (0..2048).map(|i| CborValue::Float((i as f64 / 2048.0 * std::f64::consts::TAU).sin())).collect();
+
+    let payload = CborValue::Map(vec![
+        (
+            "Oscillator0".into(),
+            CborValue::Map(vec![
+                (
+                    "plainParams".into(),
+                    CborValue::Map(vec![
+                        ("kParamEnable".into(), CborValue::Float(1.0)),
+                        ("kParamVolume".into(), CborValue::Float(0.72)),
+                        ("kParamUnison".into(), CborValue::Int(4)),
+                        ("kParamDetune".into(), CborValue::Float(0.22)),
+                        ("kParamUnisonStack".into(), CborValue::Text("kOctave1".into())),
+                    ]),
+                ),
+                (
+                    "WTOsc0".into(),
+                    CborValue::Map(vec![
+                        (
+                            "plainParams".into(),
+                            CborValue::Map(vec![
+                                ("kParamTablePos".into(), CborValue::Float(64.0)),
+                                ("kParamWarpMenu".into(), CborValue::Text("kPWM".into())),
+                                ("kParamWarp".into(), CborValue::Float(0.35)),
+                            ]),
+                        ),
+                        ("embeddedWTData".into(), CborValue::Array(wt_samples)),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "VoiceFilter0".into(),
+            CborValue::Map(vec![(
+                "plainParams".into(),
+                CborValue::Map(vec![
+                    ("kParamEnable".into(), CborValue::Float(1.0)),
+                    ("kParamType".into(), CborValue::Text("MgL12".into())),
+                    ("kParamFreq".into(), CborValue::Float(1800.0)),
+                    ("kParamReso".into(), CborValue::Float(0.35)),
+                ]),
+            )]),
+        ),
+        (
+            "LFO0".into(),
+            CborValue::Map(vec![(
+                "plainParams".into(),
+                CborValue::Map(vec![
+                    ("kParamType".into(), CborValue::Text("Lorenz".into())),
+                    ("kParamMode".into(), CborValue::Text("Free".into())),
+                    ("kParamRate".into(), CborValue::Float(1.8)),
+                ]),
+            )]),
+        ),
+        (
+            "LFO5".into(),
+            CborValue::Map(vec![(
+                "plainParams".into(),
+                CborValue::Map(vec![("kParamRate".into(), CborValue::Float(2.0))]),
+            )]),
+        ),
+        (
+            "Macro0".into(),
+            CborValue::Map(vec![(
+                "plainParams".into(),
+                CborValue::Map(vec![("kParamValue".into(), CborValue::Float(65.0))]),
+            )]),
+        ),
+        (
+            "ModSlot0".into(),
+            CborValue::Map(vec![
+                ("source".into(), CborValue::Array(vec![CborValue::Int(6), CborValue::Int(25)])),
+                ("destModuleTypeString".into(), CborValue::Text("VoiceFilter".into())),
+                ("destModuleID".into(), CborValue::Int(0)),
+                ("destModuleParamName".into(), CborValue::Text("kParamFreq".into())),
+                ("plainParams".into(), CborValue::Map(vec![("kParamAmount".into(), CborValue::Float(45.0))])),
+            ]),
+        ),
+        (
+            "FXRack0".into(),
+            CborValue::Map(vec![(
+                "FX".into(),
+                CborValue::Array(vec![
+                    CborValue::Map(vec![
+                        ("type".into(), CborValue::Int(6)), // Reverb first!
+                        ("kUIParamMixOrGain".into(), CborValue::Float(35.0)),
+                    ]),
+                    CborValue::Map(vec![
+                        ("type".into(), CborValue::Int(0)), // Distortion second!
+                        ("kUIParamMixOrGain".into(), CborValue::Float(50.0)),
+                    ]),
+                ]),
+            )]),
+        ),
+        (
+            "Global0".into(),
+            CborValue::Map(vec![(
+                "plainParams".into(),
+                CborValue::Map(vec![
+                    ("kParamMasterVolume".into(), CborValue::Float(0.45)),
+                    ("kParamPortamentoTime".into(), CborValue::Float(0.08)),
+                ]),
+            )]),
+        ),
+    ]);
+
+    let cbor_bytes = cbor::encode(&payload);
+    let mut child = Command::new("zstd")
+        .args(["-c", "-1", "--no-progress"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("zstd CLI required for Serum 2 test");
+    child.stdin.take().unwrap().write_all(&cbor_bytes).unwrap();
+    let compressed = child.wait_with_output().unwrap().stdout;
+    let hash = md5_hex(&compressed);
+
+    let header_json = format!(
+        r#"{{"fileType":"SerumPreset","product":"Serum2","presetName":"Synthetic S2 Lead","presetAuthor":"test","presetDescription":"Synthetic CBOR fixture","hash":"{hash}"}}"#
+    );
+    let mut container = Vec::new();
+    container.extend_from_slice(b"XferJson\0");
+    container.extend_from_slice(&(header_json.len() as u64).to_le_bytes());
+    container.extend_from_slice(header_json.as_bytes());
+    container.extend_from_slice(&(cbor_bytes.len() as u32).to_le_bytes());
+    container.extend_from_slice(&2u32.to_le_bytes());
+    container.extend_from_slice(&compressed);
+
+    let export_dir = std::env::temp_dir().join(format!("schachtel-s2-import-{}", std::process::id()));
+    let (patch, report) = import_with_dir(&container, "synth_s2.SerumPreset", Some(&export_dir)).unwrap();
+    assert_eq!(report.format, ImportFormat::Serum2);
+    assert_eq!(patch.meta.name, "Synthetic S2 Lead");
+    assert_eq!(patch.blobs.mod_routes.len(), 1);
+    assert_eq!(patch.blobs.mod_routes[0].src, ModSource::Lfo1);
+    assert_eq!(patch.blobs.mod_routes[0].aux, ModSource::Macro1);
+    assert_eq!(patch.blobs.mod_routes[0].dst, ModTarget::Flt1Cutoff);
+    assert_eq!(patch.blobs.fx_order[0], "reverb");
+    assert_eq!(patch.blobs.fx_order[1], "distortion");
+    assert!(matches!(patch.blobs.wavetables[0], schachtel_core::TableRef::File { .. }));
+    assert!(report.dropped >= 1, "LFO5 should be reported as dropped");
+
+    let mut synth = Synth::new();
+    synth.apply_patch_params(&patch);
+    synth.prepare(48_000.0, 128);
+    assert_eq!(synth.param(Pid::Lfo1Shape), 6.0); // Chaos
+    synth.queue_midi(0, [0x90, 60, 110]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    for _ in 0..24 {
+        synth.process(&mut l, &mut r);
+        for &x in l.iter().chain(r.iter()) {
+            assert!(x.is_finite());
+            peak = peak.max(x.abs());
+        }
+    }
+    assert!(peak > 0.01 && peak < 2.0, "imported Serum 2 patch peak={peak}");
+    let _ = std::fs::remove_dir_all(&export_dir);
+}

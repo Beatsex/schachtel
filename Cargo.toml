@@ -4,6 +4,7 @@ members = [
     "crates/schachtel-dsp",
     "crates/schachtel-engines",
     "crates/schachtel-core",
+    "crates/schachtel-import",
     "crates/schachtel-plugin",
     "crates/schachtel-render",
     "tools/gen-params",
@@ -14,6 +15,7 @@ default-members = [
     "crates/schachtel-dsp",
     "crates/schachtel-engines",
     "crates/schachtel-core",
+    "crates/schachtel-import",
     "crates/schachtel-render",
     "tools/gen-params",
 ]
@@ -28,6 +30,7 @@ publish = false
 schachtel-dsp = { path = "crates/schachtel-dsp" }
 schachtel-engines = { path = "crates/schachtel-engines" }
 schachtel-core = { path = "crates/schachtel-core" }
+schachtel-import = { path = "crates/schachtel-import" }
 schachtel-render = { path = "crates/schachtel-render" }
 realfft = "3.5"
 wide = "1.7"

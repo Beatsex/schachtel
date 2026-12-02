@@ -33,22 +33,37 @@ const FACTORY: &[(&str, &str)] = &[
     // Hyperpop bank
     ("23_hp_glitter_supersaw.schachtel", include_str!("../../../assets/presets/23_hp_glitter_supersaw.schachtel")),
     ("24_hp_rubber_fm_bass.schachtel", include_str!("../../../assets/presets/24_hp_rubber_fm_bass.schachtel")),
-    ("25_hp_sugar_formant_pluck.schachtel", include_str!("../../../assets/presets/25_hp_sugar_formant_pluck.schachtel")),
+    (
+        "25_hp_sugar_formant_pluck.schachtel",
+        include_str!("../../../assets/presets/25_hp_sugar_formant_pluck.schachtel"),
+    ),
     ("26_hp_crystal_cloud_pad.schachtel", include_str!("../../../assets/presets/26_hp_crystal_cloud_pad.schachtel")),
     // UKG / House bank
     ("27_ukg_house_keys.schachtel", include_str!("../../../assets/presets/27_ukg_house_keys.schachtel")),
-    ("28_ukg_stutter_granular_vox.schachtel", include_str!("../../../assets/presets/28_ukg_stutter_granular_vox.schachtel")),
+    (
+        "28_ukg_stutter_granular_vox.schachtel",
+        include_str!("../../../assets/presets/28_ukg_stutter_granular_vox.schachtel"),
+    ),
     ("29_ukg_warm_reese_sub.schachtel", include_str!("../../../assets/presets/29_ukg_warm_reese_sub.schachtel")),
-    ("30_ukg_nostalgic_drift_pad.schachtel", include_str!("../../../assets/presets/30_ukg_nostalgic_drift_pad.schachtel")),
+    (
+        "30_ukg_nostalgic_drift_pad.schachtel",
+        include_str!("../../../assets/presets/30_ukg_nostalgic_drift_pad.schachtel"),
+    ),
     // Electroclash bank
-    ("31_ec_electroclash_rage_lead.schachtel", include_str!("../../../assets/presets/31_ec_electroclash_rage_lead.schachtel")),
+    (
+        "31_ec_electroclash_rage_lead.schachtel",
+        include_str!("../../../assets/presets/31_ec_electroclash_rage_lead.schachtel"),
+    ),
     ("32_ec_abrasive_sync_stab.schachtel", include_str!("../../../assets/presets/32_ec_abrasive_sync_stab.schachtel")),
     ("33_ec_crushed_hyper_arp.schachtel", include_str!("../../../assets/presets/33_ec_crushed_hyper_arp.schachtel")),
     ("34_ec_blown_sub_808.schachtel", include_str!("../../../assets/presets/34_ec_blown_sub_808.schachtel")),
     // Funk bank
     ("35_fk_snappy_clav_keys.schachtel", include_str!("../../../assets/presets/35_fk_snappy_clav_keys.schachtel")),
     ("36_fk_rubber_ladder_bass.schachtel", include_str!("../../../assets/presets/36_fk_rubber_ladder_bass.schachtel")),
-    ("37_fk_talkbox_formant_lead.schachtel", include_str!("../../../assets/presets/37_fk_talkbox_formant_lead.schachtel")),
+    (
+        "37_fk_talkbox_formant_lead.schachtel",
+        include_str!("../../../assets/presets/37_fk_talkbox_formant_lead.schachtel"),
+    ),
     ("38_fk_brassy_poly_stabs.schachtel", include_str!("../../../assets/presets/38_fk_brassy_poly_stabs.schachtel")),
     // IDM / Acid bank
     ("39_idm_ambient_warm_pad.schachtel", include_str!("../../../assets/presets/39_idm_ambient_warm_pad.schachtel")),
@@ -56,8 +71,14 @@ const FACTORY: &[(&str, &str)] = &[
     ("41_idm_glass_fm_chimes.schachtel", include_str!("../../../assets/presets/41_idm_glass_fm_chimes.schachtel")),
     ("42_idm_stretch_ghost.schachtel", include_str!("../../../assets/presets/42_idm_stretch_ghost.schachtel")),
     // Botanica bank
-    ("43_bt_moss_granular_shimmer.schachtel", include_str!("../../../assets/presets/43_bt_moss_granular_shimmer.schachtel")),
-    ("44_bt_dewdrop_crystal_bells.schachtel", include_str!("../../../assets/presets/44_bt_dewdrop_crystal_bells.schachtel")),
+    (
+        "43_bt_moss_granular_shimmer.schachtel",
+        include_str!("../../../assets/presets/43_bt_moss_granular_shimmer.schachtel"),
+    ),
+    (
+        "44_bt_dewdrop_crystal_bells.schachtel",
+        include_str!("../../../assets/presets/44_bt_dewdrop_crystal_bells.schachtel"),
+    ),
     ("45_bt_garden_tape_keys.schachtel", include_str!("../../../assets/presets/45_bt_garden_tape_keys.schachtel")),
     ("46_bt_sunlit_chime_arp.schachtel", include_str!("../../../assets/presets/46_bt_sunlit_chime_arp.schachtel")),
 ];

@@ -1,0 +1,778 @@
+//! I3 — Clean-room Serum 2 `.SerumPreset` container parser and preset importer.
+//!
+//! Container layout (verified in `docs/formats/serum2.md`):
+//! - `0..8`: ASCII magic `XferJson`
+//! - `8`: `0x00`
+//! - `9..17`: `u64` LE JSON header length `J`
+//! - `17..17+J`: UTF-8 JSON header (`presetName`, `presetAuthor`, `presetDescription`, `hash`, ...)
+//! - `17+J..21+J`: `u32` LE uncompressed CBOR payload size
+//! - `21+J..25+J`: `u32` LE payload kind (`2`)
+//! - `25+J..`: zstd-compressed CBOR map (`28 B5 2F FD`)
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use schachtel_core::{
+    FxModuleId, ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, TableRef, DEFAULT_FX_ORDER, FX_SLOTS,
+};
+use schachtel_dsp::wavetable::FRAME_SIZE;
+use serde_json::Value;
+
+use crate::cbor::{self, CborValue};
+use crate::wavetable::{resample_frame_to_2048, write_wavetable_wav};
+use crate::{ImportError, ImportFormat, ImportReport, MappingStatus};
+
+const MAGIC: &[u8; 9] = b"XferJson\0";
+const ZSTD_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
+
+/// Map Serum 2 warp menu string to schachtel `PhaseWarpMode` index (`0..=9`).
+pub fn serum2_warp_mode(menu: &str) -> (f32, MappingStatus) {
+    match menu {
+        "kSync" => (1.0, MappingStatus::Mapped),
+        "kBendPos" => (2.0, MappingStatus::Mapped),
+        "kBendNeg" => (3.0, MappingStatus::Mapped),
+        "kBendPosNeg" => (4.0, MappingStatus::Mapped),
+        "kMirror" => (5.0, MappingStatus::Mapped),
+        "kPWM" => (6.0, MappingStatus::Mapped),
+        "kQuantize" => (7.0, MappingStatus::Mapped),
+        "kFlip" => (8.0, MappingStatus::Mapped),
+        "kRemap_2" | "kRemap" => (9.0, MappingStatus::Approximated),
+        _ => (0.0, MappingStatus::Dropped),
+    }
+}
+
+/// Map Serum 2 filter `kParamType` string to schachtel `FilterType` index (`0..=11`).
+pub fn serum2_filter_type(code: &str) -> (f32, MappingStatus) {
+    match code {
+        "MgL6" | "MgL12" | "MgL18" | "MgL24" => (0.0, MappingStatus::Mapped),
+        "LP12" | "L12" => (1.0, MappingStatus::Mapped),
+        "LP24" | "L24" => (2.0, MappingStatus::Mapped),
+        "HP12" | "H12" => (3.0, MappingStatus::Mapped),
+        "HP24" | "H24" => (4.0, MappingStatus::Mapped),
+        "BP12" | "B12" | "B24" => (5.0, MappingStatus::Mapped),
+        "N12" | "N24" => (6.0, MappingStatus::Mapped),
+        "Peak" | "P12" => (7.0, MappingStatus::Mapped),
+        "Comb" | "CombP" => (8.0, MappingStatus::Mapped),
+        "CombN" => (9.0, MappingStatus::Mapped),
+        "Formant" => (10.0, MappingStatus::Mapped),
+        "Phaser" => (11.0, MappingStatus::Mapped),
+        _ => (0.0, MappingStatus::Approximated),
+    }
+}
+
+/// Map Serum 2 numeric mod source ID (`source[0]` / `source[1]`) to schachtel [`ModSource`].
+pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
+    match id {
+        1 => Some(ModSource::Env1),
+        2 => Some(ModSource::Env2),
+        3 => Some(ModSource::Env3),
+        6 => Some(ModSource::Lfo1),
+        7 => Some(ModSource::Lfo2),
+        8 => Some(ModSource::Lfo3),
+        9 => Some(ModSource::Lfo4),
+        25 => Some(ModSource::Macro1),
+        26 => Some(ModSource::Macro2),
+        27 => Some(ModSource::Macro3),
+        28 => Some(ModSource::Macro4),
+        29 => Some(ModSource::Macro5),
+        30 => Some(ModSource::Macro6),
+        31 => Some(ModSource::Macro7),
+        32 => Some(ModSource::Macro8),
+        _ => None,
+    }
+}
+
+/// Map Serum 2 named modulation destination `(module_type, module_id, param_name)` to [`ModTarget`].
+pub fn serum2_mod_target(module: &str, id: i64, param: &str) -> Option<ModTarget> {
+    match (module, id, param) {
+        ("Oscillator" | "WTOsc", 0, "kParamTablePos") => Some(ModTarget::Osc1Pos),
+        ("Oscillator", 0, "kParamVolume") => Some(ModTarget::Osc1Level),
+        ("Oscillator", 0, "kParamPan") => Some(ModTarget::Osc1Pan),
+        ("Oscillator", 0, "kParamDetune") => Some(ModTarget::Osc1Detune),
+        ("WTOsc", 0, "kParamWarp") => Some(ModTarget::Osc1Warp1Amt),
+        ("WTOsc", 0, "kParamWarp2") => Some(ModTarget::Osc1Warp2Amt),
+        ("Oscillator" | "WTOsc", 1, "kParamTablePos") => Some(ModTarget::Osc2Pos),
+        ("Oscillator", 1, "kParamVolume") => Some(ModTarget::Osc2Level),
+        ("Oscillator", 1, "kParamPan") => Some(ModTarget::Osc2Pan),
+        ("Oscillator", 1, "kParamDetune") => Some(ModTarget::Osc2Detune),
+        ("WTOsc", 1, "kParamWarp") => Some(ModTarget::Osc2Warp1Amt),
+        ("WTOsc", 1, "kParamWarp2") => Some(ModTarget::Osc2Warp2Amt),
+        ("Oscillator" | "WTOsc", 2, "kParamTablePos") => Some(ModTarget::Osc3Pos),
+        ("Oscillator", 2, "kParamVolume") => Some(ModTarget::Osc3Level),
+        ("Oscillator", 2, "kParamPan") => Some(ModTarget::Osc3Pan),
+        ("Oscillator", 2, "kParamDetune") => Some(ModTarget::Osc3Detune),
+        ("WTOsc", 2, "kParamWarp") => Some(ModTarget::Osc3Warp1Amt),
+        ("WTOsc", 2, "kParamWarp2") => Some(ModTarget::Osc3Warp2Amt),
+        ("VoiceFilter", 0, "kParamFreq") => Some(ModTarget::Flt1Cutoff),
+        ("VoiceFilter", 0, "kParamReso") => Some(ModTarget::Flt1Res),
+        ("VoiceFilter", 0, "kParamDrive") => Some(ModTarget::Flt1Drive),
+        ("VoiceFilter", 0, "kParamWet") => Some(ModTarget::Flt1Mix),
+        ("VoiceFilter", 1, "kParamFreq") => Some(ModTarget::Flt2Cutoff),
+        ("VoiceFilter", 1, "kParamReso") => Some(ModTarget::Flt2Res),
+        ("FXDistortion", _, "kParamDrive") => Some(ModTarget::FxDistDrive),
+        ("FXDistortion", _, "kParamWet") => Some(ModTarget::FxDistMix),
+        ("FXComp", _, "kParamWet") => Some(ModTarget::FxMbMix),
+        ("FXChorus", _, "kParamWet") => Some(ModTarget::FxChrMix),
+        ("FXFlanger", _, "kParamWet") => Some(ModTarget::FxFlgMix),
+        ("FXPhaser", _, "kParamWet") => Some(ModTarget::FxPhsMix),
+        ("FXDelay", _, "kParamFeedback") => Some(ModTarget::FxDlyFb),
+        ("FXDelay", _, "kParamWet") => Some(ModTarget::FxDlyMix),
+        ("FXReverb", _, "kParamDecay") => Some(ModTarget::FxRevDecay),
+        ("FXReverb", _, "kParamWet") => Some(ModTarget::FxRevMix),
+        ("Global", _, "kParamMasterVolume") => Some(ModTarget::AmpLevel),
+        _ => None,
+    }
+}
+
+/// Import a Serum 2 `.SerumPreset` container from raw bytes.
+pub fn import_serum2(
+    bytes: &[u8],
+    file_name: &str,
+    export_dir: Option<&Path>,
+) -> Result<(Patch, ImportReport), ImportError> {
+    if bytes.len() < 25 || &bytes[0..9] != MAGIC {
+        return Err(ImportError::InvalidContainer("missing 'XferJson\\0' header magic".into()));
+    }
+    let json_len = u64::from_le_bytes(bytes[9..17].try_into().unwrap()) as usize;
+    let header_end = 17usize
+        .checked_add(json_len)
+        .ok_or_else(|| ImportError::InvalidContainer("JSON header length overflow".into()))?;
+    let payload_start =
+        header_end.checked_add(8).ok_or_else(|| ImportError::InvalidContainer("payload offset overflow".into()))?;
+    if payload_start > bytes.len() {
+        return Err(ImportError::InvalidContainer("truncated XferJson container".into()));
+    }
+
+    let header: Value = serde_json::from_slice(&bytes[17..header_end])
+        .map_err(|e| ImportError::InvalidJson(format!("Serum 2 JSON header: {e}")))?;
+    let expected_size = u32::from_le_bytes(bytes[header_end..header_end + 4].try_into().unwrap()) as usize;
+    let compressed = &bytes[payload_start..];
+    if compressed.len() < 4 {
+        return Err(ImportError::InvalidContainer("empty Serum 2 zstd payload".into()));
+    }
+
+    let fallback = Path::new(file_name).file_stem().and_then(|s| s.to_str()).unwrap_or("Serum 2 Import");
+    let preset_name = header.get("presetName").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(fallback);
+    let mut patch = Patch::default();
+    patch.meta.name = preset_name.to_string();
+    patch.meta.author = header.get("presetAuthor").and_then(Value::as_str).unwrap_or("").to_string();
+    let desc = header.get("presetDescription").and_then(Value::as_str).unwrap_or("");
+    patch.meta.comment = if desc.is_empty() {
+        format!("Imported from Serum 2 preset '{file_name}'.")
+    } else {
+        format!("{desc} (Imported from '{file_name}')")
+    };
+
+    let mut report = ImportReport::new(ImportFormat::Serum2, preset_name);
+
+    // Verify integrity MD5 hash (warn on mismatch, never fail).
+    if let Some(expected_md5) = header.get("hash").and_then(Value::as_str) {
+        let actual_md5 = md5_hex(compressed);
+        if !actual_md5.eq_ignore_ascii_case(expected_md5) {
+            report.push(
+                "header.hash",
+                None::<&str>,
+                MappingStatus::Approximated,
+                format!("MD5 mismatch (expected {expected_md5}, got {actual_md5}); continuing import"),
+            );
+        }
+    }
+
+    let cbor_bytes = decompress_zstd(compressed, expected_size)?;
+    let root = cbor::decode(&cbor_bytes)?;
+
+    macro_rules! set_p {
+        ($src:expr, $pid:expr, $val:expr, $status:expr, $note:expr $(,)?) => {{
+            let pid: Pid = $pid;
+            let clamped = pid.spec().sanitize($val);
+            patch.params.insert(pid.spec().id.to_string(), clamped);
+            report.push($src, Some(pid.spec().id), $status, $note);
+        }};
+    }
+
+    // --- Oscillators 0..=2 ---
+    let osc_pids = [
+        (
+            0usize,
+            Pid::Osc1On,
+            Pid::Osc1Type,
+            Pid::Osc1Level,
+            Pid::Osc1Oct,
+            Pid::Osc1Unison,
+            Pid::Osc1Detune,
+            Pid::Osc1UniStack,
+            Pid::Osc1Pos,
+            Pid::Osc1Warp1Mode,
+            Pid::Osc1Warp1Amt,
+            Pid::Osc1Warp2Mode,
+            Pid::Osc1Warp2Amt,
+            Pid::Osc1Flt,
+        ),
+        (
+            1,
+            Pid::Osc2On,
+            Pid::Osc2Type,
+            Pid::Osc2Level,
+            Pid::Osc2Oct,
+            Pid::Osc2Unison,
+            Pid::Osc2Detune,
+            Pid::Osc2UniStack,
+            Pid::Osc2Pos,
+            Pid::Osc2Warp1Mode,
+            Pid::Osc2Warp1Amt,
+            Pid::Osc2Warp2Mode,
+            Pid::Osc2Warp2Amt,
+            Pid::Osc2Flt,
+        ),
+        (
+            2,
+            Pid::Osc3On,
+            Pid::Osc3Type,
+            Pid::Osc3Level,
+            Pid::Osc3Oct,
+            Pid::Osc3Unison,
+            Pid::Osc3Detune,
+            Pid::Osc3UniStack,
+            Pid::Osc3Pos,
+            Pid::Osc3Warp1Mode,
+            Pid::Osc3Warp1Amt,
+            Pid::Osc3Warp2Mode,
+            Pid::Osc3Warp2Amt,
+            Pid::Osc3Flt,
+        ),
+    ];
+
+    for (idx, p_on, p_ty, p_lvl, p_oct, p_uni, p_det, p_stk, p_pos, p_w1m, p_w1a, p_w2m, p_w2a, p_flt) in osc_pids {
+        let key = format!("Oscillator{idx}");
+        if let Some(osc) = root.get(&key) {
+            if let Some(pp) = osc.get("plainParams") {
+                if let Some(v) = pp.get("kParamEnable").and_then(CborValue::as_f32) {
+                    set_p!(
+                        &format!("{key}.kParamEnable"),
+                        p_on,
+                        if v >= 0.5 { 1.0 } else { 0.0 },
+                        MappingStatus::Mapped,
+                        "osc on",
+                    );
+                }
+                if let Some(ty) = pp.get("kParamType").and_then(CborValue::as_str) {
+                    let kind = match ty {
+                        "kOsc_Sample" | "kOsc_MultiSample" => 1.0,
+                        "kOsc_Granular" => 2.0,
+                        "kOsc_Spectral" => 3.0,
+                        _ => 0.0,
+                    };
+                    set_p!(&format!("{key}.kParamType"), p_ty, kind, MappingStatus::Mapped, ty);
+                }
+                if let Some(v) = pp.get("kParamVolume").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamVolume"), p_lvl, v, MappingStatus::Mapped, "volume");
+                }
+                if let Some(v) = pp.get("kParamOctave").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamOctave"), p_oct, v, MappingStatus::Mapped, "octave");
+                }
+                if let Some(v) = pp.get("kParamUnison").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamUnison"), p_uni, v.clamp(1.0, 16.0), MappingStatus::Mapped, "unison");
+                }
+                if let Some(v) = pp.get("kParamDetune").and_then(CborValue::as_f32) {
+                    set_p!(
+                        &format!("{key}.kParamDetune"),
+                        p_det,
+                        (v * 100.0).clamp(0.0, 100.0),
+                        MappingStatus::Approximated,
+                        "detune",
+                    );
+                }
+                if let Some(st) = pp.get("kParamUnisonStack").and_then(CborValue::as_str) {
+                    let stk = match st {
+                        "kOctave1" | "kOctave2" => 1.0,
+                        "kFifth" => 2.0,
+                        "kCenterMinus12" => 3.0,
+                        _ => 0.0,
+                    };
+                    set_p!(&format!("{key}.kParamUnisonStack"), p_stk, stk, MappingStatus::Approximated, st);
+                }
+                if let Some(dest) = pp.get("kParamRoutingDest").and_then(CborValue::as_str) {
+                    let d = if dest == "kRoutingDestMaster" { 3.0 } else { 0.0 };
+                    set_p!(&format!("{key}.kParamRoutingDest"), p_flt, d, MappingStatus::Mapped, dest);
+                }
+            }
+            let wt_key = format!("WTOsc{idx}");
+            if let Some(wt) = osc.get(&wt_key).or_else(|| root.get(&wt_key)) {
+                if let Some(pp) = wt.get("plainParams") {
+                    if let Some(pos) = pp.get("kParamTablePos").and_then(CborValue::as_f32) {
+                        let norm = if pos > 1.0 { pos / 256.0 } else { pos };
+                        set_p!(&format!("{wt_key}.kParamTablePos"), p_pos, norm, MappingStatus::Mapped, "table pos");
+                    }
+                    if let Some(menu) = pp.get("kParamWarpMenu").and_then(CborValue::as_str) {
+                        let (wm, st) = serum2_warp_mode(menu);
+                        set_p!(&format!("{wt_key}.kParamWarpMenu"), p_w1m, wm, st, menu);
+                    }
+                    if let Some(w) = pp.get("kParamWarp").and_then(CborValue::as_f32) {
+                        set_p!(&format!("{wt_key}.kParamWarp"), p_w1a, w, MappingStatus::Mapped, "warp1 amt");
+                    }
+                    if let Some(menu2) = pp.get("kParamWarpMenu2").and_then(CborValue::as_str) {
+                        let (wm, st) = serum2_warp_mode(menu2);
+                        set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_w2m, wm, st, menu2);
+                    }
+                    if let Some(w2) = pp.get("kParamWarp2").and_then(CborValue::as_f32) {
+                        set_p!(&format!("{wt_key}.kParamWarp2"), p_w2a, w2, MappingStatus::Mapped, "warp2 amt");
+                    }
+                }
+                // Embedded float32 wavetable samples (2048-sample frames).
+                if let Some(arr) = wt.get("embeddedWTData").and_then(CborValue::as_array) {
+                    let samples: Vec<f32> = arr.iter().filter_map(CborValue::as_f32).collect();
+                    if samples.len() >= 16 {
+                        let n_frames = (samples.len() / FRAME_SIZE).clamp(1, 256);
+                        let mut frames = Vec::with_capacity(n_frames);
+                        for f in 0..n_frames {
+                            let start = f * FRAME_SIZE;
+                            let end = (start + FRAME_SIZE).min(samples.len());
+                            frames.push(resample_frame_to_2048(&samples[start..end]));
+                        }
+                        if let Some(dir) = export_dir {
+                            std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
+                            let out_path = dir.join(format!("osc{}_serum2_wt.wav", idx + 1));
+                            write_wavetable_wav(&out_path, &frames)?;
+                            patch.blobs.wavetables[idx] = TableRef::File { path: out_path };
+                        }
+                        report.push(
+                            format!("{wt_key}.embeddedWTData"),
+                            Some(format!("osc{}_wavetable", idx + 1)),
+                            MappingStatus::Mapped,
+                            format!("decoded {} embedded float32 wavetable frame(s)", frames.len()),
+                        );
+                    }
+                } else if let Some(rel) = wt.get("relativePathToWT").and_then(CborValue::as_str) {
+                    if !rel.is_empty() {
+                        report.push(
+                            format!("{wt_key}.relativePathToWT"),
+                            None::<&str>,
+                            MappingStatus::Approximated,
+                            format!("external Serum table '{rel}' -> using built-in table"),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Sub (Oscillator4 / SubOsc4) & Noise (Oscillator3 / NoiseOsc3) ---
+    if let Some(sub) = root.get("Oscillator4").or_else(|| root.get("SubOsc4")) {
+        if let Some(pp) = sub.get("plainParams") {
+            if let Some(v) = pp.get("kParamEnable").and_then(CborValue::as_f32) {
+                set_p!(
+                    "SubOsc4.kParamEnable",
+                    Pid::SubOn,
+                    if v >= 0.5 { 1.0 } else { 0.0 },
+                    MappingStatus::Mapped,
+                    "sub on",
+                );
+            }
+            if let Some(v) = pp.get("kParamVolume").and_then(CborValue::as_f32) {
+                set_p!("SubOsc4.kParamVolume", Pid::SubLevel, v, MappingStatus::Mapped, "sub level");
+            }
+            if let Some(v) = pp.get("kParamOctave").and_then(CborValue::as_f32) {
+                let oct = if v <= -1.5 { 1.0 } else { 0.0 };
+                set_p!("SubOsc4.kParamOctave", Pid::SubOct, oct, MappingStatus::Mapped, "sub octave");
+            }
+        }
+    }
+    if let Some(nse) = root.get("Oscillator3").or_else(|| root.get("NoiseOsc3")) {
+        if let Some(pp) = nse.get("plainParams") {
+            if let Some(v) = pp.get("kParamEnable").and_then(CborValue::as_f32) {
+                set_p!(
+                    "NoiseOsc3.kParamEnable",
+                    Pid::NoiseOn,
+                    if v >= 0.5 { 1.0 } else { 0.0 },
+                    MappingStatus::Mapped,
+                    "noise on",
+                );
+            }
+            if let Some(v) = pp.get("kParamVolume").and_then(CborValue::as_f32) {
+                set_p!("NoiseOsc3.kParamVolume", Pid::NoiseLevel, v, MappingStatus::Mapped, "noise level");
+            }
+        }
+    }
+
+    // --- VoiceFilter0..1 ---
+    for (idx, p_on, p_ty, p_cut, p_res, p_drv) in [
+        (0usize, Pid::Flt1On, Pid::Flt1Type, Pid::Flt1Cutoff, Pid::Flt1Res, Pid::Flt1Drive),
+        (1, Pid::Flt2On, Pid::Flt2Type, Pid::Flt2Cutoff, Pid::Flt2Res, Pid::Flt2Drive),
+    ] {
+        let key = format!("VoiceFilter{idx}");
+        if let Some(flt) = root.get(&key) {
+            if let Some(pp) = flt.get("plainParams") {
+                if let Some(v) = pp.get("kParamEnable").and_then(CborValue::as_f32) {
+                    set_p!(
+                        &format!("{key}.kParamEnable"),
+                        p_on,
+                        if v >= 0.5 { 1.0 } else { 0.0 },
+                        MappingStatus::Mapped,
+                        "filter on",
+                    );
+                }
+                if let Some(code) = pp.get("kParamType").and_then(CborValue::as_str) {
+                    let (ft, st) = serum2_filter_type(code);
+                    set_p!(&format!("{key}.kParamType"), p_ty, ft, st, code);
+                }
+                if let Some(f) = pp.get("kParamFreq").and_then(CborValue::as_f32) {
+                    let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
+                    set_p!(&format!("{key}.kParamFreq"), p_cut, hz, MappingStatus::Approximated, "filter cutoff");
+                }
+                if let Some(r) = pp.get("kParamReso").and_then(CborValue::as_f32) {
+                    let res = if r > 1.0 { r / 100.0 } else { r };
+                    set_p!(&format!("{key}.kParamReso"), p_res, res, MappingStatus::Mapped, "resonance");
+                }
+                if let Some(d) = pp.get("kParamDrive").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamDrive"), p_drv, d * 24.0, MappingStatus::Approximated, "drive");
+                }
+            }
+        }
+    }
+
+    // --- Envelopes Env0..2 ---
+    for (idx, p_a, p_d, p_s, p_r) in [
+        (0usize, Pid::AmpAttack, Pid::AmpDecay, Pid::AmpSustain, Pid::AmpRelease),
+        (1, Pid::Env2Attack, Pid::Env2Decay, Pid::Env2Sustain, Pid::Env2Release),
+        (2, Pid::Env3Attack, Pid::Env3Decay, Pid::Env3Sustain, Pid::Env3Release),
+    ] {
+        let key = format!("Env{idx}");
+        if let Some(env) = root.get(&key) {
+            if let Some(pp) = env.get("plainParams") {
+                if let Some(v) = pp.get("kParamAttack").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamAttack"), p_a, v, MappingStatus::Mapped, "attack s");
+                }
+                if let Some(v) = pp.get("kParamDecay").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamDecay"), p_d, v, MappingStatus::Mapped, "decay s");
+                }
+                if let Some(v) = pp.get("kParamSustain").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamSustain"), p_s, v, MappingStatus::Mapped, "sustain");
+                }
+                if let Some(v) = pp.get("kParamRelease").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamRelease"), p_r, v, MappingStatus::Mapped, "release s");
+                }
+            }
+        }
+    }
+
+    // --- LFO0..3 (LFO4..9 reported as dropped/gap) ---
+    for (idx, p_shp, p_mode, p_sync, p_rate) in [
+        (0usize, Pid::Lfo1Shape, Pid::Lfo1Mode, Pid::Lfo1Sync, Pid::Lfo1Rate),
+        (1, Pid::Lfo2Shape, Pid::Lfo2Mode, Pid::Lfo2Sync, Pid::Lfo2Rate),
+        (2, Pid::Lfo3Shape, Pid::Lfo3Mode, Pid::Lfo3Sync, Pid::Lfo3Rate),
+        (3, Pid::Lfo4Shape, Pid::Lfo4Mode, Pid::Lfo4Sync, Pid::Lfo4Rate),
+    ] {
+        let key = format!("LFO{idx}");
+        if let Some(lfo) = root.get(&key) {
+            if let Some(pp) = lfo.get("plainParams") {
+                if let Some(ty) = pp.get("kParamType").and_then(CborValue::as_str) {
+                    if matches!(ty, "Lorenz" | "Rossler") {
+                        set_p!(&format!("{key}.kParamType"), p_shp, 6.0, MappingStatus::Mapped, "Chaos LFO");
+                    }
+                }
+                if let Some(m) = pp.get("kParamMode").and_then(CborValue::as_str) {
+                    let mv = match m {
+                        "Free" => 0.0,
+                        "Envelope" => 2.0,
+                        _ => 1.0,
+                    };
+                    set_p!(&format!("{key}.kParamMode"), p_mode, mv, MappingStatus::Mapped, m);
+                }
+                if let Some(s) = pp.get("kParamBeatSync").and_then(CborValue::as_f32) {
+                    set_p!(
+                        &format!("{key}.kParamBeatSync"),
+                        p_sync,
+                        if s >= 0.5 { 1.0 } else { 0.0 },
+                        MappingStatus::Mapped,
+                        "sync",
+                    );
+                }
+                if let Some(r) = pp.get("kParamRate").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{key}.kParamRate"), p_rate, r, MappingStatus::Mapped, "rate");
+                }
+            }
+        }
+    }
+    for idx in 4..10 {
+        let key = format!("LFO{idx}");
+        if let Some(lfo) = root.get(&key) {
+            if lfo.get("plainParams").and_then(CborValue::as_str) != Some("default") {
+                report.push(key, None::<&str>, MappingStatus::Dropped, "LFO 5..10 exceed current 4-LFO slot count");
+            }
+        }
+    }
+
+    // --- Macros 0..7 ---
+    let macro_pids =
+        [Pid::Macro1, Pid::Macro2, Pid::Macro3, Pid::Macro4, Pid::Macro5, Pid::Macro6, Pid::Macro7, Pid::Macro8];
+    for (idx, pid) in macro_pids.iter().enumerate() {
+        let key = format!("Macro{idx}");
+        if let Some(m) = root.get(&key) {
+            if let Some(v) = m.get("plainParams").and_then(|p| p.get("kParamValue")).and_then(CborValue::as_f32) {
+                let norm = if v > 1.0 { v / 100.0 } else { v };
+                set_p!(&format!("{key}.kParamValue"), *pid, norm, MappingStatus::Mapped, "macro value");
+            }
+        }
+    }
+
+    // --- ModSlot0..63 ---
+    for idx in 0..64 {
+        let key = format!("ModSlot{idx}");
+        let Some(slot) = root.get(&key) else { continue };
+        let Some(src_arr) = slot.get("source").and_then(CborValue::as_array) else { continue };
+        let src_id = src_arr.first().and_then(CborValue::as_i64).unwrap_or(0);
+        let aux_id = src_arr.get(1).and_then(CborValue::as_i64).unwrap_or(0);
+        let dst_mod = slot.get("destModuleTypeString").and_then(CborValue::as_str).unwrap_or("");
+        let dst_id = slot.get("destModuleID").and_then(CborValue::as_i64).unwrap_or(0);
+        let dst_param = slot.get("destModuleParamName").and_then(CborValue::as_str).unwrap_or("");
+        if src_id == 0 || dst_mod.is_empty() {
+            continue;
+        }
+        let raw_amt =
+            slot.get("plainParams").and_then(|p| p.get("kParamAmount")).and_then(CborValue::as_f32).unwrap_or(0.0);
+        let amount = if raw_amt.abs() > 1.0 { raw_amt / 100.0 } else { raw_amt }.clamp(-1.0, 1.0);
+        let aux = if aux_id > 0 { serum2_mod_source(aux_id).unwrap_or(ModSource::None) } else { ModSource::None };
+
+        match (serum2_mod_source(src_id), serum2_mod_target(dst_mod, dst_id, dst_param)) {
+            (Some(src), Some(dst)) => {
+                patch.blobs.mod_routes.push(ModRoute {
+                    src,
+                    aux,
+                    dst,
+                    amount,
+                    curve: ModCurve::Linear,
+                    bipolar: true,
+                    muted: false,
+                });
+                report.push(
+                    format!("{key}:{src_id}->{dst_mod}.{dst_param}"),
+                    Some(format!("{src:?}->{dst:?}")),
+                    MappingStatus::Mapped,
+                    "mod route",
+                );
+            }
+            _ => {
+                report.push(
+                    format!("{key}:{src_id}->{dst_mod}.{dst_param}"),
+                    None::<&str>,
+                    MappingStatus::Dropped,
+                    "unmapped Serum 2 mod source or destination",
+                );
+            }
+        }
+    }
+
+    // --- FXRack0 ---
+    if let Some(rack) = root.get("FXRack0") {
+        if let Some(fx_list) = rack.get("FX").and_then(CborValue::as_array) {
+            let mut order: Vec<FxModuleId> = Vec::new();
+            for fx in fx_list {
+                let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
+                let mix =
+                    fx.get("kUIParamMixOrGain")
+                        .and_then(CborValue::as_f32)
+                        .map(|x| if x > 1.0 { x / 100.0 } else { x });
+                let mapped_id = match ty {
+                    0 => {
+                        set_p!("FXRack0.FXDistortion", Pid::FxDistOn, 1.0, MappingStatus::Mapped, "FX Distortion");
+                        if let Some(m) = mix {
+                            set_p!("FXDistortion.mix", Pid::FxDistMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        Some(FxModuleId::Distortion)
+                    }
+                    1 => {
+                        set_p!("FXRack0.FXFlanger", Pid::FxFlgOn, 1.0, MappingStatus::Mapped, "FX Flanger");
+                        if let Some(m) = mix {
+                            set_p!("FXFlanger.mix", Pid::FxFlgMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        Some(FxModuleId::Flanger)
+                    }
+                    2 => {
+                        set_p!("FXRack0.FXPhaser", Pid::FxPhsOn, 1.0, MappingStatus::Mapped, "FX Phaser");
+                        if let Some(m) = mix {
+                            set_p!("FXPhaser.mix", Pid::FxPhsMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        Some(FxModuleId::Phaser)
+                    }
+                    3 => {
+                        set_p!("FXRack0.FXChorus", Pid::FxChrOn, 1.0, MappingStatus::Mapped, "FX Chorus");
+                        if let Some(m) = mix {
+                            set_p!("FXChorus.mix", Pid::FxChrMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        Some(FxModuleId::Chorus)
+                    }
+                    4 => {
+                        set_p!("FXRack0.FXDelay", Pid::FxDlyOn, 1.0, MappingStatus::Mapped, "FX Delay");
+                        if let Some(m) = mix {
+                            set_p!("FXDelay.mix", Pid::FxDlyMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        Some(FxModuleId::Delay)
+                    }
+                    5 => {
+                        set_p!("FXRack0.FXComp", Pid::FxMbOn, 1.0, MappingStatus::Mapped, "FX Multiband Comp");
+                        if let Some(m) = mix {
+                            set_p!("FXComp.mix", Pid::FxMbMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        Some(FxModuleId::MultibandComp)
+                    }
+                    6 => {
+                        set_p!("FXRack0.FXReverb", Pid::FxRevOn, 1.0, MappingStatus::Mapped, "FX Reverb");
+                        if let Some(m) = mix {
+                            set_p!("FXReverb.mix", Pid::FxRevMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        Some(FxModuleId::Reverb)
+                    }
+                    7 => {
+                        set_p!("FXRack0.FXEQ", Pid::FxEqOn, 1.0, MappingStatus::Mapped, "FX EQ");
+                        Some(FxModuleId::Eq4)
+                    }
+                    9 => {
+                        set_p!(
+                            "FXRack0.FXHyperD",
+                            Pid::FxChrOn,
+                            1.0,
+                            MappingStatus::Approximated,
+                            "HyperD -> Chorus approx",
+                        );
+                        Some(FxModuleId::Chorus)
+                    }
+                    _ => {
+                        report.push(
+                            format!("FXRack0.type({ty})"),
+                            None::<&str>,
+                            MappingStatus::Dropped,
+                            "unsupported FX slot type",
+                        );
+                        None
+                    }
+                };
+                if let Some(id) = mapped_id {
+                    if !order.contains(&id) && order.len() < FX_SLOTS {
+                        order.push(id);
+                    }
+                }
+            }
+            if !order.is_empty() {
+                for &d in &DEFAULT_FX_ORDER {
+                    if !order.contains(&d) && order.len() < FX_SLOTS {
+                        order.push(d);
+                    }
+                }
+                patch.blobs.fx_order = order.iter().map(|m| m.id().to_string()).collect();
+            }
+        }
+    }
+
+    // --- Global0 & MPE ---
+    if let Some(glob) = root.get("Global0").and_then(|g| g.get("plainParams")) {
+        if let Some(v) = glob.get("kParamMasterVolume").and_then(CborValue::as_f32) {
+            set_p!("Global0.kParamMasterVolume", Pid::Gain, v, MappingStatus::Mapped, "master gain");
+        }
+        if let Some(pt) = glob.get("kParamPortamentoTime").and_then(CborValue::as_f32) {
+            set_p!(
+                "Global0.kParamPortamentoTime",
+                Pid::GlideTime,
+                pt.clamp(0.0, 2.0),
+                MappingStatus::Mapped,
+                "portamento",
+            );
+        }
+    }
+    if let Some(mpe) = root.get("mpeEnabled").and_then(CborValue::as_f32) {
+        set_p!("mpeEnabled", Pid::Mpe, if mpe >= 0.5 { 1.0 } else { 0.0 }, MappingStatus::Mapped, "MPE enable");
+    }
+    if let Some(br) = root.get("mpePitchBendRange").and_then(CborValue::as_f32) {
+        set_p!("mpePitchBendRange", Pid::MpeBendRange, br, MappingStatus::Mapped, "MPE bend range");
+    }
+
+    Ok((patch, report))
+}
+
+/// Decompress a zstd frame using the system `zstd` CLI (off the audio thread).
+fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, ImportError> {
+    if compressed.len() < 4 || compressed[0..4] != ZSTD_MAGIC {
+        return Err(ImportError::InvalidContainer("payload does not start with zstd magic 28 B5 2F FD".into()));
+    }
+    if expected_size > 32 * 1024 * 1024 {
+        return Err(ImportError::InvalidContainer("declared uncompressed payload exceeds 32 MB safety limit".into()));
+    }
+    let mut child = Command::new("zstd")
+        .args(["-d", "-c", "--no-progress"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| ImportError::Io(format!("failed to invoke zstd CLI: {e}")))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(compressed).map_err(|e| ImportError::Io(format!("zstd stdin write failed: {e}")))?;
+    }
+    let output = child.wait_with_output().map_err(|e| ImportError::Io(format!("zstd wait failed: {e}")))?;
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr);
+        return Err(ImportError::InvalidContainer(format!("zstd decompression failed: {}", err.trim())));
+    }
+    Ok(output.stdout)
+}
+
+/// Pure-Rust RFC 1321 MD5 hex digest (for verifying Serum 2 `header.hash` integrity checksum).
+pub fn md5_hex(data: &[u8]) -> String {
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14,
+        20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6,
+        10, 15, 21,
+    ];
+    const K: [u32; 64] = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501, 0x698098d8,
+        0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340,
+        0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87,
+        0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c,
+        0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039,
+        0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
+        0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
+        0xeb86d391,
+    ];
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_le_bytes());
+
+    let (mut a0, mut b0, mut c0, mut d0) = (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
+    for chunk in msg.chunks_exact(64) {
+        let mut m = [0u32; 16];
+        for (i, w) in m.iter_mut().enumerate() {
+            *w = u32::from_le_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+        }
+        let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
+        for i in 0..64 {
+            let (f, g) = match i {
+                0..=15 => ((b & c) | ((!b) & d), i),
+                16..=31 => ((d & b) | ((!d) & c), (5 * i + 1) % 16),
+                32..=47 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | (!d)), (7 * i) % 16),
+            };
+            let tmp = d;
+            d = c;
+            c = b;
+            b = b.wrapping_add(a.wrapping_add(f).wrapping_add(K[i]).wrapping_add(m[g]).rotate_left(S[i]));
+            a = tmp;
+        }
+        a0 = a0.wrapping_add(a);
+        b0 = b0.wrapping_add(b);
+        c0 = c0.wrapping_add(c);
+        d0 = d0.wrapping_add(d);
+    }
+    let mut out = String::with_capacity(32);
+    for word in [a0, b0, c0, d0] {
+        for byte in word.to_le_bytes() {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{byte:02x}");
+        }
+    }
+    out
+}

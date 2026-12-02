@@ -2628,6 +2628,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "schachtel-import"
+version = "0.1.0"
+dependencies = [
+ "hound",
+ "schachtel-core",
+ "schachtel-dsp",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "schachtel-plugin"
 version = "0.1.0"
 dependencies = [
