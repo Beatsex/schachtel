@@ -264,12 +264,15 @@ pub struct Synth {
     lfo_curves: [LfoCurveLut; 8],
     /// 64-slot modulation matrix (zero-cost when empty).
     mod_matrix: ModMatrix,
-    slots: [OscEngine; 3],
+    /// Osc slots, voice state and filters live on the heap (built in place by [`boxed_array`]):
+    /// inline they made `Synth` ~180 KB, and the copies made while a host creates the plugin
+    /// overflowed the 1 MB main-thread stack on Windows.
+    slots: Box<[OscEngine; 3]>,
     sine: Arc<Wavetable>,
     voices: VoiceAllocator,
-    dsp: [VoiceDsp; MAX_VOICES],
+    dsp: Box<[VoiceDsp; MAX_VOICES]>,
     /// Two preallocated stereo TPT filters per voice (outside `VoiceDsp` so `VoiceDsp` stays Copy).
-    filters: [[StereoFilter; 2]; MAX_VOICES],
+    filters: Box<[[StereoFilter; 2]; MAX_VOICES]>,
     events: EventQueue,
     transport: Transport,
     expr: Expression,
@@ -303,6 +306,15 @@ pub struct Synth {
     _worker: Worker,
 }
 
+/// `[T; N]` built element by element directly on the heap, never as a whole on the stack.
+fn boxed_array<T, const N: usize>(f: impl FnMut(usize) -> T) -> Box<[T; N]> {
+    let v: Box<[T]> = (0..N).map(f).collect();
+    match v.try_into() {
+        Ok(a) => a,
+        Err(_) => unreachable!("iterator yields exactly N items"),
+    }
+}
+
 impl Synth {
     /// Create a synth with all voices, engines and queues allocated, at registry defaults, using
     /// the built-in table in every slot. Spawns the table worker thread.
@@ -326,15 +338,11 @@ impl Synth {
             global_lfos: std::array::from_fn(|i| Lfo::new(101 + i as u32)),
             lfo_curves: [LfoCurveLut::default(); 8],
             mod_matrix: ModMatrix::default(),
-            slots: [
-                OscEngine::new(basic.clone(), silent.clone()),
-                OscEngine::new(basic.clone(), silent.clone()),
-                OscEngine::new(basic, silent),
-            ],
+            slots: boxed_array(|_| OscEngine::new(basic.clone(), silent.clone())),
             sine: Arc::new(sine_table()),
             voices: VoiceAllocator::default(),
-            dsp: [VoiceDsp::default(); MAX_VOICES],
-            filters: std::array::from_fn(|_| [StereoFilter::new(48_000.0), StereoFilter::new(48_000.0)]),
+            dsp: boxed_array(|_| VoiceDsp::default()),
+            filters: boxed_array(|_| [StereoFilter::new(48_000.0), StereoFilter::new(48_000.0)]),
             events: EventQueue::new(),
             transport: Transport::default(),
             expr: Expression::default(),
@@ -567,7 +575,7 @@ impl Synth {
     /// Enable or disable spectral magnitude aggregation for the editor's live spectrum display
     /// (`false` = zero viz CPU when the editor is closed).
     pub fn set_viz_enabled(&mut self, enabled: bool) {
-        for s in &mut self.slots {
+        for s in self.slots.iter_mut() {
             s.spectral_mut().set_viz_enabled(enabled);
         }
     }
@@ -2279,7 +2287,7 @@ impl Synth {
                         }
                         None => {
                             self.voices.free(v);
-                            for s in &mut self.slots {
+                            for s in self.slots.iter_mut() {
                                 s.stop_voice(v);
                             }
                         }
@@ -2287,7 +2295,7 @@ impl Synth {
                 }
             } else if self.dsp[v].env.stage() == Stage::Idle {
                 self.voices.free(v);
-                for s in &mut self.slots {
+                for s in self.slots.iter_mut() {
                     s.stop_voice(v);
                 }
             }
