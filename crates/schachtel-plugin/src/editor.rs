@@ -131,6 +131,27 @@ impl rwh06::HasWindowHandle for Parent {
     }
 }
 
+/// Where WebView2 keeps its profile on Windows: `%LOCALAPPDATA%\schachtel\WebView2`. Without
+/// one it uses a folder next to the host's .exe (e.g. in `C:\Program Files\…`), which a normal
+/// user can't write, so the editor stayed blank. Other platforms keep wry's default.
+fn webview_data_dir() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("schachtel").join("WebView2");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+/// The editor can't show an error without its webview: log it, and on Windows also write it to
+/// `%LOCALAPPDATA%\schachtel\editor-error.txt` so a user can send it.
+fn report_webview_error(e: &wry::Error) {
+    nih_error!("schachtel editor: webview could not be created: {e}");
+    if let Some(dir) = webview_data_dir().as_deref().and_then(|d| d.parent()) {
+        let _ = std::fs::write(dir.join("editor-error.txt"), format!("webview could not be created: {e}\n"));
+    }
+}
+
 fn convert(handle: RawWindowHandle) -> Option<rwh06::RawWindowHandle> {
     match handle {
         RawWindowHandle::AppKit(h) => {
@@ -146,6 +167,8 @@ fn convert(handle: RawWindowHandle) -> Option<rwh06::RawWindowHandle> {
 /// The open window: the webview and what feeds it.
 struct Handler {
     webview: Option<wry::WebView>,
+    /// Kept alive as long as the webview that was built with it.
+    _web_context: wry::WebContext,
     shared: Arc<Shared>,
     ptrs: Vec<ParamPtr>,
     viz: Arc<VizTap>,
@@ -616,9 +639,10 @@ impl Editor for WebEditor {
                     }
                 }
             };
+            let mut web_context = wry::WebContext::new(webview_data_dir());
             let webview = window.raw_window_handle();
             let webview = convert(webview).and_then(|h| {
-                wry::WebViewBuilder::new()
+                let built = wry::WebViewBuilder::new_with_web_context(&mut web_context)
                     .with_html(PAGE)
                     .with_ipc_handler(ipc)
                     .with_drag_drop_handler(on_drop)
@@ -628,13 +652,19 @@ impl Editor for WebEditor {
                         position: wry::dpi::LogicalPosition::new(0, 0).into(),
                         size: wry::dpi::LogicalSize::new(win_w, win_h).into(),
                     })
-                    .build_as_child(&Parent(h))
-                    .ok()
+                    .build_as_child(&Parent(h));
+                match built {
+                    Ok(v) => Some(v),
+                    Err(e) => {
+                        report_webview_error(&e);
+                        None
+                    }
+                }
             });
             if let Some(v) = &webview {
                 let _ = v.zoom(zoom as f64);
             }
-            Handler { webview, shared, ptrs, viz: viz_w, outbox, frame: 0, viz_seq: 0 }
+            Handler { webview, _web_context: web_context, shared, ptrs, viz: viz_w, outbox, frame: 0, viz_seq: 0 }
         });
         Box::new(EditorHandle { window, viz })
     }
