@@ -1125,3 +1125,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .imp-st.approx { color: var(--osc-3, var(--ink-2)); }
 .imp-st.dropped { color: var(--osc-1, var(--ink-3)); }
 
+
+/* Q4: interactive MSEG editor on the LFO display */
+.mseg-bar{position:absolute;left:4px;bottom:16px;display:flex;gap:2px}
+.mseg-btn{font:inherit;font-size:8px;letter-spacing:.06em;padding:1px 4px;border:1px solid var(--line,#444);background:var(--bg-2,#1a1a1a);color:var(--fg-2,#aaa);border-radius:2px;cursor:pointer}
+.mseg-btn:hover{color:var(--mod);border-color:var(--mod)}
+#lfo-nodes .mseg-node{fill:var(--mod);stroke:var(--bg-1,#111);stroke-width:1;cursor:grab}
+#lfo-nodes .mseg-handle{fill:none;stroke:var(--mod);stroke-width:1;opacity:.7;cursor:ns-resize}
+#lfo-svg.is-mseg{cursor:crosshair}

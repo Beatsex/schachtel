@@ -168,7 +168,7 @@ struct VoiceDsp {
     /// Secondary modulation envelopes (Env 2, Env 3).
     mod_envs: [Adsr; 2],
     /// Per-voice LFOs (used in Retrig and Env modes).
-    lfos: [Lfo; 4],
+    lfos: [Lfo; 8],
     /// Per-note deterministic random modulation source (`0..1`).
     note_rand: f32,
     /// Modulation matrix offsets at the end of the previous block (for smooth ramping).
@@ -207,7 +207,7 @@ impl Default for VoiceDsp {
             dec: [[Decimator2x::default(); 2]; 3],
             os_ext: [0.0; 2],
             mod_envs: [Adsr::default(); 2],
-            lfos: [Lfo::new(1), Lfo::new(2), Lfo::new(3), Lfo::new(4)],
+            lfos: std::array::from_fn(|i| Lfo::new(i as u32 + 1)),
             note_rand: 0.5,
             prev_mod: ModOffsets::default(),
             glide_note: 60.0,
@@ -236,6 +236,18 @@ struct SlotBlock {
     flt_dest: u32,
 }
 
+/// Rate modulation targets of LFO 1..8.
+const LFO_RATE_TARGETS: [ModTarget; 8] = [
+    ModTarget::Lfo1Rate,
+    ModTarget::Lfo2Rate,
+    ModTarget::Lfo3Rate,
+    ModTarget::Lfo4Rate,
+    ModTarget::Lfo5Rate,
+    ModTarget::Lfo6Rate,
+    ModTarget::Lfo7Rate,
+    ModTarget::Lfo8Rate,
+];
+
 /// The synthesizer core shared by every front end.
 pub struct Synth {
     sample_rate: f32,
@@ -247,9 +259,9 @@ pub struct Synth {
     mod_adsr: [AdsrCoefs; 2],
     mod_adsr_dirty: [bool; 2],
     /// Global free-running LFOs (used when `LfoMode::Free`).
-    global_lfos: [Lfo; 4],
-    /// Pre-baked custom MSEG LFO curves for LFO 1..4 (`LfoShape::Custom`).
-    lfo_curves: [LfoCurveLut; 4],
+    global_lfos: [Lfo; 8],
+    /// Pre-baked custom MSEG LFO curves for LFO 1..8 (`LfoShape::Custom`).
+    lfo_curves: [LfoCurveLut; 8],
     /// 64-slot modulation matrix (zero-cost when empty).
     mod_matrix: ModMatrix,
     slots: [OscEngine; 3],
@@ -311,8 +323,8 @@ impl Synth {
             adsr_dirty: true,
             mod_adsr: [AdsrCoefs::new(0.01, 0.4, 0.0, 0.3, 48_000.0), AdsrCoefs::new(0.05, 0.8, 0.5, 0.5, 48_000.0)],
             mod_adsr_dirty: [true; 2],
-            global_lfos: [Lfo::new(101), Lfo::new(102), Lfo::new(103), Lfo::new(104)],
-            lfo_curves: [LfoCurveLut::default(); 4],
+            global_lfos: std::array::from_fn(|i| Lfo::new(101 + i as u32)),
+            lfo_curves: [LfoCurveLut::default(); 8],
             mod_matrix: ModMatrix::default(),
             slots: [
                 OscEngine::new(basic.clone(), silent.clone()),
@@ -737,7 +749,7 @@ impl Synth {
         self.mod_matrix.routes()
     }
 
-    /// Build [`LfoParams`] for LFO slot `idx` (0..4) from current parameter values.
+    /// Build [`LfoParams`] for LFO slot `idx` (0..8) from current parameter values.
     fn lfo_params(&self, idx: usize) -> LfoParams {
         let p = LFO_PIDS[idx];
         let v = |pid: Pid| self.values[pid as usize];
@@ -801,15 +813,15 @@ impl Synth {
         }
     }
 
-    /// Bake a custom MSEG breakpoint curve for LFO `slot` (`0..4`).
+    /// Bake a custom MSEG breakpoint curve for LFO `slot` (`0..8`, zero heap allocation).
     pub fn set_lfo_curve(&mut self, slot: usize, points: &[(f32, f32, f32)]) {
-        if slot < 4 {
+        if slot < 8 {
             self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(points);
         }
     }
 
     /// Apply non-numeric patch blobs (mod routes, FX order, sequencer steps, custom LFO curves).
-    /// Wavetable/sample file loading is handled separately by [`TableLoader`].
+    /// Zero heap allocation so it can be called safely from `process()` when UI edits arrive.
     pub fn apply_blobs(&mut self, blobs: &crate::patch::PatchBlobs) {
         self.set_mod_routes(&blobs.mod_routes);
         if blobs.fx_order.len() == FX_SLOTS {
@@ -836,10 +848,14 @@ impl Synth {
             }
             self.arp.set_steps(&steps);
         }
-        for (slot, pts) in blobs.lfo_curves.iter().enumerate() {
+        for (slot, pts) in blobs.lfo_curves.iter().enumerate().take(8) {
             if pts.len() >= 2 {
-                let raw: Vec<(f32, f32, f32)> = pts.iter().map(|p| (p.x, p.y, p.curve)).collect();
-                self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(&raw);
+                let mut raw = [(0.0f32, 0.0f32, 0.0f32); 64];
+                let n = pts.len().min(raw.len());
+                for (dst, p) in raw[..n].iter_mut().zip(pts.iter()) {
+                    *dst = (p.x, p.y, p.curve);
+                }
+                self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(&raw[..n]);
             } else {
                 self.lfo_curves[slot] = LfoCurveLut::default();
             }
@@ -1119,7 +1135,7 @@ impl Synth {
             NoteOnResult::Retrigger(v) => {
                 self.note_counter = self.note_counter.wrapping_add(1);
                 let seed = hash_seed(self.note_counter, note as u32);
-                let lfo_cfgs = [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
+                let lfo_cfgs: [LfoParams; 8] = std::array::from_fn(|i| self.lfo_params(i));
                 let d = &mut self.dsp[v];
                 d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
                 d.env.note_on();
@@ -1161,7 +1177,7 @@ impl Synth {
                 if retrigger {
                     self.note_counter = self.note_counter.wrapping_add(1);
                     let seed = hash_seed(self.note_counter, prev_note as u32);
-                    let lfo_cfgs = [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
+                    let lfo_cfgs: [LfoParams; 8] = std::array::from_fn(|i| self.lfo_params(i));
                     let d = &mut self.dsp[v];
                     d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
                     d.env.note_on();
@@ -1208,7 +1224,7 @@ impl Synth {
     fn start_voice(&mut self, v: usize, note: u8, velocity: f32) {
         self.note_counter = self.note_counter.wrapping_add(1);
         let seed = hash_seed(self.note_counter, note as u32);
-        let lfo_cfgs = [self.lfo_params(0), self.lfo_params(1), self.lfo_params(2), self.lfo_params(3)];
+        let lfo_cfgs: [LfoParams; 8] = std::array::from_fn(|i| self.lfo_params(i));
         let channel = self.voices.voice(v).channel;
         let ex = self.expr.voice(channel, note);
         let d = &mut self.dsp[v];
@@ -1446,7 +1462,7 @@ impl Synth {
         // Modulation system (M5a): zero cost when no active routes exist.
         let mod_active = self.mod_matrix.active_count() > 0;
         let lfo_cfgs = if mod_active {
-            [0, 1, 2, 3].map(|i| {
+            std::array::from_fn::<LfoParams, 8, _>(|i| {
                 let p = LFO_PIDS[i];
                 LfoParams {
                     shape: LfoShape::from_index(val(p.shape) as u32),
@@ -1461,7 +1477,7 @@ impl Synth {
                 }
             })
         } else {
-            [LfoParams::default(); 4]
+            [LfoParams::default(); 8]
         };
         let bpm =
             if self.transport.tempo_bpm.is_finite() { self.transport.tempo_bpm.clamp(20.0, 400.0) } else { 120.0 };
@@ -1472,8 +1488,8 @@ impl Synth {
         } else {
             None
         };
-        let mut global_lfo_start = [0.0f32; 4];
-        let mut global_lfo_val = [0.0f32; 4];
+        let mut global_lfo_start = [0.0f32; 8];
+        let mut global_lfo_val = [0.0f32; 8];
         let mut macro_val = [0.0f32; 8];
         let mod_wheel = self.expr.mod_wheel();
         let global_bend = self.expr.global_bend();
@@ -1489,8 +1505,8 @@ impl Synth {
             gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
             gsrc.v[ModSource::PitchBend as usize] = global_bend;
             let gmod = self.mod_matrix.evaluate(&gsrc);
-            let rate_targets = [ModTarget::Lfo1Rate, ModTarget::Lfo2Rate, ModTarget::Lfo3Rate, ModTarget::Lfo4Rate];
-            for i in 0..4 {
+            let rate_targets = LFO_RATE_TARGETS;
+            for i in 0..8 {
                 if self.mod_matrix.lfo_used(i) && lfo_cfgs[i].mode == LfoMode::Free {
                     global_lfo_start[i] = self.global_lfos[i].value();
                     let mut cfg = lfo_cfgs[i];
@@ -1584,7 +1600,7 @@ impl Synth {
                     if self.mod_matrix.env_used(1) {
                         init_src.v[ModSource::Env3 as usize] = d.mod_envs[1].value();
                     }
-                    for i in 0..4 {
+                    for i in 0..8 {
                         if self.mod_matrix.lfo_used(i) {
                             init_src.v[ModSource::Lfo1 as usize + i] =
                                 if lfo_cfgs[i].mode == LfoMode::Free { global_lfo_start[i] } else { d.lfos[i].value() };
@@ -1615,8 +1631,8 @@ impl Synth {
                 if self.mod_matrix.env_used(1) {
                     src.v[ModSource::Env3 as usize] = d.mod_envs[1].advance(&self.mod_adsr[1], len);
                 }
-                let rate_targets = [ModTarget::Lfo1Rate, ModTarget::Lfo2Rate, ModTarget::Lfo3Rate, ModTarget::Lfo4Rate];
-                for i in 0..4 {
+                let rate_targets = LFO_RATE_TARGETS;
+                for i in 0..8 {
                     if self.mod_matrix.lfo_used(i) {
                         let lv = if lfo_cfgs[i].mode == LfoMode::Free {
                             global_lfo_val[i]
@@ -2297,7 +2313,7 @@ impl Synth {
             let fx_mod = if mod_active {
                 let mut gsrc = ModSourceValues::default();
                 gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
-                gsrc.v[ModSource::Lfo1 as usize..ModSource::Lfo1 as usize + 4].copy_from_slice(&global_lfo_val);
+                gsrc.v[ModSource::Lfo1 as usize..ModSource::Lfo1 as usize + 8].copy_from_slice(&global_lfo_val);
                 gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
                 let seq_m = self.arp.mod_lanes();
                 gsrc.v[ModSource::SeqMod1 as usize] = seq_m[0];

@@ -663,17 +663,21 @@
           </div>
         </div>
 
-        <!-- CENTER: ENV 1–3 + LFO 1–4 -->
+        <!-- CENTER: ENV 1–3 + LFO 1–8 -->
         <div class="bay-center">
           <div class="bay-tabs">
             <button class="btab is-active" data-env-tab="0" aria-pressed="true">ENV 1 <span class="cnt">AMP</span></button>
             <button class="btab" data-env-tab="1" aria-pressed="false">ENV 2</button>
             <button class="btab" data-env-tab="2" aria-pressed="false">ENV 3</button>
             <span class="btab-sep"></span>
-            <button class="btab is-active" data-lfo-tab="0" aria-pressed="true">LFO 1</button>
-            <button class="btab" data-lfo-tab="1" aria-pressed="false">LFO 2</button>
-            <button class="btab" data-lfo-tab="2" aria-pressed="false">LFO 3</button>
-            <button class="btab" data-lfo-tab="3" aria-pressed="false">LFO 4</button>
+            <button class="btab is-active" data-lfo-tab="0" aria-pressed="true">L1</button>
+            <button class="btab" data-lfo-tab="1" aria-pressed="false">L2</button>
+            <button class="btab" data-lfo-tab="2" aria-pressed="false">L3</button>
+            <button class="btab" data-lfo-tab="3" aria-pressed="false">L4</button>
+            <button class="btab" data-lfo-tab="4" aria-pressed="false">L5</button>
+            <button class="btab" data-lfo-tab="5" aria-pressed="false">L6</button>
+            <button class="btab" data-lfo-tab="6" aria-pressed="false">L7</button>
+            <button class="btab" data-lfo-tab="7" aria-pressed="false">L8</button>
             <span class="grow"></span>
             <span class="bay-hint">MODULATION</span>
           </div>
@@ -712,7 +716,7 @@
               </div>
             </div>
 
-            <!-- LFO 1–4 -->
+            <!-- LFO 1–8 (shape CUSTOM = interactive MSEG editor) -->
             <div class="bay-lfo" style="--sg-accent: var(--mod)">
               <div class="lfo-top">
                 <div class="lfo-viz-wrap">
@@ -720,11 +724,15 @@
                     <line class="vg" x1="0" y1="60" x2="220" y2="60"/>
                     <line class="vg" x1="55" y1="0" x2="55" y2="120"/><line class="vg" x1="110" y1="0" x2="110" y2="120"/><line class="vg" x1="165" y1="0" x2="165" y2="120"/>
                     <path class="lfo-curve" id="lfo-path" d="M0 60 L220 60"/>
+                    <g id="lfo-nodes"></g>
                   </svg>
                   <span class="viz-tl" id="lfo-title">LFO 1</span>
                   <span class="viz-tr" id="lfo-shape-lbl">SINE</span>
                   <span class="viz-bl" id="lfo-rate-lbl">1.50 HZ</span>
                   <span class="viz-br" id="lfo-mode-lbl">RETRIG</span>
+                  <div class="mseg-bar" id="mseg-bar" hidden>
+                    <button class="mseg-btn" data-mseg="pluck">PLUCK</button><button class="mseg-btn" data-mseg="pump">PUMP</button><button class="mseg-btn" data-mseg="wobble">WOB</button><button class="mseg-btn" data-mseg="stairs">STEP</button>
+                  </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="0">
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo1_mode" aria-label="LFO 1 mode"></div>
@@ -758,6 +766,38 @@
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo4_div" aria-label="LFO 4 sync division"></select>
                   </div>
                 </div>
+                <div class="lfo-modes" data-lfo-pane="4" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo5_mode" aria-label="LFO 5 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo5_shape" aria-label="LFO 5 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo5_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo5_div" aria-label="LFO 5 sync division"></select>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="5" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo6_mode" aria-label="LFO 6 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo6_shape" aria-label="LFO 6 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo6_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo6_div" aria-label="LFO 6 sync division"></select>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="6" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo7_mode" aria-label="LFO 7 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo7_shape" aria-label="LFO 7 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo7_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo7_div" aria-label="LFO 7 sync division"></select>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="7" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo8_mode" aria-label="LFO 8 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo8_shape" aria-label="LFO 8 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo8_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo8_div" aria-label="LFO 8 sync division"></select>
+                  </div>
+                </div>
               </div>
               <div class="lfo-knobs" data-lfo-knobs="0">
                 <div data-knob tabindex="0" data-param="lfo1_rate" data-label="Rate"></div>
@@ -786,6 +826,34 @@
                 <div data-knob tabindex="0" data-param="lfo4_delay" data-label="Delay"></div>
                 <div data-knob tabindex="0" data-param="lfo4_rise" data-label="Rise"></div>
                 <div data-knob tabindex="0" data-param="lfo4_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="4" hidden>
+                <div data-knob tabindex="0" data-param="lfo5_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo5_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo5_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo5_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo5_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="5" hidden>
+                <div data-knob tabindex="0" data-param="lfo6_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo6_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo6_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo6_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo6_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="6" hidden>
+                <div data-knob tabindex="0" data-param="lfo7_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo7_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo7_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo7_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo7_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="7" hidden>
+                <div data-knob tabindex="0" data-param="lfo8_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo8_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo8_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo8_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo8_smooth" data-label="Smooth"></div>
               </div>
             </div>
           </div>

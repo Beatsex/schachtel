@@ -347,6 +347,7 @@ impl Editor for WebEditor {
                             out.push_back(samples_msg(&params));
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
+                                out.push_back(page::lfo_curves_msg(&b.lfo_curves));
                                 out.push_back(import_bridge::wavetables_msg(&b));
                             }
                         }
@@ -409,6 +410,16 @@ impl Editor for WebEditor {
                                 outbox.borrow_mut().push_back(page::routes_msg(&b.mod_routes));
                             }
                         }
+                        // Edit the custom MSEG curve of one LFO (Q4): synced lock-free to the
+                        // audio thread through the routes generation counter.
+                        Some("lfo-curve") => {
+                            if let Ok(mut b) = params.blobs.write() {
+                                if page::apply_lfo_curve_msg(&mut b.lfo_curves, &msg) {
+                                    viz.bump_routes();
+                                }
+                                outbox.borrow_mut().push_back(page::lfo_curves_msg(&b.lfo_curves));
+                            }
+                        }
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
                                 ed.theme = match msg["name"].as_str() {
@@ -446,6 +457,13 @@ impl Editor for WebEditor {
                                 out.push_back(m);
                             }
                             out.push_back(samples_msg(&params));
+                            if blobs_differ {
+                                viz.bump_routes();
+                            }
+                            if let Ok(b) = params.blobs.read() {
+                                out.push_back(page::routes_msg(&b.mod_routes));
+                                out.push_back(page::lfo_curves_msg(&b.lfo_curves));
+                            }
                         }
                         // Import a dropped .vital or .SerumPreset file into the live plugin.
                         Some("import-preset") => {
@@ -470,6 +488,7 @@ impl Editor for WebEditor {
                                     out.push_back(samples_msg(&params));
                                     if let Ok(b) = params.blobs.read() {
                                         out.push_back(page::routes_msg(&b.mod_routes));
+                                        out.push_back(page::lfo_curves_msg(&b.lfo_curves));
                                     }
                                     out.push_back(report_msg);
                                 }

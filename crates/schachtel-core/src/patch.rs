@@ -194,16 +194,16 @@ pub struct PatchBlobs {
     /// Custom 32-step sequencer pattern (M5e). Omitted from files using the default pattern.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seq_steps: Vec<SeqStepSpec>,
-    /// Custom MSEG LFO breakpoint curves for LFO 1..4 (`LfoShape::Custom`). Omitted when empty.
+    /// Custom MSEG LFO breakpoint curves for LFO 1..8 (`LfoShape::Custom`). Omitted when empty.
     #[serde(default, skip_serializing_if = "no_lfo_curves")]
-    pub lfo_curves: [Vec<LfoPointSpec>; 4],
+    pub lfo_curves: [Vec<LfoPointSpec>; 8],
 }
 
 fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {
     s.iter().all(Option::is_none)
 }
 
-fn no_lfo_curves(c: &[Vec<LfoPointSpec>; 4]) -> bool {
+fn no_lfo_curves(c: &[Vec<LfoPointSpec>; 8]) -> bool {
     c.iter().all(Vec::is_empty)
 }
 

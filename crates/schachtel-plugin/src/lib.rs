@@ -137,7 +137,8 @@ impl Plugin for Schachtel {
         let rgen = self.viz.routes_gen();
         if rgen != self.last_routes_gen {
             if let Ok(blobs) = self.params.blobs.try_read() {
-                self.core.synth.set_mod_routes(&blobs.mod_routes);
+                // Routes + MSEG curves: `apply_blobs` is allocation-free (stack-only LUT bake).
+                self.core.synth.apply_blobs(&blobs);
                 self.last_routes_gen = rgen;
             }
         }

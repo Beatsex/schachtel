@@ -715,6 +715,38 @@
 
   var activeEnv = 0;
   var activeLfo = 0;
+  // Custom MSEG curves for LFO 1..8: [[{x, y, curve}, ...], ...] (x, y in 0..1, curve in -1..1).
+  var lfoCurves = [[], [], [], [], [], [], [], []];
+  var DEFAULT_MSEG = [{ x: 0, y: 0, curve: 0 }, { x: 0.5, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }];
+  var MSEG_PRESETS = {
+    pluck: [{ x: 0, y: 1, curve: 0.55 }, { x: 0.35, y: 0.08, curve: 0 }, { x: 1, y: 0, curve: 0 }],
+    pump: [{ x: 0, y: 0, curve: -0.5 }, { x: 0.45, y: 1, curve: 0 }, { x: 1, y: 1, curve: 0 }],
+    wobble: [{ x: 0, y: 0.5, curve: -0.35 }, { x: 0.25, y: 1, curve: 0.35 }, { x: 0.5, y: 0.5, curve: -0.35 }, { x: 0.75, y: 0, curve: 0.35 }, { x: 1, y: 0.5, curve: 0 }],
+    stairs: [{ x: 0, y: 0, curve: 0 }, { x: 0.249, y: 0, curve: 0 }, { x: 0.25, y: 0.33, curve: 0 }, { x: 0.499, y: 0.33, curve: 0 }, { x: 0.5, y: 0.66, curve: 0 }, { x: 0.749, y: 0.66, curve: 0 }, { x: 0.75, y: 1, curve: 0 }, { x: 1, y: 1, curve: 0 }]
+  };
+  function msegPoints() {
+    var c = lfoCurves[activeLfo];
+    return c && c.length >= 2 ? c : DEFAULT_MSEG;
+  }
+  // Same segment shaping as `LfoCurveLut::from_breakpoints` (t^(2^(curve*4))).
+  function msegEval(pts, x) {
+    if (x <= pts[0].x) return pts[0].y;
+    for (var k = 0; k < pts.length - 1; k++) {
+      var a = pts[k], b = pts[k + 1];
+      if (x <= b.x) {
+        var span = b.x - a.x, t = span > 1e-6 ? (x - a.x) / span : 1;
+        var c = a.curve || 0;
+        var sh = Math.abs(c) <= 1e-4 ? t : Math.pow(t, Math.pow(2, c * 4));
+        return a.y + (b.y - a.y) * sh;
+      }
+    }
+    return pts[pts.length - 1].y;
+  }
+  function sendCurve(pts) {
+    lfoCurves[activeLfo] = pts;
+    send({ t: 'lfo-curve', slot: activeLfo, points: pts });
+    drawLfo();
+  }
   var modRoutes = [];
   var modMeta = { sources: [], targets: [], curves: [] };
 
@@ -754,7 +786,7 @@
     var sync = paramVal('lfo' + n + '_sync', 0) >= 0.5;
     var phs = paramVal('lfo' + n + '_phase', 0);
     var rise = paramVal('lfo' + n + '_rise', 0);
-    var shapeNames = ['SINE', 'TRI', 'SAW', 'SQUARE', 'S&H', 'RND', 'CHAOS'];
+    var shapeNames = ['SINE', 'TRI', 'SAW', 'SQUARE', 'S&H', 'RND', 'CHAOS', 'CUSTOM'];
     var modeNames = ['FREE', 'RETRIG', 'ENV'];
     var tEl = $('#lfo-title'), sEl = $('#lfo-shape-lbl'), rEl = $('#lfo-rate-lbl'), mEl = $('#lfo-mode-lbl');
     if (tEl) tEl.textContent = 'LFO ' + n;
@@ -766,6 +798,33 @@
       rEl.textContent = sync && dp ? (dp.text + ' SYNC') : (rp ? rp.text : '1.00 Hz');
     }
     var W = 220, H = 120, steps = 88, cycles = mode === 2 ? 1 : 2, d = '';
+    var svg = $('#lfo-svg'), nodesEl = $('#lfo-nodes'), bar = $('#mseg-bar');
+    var custom = shape === 7;
+    if (svg) svg.classList.toggle('is-mseg', custom);
+    if (bar) bar.hidden = !custom;
+    if (nodesEl) nodesEl.innerHTML = '';
+    if (custom) {
+      // One cycle across the display so every node is editable.
+      var pts = msegPoints(), dd = '';
+      for (var j = 0; j <= 176; j++) {
+        var ux = j / 176;
+        dd += (j ? ' L' : 'M') + (ux * W).toFixed(1) + ' ' + (H - 8 - msegEval(pts, ux) * (H - 16)).toFixed(1);
+      }
+      path.setAttribute('d', dd);
+      if (nodesEl) {
+        var out = '';
+        for (var q = 0; q < pts.length; q++) {
+          var nx = pts[q].x * W, ny = H - 8 - pts[q].y * (H - 16);
+          if (q < pts.length - 1) {
+            var mx = (pts[q].x + pts[q + 1].x) / 2;
+            out += '<circle class="mseg-handle" data-seg="' + q + '" cx="' + (mx * W).toFixed(1) + '" cy="' + (H - 8 - msegEval(pts, mx) * (H - 16)).toFixed(1) + '" r="3"/>';
+          }
+          out += '<rect class="mseg-node" data-node="' + q + '" x="' + (nx - 3.5).toFixed(1) + '" y="' + (ny - 3.5).toFixed(1) + '" width="7" height="7"/>';
+        }
+        nodesEl.innerHTML = out;
+      }
+      return;
+    }
     var shVals = [0.65, -0.45, 0.85, -0.2, 0.3, -0.8, 0.5, -0.1, 0.7];
     for (var i = 0; i <= steps; i++) {
       var u = i / steps;
@@ -912,6 +971,64 @@
         drawEnv();
       });
     });
+    (function initMseg() {
+      var svg = $('#lfo-svg');
+      if (!svg) return;
+      var drag = null;
+      var toUnit = function (e) {
+        var r = svg.getBoundingClientRect();
+        var ux = (e.clientX - r.left) / Math.max(1, r.width), uy = (e.clientY - r.top) / Math.max(1, r.height);
+        return { x: Math.max(0, Math.min(1, ux)), y: Math.max(0, Math.min(1, (112 - uy * 120) / 104)) };
+      };
+      var isCustom = function () { return paramIdx('lfo' + (activeLfo + 1) + '_shape') === 7; };
+      svg.addEventListener('pointerdown', function (e) {
+        if (!isCustom()) return;
+        var t = e.target, pts = msegPoints().map(function (p) { return { x: p.x, y: p.y, curve: p.curve || 0 }; });
+        if (t.dataset && t.dataset.node != null) drag = { kind: 'node', i: +t.dataset.node, pts: pts };
+        else if (t.dataset && t.dataset.seg != null) drag = { kind: 'seg', i: +t.dataset.seg, pts: pts, y0: e.clientY, c0: pts[+t.dataset.seg].curve };
+        else return;
+        svg.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      svg.addEventListener('pointermove', function (e) {
+        if (!drag) return;
+        var pts = drag.pts, u = toUnit(e);
+        if (drag.kind === 'node') {
+          var i = drag.i, last = pts.length - 1;
+          var lo = i === 0 ? 0 : pts[i - 1].x + 0.001, hi = i === last ? 1 : pts[i + 1].x - 0.001;
+          pts[i].x = i === 0 ? 0 : (i === last ? 1 : Math.max(lo, Math.min(hi, u.x)));
+          pts[i].y = u.y;
+        } else {
+          var a = pts[drag.i], b = pts[drag.i + 1], dir = b.y >= a.y ? 1 : -1;
+          a.curve = Math.max(-1, Math.min(1, drag.c0 + dir * (e.clientY - drag.y0) / 60));
+        }
+        lfoCurves[activeLfo] = pts;
+        drawLfo();
+      });
+      var end = function () { if (drag) { sendCurve(drag.pts); drag = null; } };
+      svg.addEventListener('pointerup', end);
+      svg.addEventListener('pointercancel', end);
+      svg.addEventListener('dblclick', function (e) {
+        if (!isCustom()) return;
+        var pts = msegPoints().map(function (p) { return { x: p.x, y: p.y, curve: p.curve || 0 }; });
+        var t = e.target;
+        if (t.dataset && t.dataset.node != null) {
+          var i = +t.dataset.node;
+          if (i > 0 && i < pts.length - 1 && pts.length > 2) pts.splice(i, 1);
+        } else if (pts.length < 32) {
+          var u = toUnit(e), k = 1;
+          while (k < pts.length && pts[k].x < u.x) k++;
+          if (u.x > 0 && u.x < 1) pts.splice(k, 0, { x: u.x, y: u.y, curve: 0 });
+        }
+        sendCurve(pts);
+      });
+      $$('[data-mseg]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var pr = MSEG_PRESETS[b.dataset.mseg];
+          if (pr) sendCurve(pr.map(function (p) { return { x: p.x, y: p.y, curve: p.curve }; }));
+        });
+      });
+    })();
     $$('[data-lfo-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         activeLfo = +btn.dataset.lfoTab;
@@ -1044,7 +1161,7 @@
     if (fltM) drawFilter(+fltM[1] - 1);
     if (id === 'flt_routing') { drawFilter(0); drawFilter(1); }
     if (/^(amp|env[23])_(attack|decay|sustain|release)$/.test(id)) drawEnv();
-    if (/^lfo[1-4]_/.test(id)) drawLfo();
+    if (/^lfo[1-8]_/.test(id)) drawLfo();
     if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
     markPreset();
   }
@@ -1266,6 +1383,9 @@
     receive: function (m) {
       switch (m.t) {
         case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
+        case 'lfo-curves':
+          if (m.curves) { for (var ci = 0; ci < 8; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
+          break;
         case 'routes':
           if (m.meta) modMeta = m.meta;
           modRoutes = m.list || [];

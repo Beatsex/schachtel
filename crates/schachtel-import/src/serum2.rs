@@ -72,6 +72,10 @@ pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
         7 => Some(ModSource::Lfo2),
         8 => Some(ModSource::Lfo3),
         9 => Some(ModSource::Lfo4),
+        10 => Some(ModSource::Lfo5),
+        11 => Some(ModSource::Lfo6),
+        12 => Some(ModSource::Lfo7),
+        13 => Some(ModSource::Lfo8),
         25 => Some(ModSource::Macro1),
         26 => Some(ModSource::Macro2),
         27 => Some(ModSource::Macro3),
@@ -537,57 +541,10 @@ pub fn import_serum2(
         }
     }
 
-    // --- LFO0..3 (custom MSEG curves + Chaos + sync/smooth/delay/rise; LFO4..9 dropped) ---
-    for (idx, p_shp, p_mode, p_sync, p_rate, p_div, p_phase, p_delay, p_rise, p_smooth) in [
-        (
-            0usize,
-            Pid::Lfo1Shape,
-            Pid::Lfo1Mode,
-            Pid::Lfo1Sync,
-            Pid::Lfo1Rate,
-            Pid::Lfo1Div,
-            Pid::Lfo1Phase,
-            Pid::Lfo1Delay,
-            Pid::Lfo1Rise,
-            Pid::Lfo1Smooth,
-        ),
-        (
-            1,
-            Pid::Lfo2Shape,
-            Pid::Lfo2Mode,
-            Pid::Lfo2Sync,
-            Pid::Lfo2Rate,
-            Pid::Lfo2Div,
-            Pid::Lfo2Phase,
-            Pid::Lfo2Delay,
-            Pid::Lfo2Rise,
-            Pid::Lfo2Smooth,
-        ),
-        (
-            2,
-            Pid::Lfo3Shape,
-            Pid::Lfo3Mode,
-            Pid::Lfo3Sync,
-            Pid::Lfo3Rate,
-            Pid::Lfo3Div,
-            Pid::Lfo3Phase,
-            Pid::Lfo3Delay,
-            Pid::Lfo3Rise,
-            Pid::Lfo3Smooth,
-        ),
-        (
-            3,
-            Pid::Lfo4Shape,
-            Pid::Lfo4Mode,
-            Pid::Lfo4Sync,
-            Pid::Lfo4Rate,
-            Pid::Lfo4Div,
-            Pid::Lfo4Phase,
-            Pid::Lfo4Delay,
-            Pid::Lfo4Rise,
-            Pid::Lfo4Smooth,
-        ),
-    ] {
+    // --- LFO0..7 (custom MSEG curves + Chaos + sync/smooth/delay/rise; LFO8..9 dropped) ---
+    for (idx, lp) in schachtel_core::params::LFO_PIDS.iter().enumerate() {
+        let (p_shp, p_mode, p_sync, p_rate, p_div, p_phase, p_delay, p_rise, p_smooth) =
+            (lp.shape, lp.mode, lp.sync, lp.rate, lp.div, lp.phase, lp.delay, lp.rise, lp.smooth);
         let key = format!("LFO{idx}");
         if let Some(lfo) = root.get(&key) {
             let mut is_chaos = false;
@@ -646,11 +603,11 @@ pub fn import_serum2(
             }
         }
     }
-    for idx in 4..10 {
+    for idx in 8..10 {
         let key = format!("LFO{idx}");
         if let Some(lfo) = root.get(&key) {
             if lfo.get("plainParams").and_then(CborValue::as_str) != Some("default") {
-                report.push(key, None::<&str>, MappingStatus::Dropped, "LFO 5..10 exceed current 4-LFO slot count");
+                report.push(key, None::<&str>, MappingStatus::Dropped, "LFO 9..10 exceed the 8-LFO slot count");
             }
         }
     }

@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 pub const MAX_MOD_ROUTES: usize = 64;
 /// Number of user macro knobs (`macro_1` .. `macro_8`).
 pub const NUM_MACROS: usize = 8;
-/// Number of modulation LFOs (`lfo1` .. `lfo4`).
-pub const NUM_LFOS: usize = 4;
+/// Number of modulation LFOs (`lfo1` .. `lfo8`).
+pub const NUM_LFOS: usize = 8;
 /// Number of envelopes (`env1` = amp, `env2`, `env3`).
 pub const NUM_ENVS: usize = 3;
 
@@ -37,47 +37,55 @@ pub enum ModSource {
     Lfo3 = 6,
     /// LFO 4, `-1..+1`.
     Lfo4 = 7,
+    /// LFO 5, `-1..+1`.
+    Lfo5 = 8,
+    /// LFO 6, `-1..+1`.
+    Lfo6 = 9,
+    /// LFO 7, `-1..+1`.
+    Lfo7 = 10,
+    /// LFO 8, `-1..+1`.
+    Lfo8 = 11,
     /// Macro 1, `0..1`.
-    Macro1 = 8,
+    Macro1 = 12,
     /// Macro 2, `0..1`.
-    Macro2 = 9,
+    Macro2 = 13,
     /// Macro 3, `0..1`.
-    Macro3 = 10,
+    Macro3 = 14,
     /// Macro 4, `0..1`.
-    Macro4 = 11,
+    Macro4 = 15,
     /// Macro 5, `0..1`.
-    Macro5 = 12,
+    Macro5 = 16,
     /// Macro 6, `0..1`.
-    Macro6 = 13,
+    Macro6 = 17,
     /// Macro 7, `0..1`.
-    Macro7 = 14,
+    Macro7 = 18,
     /// Macro 8, `0..1`.
-    Macro8 = 15,
+    Macro8 = 19,
     /// Note-on velocity (Strike), `0..1`.
-    Velocity = 16,
+    Velocity = 20,
     /// MIDI note relative to C4 (60), `[-1, +1]` over ±4 octaves.
-    Keytrack = 17,
+    Keytrack = 21,
     /// Per-note deterministic random value, `0..1`.
-    Random = 18,
+    Random = 22,
     /// Mod wheel (CC 1), `0..1`.
-    ModWheel = 19,
+    ModWheel = 23,
     /// Pitch bend, `-1..+1`.
-    PitchBend = 20,
+    PitchBend = 24,
     /// Channel / MPE pressure (aftertouch), `0..1`.
-    Aftertouch = 21,
+    Aftertouch = 25,
     /// MPE Slide / CC 74, `0..1`.
-    Slide = 22,
+    Slide = 26,
     /// Note-off release velocity (Lift), `0..1`.
-    Lift = 23,
+    Lift = 27,
     /// Step sequencer modulation lane 1 (M5e), `0..1`.
-    SeqMod1 = 24,
+    SeqMod1 = 28,
     /// Step sequencer modulation lane 2 (M5e), `0..1`.
-    SeqMod2 = 25,
+    SeqMod2 = 29,
 }
 
 impl ModSource {
     /// Total number of source variants.
-    pub const COUNT: usize = 26;
+    pub const COUNT: usize = 30;
 
     /// All source variants in UI dropdown order.
     pub const ALL: [ModSource; Self::COUNT] = [
@@ -89,6 +97,10 @@ impl ModSource {
         Self::Lfo2,
         Self::Lfo3,
         Self::Lfo4,
+        Self::Lfo5,
+        Self::Lfo6,
+        Self::Lfo7,
+        Self::Lfo8,
         Self::Macro1,
         Self::Macro2,
         Self::Macro3,
@@ -120,6 +132,10 @@ impl ModSource {
             Self::Lfo2 => "LFO 2",
             Self::Lfo3 => "LFO 3",
             Self::Lfo4 => "LFO 4",
+            Self::Lfo5 => "LFO 5",
+            Self::Lfo6 => "LFO 6",
+            Self::Lfo7 => "LFO 7",
+            Self::Lfo8 => "LFO 8",
             Self::Macro1 => "M1",
             Self::Macro2 => "M2",
             Self::Macro3 => "M3",
@@ -150,7 +166,19 @@ impl ModSource {
     /// True if this source is naturally bipolar (`-1..+1`).
     #[inline]
     pub const fn is_bipolar(self) -> bool {
-        matches!(self, Self::Lfo1 | Self::Lfo2 | Self::Lfo3 | Self::Lfo4 | Self::Keytrack | Self::PitchBend)
+        matches!(
+            self,
+            Self::Lfo1
+                | Self::Lfo2
+                | Self::Lfo3
+                | Self::Lfo4
+                | Self::Lfo5
+                | Self::Lfo6
+                | Self::Lfo7
+                | Self::Lfo8
+                | Self::Keytrack
+                | Self::PitchBend
+        )
     }
 }
 
@@ -488,11 +516,19 @@ pub enum ModTarget {
     FxUtilWidth = 127,
     /// FX Splitter crossover frequency (`±3` octaves).
     FxSplitFreq = 128,
+    /// LFO 5 rate (`±3` octaves).
+    Lfo5Rate = 129,
+    /// LFO 6 rate (`±3` octaves).
+    Lfo6Rate = 130,
+    /// LFO 7 rate (`±3` octaves).
+    Lfo7Rate = 131,
+    /// LFO 8 rate (`±3` octaves).
+    Lfo8Rate = 132,
 }
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 129;
+    pub const COUNT: usize = 133;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -603,6 +639,10 @@ impl ModTarget {
         Self::Lfo2Rate,
         Self::Lfo3Rate,
         Self::Lfo4Rate,
+        Self::Lfo5Rate,
+        Self::Lfo6Rate,
+        Self::Lfo7Rate,
+        Self::Lfo8Rate,
         Self::FxDistDrive,
         Self::FxDistMix,
         Self::FxMbAmt,
@@ -737,6 +777,10 @@ impl ModTarget {
             Self::Lfo2Rate => "LFO 2 RATE",
             Self::Lfo3Rate => "LFO 3 RATE",
             Self::Lfo4Rate => "LFO 4 RATE",
+            Self::Lfo5Rate => "LFO 5 RATE",
+            Self::Lfo6Rate => "LFO 6 RATE",
+            Self::Lfo7Rate => "LFO 7 RATE",
+            Self::Lfo8Rate => "LFO 8 RATE",
             Self::FxDistDrive => "FX DIST DRV",
             Self::FxDistMix => "FX DIST MIX",
             Self::FxMbAmt => "FX MB AMT",
@@ -1029,6 +1073,10 @@ impl ModMatrix {
             ModSource::Lfo2 => *lfo_m |= 1 << 1,
             ModSource::Lfo3 => *lfo_m |= 1 << 2,
             ModSource::Lfo4 => *lfo_m |= 1 << 3,
+            ModSource::Lfo5 => *lfo_m |= 1 << 4,
+            ModSource::Lfo6 => *lfo_m |= 1 << 5,
+            ModSource::Lfo7 => *lfo_m |= 1 << 6,
+            ModSource::Lfo8 => *lfo_m |= 1 << 7,
             _ => {}
         };
         for r in &self.routes[..self.len] {

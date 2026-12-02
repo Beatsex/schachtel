@@ -309,7 +309,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
             ]),
         ),
         (
-            "LFO5".into(),
+            "LFO8".into(),
             CborValue::Map(vec![(
                 "plainParams".into(),
                 CborValue::Map(vec![("kParamRate".into(), CborValue::Float(2.0))]),
@@ -404,7 +404,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(patch.blobs.fx_order[1], "distortion");
     assert_eq!(patch.blobs.fx_order[2], "multiband");
     assert!(matches!(patch.blobs.wavetables[0], schachtel_core::TableRef::File { .. }));
-    assert!(report.dropped >= 1, "LFO5 should be reported as dropped");
+    assert!(report.dropped >= 1, "LFO9 (index 8) should be reported as dropped");
 
     let mut synth = Synth::new();
     synth.apply_patch_params(&patch);

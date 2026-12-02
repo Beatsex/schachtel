@@ -101,7 +101,8 @@ impl Default for LfoCurveLut {
 }
 
 impl LfoCurveLut {
-    /// Bake a sorted list of `(x, y, curve)` breakpoints into a 256-point bipolar LUT.
+    /// Bake a list of `(x, y, curve)` breakpoints (up to 64 points, zero heap allocation) into a
+    /// 256-point bipolar LUT.
     /// - `x`: normalized phase in `[0, 1]`
     /// - `y`: unipolar height in `[0, 1]` (mapped to `[-1, 1]` via `2*y - 1`)
     /// - `curve`: segment tension in `[-1, 1]` (`0` = linear, `>0` = convex/fast, `<0` = concave/slow)
@@ -109,17 +110,19 @@ impl LfoCurveLut {
         if points.len() < 2 {
             return Self::default();
         }
-        let mut sorted: Vec<(f32, f32, f32)> = points
-            .iter()
-            .filter(|(x, y, _)| x.is_finite() && y.is_finite())
-            .map(|&(x, y, c)| {
-                (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0), if c.is_finite() { c.clamp(-1.0, 1.0) } else { 0.0 })
-            })
-            .collect();
-        if sorted.len() < 2 {
+        let mut buf = [(0.0f32, 0.0f32, 0.0f32); 64];
+        let mut n = 0usize;
+        for &(x, y, c) in points {
+            if x.is_finite() && y.is_finite() && n < buf.len() {
+                buf[n] = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0), if c.is_finite() { c.clamp(-1.0, 1.0) } else { 0.0 });
+                n += 1;
+            }
+        }
+        if n < 2 {
             return Self::default();
         }
-        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let sorted = &mut buf[..n];
+        sorted.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
 
         let mut table = [0.0f32; CUSTOM_CURVE_LEN];
         for (i, dst) in table.iter_mut().enumerate() {
@@ -129,7 +132,6 @@ impl LfoCurveLut {
             } else if x >= sorted[sorted.len() - 1].0 {
                 sorted[sorted.len() - 1].1
             } else {
-                // Find segment [a, b] containing x.
                 let mut seg = 0usize;
                 for k in 0..sorted.len() - 1 {
                     if x >= sorted[k].0 && x <= sorted[k + 1].0 {

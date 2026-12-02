@@ -217,6 +217,51 @@ pub fn apply_route_msg(routes: &mut Vec<schachtel_core::ModRoute>, m: &Value) {
     }
 }
 
+/// Maximum number of breakpoints per custom MSEG LFO curve.
+pub const MAX_MSEG_POINTS: usize = 32;
+
+/// `{t:"lfo-curves", curves:[[{x, y, curve}, ...] x 8]}` for the editor's MSEG display.
+pub fn lfo_curves_msg(curves: &[Vec<schachtel_core::LfoPointSpec>; 8]) -> Value {
+    let r = |v: f32| (v * 10_000.0).round() / 10_000.0;
+    let list: Vec<Value> = curves
+        .iter()
+        .map(|c| Value::Array(c.iter().map(|p| json!({"x": r(p.x), "y": r(p.y), "curve": r(p.curve)})).collect()))
+        .collect();
+    json!({"t": "lfo-curves", "curves": list})
+}
+
+/// Apply one `{t:"lfo-curve", slot, points:[{x, y, curve}, ...]}` message: clamps every value,
+/// sorts by `x`, pins the end points to `x = 0` / `x = 1` and keeps `2..=32` points.
+/// Returns `false` (and changes nothing) for a malformed message.
+pub fn apply_lfo_curve_msg(curves: &mut [Vec<schachtel_core::LfoPointSpec>; 8], m: &Value) -> bool {
+    use schachtel_core::LfoPointSpec;
+    let Some(slot) = m.get("slot").and_then(Value::as_u64).map(|s| s as usize).filter(|s| *s < 8) else {
+        return false;
+    };
+    let Some(arr) = m.get("points").and_then(Value::as_array) else { return false };
+    let f = |p: &Value, k: &str| p.get(k).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
+    let mut pts: Vec<LfoPointSpec> = arr
+        .iter()
+        .take(MAX_MSEG_POINTS)
+        .filter_map(|p| {
+            Some(LfoPointSpec {
+                x: f(p, "x")?.clamp(0.0, 1.0),
+                y: f(p, "y")?.clamp(0.0, 1.0),
+                curve: f(p, "curve").unwrap_or(0.0).clamp(-1.0, 1.0),
+            })
+        })
+        .collect();
+    if pts.len() < 2 {
+        return false;
+    }
+    pts.sort_by(|a, b| a.x.total_cmp(&b.x));
+    pts[0].x = 0.0;
+    let last = pts.len() - 1;
+    pts[last].x = 1.0;
+    curves[slot] = pts;
+    true
+}
+
 /// Every parameter at its default, as the browser mock loads it (`ui/editor/mock-params.js`).
 #[cfg(test)]
 fn mock_params_js() -> String {
@@ -258,6 +303,26 @@ mod tests {
         }
         let missing: Vec<_> = ids.difference(&used).collect();
         assert!(missing.is_empty(), "parameters without an editor control: {missing:?}");
+    }
+
+    #[test]
+    fn lfo_curve_messages_roundtrip_and_reject_garbage() {
+        let mut curves: [Vec<schachtel_core::LfoPointSpec>; 8] = Default::default();
+        let ok = apply_lfo_curve_msg(
+            &mut curves,
+            &json!({"slot": 5, "points": [{"x": 0.7, "y": 2.0, "curve": 0.5}, {"x": 0.1, "y": 0.2}, {"x": 0.4, "y": 0.9}]}),
+        );
+        assert!(ok);
+        let c = &curves[5];
+        assert_eq!(c.len(), 3);
+        assert_eq!((c[0].x, c[0].y), (0.0, 0.2));
+        assert_eq!((c[2].x, c[2].y, c[2].curve), (1.0, 1.0, 0.5));
+        let m = lfo_curves_msg(&curves);
+        assert_eq!(m["t"], "lfo-curves");
+        assert_eq!(m["curves"][5].as_array().unwrap().len(), 3);
+        assert!(!apply_lfo_curve_msg(&mut curves, &json!({"slot": 8, "points": []})));
+        assert!(!apply_lfo_curve_msg(&mut curves, &json!({"slot": 1, "points": [{"x": 0.5, "y": 0.5}]})));
+        assert!(curves[1].is_empty());
     }
 
     #[test]
