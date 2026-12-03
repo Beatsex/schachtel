@@ -133,7 +133,7 @@ pub fn mod_meta_json() -> Value {
     let targets: Vec<Value> = ModTarget::ALL
         .iter()
         .enumerate()
-        .map(|(i, t)| json!({"i": i, "label": t.label(), "grp": t.color_group()}))
+        .map(|(i, t)| json!({"i": i, "label": t.label(), "grp": t.color_group(), "param": t.param_id()}))
         .collect();
     let curves: Vec<Value> =
         ModCurve::ALL.iter().enumerate().map(|(i, c)| json!({"i": i, "label": c.label()})).collect();

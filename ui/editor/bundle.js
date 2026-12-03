@@ -130,7 +130,8 @@
     var label = el.dataset.label || '', shown = el.dataset.display || Math.round(v * 100) + ' %';
     q('.k-track').setAttribute('d', arc(19, 0, 1));
     q('.k-fill').setAttribute('d', arc(19, 0, v));
-    q('.k-mod').setAttribute('d', m ? arc(23, v, v + m) : '');
+    // Bipolar routes swing both ways around the value, unipolar ones only towards +m.
+    q('.k-mod').setAttribute('d', !m ? '' : 'modBi' in el.dataset ? arc(23, v - Math.abs(m), v + Math.abs(m)) : arc(23, v, v + m));
     q('.k-ptr').setAttribute('d', 'M' + f1(p0[0]) + ' ' + f1(p0[1]) + ' L' + f1(p1[0]) + ' ' + f1(p1[1]));
     q('.lbl').textContent = label;
     q('.val').textContent = shown;

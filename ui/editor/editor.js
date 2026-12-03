@@ -859,7 +859,36 @@
     return 'var(--mod)';
   }
 
+  // Mod rings: every routed target shows its depth on its own knob (bundle.js draws data-mod),
+  // its source under the value, and a red mark on the label. Targets carry their param id in meta.
+  function applyModRings() {
+    var by = {};
+    modRoutes.forEach(function (r) {
+      var t = (modMeta.targets || [])[r.dst], id = t && t.param;
+      if (r.muted || !r.src || !id || !r.amt) return;
+      var e = by[id] || (by[id] = { amt: 0, bi: false, src: [] });
+      e.amt += r.amt;
+      e.bi = e.bi || !!r.bipolar;
+      e.src.push(((modMeta.sources || [])[r.src] || {}).label || '?');
+    });
+    document.querySelectorAll('[data-knob]').forEach(function (el) {
+      var e = by[el.dataset.param];
+      if (!e && !('mod' in el.dataset)) return;
+      if (e) {
+        var amt = Math.max(-1, Math.min(1, e.amt));
+        el.dataset.mod = amt.toFixed(3);
+        if (e.bi) el.dataset.modBi = ''; else delete el.dataset.modBi;
+        el.dataset.modSrc = (e.src.length > 1 ? e.src.length + ' SRC' : e.src[0]) + ' ' + (amt > 0 ? '+' : '') + Math.round(amt * 100) + '%';
+        el.title = e.src.join(' + ') + ' → ' + (el.dataset.label || '');
+      } else {
+        delete el.dataset.mod; delete el.dataset.modBi; delete el.dataset.modSrc; el.removeAttribute('title');
+      }
+      Schachtel.knob(el);
+    });
+  }
+
   function renderRoutes() {
+    applyModRings();
     var box = $('#mx-rows');
     var cnt = $('#mx-count');
     if (cnt) cnt.textContent = modRoutes.length + '/64';

@@ -690,6 +690,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .sg-knob .k-ptr { stroke-width: 2; }
 .sg-knob .lbl { margin-top: 2px; font: 600 10px/12px var(--font-mono); letter-spacing: .03em; color: var(--ink-2); white-space: nowrap; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 .sg-knob .val { cursor: text; white-space: nowrap; font: 500 10.5px/13px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.sg-knob .k-mod { stroke-width: 3.5; stroke-linecap: butt; }
+.sg-knob[data-mod] .lbl::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 4px; vertical-align: 1px; background: var(--mod); }
+.sg-knob[data-mod-src]::after { content: attr(data-mod-src); margin-top: 1px; font: 700 9.5px/11px var(--font-mono); color: var(--mod); white-space: nowrap; }
 .sg-knob .val-edit { width: 58px; font: 500 10px/13px var(--font-mono); text-align: center; color: var(--ink); background: var(--studio-well); border: 1px solid var(--ink); padding: 0 2px; }
 
 /* Compact 4-column knobs inside MORE view */
