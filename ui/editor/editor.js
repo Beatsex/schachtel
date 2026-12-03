@@ -871,6 +871,16 @@
       e.bi = e.bi || !!r.bipolar;
       e.src.push(((modMeta.sources || [])[r.src] || {}).label || '?');
     });
+    // Macros say where they go: the target ("F1 CUTOFF") in red under the value.
+    var mac = {};
+    modRoutes.forEach(function (r) {
+      var sl = ((modMeta.sources || [])[r.src] || {}).label || '', t = (modMeta.targets || [])[r.dst], mm = /^M([1-8])$/.exec(sl);
+      if (mm && t && !r.muted && r.dst) (mac['macro_' + mm[1]] = mac['macro_' + mm[1]] || []).push(t.label);
+    });
+    $$('.macro-grid [data-knob]').forEach(function (el) {
+      var l = mac[el.dataset.param];
+      if (l) el.dataset.macroDst = l.length > 1 ? l.length + ' TGT' : l[0]; else delete el.dataset.macroDst;
+    });
     document.querySelectorAll('[data-knob]').forEach(function (el) {
       var e = by[el.dataset.param];
       if (!e && !('mod' in el.dataset)) return;
@@ -887,6 +897,32 @@
     });
   }
 
+  // Pressure → amount transfer curve on the Global page (Linear / Exp / S-curve, scaled by amount).
+  function drawPressure() {
+    var svg = $('#press-viz'), c = params.pressure_curve, a = params.pressure_amt;
+    if (!svg || !c) return;
+    var k = Math.round(c.v * c.steps), amt = a ? a.v : 1, d = '';
+    for (var i = 0; i <= 40; i++) {
+      var x = i / 40, y = k === 1 ? x * x : k === 2 ? x * x * (3 - 2 * x) : x;
+      d += (i ? 'L' : 'M') + (x * 200).toFixed(1) + ' ' + (96 - y * amt * 88).toFixed(1);
+    }
+    svg.innerHTML = '<line class="vg" x1="0" y1="50" x2="200" y2="50"/><line class="vg" x1="100" y1="0" x2="100" y2="100"/>' +
+      '<path class="pv-area" d="' + d + ' L200 100 L0 100Z"/><path class="pv-line" d="' + d + '"/>';
+  }
+
+  // Free matrix slots fill the column, so the bay reads as a patch bay instead of empty space.
+  function addFreeSlots(box) {
+    var used = box.querySelectorAll('.mx-row').length, room = Math.max(0, Math.floor((box.clientHeight || 190) / 24) - used);
+    for (var i = 0; i < room && used + i < 64; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mx-row mx-free';
+      b.textContent = '+ SLOT ' + (used + i + 1);
+      b.addEventListener('click', function () { var add = $('#mx-add'); if (add) add.click(); });
+      box.appendChild(b);
+    }
+  }
+
   function renderRoutes() {
     applyModRings();
     var box = $('#mx-rows');
@@ -899,6 +935,7 @@
       emp.className = 'mx-empty';
       emp.textContent = 'No routes · click + to add';
       box.appendChild(emp);
+      addFreeSlots(box);
       return;
     }
     modRoutes.forEach(function (r, idx) {
@@ -985,6 +1022,7 @@
       row.appendChild(del);
       box.appendChild(row);
     });
+    addFreeSlots(box);
   }
 
   function initModBay() {
@@ -1191,6 +1229,7 @@
     if (id === 'flt_routing') { drawFilter(0); drawFilter(1); }
     if (/^(amp|env[23])_(attack|decay|sustain|release)$/.test(id)) drawEnv();
     if (/^lfo[1-8]_/.test(id)) drawLfo();
+    if (id === 'pressure_curve' || id === 'pressure_amt') drawPressure();
     if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
     markPreset();
   }
