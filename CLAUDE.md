@@ -46,7 +46,7 @@ device/
 assets/wavetables/    # factory tables (2048-sample frames)
 assets/presets/       # factory presets (.schachtel); a render test checks every file
 device/ui/            # v8ui/jsui strip visuals, bridge.js, built editor.html (single file)
-ui/                   # web editor source: TypeScript + Vite + Svelte 5, WebGL2; mock bridge for browser dev
+ui/editor/            # web editor: plain HTML/CSS/JS, no build step (docs/UI_UX.md 10); mock host dev.html for browser dev
 docs/UI_UX.md         # UI/UX plan — source of truth for everything UI
 scripts/              # build_mac.sh (universal .mxo), build_win.ps1 (.mxe64)
 tests/                # offline render tests + golden files
@@ -199,7 +199,7 @@ Users can open presets from other synths and get the closest schachtel patch plu
 - Plugin (any OS; Linux container OK for CLAP): `cargo xtask bundle schachtel-plugin --release` → `target/bundled/schachtel.clap`; validate with `clap-validator validate target/bundled/schachtel.clap`
 - VST3 / AU: `scripts/wrap_clap.sh [--install]` (Linux/macOS) or `scripts\wrap_clap.ps1 [-Install]` (Windows, VS 2022 Build Tools) → `target/bundled/schachtel.{clap,vst3,component}`; the VST3/AU load the `.clap` at runtime, so install both
 - Standalone: `cargo run -p schachtel-plugin --release --bin schachtel-standalone`
-- Web editor (any OS, incl. Linux container): `cd ui && npm ci && npm run dev` (mock bridge in the browser), `npm test` (Vitest), `npm run e2e` (Playwright, `--trace off`), `npm run build` → `device/ui/editor.html`
+- Web editor (any OS, incl. Linux container): serve `ui/editor/` with any static server and open `dev.html` (mock host); browser check `node ui/editor/e2e.mjs` (needs the `playwright` package); the plugin inlines the files at compile time (`crates/schachtel-plugin/src/page.rs`)
 
 # UI / UX
 Full plan: @docs/UI_UX.md. Non-negotiables:
