@@ -923,6 +923,122 @@
     }
   }
 
+  // ---- FX page: chain on the left (active modules first, in rack order), one module large on the right
+  // with a drawing of what it does. Drawings follow the parameters; they are not measured audio.
+  var fxSel = null, fxPanels = [];
+  function fxv(p, suffix) { var el = p.querySelector('[data-knob][data-param$="' + suffix + '"]'); return el ? Math.max(0, Math.min(1, +el.dataset.value || 0)) : 0.5; }
+  function fxGrid() { var g = ''; for (var i = 1; i < 8; i++) g += '<line class="vg" x1="' + i * 100 + '" y1="0" x2="' + i * 100 + '" y2="200"/>'; for (var j = 1; j < 4; j++) g += '<line class="vg" x1="0" y1="' + j * 50 + '" x2="800" y2="' + j * 50 + '"/>'; return g; }
+  function fxPath(fn) { var d = ''; for (var x = 0; x <= 800; x += 4) d += (x ? 'L' : 'M') + x + ' ' + Math.max(2, Math.min(198, fn(x / 800))).toFixed(1); return d; }
+  function fxCurve(d, fill) { return fxGrid() + (fill ? '<path class="fx-area" d="' + d + ' L800 200 L0 200Z"/>' : '') + '<path class="fx-line" d="' + d + '"/>'; }
+  var FX_VIZ = {
+    fx_eq_on: ['Response', function (p) {
+      var b = [['lo_freq', 'lo_gain', 0], ['m1_freq', 'm1_gain', 1], ['m2_freq', 'm2_gain', 1], ['hi_freq', 'hi_gain', 2]].map(function (q) { return { f: fxv(p, q[0]), g: (fxv(p, q[1]) - 0.5) * 160, k: q[2] }; });
+      return fxCurve(fxPath(function (x) {
+        var y = 100;
+        b.forEach(function (q) { var z = (x - q.f) * 12; y -= q.k === 0 ? q.g / (1 + Math.exp(z)) : q.k === 2 ? q.g / (1 + Math.exp(-z)) : q.g * Math.exp(-z * z / 2); });
+        return y;
+      }), true);
+    }],
+    fx_dist_on: ['Transfer', function (p) {
+      var dr = 1 + fxv(p, '_drive') * 9;
+      return fxCurve(fxPath(function (x) { return 100 - Math.tanh((x * 2 - 1) * dr) / Math.tanh(dr) * 90; }));
+    }],
+    fx_dly_on: ['Echoes', function (p) {
+      var t = 50 + fxv(p, '_time') * 220, fb = 0.2 + fxv(p, '_fb') * 0.75, s = fxGrid(), a = 1;
+      for (var x = 30; x < 800 && a > 0.04; x += t, a *= fb) s += '<rect class="fx-tap" x="' + (x - 3) + '" y="' + (196 - 180 * a).toFixed(1) + '" width="6" height="' + (180 * a).toFixed(1) + '"/>';
+      return s;
+    }],
+    fx_rev_on: ['Decay', function (p) {
+      var k = 2 + (1 - fxv(p, '_decay')) * 14, pre = 20 + fxv(p, '_pre') * 120;
+      return fxCurve('M0 198 L' + pre + ' 198 ' + fxPath(function (x) { return x * 800 < pre ? 198 : 198 - 180 * Math.exp(-(x - pre / 800) * k); }).replace(/^M/, 'L'), true);
+    }],
+    fx_conv_on: ['Decay', function (p) {
+      var k = 4 + (1 - fxv(p, '_tone')) * 6;
+      return fxCurve(fxPath(function (x) { return 198 - 180 * Math.exp(-x * k) * (0.75 + 0.25 * Math.sin(x * 90)); }), true);
+    }],
+    fx_chr_on: ['Motion', lfoViz], fx_flg_on: ['Motion', lfoViz], fx_phs_on: ['Motion', lfoViz], fx_hyp_on: ['Motion', lfoViz],
+    fx_mb_on: ['Bands', function (p) {
+      var s = fxGrid();
+      ['_low', '_mid', '_high'].forEach(function (b, i) { var h = 20 + fxv(p, b) * 160; s += '<rect class="fx-band" x="' + (40 + i * 250) + '" y="' + (198 - h).toFixed(1) + '" width="220" height="' + h.toFixed(1) + '"/>'; });
+      return s;
+    }],
+    fx_util_on: ['Width', function (p) {
+      var w = fxv(p, '_width') * 380;
+      return fxGrid() + '<rect class="fx-band" x="' + (400 - w).toFixed(1) + '" y="60" width="' + (2 * w).toFixed(1) + '" height="80"/><line class="fx-line" x1="400" y1="40" x2="400" y2="160"/>';
+    }],
+    fx_split_on: ['Crossover', function (p) {
+      var f = fxv(p, '_freq');
+      return fxGrid() + '<path class="fx-line" d="' + fxPath(function (x) { return 40 + 120 / (1 + Math.exp(-(x - f) * 30)); }) + '"/><path class="fx-line is-2" d="' + fxPath(function (x) { return 40 + 120 / (1 + Math.exp((x - f) * 30)); }) + '"/>';
+    }],
+    fx_fsh_on: ['Shift', function (p) {
+      var sh = (fxv(p, '_hz') - 0.5) * 300, s = fxGrid();
+      [180, 300, 420, 540].forEach(function (x, i) { s += '<line class="fx-ghost" x1="' + x + '" y1="190" x2="' + x + '" y2="' + (60 + i * 25) + '"/><line class="fx-line" x1="' + (x + sh).toFixed(1) + '" y1="190" x2="' + (x + sh).toFixed(1) + '" y2="' + (60 + i * 25) + '"/>'; });
+      return s;
+    }]
+  };
+  function lfoViz(p) {
+    var r = 1 + fxv(p, '_rate') * 7, d = 10 + fxv(p, '_depth') * 80;
+    if (p.dataset.on === 'fx_hyp_on') { r = 2 + fxv(p, '_detune') * 6; d = 20 + fxv(p, '_voices') * 70; }
+    return fxCurve(fxPath(function (x) { return 100 - Math.sin(x * Math.PI * 2 * r) * d; }));
+  }
+
+  function fxOn(p) { var b = p.querySelector('h3 .tog'); return !!b && b.getAttribute('aria-pressed') === 'true'; }
+  function renderFxChain() {
+    var ol = $('#fx-chain-list');
+    if (!ol) return;
+    var on = fxPanels.filter(fxOn), off = fxPanels.filter(function (p) { return !fxOn(p); });
+    $('#fx-chain-count').textContent = on.length + ' ON';
+    ol.innerHTML = '';
+    function item(p, n) {
+      var li = document.createElement('li'), b = document.createElement('button');
+      li.className = (fxOn(p) ? 'on' : '') + (p === fxSel ? ' sel' : '');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(p === fxSel));
+      b.innerHTML = '<span class="n"></span><span class="nm"></span><span class="st" aria-hidden="true"></span>';
+      b.querySelector('.n').textContent = n;
+      b.querySelector('.nm').textContent = p.getAttribute('aria-label');
+      b.addEventListener('click', function () { showFx(p); });
+      li.appendChild(b);
+      ol.appendChild(li);
+    }
+    on.forEach(function (p, i) { item(p, String(i + 1).padStart(2, '0')); });
+    if (off.length) { var sep = document.createElement('li'); sep.className = 'sep'; sep.textContent = 'Off'; ol.appendChild(sep); }
+    off.forEach(function (p) { item(p, '–'); });
+  }
+  function drawFx() {
+    var w = $('#fx-viz'), v = fxSel && FX_VIZ[fxSel.dataset.on];
+    if (!w) return;
+    w.hidden = !v;
+    if (!v) return;
+    $('#fx-viz-cap').textContent = v[0];
+    $('#fx-viz svg').innerHTML = v[1](fxSel);
+  }
+  function showFx(p) {
+    fxPanels.forEach(function (q) { q.hidden = q !== p; });
+    fxSel = p;
+    var focus = $('#fx-focus'), viz = $('#fx-viz');
+    if (focus && p.parentNode !== focus) focus.appendChild(p);
+    if (viz) p.querySelector('h3').after(viz);
+    renderFxChain();
+    drawFx();
+  }
+  function initFxChain() {
+    var row = $('.page[data-page="fx"] .row-global');
+    if (!row || $('#fx-chain')) return;
+    fxPanels = $$(':scope > .panel', row);
+    row.classList.add('fx-rack');
+    var chain = document.createElement('aside');
+    chain.id = 'fx-chain';
+    chain.setAttribute('aria-label', 'Effect chain');
+    chain.innerHTML = '<div class="fx-chain-h"><span>Chain</span><span id="fx-chain-count"></span></div><ol id="fx-chain-list"></ol>';
+    var focus = document.createElement('div');
+    focus.id = 'fx-focus';
+    focus.innerHTML = '<div id="fx-viz" hidden><span class="viz-tl" id="fx-viz-cap"></span><svg viewBox="0 0 800 200" preserveAspectRatio="none" role="img" aria-label="Effect display"></svg></div>';
+    row.prepend(chain);
+    row.appendChild(focus);
+    showFx(fxPanels.filter(fxOn)[0] || fxPanels[0]);
+  }
+
   function renderRoutes() {
     applyModRings();
     var box = $('#mx-rows');
@@ -1230,6 +1346,7 @@
     if (/^(amp|env[23])_(attack|decay|sustain|release)$/.test(id)) drawEnv();
     if (/^lfo[1-8]_/.test(id)) drawLfo();
     if (id === 'pressure_curve' || id === 'pressure_amt') drawPressure();
+    if (/^fx_/.test(id) && fxPanels.length) { if (/_on$/.test(id)) renderFxChain(); drawFx(); }
     if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
     markPreset();
   }
@@ -1381,6 +1498,7 @@
     drawEnv();
     drawLfo();
     initModBay();
+    initFxChain();
     for (var s = 0; s < 3; s++) { updateSampleVis(s); drawOscViz(s); }
     updateFooter();
   }

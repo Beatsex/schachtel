@@ -1188,3 +1188,40 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .fm .row-h { align-self: center; }
 :is([data-theme="bone"], [data-theme="obsidian"]) .page[data-page="fm"] .panel.fm { border: 0; }
 .page[data-page="global"] .st-win-sel { height: 28px; font-size: 11px; }
+
+/* ---- FX page: chain + focused module ------------------------------------------------------- */
+.page[data-page="fx"] { padding: 0; overflow: hidden; }
+.page[data-page="fx"] .row-global.fx-rack { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 0; align-items: stretch; }
+#fx-chain { display: flex; flex-direction: column; min-height: 0; background: var(--studio-surface); border-right: 1px solid var(--studio-rule); }
+.fx-chain-h { flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; background: var(--studio-head); border-bottom: 1px solid var(--studio-rule); font: 800 12.5px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.fx-chain-h span + span { font: 600 10px/1 var(--font-mono); color: var(--ink-3); }
+#fx-chain-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: auto; }
+#fx-chain-list button { width: 100%; height: 30px; display: grid; grid-template-columns: 22px minmax(0, 1fr) 8px; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--track); background: transparent; color: var(--ink-2); font: 600 10.5px/1 var(--font-mono); text-transform: uppercase; text-align: left; cursor: pointer; }
+#fx-chain-list .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fx-chain-list button:hover { background: var(--ground-200); color: var(--ink); }
+#fx-chain-list button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+#fx-chain-list .n { color: var(--ink-3); font-size: 10px; }
+#fx-chain-list .st { width: 8px; height: 8px; border: 1px solid var(--ink-3); }
+#fx-chain-list .on button { color: var(--ink); }
+#fx-chain-list .on .st { background: var(--flt-1); border-color: var(--flt-1); }
+#fx-chain-list .sel button { background: var(--ink); color: var(--accent-ink); }
+#fx-chain-list .sel .n { color: var(--accent-ink); }
+#fx-chain-list .sep { padding: 12px 10px 5px; border-bottom: 1px solid var(--track); font: 700 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+#fx-focus { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+#fx-focus > .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 0; background: transparent; }
+#fx-focus > .panel h3 { height: 28px; min-height: 0; margin: 0; padding: 0 0 0 12px; background: var(--studio-head); border-bottom: 1px solid var(--studio-rule); color: var(--ink); }
+#fx-focus > .panel h3 .tog { height: 100%; border-left: 1px solid var(--studio-rule); }
+#fx-focus > .panel .inline { flex: none; padding: 16px 20px 20px; gap: 14px 6px; justify-content: center; align-items: center; }
+#fx-focus .sg-knob { width: 80px; }
+#fx-focus .sg-knob .dial, #fx-focus .sg-knob svg { width: 46px; height: 46px; }
+#fx-viz { position: relative; flex: 1; min-height: 200px; margin: 14px 20px 0; background: var(--studio-well); border: 1px solid var(--studio-rule); }
+#fx-viz[hidden] { display: none; }
+#fx-viz svg { display: block; width: 100%; height: 100%; }
+#fx-viz .vg { stroke: var(--studio-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#fx-viz .fx-line { fill: none; stroke: var(--flt-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#fx-viz .fx-line.is-2 { stroke: var(--ink-2); }
+#fx-viz .fx-ghost { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+#fx-viz .fx-area { fill: var(--flt-1); fill-opacity: .14; }
+#fx-viz .fx-tap { fill: var(--flt-1); fill-opacity: .75; }
+#fx-viz .fx-band { fill: var(--flt-1); fill-opacity: .18; stroke: var(--flt-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.panel.off #fx-viz svg { opacity: .4; }
