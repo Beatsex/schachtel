@@ -79,6 +79,9 @@
   // ---- toggles --------------------------------------------------------------------------------
   function bindToggle(el, p) {
     el.title = p.info || p.name;
+    // A toggle with its own name (Seq, Latch, Retrig …) keeps it; the fill says on or off.
+    var nm = el.textContent.trim();
+    if (!el.dataset.onText && nm && !/^(on|off)$/i.test(nm)) el.dataset.name = nm;
     el.addEventListener('click', function () { oneShot(p.id, p.v >= 0.5 ? 0 : 1); render(p.id); });
   }
 
@@ -871,6 +874,12 @@
       e.bi = e.bi || !!r.bipolar;
       e.src.push(((modMeta.sources || [])[r.src] || {}).label || '?');
     });
+    // ENV/LFO tabs that drive at least one route get a red mark.
+    var used = {};
+    modRoutes.forEach(function (r) { if (!r.muted && r.dst) used[((modMeta.sources || [])[r.src] || {}).label] = true; });
+    $$('[data-env-tab]').forEach(function (b) { b.classList.toggle('is-used', !!used['ENV ' + (+b.dataset.envTab + 1)]); });
+    $$('[data-lfo-tab]').forEach(function (b) { b.classList.toggle('is-used', !!used['LFO ' + (+b.dataset.lfoTab + 1)]); });
+
     // Macros say where they go: the target ("F1 CUTOFF") in red under the value.
     var mac = {};
     modRoutes.forEach(function (r) {
@@ -1080,11 +1089,19 @@
       var selDst = document.createElement('select');
       selDst.className = 'mx-sel';
       selDst.setAttribute('aria-label', 'Route ' + (idx + 1) + ' target');
+      var grpName = { osc1: 'Osc 1', osc2: 'Osc 2', osc3: 'Osc 3', sub: 'Sub / Noise', flt: 'Filter', mod: 'Mod / FX' }, og = null;
       (modMeta.targets || []).forEach(function (o) {
         var opt = document.createElement('option');
         opt.value = o.i; opt.textContent = o.label;
         if (o.i === r.dst) opt.selected = true;
-        selDst.appendChild(opt);
+        if (!o.i) { selDst.appendChild(opt); return; }
+        if (!og || og.dataset.grp !== o.grp) {
+          og = document.createElement('optgroup');
+          og.dataset.grp = o.grp;
+          og.label = grpName[o.grp] || o.grp;
+          selDst.appendChild(og);
+        }
+        og.appendChild(opt);
       });
       selDst.addEventListener('change', function () {
         send({ t: 'route', op: 'set', index: idx, dst: +selDst.value });
@@ -1305,7 +1322,7 @@
       } else if (el.classList.contains('tog')) {
         var on = p.v >= 0.5;
         el.setAttribute('aria-pressed', String(on));
-        el.textContent = on ? (el.dataset.onText || 'On') : (el.dataset.offText || 'Off');
+        el.textContent = el.dataset.name || (on ? (el.dataset.onText || 'On') : (el.dataset.offText || 'Off'));
       } else if (el.hasAttribute('data-select')) {
         var si = Math.round(p.v * p.steps);
         if (el.selectedIndex !== si) el.selectedIndex = si;
@@ -1710,6 +1727,9 @@
     });
     document.addEventListener('pointerdown', function (e) {
       if (!box.hidden && !box.contains(e.target) && !btn.contains(e.target)) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    });
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !box.hidden) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
     });
     $('#preset-save').addEventListener('click', function () { if ($('#save-box').hidden) openSave(); else closeSave(); });
     $('#save-ok').addEventListener('click', doSave);

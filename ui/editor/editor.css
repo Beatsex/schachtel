@@ -1225,3 +1225,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 #fx-viz .fx-tap { fill: var(--flt-1); fill-opacity: .75; }
 #fx-viz .fx-band { fill: var(--flt-1); fill-opacity: .18; stroke: var(--flt-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .panel.off #fx-viz svg { opacity: .4; }
+
+/* ---- Small fixes --------------------------------------------------------------------------- */
+.btab.is-used::after { content: ""; width: 5px; height: 5px; margin-left: 2px; background: var(--mod); }
+.btab.is-active.is-used::after { background: var(--accent-ink); }
+.eng-sel, .flt-sel, .st-win-sel, .lfo-sel { text-overflow: ellipsis; }
+/* Corner captions sit on a quiet plate so curves and grains never run through the text. */
+.mod-viz :is(.viz-tl, .viz-tr, .viz-bl, .viz-br) { padding: 1px 3px; background: color-mix(in srgb, var(--studio-well) 82%, transparent); }
