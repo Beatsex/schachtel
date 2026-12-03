@@ -415,7 +415,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   text-transform: uppercase;
   cursor: pointer;
 }
-.tog[aria-pressed="true"] { background: var(--sg-accent, var(--ink)); color: #ffffff; }
+.tog[aria-pressed="true"] { background: var(--sg-accent, var(--ink)); color: var(--accent-ink); }
 .tog:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 .mod-h .mod-on {
