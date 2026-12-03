@@ -1232,3 +1232,5 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .eng-sel, .flt-sel, .st-win-sel, .lfo-sel { text-overflow: ellipsis; }
 /* Corner captions sit on a quiet plate so curves and grains never run through the text. */
 .mod-viz :is(.viz-tl, .viz-tr, .viz-bl, .viz-br) { padding: 1px 3px; background: color-mix(in srgb, var(--studio-well) 82%, transparent); }
+.sg-knob.is-dragging .val { color: var(--sg-accent, var(--ink)); font-weight: 700; }
+.sg-knob.is-dragging, .sg-knob.is-dragging * { cursor: grabbing; }

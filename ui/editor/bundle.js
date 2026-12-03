@@ -98,12 +98,33 @@
   }
 
   function wire(el) {
-    var y0 = null, v0 = 0;
+    // Drag up or right to raise, down or left to lower. Each move adds its own step, so pressing or
+    // releasing Shift mid-drag never jumps, and turning back after hitting an end responds at once
+    // (no dead zone from overshoot). 180 px = full range, Shift = 5x finer.
+    var px = null, py = 0;
+    var stop = function () { px = null; el.classList.remove('is-dragging'); };
     el.setAttribute('role', 'slider');
-    el.addEventListener('pointerdown', function (e) { el.setPointerCapture(e.pointerId); y0 = e.clientY; v0 = +el.dataset.value || 0; el.focus(); });
-    el.addEventListener('pointermove', function (e) { if (y0 !== null) setValue(el, v0 + (y0 - e.clientY) / (e.shiftKey ? 800 : 160)); });
-    el.addEventListener('pointerup', function () { y0 = null; });
-    el.addEventListener('pointercancel', function () { y0 = null; });
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      el.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; el.classList.add('is-dragging'); el.focus();
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (px === null) return;
+      var d = (py - e.clientY) + (e.clientX - px);
+      px = e.clientX; py = e.clientY;
+      if (d) setValue(el, (+el.dataset.value || 0) + d / (e.shiftKey ? 900 : 180));
+    });
+    el.addEventListener('pointerup', stop);
+    el.addEventListener('pointercancel', stop);
+    el.addEventListener('lostpointercapture', stop);
+    // Mouse wheel / trackpad: 1 % per notch, 0.2 % with Shift. Only while the pointer is on the knob.
+    el.addEventListener('wheel', function (e) {
+      var d = -(e.deltaY || e.deltaX);
+      if (!d) return;
+      e.preventDefault();
+      var notch = e.deltaMode === 1 ? Math.sign(d) : Math.max(-3, Math.min(3, d / 100));
+      setValue(el, (+el.dataset.value || 0) + notch * (e.shiftKey ? 0.002 : 0.01));
+    }, { passive: false });
     el.addEventListener('dblclick', function () { setValue(el, +(el.dataset.default || 0)); });
     el.addEventListener('keydown', function (e) {
       var s = e.shiftKey ? 0.05 : 0.01; // UX spec §6: Shift = coarse on the keyboard

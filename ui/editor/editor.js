@@ -32,6 +32,13 @@
     var dragging = false;
     el.addEventListener('pointerdown', function (e) { if (e.target.closest('.val-edit')) return; dragging = true; begin(p.id); });
     var stop = function () { if (dragging) { dragging = false; end(p.id); } };
+    // A run of wheel notches is one host gesture (one undo step), closed 300 ms after the last notch.
+    var wheelT = 0;
+    el.addEventListener('wheel', function () {
+      if (!dragging) { dragging = true; begin(p.id); }
+      clearTimeout(wheelT);
+      wheelT = setTimeout(stop, 300);
+    }, { capture: true, passive: true });
     el.addEventListener('pointerup', stop);
     el.addEventListener('pointercancel', stop);
     el.addEventListener('lostpointercapture', stop);
