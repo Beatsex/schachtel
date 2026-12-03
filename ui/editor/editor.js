@@ -869,8 +869,8 @@
     return 'var(--mod)';
   }
 
-  // Mod rings: every routed target shows its depth on its own knob (bundle.js draws data-mod),
-  // its source under the value, and a red mark on the label. Targets carry their param id in meta.
+  // Mod rings: every routed target shows its depth on its own knob (bundle.js draws data-mod);
+  // the tooltip names the sources. Targets carry their param id in meta.
   function applyModRings() {
     var by = {};
     modRoutes.forEach(function (r) {
@@ -881,22 +881,17 @@
       e.bi = e.bi || !!r.bipolar;
       e.src.push(((modMeta.sources || [])[r.src] || {}).label || '?');
     });
-    // ENV/LFO tabs that drive at least one route get a red mark.
-    var used = {};
-    modRoutes.forEach(function (r) { if (!r.muted && r.dst) used[((modMeta.sources || [])[r.src] || {}).label] = true; });
-    $$('[data-env-tab]').forEach(function (b) { b.classList.toggle('is-used', !!used['ENV ' + (+b.dataset.envTab + 1)]); });
-    $$('[data-lfo-tab]').forEach(function (b) { b.classList.toggle('is-used', !!used['LFO ' + (+b.dataset.lfoTab + 1)]); });
-
-    // Macros say where they go: the target ("F1 CUTOFF") in red under the value.
-    var mac = {};
+    // Sources show how many routes they drive, as the numbered badges on Serum 2's macros and tabs.
+    var cnt = {};
     modRoutes.forEach(function (r) {
-      var sl = ((modMeta.sources || [])[r.src] || {}).label || '', t = (modMeta.targets || [])[r.dst], mm = /^M([1-8])$/.exec(sl);
-      if (mm && t && !r.muted && r.dst) (mac['macro_' + mm[1]] = mac['macro_' + mm[1]] || []).push(t.label);
+      if (r.muted || !r.dst) return;
+      var sl = ((modMeta.sources || [])[r.src] || {}).label || '';
+      cnt[sl] = (cnt[sl] || 0) + 1;
     });
-    $$('.macro-grid [data-knob]').forEach(function (el) {
-      var l = mac[el.dataset.param];
-      if (l) el.dataset.macroDst = l.length > 1 ? l.length + ' TGT' : l[0]; else delete el.dataset.macroDst;
-    });
+    var badge = function (el, n) { if (n) el.dataset.count = n; else delete el.dataset.count; };
+    $$('[data-env-tab]').forEach(function (b) { badge(b, cnt['ENV ' + (+b.dataset.envTab + 1)]); });
+    $$('[data-lfo-tab]').forEach(function (b) { badge(b, cnt['LFO ' + (+b.dataset.lfoTab + 1)]); });
+    $$('.macro-grid [data-knob]').forEach(function (el) { badge(el, cnt['M' + el.dataset.param.replace('macro_', '')]); });
     document.querySelectorAll('[data-knob]').forEach(function (el) {
       var e = by[el.dataset.param];
       if (!e && !('mod' in el.dataset)) return;
@@ -904,10 +899,9 @@
         var amt = Math.max(-1, Math.min(1, e.amt));
         el.dataset.mod = amt.toFixed(3);
         if (e.bi) el.dataset.modBi = ''; else delete el.dataset.modBi;
-        el.dataset.modSrc = (e.src.length > 1 ? e.src.length + ' SRC' : e.src[0]) + ' ' + (amt > 0 ? '+' : '') + Math.round(amt * 100) + '%';
-        el.title = e.src.join(' + ') + ' → ' + (el.dataset.label || '');
+        el.title = e.src.join(' + ') + ' → ' + (el.dataset.label || '') + ' ' + (amt > 0 ? '+' : '') + Math.round(amt * 100) + '%';
       } else {
-        delete el.dataset.mod; delete el.dataset.modBi; delete el.dataset.modSrc; el.removeAttribute('title');
+        delete el.dataset.mod; delete el.dataset.modBi; el.removeAttribute('title');
       }
       Schachtel.knob(el);
     });
@@ -1020,23 +1014,23 @@
     on.forEach(function (p, i) { item(p, String(i + 1).padStart(2, '0')); });
     if (off.length) { var sep = document.createElement('li'); sep.className = 'sep'; sep.textContent = 'Off'; ol.appendChild(sep); }
     off.forEach(function (p) { item(p, '–'); });
+    // Right side: every active module as a row in rack order, plus the picked one if it is off.
+    fxPanels.forEach(function (p) { p.hidden = !(fxOn(p) || p === fxSel); p.classList.toggle('is-sel', p === fxSel); });
+    var empty = $('#fx-empty');
+    if (empty) empty.hidden = fxPanels.some(function (p) { return !p.hidden; });
   }
   function drawFx() {
-    var w = $('#fx-viz'), v = fxSel && FX_VIZ[fxSel.dataset.on];
-    if (!w) return;
-    w.hidden = !v;
-    if (!v) return;
-    $('#fx-viz-cap').textContent = v[0];
-    $('#fx-viz svg').innerHTML = v[1](fxSel);
+    fxPanels.forEach(function (p) {
+      var v = FX_VIZ[p.dataset.on], box = p.querySelector('.fx-mini');
+      if (!v || !box || p.hidden) return;
+      box.querySelector('svg').innerHTML = v[1](p);
+    });
   }
   function showFx(p) {
-    fxPanels.forEach(function (q) { q.hidden = q !== p; });
     fxSel = p;
-    var focus = $('#fx-focus'), viz = $('#fx-viz');
-    if (focus && p.parentNode !== focus) focus.appendChild(p);
-    if (viz) p.querySelector('h3').after(viz);
     renderFxChain();
     drawFx();
+    p.scrollIntoView({ block: 'nearest' });
   }
   function initFxChain() {
     var row = $('.page[data-page="fx"] .row-global');
@@ -1049,10 +1043,23 @@
     chain.innerHTML = '<div class="fx-chain-h"><span>Chain</span><span id="fx-chain-count"></span></div><ol id="fx-chain-list"></ol>';
     var focus = document.createElement('div');
     focus.id = 'fx-focus';
-    focus.innerHTML = '<div id="fx-viz" hidden><span class="viz-tl" id="fx-viz-cap"></span><svg viewBox="0 0 800 200" preserveAspectRatio="none" role="img" aria-label="Effect display"></svg></div>';
+    focus.innerHTML = '<div class="fx-empty" id="fx-empty">No effect on · pick one in the chain</div>';
+    fxPanels.forEach(function (p) {
+      var v = FX_VIZ[p.dataset.on];
+      if (v) {
+        var box = document.createElement('div');
+        box.className = 'fx-mini';
+        box.innerHTML = '<svg viewBox="0 0 800 200" preserveAspectRatio="none" role="img"></svg>';
+        box.querySelector('svg').setAttribute('aria-label', p.getAttribute('aria-label') + ' ' + v[0]);
+        p.appendChild(box);
+      }
+      focus.appendChild(p);
+    });
     row.prepend(chain);
     row.appendChild(focus);
-    showFx(fxPanels.filter(fxOn)[0] || fxPanels[0]);
+    fxSel = null;
+    renderFxChain();
+    drawFx();
   }
 
   function renderRoutes() {
@@ -1772,6 +1779,16 @@
     });
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
+    // Mouse wheel on knobs, on by default; kept in this browser profile (WebView2 keeps localStorage).
+    var setWheel = function (v) {
+      document.documentElement.dataset.wheel = v;
+      $$('#wheel-seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.wheel === v)); });
+      try { localStorage.setItem('schachtel.wheel', v); } catch (err) { /* storage may be off */ }
+    };
+    var wheelPref = 'on';
+    try { wheelPref = localStorage.getItem('schachtel.wheel') || 'on'; } catch (err) { /* default on */ }
+    setWheel(wheelPref);
+    $('#wheel-seg').addEventListener('change', function (e) { setWheel(e.detail.button.dataset.wheel); });
     var impClose = $('#import-close');
     if (impClose) impClose.addEventListener('click', function () { $('#import-box').hidden = true; });
     window.addEventListener('keydown', function (e) {

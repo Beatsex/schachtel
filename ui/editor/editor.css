@@ -349,11 +349,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 :is([data-theme="bone"], [data-theme="obsidian"]) .mod { border: 0; }
 :is([data-theme="bone"], [data-theme="obsidian"]) .mod + .mod { border-left: 1px solid var(--studio-rule); }
-/* Off dims what is drawn (visual, dials), never the words: labels keep their contrast. */
-.mod.off .mod-viz { opacity: .35; }
-.mod.off .mod-deck :is(.dial, .val) { opacity: .45; }
-.mod.is-preview .mod-viz { opacity: .5; }
-.mod.is-preview .mod-deck .dial { opacity: .6; }
+.mod.off .mod-viz, .mod.off .mod-deck { opacity: .48; }
+.mod.is-preview .mod-viz, .mod.is-preview .mod-deck { opacity: .58; }
 
 /* Module Header (28px) */
 .mod-h {
@@ -606,12 +603,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   row-gap: 6px;
   column-gap: 2px;
   justify-items: center;
-  align-items: end;
+  align-items: start;
 }
-/* Size says rank: the sound-shaping knob of each engine is big, fine tuning is small. */
-.knobs3 .sg-knob:is([data-param$="_pos"], [data-param$="_level"], [data-param$="_gr_density"], [data-param$="_sp_blur"], [data-param$="_st_stretch"]) :is(.dial, svg) { width: 40px; height: 40px; }
-.knobs3 .sg-knob:is([data-param$="_semi"], [data-param$="_fine"], [data-param$="_detune"], [data-param$="_pan"]) :is(.dial, svg) { width: 28px; height: 28px; }
-.flt-knobs .sg-knob:is([data-param$="_cutoff"], [data-param$="_res"]) :is(.dial, svg) { width: 38px; height: 38px; }
 .eng-cells { display: contents; }
 .knobs2 {
   display: grid;
@@ -691,8 +684,6 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .sg-knob .lbl { margin-top: 2px; font: 600 10px/12px var(--font-mono); letter-spacing: .03em; color: var(--ink-2); white-space: nowrap; max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 .sg-knob .val { cursor: text; white-space: nowrap; font: 500 10.5px/13px var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
 .sg-knob .k-mod { stroke-width: 3.5; stroke-linecap: butt; }
-.sg-knob[data-mod] .lbl::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 4px; vertical-align: 1px; background: var(--mod); }
-.sg-knob[data-mod-src]::after { content: attr(data-mod-src); margin-top: 1px; font: 700 9.5px/11px var(--font-mono); color: var(--mod); white-space: nowrap; }
 .sg-knob .val-edit { width: 58px; font: 500 10px/13px var(--font-mono); text-align: center; color: var(--ink); background: var(--studio-well); border: 1px solid var(--ink); padding: 0 2px; }
 
 /* Compact 4-column knobs inside MORE view */
@@ -1038,7 +1029,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 .mix-cell:last-child { border-right: 0; }
 .mix-cell:hover { background: var(--ground-200); }
-.mix-cell.is-off :is(.mix-track, b) { opacity: .45; }
+.mix-cell.is-off { opacity: .48; }
 .mix-cell.mix-out { background: var(--studio-surface); }
 .mix-top {
   display: flex;
@@ -1065,7 +1056,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .panel { padding: var(--space-3); border-radius: var(--studio-rad); background: var(--studio-surface); border: 1px solid var(--studio-rule); }
 .panel h3 { margin: 0 0 var(--space-2); display: flex; align-items: center; gap: var(--space-2); min-height: 24px; font: 800 12.5px/16px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--sg-accent, var(--ink)); }
 .panel h3 .hint { text-transform: none; letter-spacing: 0; color: var(--ink-3); font-weight: 400; }
-.panel.off :is(.dial, .val, select) { opacity: .45; }
+.panel.off .inline, .panel.off .knobs { opacity: .45; }
 .inline { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); }
 .field { display: inline-flex; flex-direction: column; gap: 4px; }
 .field > span { font: 600 9.5px/14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
@@ -1141,11 +1132,15 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 #lfo-svg.is-mseg{cursor:crosshair}
 
 /* ---- Full-height pages: every page fills the studio grid, no floating cards ----------------- */
-.bay-macros .sg-knob::after { content: '\00a0'; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 600 8.5px/11px var(--font-mono); letter-spacing: -.02em; color: var(--ink-3); white-space: nowrap; }
-.bay-macros .sg-knob[data-macro-dst]::after { content: attr(data-macro-dst); color: var(--mod); }
-.bay-macros .macro-grid { flex: 1; grid-template-rows: 1fr 1fr; align-content: stretch; align-items: center; padding: 6px 2px; gap: 4px 0; }
-.bay-macros .sg-knob { width: 100%; }
-.bay-macros .sg-knob .dial, .bay-macros .sg-knob svg { width: 36px; height: 36px; }
+/* Macros as a 2 x 4 grid of cells, each with the number of routes it drives (as in Serum 2). */
+.bay-macros .macro-grid { flex: 1; grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); align-content: stretch; align-items: stretch; padding: 0; gap: 0; }
+.bay-macros .sg-knob { width: 100%; justify-content: center; border-bottom: 1px solid var(--track); }
+.bay-macros .sg-knob:nth-child(-n+4) { border-right: 1px solid var(--track); }
+.bay-macros .sg-knob .dial, .bay-macros .sg-knob svg { width: 30px; height: 30px; }
+.sg-knob[data-count]::after, .btab[data-count]::after { content: attr(data-count); display: inline-grid; place-items: center; min-width: 14px; height: 14px; padding: 0 3px; border: 1px solid var(--mod); color: var(--mod); font: 700 9px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.bay-macros .sg-knob[data-count]::after { position: absolute; top: 4px; right: 5px; }
+.btab[data-count]::after { margin-left: 4px; }
+.btab.is-active[data-count]::after { border-color: var(--accent-ink); color: var(--accent-ink); }
 .mx-free { width: 100%; border: 0; border-bottom: 1px dashed var(--track); background: transparent; color: var(--ink-3); font: 600 9.5px/1 var(--font-mono); letter-spacing: .04em; text-align: left; padding: 0 8px; display: flex; cursor: pointer; }
 .mx-free:hover { color: var(--ink); background: var(--ground-200); }
 .mx-free:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
@@ -1208,29 +1203,25 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 #fx-chain-list .sel .n { color: var(--accent-ink); }
 #fx-chain-list .sep { padding: 12px 10px 5px; border-bottom: 1px solid var(--track); font: 700 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
 #fx-focus { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
-#fx-focus > .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 0; background: transparent; }
-#fx-focus > .panel h3 { height: 28px; min-height: 0; margin: 0; padding: 0 0 0 12px; background: var(--studio-head); border-bottom: 1px solid var(--studio-rule); color: var(--ink); }
-#fx-focus > .panel h3 .tog { height: 100%; border-left: 1px solid var(--studio-rule); }
-#fx-focus > .panel .inline { flex: none; padding: 16px 20px 20px; gap: 14px 6px; justify-content: center; align-items: center; }
-#fx-focus .sg-knob { width: 80px; }
-#fx-focus .sg-knob .dial, #fx-focus .sg-knob svg { width: 46px; height: 46px; }
-#fx-viz { position: relative; flex: 1; min-height: 200px; margin: 14px 20px 0; background: var(--studio-well); border: 1px solid var(--studio-rule); }
-#fx-viz[hidden] { display: none; }
-#fx-viz svg { display: block; width: 100%; height: 100%; }
-#fx-viz .vg { stroke: var(--studio-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
-#fx-viz .fx-line { fill: none; stroke: var(--flt-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
-#fx-viz .fx-line.is-2 { stroke: var(--ink-2); }
-#fx-viz .fx-ghost { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-#fx-viz .fx-area { fill: var(--flt-1); fill-opacity: .14; }
-#fx-viz .fx-tap { fill: var(--flt-1); fill-opacity: .75; }
-#fx-viz .fx-band { fill: var(--flt-1); fill-opacity: .18; stroke: var(--flt-1); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.panel.off #fx-viz svg { opacity: .4; }
+#fx-focus > .panel { flex: none; display: grid; grid-template-columns: 150px minmax(0, 1fr) 200px; align-items: stretch; min-height: 96px; padding: 0; border: 0; border-bottom: 1px solid var(--studio-rule); border-radius: 0; background: transparent; }
+#fx-focus > .panel[hidden] { display: none; }
+#fx-focus > .panel.is-sel { box-shadow: inset 3px 0 0 var(--ink); }
+#fx-focus > .panel h3 { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 12px; min-height: 0; border-right: 1px solid var(--track); color: var(--ink); }
+#fx-focus > .panel h3 .grow { display: none; }
+#fx-focus > .panel .inline { padding: 8px 12px; gap: 6px 2px; justify-content: flex-start; align-items: center; flex-wrap: wrap; }
+#fx-focus .sg-knob { width: 64px; }
+.fx-mini { position: relative; margin: 8px; background: var(--studio-well); border: 1px solid var(--studio-rule); }
+.fx-mini svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.fx-mini .vg { stroke: var(--studio-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fx-mini .fx-line { fill: none; stroke: var(--flt-1); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.fx-mini .fx-line.is-2 { stroke: var(--ink-2); }
+.fx-mini .fx-ghost { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.fx-mini .fx-area { fill: var(--flt-1); fill-opacity: .14; }
+.fx-mini .fx-tap { fill: var(--flt-1); fill-opacity: .75; }
+.fx-mini .fx-band { fill: var(--flt-1); fill-opacity: .18; stroke: var(--flt-1); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.fx-empty { margin: auto; color: var(--ink-3); font: 600 10.5px/1.4 var(--font-mono); text-transform: uppercase; }
 
 /* ---- Small fixes --------------------------------------------------------------------------- */
-.btab.is-used::after { content: ""; width: 5px; height: 5px; margin-left: 2px; background: var(--mod); }
-.btab.is-active.is-used::after { background: var(--accent-ink); }
 .eng-sel, .flt-sel, .st-win-sel, .lfo-sel { text-overflow: ellipsis; }
 /* Corner captions sit on a quiet plate so curves and grains never run through the text. */
 .mod-viz :is(.viz-tl, .viz-tr, .viz-bl, .viz-br) { padding: 1px 3px; background: color-mix(in srgb, var(--studio-well) 82%, transparent); }
-.sg-knob.is-dragging .val { color: var(--sg-accent, var(--ink)); font-weight: 700; }
-.sg-knob.is-dragging, .sg-knob.is-dragging * { cursor: grabbing; }

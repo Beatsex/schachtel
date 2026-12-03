@@ -98,27 +98,29 @@
   }
 
   function wire(el) {
-    // Drag up or right to raise, down or left to lower. Each move adds its own step, so pressing or
-    // releasing Shift mid-drag never jumps, and turning back after hitting an end responds at once
-    // (no dead zone from overshoot). 180 px = full range, Shift = 5x finer.
-    var px = null, py = 0;
-    var stop = function () { px = null; el.classList.remove('is-dragging'); };
+    // Vertical drag, 160 px = full range, Shift = 5x finer (as before). Each move adds its own step,
+    // so pressing or releasing Shift mid-drag never jumps, and turning back after hitting an end
+    // responds at once (no dead zone from overshoot).
+    var py = null;
+    var stop = function () { py = null; };
     el.setAttribute('role', 'slider');
     el.addEventListener('pointerdown', function (e) {
       if (e.button !== 0) return;
-      el.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; el.classList.add('is-dragging'); el.focus();
+      el.setPointerCapture(e.pointerId); py = e.clientY; el.focus();
     });
     el.addEventListener('pointermove', function (e) {
-      if (px === null) return;
-      var d = (py - e.clientY) + (e.clientX - px);
-      px = e.clientX; py = e.clientY;
-      if (d) setValue(el, (+el.dataset.value || 0) + d / (e.shiftKey ? 900 : 180));
+      if (py === null) return;
+      var d = py - e.clientY;
+      py = e.clientY;
+      if (d) setValue(el, (+el.dataset.value || 0) + d / (e.shiftKey ? 800 : 160));
     });
     el.addEventListener('pointerup', stop);
     el.addEventListener('pointercancel', stop);
     el.addEventListener('lostpointercapture', stop);
-    // Mouse wheel / trackpad: 1 % per notch, 0.2 % with Shift. Only while the pointer is on the knob.
+    // Mouse wheel / trackpad: 1 % per notch, 0.2 % with Shift, while the pointer is on the knob.
+    // Off when the root carries data-wheel="off" (Settings, as Serum 2's "Mouse wheel param control").
     el.addEventListener('wheel', function (e) {
+      if (document.documentElement.dataset.wheel === 'off') return;
       var d = -(e.deltaY || e.deltaX);
       if (!d) return;
       e.preventDefault();
