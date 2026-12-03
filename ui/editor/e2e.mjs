@@ -211,7 +211,7 @@ try {
       await page.waitForTimeout(200);
       check(!(await smpBox.isVisible()), 'Spectral defaults to Wavetable source (sample bar hidden)');
       check((await page.locator('.osc-viz[data-slot="1"] .v-bar').count()) > 10, 'live 64-band spectrum bars render');
-      await page.locator('[data-deck-main="1"] .sp-freeze').click();
+      await page.locator('[data-deck-main="1"] .sp-freeze[data-param="osc2_sp_freeze"]').click();
       await page.waitForTimeout(100);
       check(await page.locator('.mod-osc[data-osc="1"] .mod-viz').evaluate((el) => el.classList.contains('is-frozen')), 'Freeze highlights spectrum frame');
       await page.click('[data-more="1"]');
@@ -221,7 +221,7 @@ try {
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-spectral.png') });
       await page.locator('[data-deck-more="1"] [data-param="osc2_sp_src"] button:nth-child(2)').click();
       await page.click('[data-more="1"]');
-      await page.locator('[data-deck-main="1"] .sp-freeze').click();
+      await page.locator('[data-deck-main="1"] .sp-freeze[data-param="osc2_sp_freeze"]').click();
       await page.waitForTimeout(100);
       check(!(await smpBox.isVisible()), 'switching Spectral Source back to Wavetable hides the sample bar');
 
