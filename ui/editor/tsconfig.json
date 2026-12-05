@@ -1,0 +1,12 @@
+{
+  "//": "Type-checks the plain-JS editor without a build step: npx -p typescript@5 tsc -p ui/editor",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2020",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "skipLibCheck": true
+  },
+  "files": ["globals.d.ts", "editor.js", "mock.js"]
+}

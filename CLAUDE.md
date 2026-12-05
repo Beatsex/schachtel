@@ -196,7 +196,7 @@ Users can open presets from other synths and get the closest schachtel patch plu
 - Plugin (any OS; Linux container OK for CLAP): `cargo xtask bundle schachtel-plugin --release` → `target/bundled/schachtel.clap`; validate with `clap-validator validate target/bundled/schachtel.clap`
 - VST3 / AU: `scripts/wrap_clap.sh [--install]` (Linux/macOS) or `scripts\wrap_clap.ps1 [-Install]` (Windows, VS 2022 Build Tools) → `target/bundled/schachtel.{clap,vst3,component}`; the VST3/AU load the `.clap` at runtime, so install both
 - Standalone: `cargo run -p schachtel-plugin --release --bin schachtel-standalone`
-- Web editor: preview `python3 -m http.server -d ui/editor` → http://localhost:8000/dev.html; checks `node ui/editor/e2e.mjs` (Playwright, mock host) and `cargo test -p schachtel-plugin` (every registry param has a control)
+- Web editor: preview `python3 -m http.server -d ui/editor` → http://localhost:8000/dev.html; checks `node ui/editor/e2e.mjs` (Playwright, mock host), `cargo test -p schachtel-plugin` (every registry param has a control) and `npx -y -p typescript@5 tsc -p ui/editor` (types: `// @ts-check` + JSDoc in `editor.js`/`mock.js`, globals in `ui/editor/globals.d.ts`; no build step)
 
 # UI / UX
 Full plan: @docs/UI_UX.md. Non-negotiables:
@@ -322,7 +322,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 # Workflow
 Explore → Plan → Code → Commit. One engine or feature per commit series. Commit messages in imperative mood (`Add granular grain scheduler`). Commit `schachtel.maxpat` alongside `.amxd` changes so patch diffs are readable.
 
-**CI minutes are scarce** (free plan; budget notes at the top of `.github/workflows/ci.yml`). Run fmt, clippy, the workspace tests and `node ui/editor/e2e.mjs` locally before pushing; push in batches. Feature-branch pushes and draft PRs run no CI, so a PR stays draft while work continues — the user marks it ready when merging. Windows, macOS and benchmark runs are started by the user only (`workflow_dispatch` or `v*` tag).
+**CI minutes are scarce** (free plan; budget notes at the top of `.github/workflows/ci.yml`). Run fmt, clippy, the workspace tests, `node ui/editor/e2e.mjs` and (after editor JS changes) the `tsc` check locally before pushing; push in batches. Feature-branch pushes and draft PRs run no CI, so a PR stays draft while work continues — the user marks it ready when merging. Windows, macOS and benchmark runs are started by the user only (`workflow_dispatch` or `v*` tag).
 
 # Status & open items
 **Order: plugin first.** M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track (Live edition) → M6.

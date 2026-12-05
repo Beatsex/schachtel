@@ -1,3 +1,4 @@
+// @ts-check
 // Browser mock of the plugin side of the editor bridge (see editor.js). Parameter metadata comes
 // from mock-params.json, which a Rust test regenerates from the real parameter list
 // (SCHACHTEL_BLESS=1 cargo test -p schachtel-plugin), so the mock never drifts from the plugin.

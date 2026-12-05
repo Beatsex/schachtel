@@ -1,3 +1,4 @@
+// @ts-check
 // schachtel Studio Grid editor: binds controls (bundle.js) and live displays to host parameters.
 // Bridge protocol:
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} ·
@@ -179,7 +180,7 @@
       rect.setAttribute('x', x.toFixed(1)); rect.setAttribute('y', y.toFixed(1));
       rect.setAttribute('width', w.toFixed(1)); rect.setAttribute('height', h.toFixed(1));
       rect.setAttribute('class', 'zm-rect');
-      rect.dataset.idx = i;
+      /** @type {SVGElement} */ (rect).dataset.idx = String(i);
       var title = document.createElementNS(SVG_NS, 'title');
       title.textContent = z.name + ' · root ' + z.root_text + ' · keys ' + z.keys_text[0] + '–' + z.keys_text[1] + ' · vel ' + vlo + '–' + vhi;
       rect.appendChild(title);
@@ -317,10 +318,10 @@
     $('#zones-close').addEventListener('click', closeZones);
     document.addEventListener('pointerdown', function (e) {
       var box = $('#zones-box');
-      if (!box.hidden && !box.contains(e.target) && !e.target.closest('.sample-zones')) closeZones();
+      if (!box.hidden && !box.contains(e.target) && !/** @type {Element} */ (e.target).closest('.sample-zones')) closeZones();
     });
     window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && zonesSlot !== null && !e.target.closest('#zones-tbody input')) closeZones();
+      if (e.key === 'Escape' && zonesSlot !== null && !/** @type {Element} */ (e.target).closest('#zones-tbody input')) closeZones();
     });
   }
 
@@ -1982,7 +1983,7 @@
     list.forEach(function (e) { if (brMatches(e, true)) counts[e.category || ''] = (counts[e.category || ''] || 0) + 1; });
     var total = Object.keys(counts).reduce(function (a, k) { return a + counts[k]; }, 0);
     cats.appendChild(brItem('All categories', total, br.cat === null, function () { br.cat = null; renderBrowse(); }));
-    Object.keys(counts).sort(function (a, b) { return (a === '') - (b === '') || a.localeCompare(b); }).forEach(function (c) {
+    Object.keys(counts).sort(function (a, b) { return Number(a === '') - Number(b === '') || a.localeCompare(b); }).forEach(function (c) {
       cats.appendChild(brItem(c || 'Uncategorised', counts[c], br.cat === c, function () { br.cat = c; renderBrowse(); }));
     });
 
@@ -1992,6 +1993,7 @@
 
     var rows = brVisible();
     box.innerHTML = '';
+    /** @type {HTMLElement | null} */
     var current = null;
     rows.forEach(function (e) {
       var row = document.createElement('div');
@@ -2052,7 +2054,7 @@
       wrap.className = 'stepper';
       sel.parentNode.insertBefore(wrap, sel);
       var label = sel.getAttribute('aria-label') || 'entry';
-      [[-1, '‹'], [1, '›']].forEach(function (d, i) {
+      /** @type {Array<[number, string]>} */ ([[-1, '‹'], [1, '›']]).forEach(function (d, i) {
         var b = document.createElement('button');
         b.className = 'step-btn';
         b.textContent = d[1];
