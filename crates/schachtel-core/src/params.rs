@@ -1236,6 +1236,32 @@ registry! {
     Lfo8Delay => float("lfo8_delay", "LFO 8 Delay", "L8 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 8 delay before fade-in."),
     Lfo8Rise => float("lfo8_rise", "LFO 8 Rise", "L8 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 8 fade-in rise time."),
     Lfo8Smooth => float("lfo8_smooth", "LFO 8 Smooth", "L8 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 8 output smoothing."),
+
+    // Per-osc keytrack, start phase and key range (appended: order is internal, IDs are stable).
+    Osc1Keytrack => boolean("osc1_keytrack", "Osc 1 Keytrack", "O1 Key", true,
+        "Osc 1 follows the played key (off = fixed at C4 plus octave/semi/fine; bend still applies, glide does not)."),
+    Osc1Phase => float("osc1_phase", "Osc 1 Phase", "O1 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Osc 1 wavetable start phase at note-on (unison lanes keep their random spread around it)."),
+    Osc1KeyLo => int("osc1_key_lo", "Osc 1 Key Low", "O1 KLo", Unit::None, (0, 127, 0),
+        "Lowest MIDI note Osc 1 sounds on (notes below are muted for this osc; it still modulates)."),
+    Osc1KeyHi => int("osc1_key_hi", "Osc 1 Key High", "O1 KHi", Unit::None, (0, 127, 127),
+        "Highest MIDI note Osc 1 sounds on (notes above are muted for this osc; it still modulates)."),
+    Osc2Keytrack => boolean("osc2_keytrack", "Osc 2 Keytrack", "O2 Key", true,
+        "Osc 2 follows the played key (off = fixed at C4 plus octave/semi/fine; bend still applies, glide does not)."),
+    Osc2Phase => float("osc2_phase", "Osc 2 Phase", "O2 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Osc 2 wavetable start phase at note-on (unison lanes keep their random spread around it)."),
+    Osc2KeyLo => int("osc2_key_lo", "Osc 2 Key Low", "O2 KLo", Unit::None, (0, 127, 0),
+        "Lowest MIDI note Osc 2 sounds on (notes below are muted for this osc; it still modulates)."),
+    Osc2KeyHi => int("osc2_key_hi", "Osc 2 Key High", "O2 KHi", Unit::None, (0, 127, 127),
+        "Highest MIDI note Osc 2 sounds on (notes above are muted for this osc; it still modulates)."),
+    Osc3Keytrack => boolean("osc3_keytrack", "Osc 3 Keytrack", "O3 Key", true,
+        "Osc 3 follows the played key (off = fixed at C4 plus octave/semi/fine; bend still applies, glide does not)."),
+    Osc3Phase => float("osc3_phase", "Osc 3 Phase", "O3 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Osc 3 wavetable start phase at note-on (unison lanes keep their random spread around it)."),
+    Osc3KeyLo => int("osc3_key_lo", "Osc 3 Key Low", "O3 KLo", Unit::None, (0, 127, 0),
+        "Lowest MIDI note Osc 3 sounds on (notes below are muted for this osc; it still modulates)."),
+    Osc3KeyHi => int("osc3_key_hi", "Osc 3 Key High", "O3 KHi", Unit::None, (0, 127, 127),
+        "Highest MIDI note Osc 3 sounds on (notes above are muted for this osc; it still modulates)."),
 }
 
 /// Arpeggiator mode names (`arp_mode`). Order matches [`schachtel_engines::ArpMode`].
@@ -1565,6 +1591,10 @@ pub struct OscPids {
     pub st_hi_cut: Pid,
     pub st_comp: Pid,
     pub flt: Pid,
+    pub keytrack: Pid,
+    pub phase: Pid,
+    pub key_lo: Pid,
+    pub key_hi: Pid,
 }
 
 /// Parameter IDs per osc slot.
@@ -1636,6 +1666,10 @@ pub const OSC_PIDS: [OscPids; 3] = [
         st_hi_cut: Pid::Osc1StHiCut,
         st_comp: Pid::Osc1StComp,
         flt: Pid::Osc1Flt,
+        keytrack: Pid::Osc1Keytrack,
+        phase: Pid::Osc1Phase,
+        key_lo: Pid::Osc1KeyLo,
+        key_hi: Pid::Osc1KeyHi,
     },
     OscPids {
         on: Pid::Osc2On,
@@ -1704,6 +1738,10 @@ pub const OSC_PIDS: [OscPids; 3] = [
         st_hi_cut: Pid::Osc2StHiCut,
         st_comp: Pid::Osc2StComp,
         flt: Pid::Osc2Flt,
+        keytrack: Pid::Osc2Keytrack,
+        phase: Pid::Osc2Phase,
+        key_lo: Pid::Osc2KeyLo,
+        key_hi: Pid::Osc2KeyHi,
     },
     OscPids {
         on: Pid::Osc3On,
@@ -1772,6 +1810,10 @@ pub const OSC_PIDS: [OscPids; 3] = [
         st_hi_cut: Pid::Osc3StHiCut,
         st_comp: Pid::Osc3StComp,
         flt: Pid::Osc3Flt,
+        keytrack: Pid::Osc3Keytrack,
+        phase: Pid::Osc3Phase,
+        key_lo: Pid::Osc3KeyLo,
+        key_hi: Pid::Osc3KeyHi,
     },
 ];
 

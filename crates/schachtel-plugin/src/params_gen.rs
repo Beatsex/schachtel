@@ -1357,6 +1357,42 @@ pub struct SchachtelParams {
     /// LFO 8 output smoothing.
     #[id = "lfo8_smooth"]
     pub lfo8_smooth: FloatParam,
+    /// Osc 1 follows the played key (off = fixed at C4 plus octave/semi/fine; bend still applies, glide does not).
+    #[id = "osc1_keytrack"]
+    pub osc1_keytrack: BoolParam,
+    /// Osc 1 wavetable start phase at note-on (unison lanes keep their random spread around it).
+    #[id = "osc1_phase"]
+    pub osc1_phase: FloatParam,
+    /// Lowest MIDI note Osc 1 sounds on (notes below are muted for this osc; it still modulates).
+    #[id = "osc1_key_lo"]
+    pub osc1_key_lo: IntParam,
+    /// Highest MIDI note Osc 1 sounds on (notes above are muted for this osc; it still modulates).
+    #[id = "osc1_key_hi"]
+    pub osc1_key_hi: IntParam,
+    /// Osc 2 follows the played key (off = fixed at C4 plus octave/semi/fine; bend still applies, glide does not).
+    #[id = "osc2_keytrack"]
+    pub osc2_keytrack: BoolParam,
+    /// Osc 2 wavetable start phase at note-on (unison lanes keep their random spread around it).
+    #[id = "osc2_phase"]
+    pub osc2_phase: FloatParam,
+    /// Lowest MIDI note Osc 2 sounds on (notes below are muted for this osc; it still modulates).
+    #[id = "osc2_key_lo"]
+    pub osc2_key_lo: IntParam,
+    /// Highest MIDI note Osc 2 sounds on (notes above are muted for this osc; it still modulates).
+    #[id = "osc2_key_hi"]
+    pub osc2_key_hi: IntParam,
+    /// Osc 3 follows the played key (off = fixed at C4 plus octave/semi/fine; bend still applies, glide does not).
+    #[id = "osc3_keytrack"]
+    pub osc3_keytrack: BoolParam,
+    /// Osc 3 wavetable start phase at note-on (unison lanes keep their random spread around it).
+    #[id = "osc3_phase"]
+    pub osc3_phase: FloatParam,
+    /// Lowest MIDI note Osc 3 sounds on (notes below are muted for this osc; it still modulates).
+    #[id = "osc3_key_lo"]
+    pub osc3_key_lo: IntParam,
+    /// Highest MIDI note Osc 3 sounds on (notes above are muted for this osc; it still modulates).
+    #[id = "osc3_key_hi"]
+    pub osc3_key_hi: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -2616,6 +2652,36 @@ impl Default for SchachtelParams {
             lfo8_smooth: FloatParam::new("LFO 8 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(445))
                 .with_string_to_value(s2v(445)),
+            osc1_keytrack: BoolParam::new("Osc 1 Keytrack", true),
+            osc1_phase: FloatParam::new("Osc 1 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(447))
+                .with_string_to_value(s2v(447)),
+            osc1_key_lo: IntParam::new("Osc 1 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(448))
+                .with_string_to_value(s2v_int(448)),
+            osc1_key_hi: IntParam::new("Osc 1 Key High", 127, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(449))
+                .with_string_to_value(s2v_int(449)),
+            osc2_keytrack: BoolParam::new("Osc 2 Keytrack", true),
+            osc2_phase: FloatParam::new("Osc 2 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(451))
+                .with_string_to_value(s2v(451)),
+            osc2_key_lo: IntParam::new("Osc 2 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(452))
+                .with_string_to_value(s2v_int(452)),
+            osc2_key_hi: IntParam::new("Osc 2 Key High", 127, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(453))
+                .with_string_to_value(s2v_int(453)),
+            osc3_keytrack: BoolParam::new("Osc 3 Keytrack", true),
+            osc3_phase: FloatParam::new("Osc 3 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(455))
+                .with_string_to_value(s2v(455)),
+            osc3_key_lo: IntParam::new("Osc 3 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(456))
+                .with_string_to_value(s2v_int(456)),
+            osc3_key_hi: IntParam::new("Osc 3 Key High", 127, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(457))
+                .with_string_to_value(s2v_int(457)),
         }
     }
 }
@@ -3069,5 +3135,17 @@ impl SchachtelParams {
         out[443] = self.lfo8_delay.value();
         out[444] = self.lfo8_rise.value();
         out[445] = self.lfo8_smooth.value();
+        out[446] = if self.osc1_keytrack.value() { 1.0 } else { 0.0 };
+        out[447] = self.osc1_phase.value();
+        out[448] = self.osc1_key_lo.value() as f32;
+        out[449] = self.osc1_key_hi.value() as f32;
+        out[450] = if self.osc2_keytrack.value() { 1.0 } else { 0.0 };
+        out[451] = self.osc2_phase.value();
+        out[452] = self.osc2_key_lo.value() as f32;
+        out[453] = self.osc2_key_hi.value() as f32;
+        out[454] = if self.osc3_keytrack.value() { 1.0 } else { 0.0 };
+        out[455] = self.osc3_phase.value();
+        out[456] = self.osc3_key_lo.value() as f32;
+        out[457] = self.osc3_key_hi.value() as f32;
     }
 }

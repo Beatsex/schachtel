@@ -451,6 +451,7 @@ impl Synth {
             curve: UnisonCurve::from_index(v(ids.uni_curve) as u32),
             blend: v(ids.uni_blend),
             rand_phase: v(ids.uni_phase),
+            start_phase: v(ids.phase),
         };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
@@ -730,6 +731,7 @@ impl Synth {
                 o.uni_curve,
                 o.uni_blend,
                 o.uni_phase,
+                o.phase,
             ]
             .contains(&pid)
         }) {
@@ -1388,6 +1390,10 @@ impl Synth {
             ];
             self.slots[i].wavetable_mut().set_phase_warps(phase_warps);
         }
+        let osc_key: [(bool, u8, u8); 3] = std::array::from_fn(|i| {
+            let ids = &OSC_PIDS[i];
+            (val(ids.keytrack) >= 0.5, val(ids.key_lo) as u8, val(ids.key_hi) as u8)
+        });
         // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
         // An osc that only modulates (not heard) stays synced too, so its timbre doesn't change
         // when its level reaches 0.
@@ -1584,7 +1590,8 @@ impl Synth {
                 }
             }
             let g1 = d.glide_note;
-            let (p0, p1) = (ep0 + (g0 - base_note), ep1 + (g1 - base_note));
+            let glide_off = [g0 - base_note, g1 - base_note];
+            let (p0, p1) = (ep0 + glide_off[0], ep1 + glide_off[1]);
             let s0 = d.slide;
             d.slide += (ex.slide - d.slide) * kx;
             let q0 = d.pressure;
@@ -1706,6 +1713,20 @@ impl Synth {
                 let mut noise_tone_v = noise_tone;
                 let mut noise_gl_v = noise_gl;
                 let mut noise_gr_v = noise_gr;
+                // Per-osc keytrack (off = pitch fixed at C4 + offsets) and key range (outside = muted
+                // in the mix like level 0; the osc still runs if it modulates another one).
+                for (s, sb) in slot_v.iter_mut().enumerate() {
+                    let (track, lo, hi) = osc_key[s];
+                    if !track {
+                        // Cancel the key and the glide offset; bend (MPE pitch) still applies.
+                        sb.offset_semis[0] += 60.0 - note - glide_off[0];
+                        sb.offset_semis[1] += 60.0 - note - glide_off[1];
+                    }
+                    if info.note < lo || info.note > hi {
+                        sb.level = [0.0, 0.0];
+                        sb.on = false;
+                    }
+                }
                 if mod_active {
                     const OSC_MOD_TGTS: [(ModTarget, ModTarget, ModTarget, ModTarget, ModTarget, ModTarget); 3] = [
                         (
@@ -1741,6 +1762,8 @@ impl Synth {
                         sb.gr_pos[1] = (sb.gr_pos[1] + m1.get(t_gpos)).clamp(0.0, 1.0);
                         let l0 = (raw_osc_level[s][0] + m0.get(t_lvl)).clamp(0.0, 1.0) * on[s].0;
                         let l1 = (raw_osc_level[s][1] + m1.get(t_lvl)).clamp(0.0, 1.0) * on[s].1;
+                        let in_range = info.note >= osc_key[s].1 && info.note <= osc_key[s].2;
+                        let (l0, l1) = if in_range { (l0, l1) } else { (0.0, 0.0) };
                         sb.level = [l0, l1];
                         sb.on = l0 > 0.0 || l1 > 0.0;
                         sb.pan = (sb.pan + m1.get(t_pan)).clamp(-1.0, 1.0);

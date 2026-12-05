@@ -117,11 +117,13 @@ pub struct UnisonSettings {
     pub blend: f32,
     /// Random start-phase spread on unison lanes `1..N` (`0.0` = phase-locked, `1.0` = full random).
     pub rand_phase: f32,
+    /// Start phase of lane 0 at note-on, `0..1` of a cycle; the other lanes keep their offsets around it.
+    pub start_phase: f32,
 }
 
 impl Default for UnisonSettings {
     fn default() -> Self {
-        Self { stack: UnisonStack::Off, curve: UnisonCurve::Linear, blend: 0.5, rand_phase: 1.0 }
+        Self { stack: UnisonStack::Off, curve: UnisonCurve::Linear, blend: 0.5, rand_phase: 1.0, start_phase: 0.0 }
     }
 }
 
@@ -1042,12 +1044,17 @@ impl Engine for WavetableEngine {
 
     fn note_on(&mut self, voice: usize, _note: u8, _velocity: f32, seed: u32) {
         let Some(v) = self.voices.get_mut(voice) else { return };
-        // Lane 0 starts at phase 0 (defined attack); other lanes get random phases scaled by rand_phase.
+        // Lane 0 starts at the start phase (defined attack); other lanes add random offsets scaled by
+        // rand_phase. Phase 0 keeps the exact previous values (start = 0.0, no wrap).
         let mut rng = XorShift32::new(seed);
         let spread = self.unison_settings.rand_phase.clamp(0.0, 1.0) as f64;
-        v.phase[0] = 0.0;
+        let size = FRAME_SIZE as f64;
+        let start = self.unison_settings.start_phase.clamp(0.0, 1.0) as f64 * size;
+        let start = if start >= size { 0.0 } else { start };
+        v.phase[0] = start;
         for p in v.phase.iter_mut().skip(1) {
-            *p = rng.next_unipolar() as f64 * spread * FRAME_SIZE as f64;
+            let ph = start + rng.next_unipolar() as f64 * spread * size;
+            *p = if ph >= size { ph - size } else { ph };
         }
         v.count = 0;
         v.level = NO_LEVEL;
