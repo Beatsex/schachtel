@@ -102,7 +102,7 @@ cargo run -p schachtel-render --release -- --out chord.wav
 Copyright (c) 2026 beatsexuell and contributors.
 
 - **Code:** [GPL-3.0-or-later](LICENSE). schachtel is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY.
-- **Factory presets** (`assets/presets/`) **and the built-in wavetables they use:** [CC0 1.0](assets/presets/LICENSE), no rights reserved.
+- **Factory presets** (`assets/presets/`), including any wavetable data embedded in them: [CC0 1.0](assets/presets/LICENSE), no rights reserved. The code that generates the built-in wavetables is part of the program (GPL).
 - **Documentation** (`docs/`): [CC BY 4.0](docs/LICENSE.md).
 - **Third-party components** and their licenses: [docs/LICENSES.md](docs/LICENSES.md).
 - **Contributions** are accepted under the project license with a [DCO](https://developercertificate.org/) sign-off (`git commit -s`).

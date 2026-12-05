@@ -68,7 +68,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## License of this file
 
-This file is adapted from [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), which is published under the MIT License. Upstream names no individual copyright holder. Unlike the rest of `docs/`, this file stays under its original MIT terms:
+This file is adapted from [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), whose README states the MIT License. Upstream has no LICENSE file and names no copyright holder (checked Dec 2026), so the holder line below is ours. Unlike the rest of `docs/`, this file stays under its original MIT terms:
 
 > Copyright (c) the andrej-karpathy-skills contributors
 >
