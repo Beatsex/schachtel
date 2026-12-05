@@ -7,7 +7,7 @@
 use std::time::Instant;
 
 use criterion::{criterion_group, Criterion};
-use schachtel_core::{Pid, Synth};
+use schachtel_core::{ModRoute, ModSource, ModTarget, Pid, Synth};
 
 const SR: f32 = 48_000.0;
 const BLOCK: usize = 128;
@@ -258,6 +258,50 @@ const ROWS: &[Row] = &[
             s.set_param(Pid::Osc1SpShift, 120.0);
             s.set_param(Pid::Osc1SpTilt, 3.0);
             s.set_param(Pid::Osc1SpPhase, 0.5);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc, 2 filters split + spread (SVF 24)",
+        budget_pct: 15.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::FltSplit, 1.0);
+            for (on, ty, sp) in
+                [(Pid::Flt1On, Pid::Flt1Type, Pid::Flt1Spread), (Pid::Flt2On, Pid::Flt2Type, Pid::Flt2Spread)]
+            {
+                s.set_param(on, 1.0);
+                s.set_param(ty, 2.0);
+                s.set_param(sp, 0.5);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc, filter 1 -> osc 1 PM",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, 1.0);
+            s.set_param(Pid::FmFlt1To1, 0.5);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc, env 4-6 + CC A routed",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_mod_routes(&[
+                ModRoute::new(ModSource::Env4, ModTarget::Osc1Pos, 0.3),
+                ModRoute::new(ModSource::Env5, ModTarget::Osc2Pos, 0.3),
+                ModRoute::new(ModSource::Env6, ModTarget::Osc3Pos, 0.3),
+                ModRoute::new(ModSource::Cc1, ModTarget::Osc1Level, 0.2),
+            ]);
         },
         notes: 16,
         mpe: false,
