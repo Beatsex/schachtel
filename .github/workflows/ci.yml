@@ -1,6 +1,6 @@
 name: CI
 
-# Free-plan minutes budget (private repo: 2,000 Linux min/month; Windows = 2x, macOS = 10x):
+# Free-plan minutes budget (2,000 Linux min/month; Windows = 2x, macOS = 10x):
 # - Push CI runs only on `main` and `v*` tags (never on feature branches; docs/markdown ignored).
 # - Non-draft PRs run fast Linux checks only (fmt, clippy, tests).
 # - Full Linux release bundling + clap-validator + VST3 + pluginval runs on `main`, `v*` tags, or

@@ -242,6 +242,57 @@ try {
         if (shots) await page.screenshot({ path: join(shots, `editor-dark-${p}.png`) });
       }
 
+      // FM drawer in the osc panel: same parameters as the FM tab, kept in sync both ways.
+      await page.click('#tabs button[data-page="osc"]');
+      await page.click('[data-fm="1"]');
+      const fmOpen = await page.evaluate(() => [
+        !document.querySelector('[data-deck-fm="1"]').hidden,
+        document.querySelector('[data-deck-main="1"]').hidden,
+        document.querySelector('[data-fm="1"]').getAttribute('aria-pressed'),
+      ]);
+      check(fmOpen[0] && fmOpen[1] && fmOpen[2] === 'true', 'FM opens the osc panel\'s FM drawer');
+      await page.locator('[data-deck-fm="1"] [data-param="fm_osc1_osc2"]').focus();
+      await page.keyboard.press('PageUp');
+      const fmV = await page.evaluate(() => window.schachtel.param('fm_osc1_osc2').v);
+      const fmTab = await page.evaluate(() => +document.querySelector('.page[data-page="fm"] [data-param="fm_osc1_osc2"]').dataset.value);
+      check(fmV > 0.05 && Math.abs(fmTab - fmV) < 1e-6, `drawer knob moves fm_osc1_osc2 and the FM tab follows (${fmV.toFixed(2)})`);
+      await page.click('[data-more="1"]');
+      const toMore = await page.evaluate(() => [!document.querySelector('[data-deck-more="1"]').hidden, document.querySelector('[data-deck-fm="1"]').hidden, document.querySelector('[data-fm="1"]').getAttribute('aria-pressed')]);
+      check(toMore[0] && toMore[1] && toMore[2] === 'false', 'MORE replaces the FM drawer');
+      await page.click('[data-more="1"]');
+      check(await page.evaluate(() => !document.querySelector('[data-deck-main="1"]').hidden), 'pressing MORE again goes back to the main deck');
+
+      // FX rack: 10 slots top → bottom plus 3 spare; moves reach the host as one fx-order each.
+      await page.click('#tabs button[data-page="fx"]');
+      await page.waitForTimeout(150);
+      const rows = await page.evaluate(() => [document.querySelectorAll('#fx-list .fx-row').length, document.querySelectorAll('#fx-spare .fx-row').length]);
+      check(rows[0] === 10 && rows[1] === 3, `FX rack shows 10 slots + 3 spare (${rows.join(' + ')})`);
+      const lastOrder = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'fx-order').at(-1)?.order || []);
+      await page.click('.fx-row[data-fx="distortion"] .fx-down');
+      let ord = await lastOrder();
+      check(ord[0] === 'multiband' && ord[1] === 'distortion', `▼ moves Distortion to slot 2 (${ord.slice(0, 2).join(', ')})`);
+      await page.focus('.fx-row[data-fx="freq_shift"] .fx-name');
+      await page.keyboard.press('Alt+ArrowUp');
+      ord = await lastOrder();
+      check(ord[9] === 'freq_shift' && ord.length === 10 && !ord.includes('utility'), 'Alt+↑ swaps a spare module into slot 10');
+      const grip = await page.locator('.fx-row[data-fx="reverb"] .fx-grip').boundingBox();
+      const top = await page.locator('.fx-row[data-fx="multiband"]').boundingBox();
+      await page.mouse.move(grip.x + 6, grip.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + 6, top.y + 4, { steps: 8 });
+      await page.mouse.up();
+      ord = await lastOrder();
+      check(ord[0] === 'reverb', `drag moves Reverb to the top (${ord[0]})`);
+      await page.click('.fx-row[data-fx="eq"] .fx-name');
+      const shown = await page.evaluate(() => [...document.querySelectorAll('#fx-detail .fx-panel')].filter((p) => !p.hidden).map((p) => p.dataset.fx));
+      check(shown.length === 1 && shown[0] === 'eq', `selecting a slot shows only its panel (${shown.join(', ')})`);
+      await page.click('.fx-row[data-fx="eq"] .tog');
+      const eqOn = await page.evaluate(() => window.schachtel.param('fx_eq_on').v);
+      check(eqOn === 1, 'the row ON toggles the module');
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-fx-reordered.png') });
+      await page.evaluate(() => window.schachtel.receive({ t: 'fx-order', order: [] }));
+      check((await page.evaluate(() => document.querySelector('#fx-list .fx-row').dataset.fx)) === 'distortion', 'host order (default) resets the list');
+
       // Theme switch from the settings popover reaches the host.
       await page.click('#settings-btn');
       await page.click('#theme-seg button[data-theme-name="vellum"]');

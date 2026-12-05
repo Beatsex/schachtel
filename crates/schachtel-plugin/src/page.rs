@@ -229,6 +229,37 @@ pub fn lfo_curves_msg(curves: &[Vec<schachtel_core::LfoPointSpec>; 8]) -> Value 
     json!({"t": "lfo-curves", "curves": list})
 }
 
+/// `{t:"fx-order", order:[10 module ids]}` for the editor, top slot first. An empty stored order
+/// means the core's default.
+pub fn fx_order_msg(order: &[String]) -> Value {
+    use schachtel_core::{DEFAULT_FX_ORDER, FX_SLOTS};
+    let list: Vec<&str> = if order.len() == FX_SLOTS {
+        order.iter().map(String::as_str).collect()
+    } else {
+        DEFAULT_FX_ORDER.iter().map(|m| m.id()).collect()
+    };
+    json!({"t": "fx-order", "order": list})
+}
+
+/// Apply one `{t:"fx-order", order:[...]}` message: exactly 10 distinct known module ids, else
+/// `false` and nothing changes. The default order is stored empty, so files using it stay as before.
+pub fn apply_fx_order_msg(order: &mut Vec<String>, m: &Value) -> bool {
+    use schachtel_core::{FxModuleId, DEFAULT_FX_ORDER, FX_SLOTS};
+    let Some(arr) = m.get("order").and_then(Value::as_array).filter(|a| a.len() == FX_SLOTS) else {
+        return false;
+    };
+    let mut ids: Vec<FxModuleId> = Vec::with_capacity(FX_SLOTS);
+    for v in arr {
+        match v.as_str().and_then(FxModuleId::from_id) {
+            Some(id) if !ids.contains(&id) => ids.push(id),
+            _ => return false,
+        }
+    }
+    *order =
+        if ids[..] == DEFAULT_FX_ORDER[..] { Vec::new() } else { ids.iter().map(|m| m.id().to_string()).collect() };
+    true
+}
+
 /// Apply one `{t:"lfo-curve", slot, points:[{x, y, curve}, ...]}` message: clamps every value,
 /// sorts by `x`, pins the end points to `x = 0` / `x = 1` and keeps `2..=32` points.
 /// Returns `false` (and changes nothing) for a malformed message.
@@ -302,6 +333,28 @@ mod tests {
         }
         let missing: Vec<_> = ids.difference(&used).collect();
         assert!(missing.is_empty(), "parameters without an editor control: {missing:?}");
+    }
+
+    #[test]
+    fn fx_order_messages_roundtrip_and_reject_garbage() {
+        let mut order = Vec::new();
+        assert_eq!(fx_order_msg(&order)["order"][9], "utility", "empty = default order");
+        let swapped = json!({"order": ["hyper_dim", "multiband", "eq", "chorus", "flanger", "phaser", "delay", "reverb", "convolve", "distortion"]});
+        assert!(apply_fx_order_msg(&mut order, &swapped));
+        assert_eq!(order[0], "hyper_dim");
+        assert_eq!(fx_order_msg(&order)["order"], swapped["order"]);
+        // Rejected, order unchanged: wrong length, unknown id, duplicate.
+        assert!(!apply_fx_order_msg(&mut order, &json!({"order": ["eq"]})));
+        let mut bad = swapped.clone();
+        bad["order"][3] = json!("wah");
+        assert!(!apply_fx_order_msg(&mut order, &bad));
+        bad["order"][3] = json!("eq");
+        assert!(!apply_fx_order_msg(&mut order, &bad));
+        assert_eq!(order[0], "hyper_dim");
+        // Back to the default stores nothing.
+        let default = fx_order_msg(&[]);
+        assert!(apply_fx_order_msg(&mut order, &default));
+        assert!(order.is_empty());
     }
 
     #[test]
