@@ -4,6 +4,7 @@
   "meta": {
     "name": "Ring Metal",
     "author": "schachtel factory",
+    "category": "FX",
     "comment": "Ringmodulation: Osc 2 (Quarte drueber) moduliert Osc 1 per AM. Metallisch, unharmonisch."
   },
   "params": {

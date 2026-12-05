@@ -1,0 +1,82 @@
+# schachtel vs. Serum 2: what its pages offer that we don't (yet)
+
+Compiled 2026-12-05 from the user's screenshots of Serum 2's OSC, MIX, FX, MATRIX, GLOBAL, preset
+browser and wavetable editor pages. **Feature ideas only**: schachtel keeps its own design, names,
+layout and look (CLAUDE.md "Sound-design feature set"); nothing here copies Serum's art, assets or
+presets. Sound features that preset import needs are tracked in `docs/formats/GAPS.md`; this file
+is about the editor and workflow around them.
+
+State: **HAVE** · **NEW** (added with this comparison) · **PLANNED** (milestone) · **GAP** (not
+planned yet; the user decides).
+
+## Pages
+
+| Serum 2 page | schachtel | State |
+|---|---|---|
+| OSC: all sources side by side, modulation panel below | Osc page (rack + modulation bay) | HAVE |
+| MIX: one channel per source with routing, pan, fader | **Mix tab**: Osc 1–3, Sub, Noise, Filter 1/2, Out strips (on, filter route / type, pan or drive, fader); filter topology + split above | NEW |
+| MATRIX: full-page route list | **Matrix tab**: number, source, curve, amount, polarity, destination, aux source, mute, remove; same routes as the bay | NEW |
+| Preset browser | **Browse tab**: search, banks, categories with counts, sortable list, details, Save as… | NEW |
+| FX: rack list + module panels | FX tab (reorderable chain, one module shown) | HAVE |
+| GLOBAL: UI settings, voice control, quality, tuning | Global tab (output, voicing, arp/seq, MPE, expression) + settings popover (theme, size) | partly |
+| Wavetable editor | — | GAP |
+
+## Gaps by area
+
+### Mix
+| Idea | Notes | State |
+|---|---|---|
+| Two FX buses with per-source sends (bus faders, own FX lists) | Core + DSP work: `GAPS.md` row "3 FX racks" | PLANNED M5f |
+| Per-channel level meters | Needs a lock-free per-source peak tap from the audio thread (decimated, ≤ 30 Hz, only while the Mix tab is open) | GAP |
+| Direct out (source bypasses filters and FX) | Routing "Direct" bypasses the filters today, not the FX rack | GAP |
+
+### Matrix
+| Idea | Notes | State |
+|---|---|---|
+| Drawable route curve | We have 5 fixed curves (Lin/Exp/Log/S/Step) | GAP |
+| Aux invert and aux curve | Aux source scales the amount; no invert or curve yet | GAP |
+| Output/scale column (post-curve gain) | | GAP |
+| Route-count badge on each source (macro, LFO, env) | Cheap: count routes per source in the editor | GAP |
+| Drag a source onto a knob to create a route | | GAP |
+
+### Browser
+| Idea | Notes | State |
+|---|---|---|
+| Tags (several per preset) | Category is single-valued today (`meta.category`, added now) | GAP |
+| Favourites / rating | Stored per user, not in the preset file | GAP |
+| Audition (play a preview note on select) | | GAP |
+| Edit author / category / notes when saving; rename and delete user presets | Rename/delete is already an open UI item (CLAUDE.md UI track) | GAP |
+| Macro strip in the browser | | GAP |
+
+### Oscillators and sources
+| Idea | Notes | State |
+|---|---|---|
+| ‹ › step through wavetables, filter types and warp modes | Dropdowns only today | GAP |
+| Per-source filter assignment shown on the filter (which sources feed F1/F2) | Routing lives on each source today | GAP |
+| Noise plays a sample, with pitch | `GAPS.md` | PLANNED M5f |
+| 3D wavetable view toggle | 2D stacked frames today | GAP |
+| Wavetable editor: draw, harmonics view, frame strip, formula, import/export | Big; audio → wavetable is in `docs/INNOVATIONS.md` (NEXT) | GAP |
+
+### Modulation panel
+| Idea | Notes | State |
+|---|---|---|
+| Velocity and note response curves | `GAPS.md` "note / velocity curves" | PLANNED M5f |
+| 10 LFOs, 6 envelopes shown as tabs | HAVE (8 LFO tabs shown, 6 envs) | HAVE |
+| Envelope / LFO view zoom and grid controls | | GAP |
+
+### Global and performance
+| Idea | Notes | State |
+|---|---|---|
+| Per-voice random / step values (pan, detune, cutoff, env, mod) | A "voice control" source per voice | GAP |
+| Envelope and LFO time scaling | | GAP |
+| Tuning: A4 reference, tuning files | Scala / MTS-ESP | PLANNED P4 |
+| UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | GAP |
+| On-screen keyboard, clip / arp pattern slots | Clip slots: `GAPS.md` | PLANNED M5f (clips) |
+
+## Suggested order (smallest first)
+
+1. Route-count badges, ‹ › steppers, editable metadata on save, rename/delete user presets (editor only).
+2. Per-channel meters on the Mix tab (one lock-free tap, bench before/after).
+3. Matrix: aux invert, output column, drawable curves (core + preset format).
+4. FX buses with sends (M5f), then the Mix tab grows bus strips.
+5. Wavetable editor (its own milestone).

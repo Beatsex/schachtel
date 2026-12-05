@@ -10,7 +10,7 @@
       <button aria-pressed="true" data-slot="A">A</button><button aria-pressed="false" data-slot="B">B</button>
     </div>
     <div class="sg-seg is-flat tabs" id="tabs" data-seg role="tablist" aria-label="Editor pages">
-      <button aria-pressed="true" data-page="osc">Osc</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="fx">FX</button><button aria-pressed="false" data-page="global">Global</button>
+      <button aria-pressed="true" data-page="osc">Osc</button><button aria-pressed="false" data-page="mix">Mix</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="matrix">Matrix</button><button aria-pressed="false" data-page="fx">FX</button><button aria-pressed="false" data-page="global">Global</button><button aria-pressed="false" data-page="browse">Browse</button>
     </div>
     <span class="grow"></span>
     <span class="meter" id="m-voices" title="Sounding voices of 16">VOICES <b>0</b> / 16</span>
@@ -201,7 +201,6 @@
                 </div>
               </div>
             </div>
-            <!-- MORE PAGE (Secondary engine & pitch parameters) -->
             <!-- FM PAGE: what modulates Osc 1 (the FM tab shows the whole matrix) -->
             <div class="deck-fm" data-deck-fm="0" hidden>
               <div class="fm-deck">
@@ -220,6 +219,7 @@
                 </div>
               </div>
             </div>
+            <!-- MORE PAGE (Secondary engine & pitch parameters) -->
             <div class="deck-more" data-deck-more="0" hidden>
               <div data-engine="osc1_type" data-when="0">
                 <div class="more-seg more-seg-2">
@@ -397,6 +397,7 @@
                 </div>
               </div>
             </div>
+            <!-- MORE PAGE (Secondary engine & pitch parameters) -->
             <div class="deck-more" data-deck-more="1" hidden>
               <div data-engine="osc2_type" data-when="0">
                 <div class="more-seg more-seg-2">
@@ -574,6 +575,7 @@
                 </div>
               </div>
             </div>
+            <!-- MORE PAGE (Secondary engine & pitch parameters) -->
             <div class="deck-more" data-deck-more="2" hidden>
               <div data-engine="osc3_type" data-when="0">
                 <div class="more-seg more-seg-2">
@@ -990,6 +992,89 @@
       </section>
     </section>
 
+    <!-- MIX PAGE: one channel strip per source, filter and output -->
+    <section class="page page-sub page-mix" data-page="mix" hidden>
+      <div class="mix-head">
+        <span class="mix-cap">Sources → filters → out</span>
+        <label class="field mix-topo"><span>Filters</span><div class="sg-seg is-flat" data-seg data-param="flt_routing" aria-label="Filter topology"></div></label>
+        <button class="tog" data-param="flt_split" data-on-text="Split L/R" data-off-text="Split L/R" title="Split: left channel through Filter 1, right through Filter 2">Split L/R</button>
+      </div>
+      <div class="mix-strips">
+        <section class="panel mix-strip" style="--sg-accent: var(--osc-1)" data-on="osc1_on" aria-label="Osc 1 channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 1</span><span class="grow"></span><button class="tog mod-on" data-param="osc1_on">On</button></div>
+          <div class="mix-body">
+            <select class="flt-sel mix-route" data-select data-param="osc1_flt" aria-label="Osc 1 filter route" title="Osc 1: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="osc1_pan" data-label="Pan"></div>
+            <div class="vfader" data-vfader data-param="osc1_level" tabindex="0" role="slider" aria-label="Osc 1 level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Level</span>
+          </div>
+        </section>
+        <section class="panel mix-strip" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Osc 2 channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 2</span><span class="grow"></span><button class="tog mod-on" data-param="osc2_on">On</button></div>
+          <div class="mix-body">
+            <select class="flt-sel mix-route" data-select data-param="osc2_flt" aria-label="Osc 2 filter route" title="Osc 2: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="osc2_pan" data-label="Pan"></div>
+            <div class="vfader" data-vfader data-param="osc2_level" tabindex="0" role="slider" aria-label="Osc 2 level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Level</span>
+          </div>
+        </section>
+        <section class="panel mix-strip" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Osc 3 channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 3</span><span class="grow"></span><button class="tog mod-on" data-param="osc3_on">On</button></div>
+          <div class="mix-body">
+            <select class="flt-sel mix-route" data-select data-param="osc3_flt" aria-label="Osc 3 filter route" title="Osc 3: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="osc3_pan" data-label="Pan"></div>
+            <div class="vfader" data-vfader data-param="osc3_level" tabindex="0" role="slider" aria-label="Osc 3 level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Level</span>
+          </div>
+        </section>
+        <section class="panel mix-strip" style="--sg-accent: var(--sub)" data-on="sub_on" aria-label="Sub channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>SUB</span><span class="grow"></span><button class="tog mod-on" data-param="sub_on">On</button></div>
+          <div class="mix-body">
+            <select class="flt-sel mix-route" data-select data-param="sub_flt" aria-label="Sub filter route" title="Sub: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="sub_pan" data-label="Pan"></div>
+            <div class="vfader" data-vfader data-param="sub_level" tabindex="0" role="slider" aria-label="Sub level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Level</span>
+          </div>
+        </section>
+        <section class="panel mix-strip" style="--sg-accent: var(--sub)" data-on="noise_on" aria-label="Noise channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>NOISE</span><span class="grow"></span><button class="tog mod-on" data-param="noise_on">On</button></div>
+          <div class="mix-body">
+            <select class="flt-sel mix-route" data-select data-param="noise_flt" aria-label="Noise filter route" title="Noise: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="noise_pan" data-label="Pan"></div>
+            <div class="vfader" data-vfader data-param="noise_level" tabindex="0" role="slider" aria-label="Noise level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Level</span>
+          </div>
+        </section>
+        <section class="panel mix-strip" style="--sg-accent: var(--flt-1)" data-on="flt1_on" aria-label="Flt 1 channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>FLT 1</span><span class="grow"></span><button class="tog mod-on" data-param="flt1_on">On</button></div>
+          <div class="mix-body">
+            <select class="flt-sel mix-route" data-select data-param="flt1_type" aria-label="Filter 1 type"></select>
+            <div data-knob tabindex="0" data-param="flt1_drive" data-label="Drive"></div>
+            <div class="vfader" data-vfader data-param="flt1_mix" tabindex="0" role="slider" aria-label="Flt 1 mix"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Mix</span>
+          </div>
+        </section>
+        <section class="panel mix-strip" style="--sg-accent: var(--flt-2)" data-on="flt2_on" aria-label="Flt 2 channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>FLT 2</span><span class="grow"></span><button class="tog mod-on" data-param="flt2_on">On</button></div>
+          <div class="mix-body">
+            <select class="flt-sel mix-route" data-select data-param="flt2_type" aria-label="Filter 2 type"></select>
+            <div data-knob tabindex="0" data-param="flt2_drive" data-label="Drive"></div>
+            <div class="vfader" data-vfader data-param="flt2_mix" tabindex="0" role="slider" aria-label="Flt 2 mix"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Mix</span>
+          </div>
+        </section>
+        <section class="panel mix-strip" style="--sg-accent: var(--ink)" aria-label="Out channel">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OUT</span><span class="grow"></span></div>
+          <div class="mix-body">
+            <span class="mix-route-gap"></span>
+            <span class="mix-pan-gap"></span>
+            <div class="vfader" data-vfader data-param="gain" tabindex="0" role="slider" aria-label="Out gain"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Gain</span>
+          </div>
+        </section>
+      </div>
+    </section>
+
     <!-- FM PAGE -->
     <section class="page page-sub" data-page="fm" hidden>
       <section class="panel fm" aria-label="FM, PM and AM matrix">
@@ -1045,6 +1130,18 @@
           <div class="cell" style="--sg-accent: var(--osc-2)"><button class="tog" data-param="osc2_sync" data-on-text="Sync" data-off-text="Sync">Sync</button></div>
           <div class="cell" style="--sg-accent: var(--osc-3)"><button class="tog" data-param="osc3_sync" data-on-text="Sync" data-off-text="Sync">Sync</button></div>
         </div>
+      </section>
+    </section>
+
+    <!-- MATRIX PAGE: every modulation route with all its fields -->
+    <section class="page page-sub page-matrix" data-page="matrix" hidden>
+      <section class="panel mxp" aria-label="Modulation routes">
+        <h3>Modulation routes<span class="mxp-count" id="mxp-count">0/64</span><span class="grow"></span><button class="sg-btn is-sm mxp-add" id="mxp-add" title="Add a route">+ Route</button></h3>
+        <div class="mxp-head" aria-hidden="true">
+          <span>#</span><span>Source</span><span>Curve</span><span>Amount</span><span title="Polarity">Pol</span><span>Destination</span><span>Aux source</span><span>Mute</span><span></span>
+        </div>
+        <div class="mxp-rows" id="mxp-rows" role="list"></div>
+        <p class="mxp-hint">Drag an amount sideways (Shift = fine), double-click resets it · the aux source scales the amount · the Osc page's matrix shows the same routes</p>
       </section>
     </section>
 
@@ -1205,6 +1302,7 @@
             <div data-knob tabindex="0" data-param="bend_range" data-label="Bend"></div>
           </div>
         </section>
+
         <section class="panel wide" aria-label="Voicing and Glide">
           <h3>Voicing &amp; Glide</h3>
           <div class="inline">
@@ -1242,6 +1340,40 @@
             <div data-knob tabindex="0" data-param="lift_amt" data-label="Lift"></div>
           </div>
         </section>
+      </div>
+    </section>
+
+    <!-- BROWSE PAGE: preset browser -->
+    <section class="page page-sub page-browse" data-page="browse" hidden>
+      <div class="br">
+        <nav class="panel br-side" aria-label="Preset filters">
+          <input class="br-search" id="br-search" type="search" placeholder="Search presets" aria-label="Search presets" spellcheck="false">
+          <div class="br-sec">Banks</div>
+          <ul class="br-cats" id="br-banks"></ul>
+          <div class="br-sec">Categories</div>
+          <ul class="br-cats" id="br-cats"></ul>
+        </nav>
+        <section class="panel br-list" aria-label="Presets">
+          <div class="br-head" id="br-head">
+            <button data-sort="name" aria-sort="ascending">Name</button><button data-sort="category">Category</button><button data-sort="author">Author</button><button data-sort="group">Bank</button>
+          </div>
+          <div class="br-rows" id="br-rows" role="listbox" tabindex="0" aria-label="Preset list"></div>
+          <div class="br-foot" id="br-foot"></div>
+        </section>
+        <aside class="panel br-info" aria-label="Preset details">
+          <h3>Preset</h3>
+          <dl class="br-dl">
+            <dt>Name</dt><dd id="br-i-name">—</dd>
+            <dt>Category</dt><dd id="br-i-cat">—</dd>
+            <dt>Author</dt><dd id="br-i-author">—</dd>
+            <dt>Bank</dt><dd id="br-i-bank">—</dd>
+            <dt>Notes</dt><dd id="br-i-comment" class="br-comment">—</dd>
+          </dl>
+          <div class="br-acts">
+            <button class="sg-btn is-sm" id="br-save" title="Save the current sound as a user preset">Save as…</button>
+          </div>
+          <p class="br-hint">Import: drop a Vital or Serum 2 preset anywhere on the window.</p>
+        </aside>
       </div>
     </section>
   </main>

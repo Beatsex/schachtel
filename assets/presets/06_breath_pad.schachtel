@@ -4,6 +4,7 @@
   "meta": {
     "name": "Breath Pad",
     "author": "schachtel factory",
+    "category": "Pad",
     "comment": "Langsamer Pad: 16-fach Unison-Sinus, rosa Rauschen moduliert die Phase leicht (Atem)."
   },
   "params": {

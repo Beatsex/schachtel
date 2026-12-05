@@ -4,6 +4,7 @@
   "meta": {
     "name": "MPE Morph Lead",
     "author": "schachtel factory",
+    "category": "Lead",
     "comment": "MPE: Slide (CC74) faehrt Sinus -> Saw -> Square, Druck macht lauter. Ohne MPE-Controller: Parameter MPE ausschalten, dann steuert das Mod Wheel den Slide."
   },
   "params": {

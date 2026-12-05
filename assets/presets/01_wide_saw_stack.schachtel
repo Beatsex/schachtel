@@ -4,6 +4,7 @@
   "meta": {
     "name": "Wide Saw Stack",
     "author": "schachtel factory",
+    "category": "Pad",
     "comment": "Breiter Unison-Saw-Akkord mit Oktave und Sub. Mit Mod Wheel Richtung Square."
   },
   "params": {

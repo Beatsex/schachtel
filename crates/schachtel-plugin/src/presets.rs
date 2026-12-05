@@ -100,6 +100,23 @@ pub struct Entry {
     pub name: String,
     /// `"factory"` or `"user"` (Init counts as factory).
     pub group: &'static str,
+    /// Author, category and comment from the preset's metadata (empty for Init).
+    pub author: String,
+    pub category: String,
+    pub comment: String,
+}
+
+impl Entry {
+    fn new(key: String, name: String, group: &'static str, meta: &schachtel_core::patch::PatchMeta) -> Self {
+        Entry {
+            key,
+            name,
+            group,
+            author: meta.author.clone(),
+            category: meta.category.clone(),
+            comment: meta.comment.clone(),
+        }
+    }
 }
 
 /// The factory presets, parsed (an unreadable file is skipped; a test keeps them all readable).
@@ -132,7 +149,7 @@ fn user_entries(dir: &Path) -> Vec<(Entry, Patch)> {
             } else {
                 patch.meta.name.clone()
             };
-            Some((Entry { key: format!("{USER_PREFIX}{file}"), name, group: "user" }, patch))
+            Some((Entry::new(format!("{USER_PREFIX}{file}"), name, "user", &patch.meta), patch))
         })
         .collect();
     out.sort_by_key(|(e, _)| e.name.to_lowercase());
@@ -141,10 +158,10 @@ fn user_entries(dir: &Path) -> Vec<(Entry, Patch)> {
 
 /// Every preset in browse order: Init, factory, then the user folder `dir`.
 pub fn list(dir: Option<&Path>) -> Vec<Entry> {
-    let mut v = vec![Entry { key: INIT_KEY.into(), name: INIT.into(), group: "factory" }];
+    let mut v = vec![Entry::new(INIT_KEY.into(), INIT.into(), "factory", &Default::default())];
     for (file, json) in FACTORY {
         if let Ok(p) = Patch::from_json(json) {
-            v.push(Entry { key: format!("{FACTORY_PREFIX}{file}"), name: p.meta.name, group: "factory" });
+            v.push(Entry::new(format!("{FACTORY_PREFIX}{file}"), p.meta.name.clone(), "factory", &p.meta));
         }
     }
     if let Some(d) = dir {
@@ -262,6 +279,10 @@ mod tests {
         let all = factory();
         assert_eq!(all.len(), FACTORY.len());
         assert!(all.iter().all(|p| !p.meta.name.is_empty() && p.meta.name != INIT));
+        // The Browse page groups by category: every factory preset names one.
+        assert!(all.iter().all(|p| !p.meta.category.is_empty()), "factory preset without meta.category");
+        let listed = list(None);
+        assert!(listed.iter().skip(1).all(|e| !e.category.is_empty() && !e.author.is_empty()));
         let l = list(None);
         assert_eq!(l.len(), 1 + FACTORY.len());
         assert_eq!(load(&l[2].key, None).unwrap().1, all[1]);

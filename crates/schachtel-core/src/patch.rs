@@ -216,6 +216,9 @@ pub struct PatchMeta {
     /// Author.
     #[serde(default)]
     pub author: String,
+    /// Browser category (e.g. "UKG / House"); empty = none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub category: String,
     /// Free text.
     #[serde(default)]
     pub comment: String,

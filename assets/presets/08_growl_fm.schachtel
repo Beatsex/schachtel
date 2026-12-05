@@ -4,6 +4,7 @@
   "meta": {
     "name": "Growl FM",
     "author": "schachtel factory",
+    "category": "Bass",
     "comment": "Lineares Through-Zero-FM: Osc 2 im Verhaeltnis 3:4 moduliert einen Saw-Traeger. Bissig, mit Unterton."
   },
   "params": {

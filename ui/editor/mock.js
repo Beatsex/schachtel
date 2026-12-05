@@ -95,7 +95,11 @@
           list.forEach(function (q) { values[q.id] = q.v; });
           var entry = { t: 'preset', key: key, name: m.name, comment: '', values: values };
           if (!exists) all.push(entry); else all[all.findIndex(function (x) { return x.key === key; })] = entry;
-          var l = all.map(function (x) { return { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory' }; });
+          var prev = {};
+          (all[0].list || []).forEach(function (e) { prev[e.key] = e; });
+          var l = all.map(function (x) {
+            return prev[x.key] || { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory', author: '', category: '', comment: x.comment || '' };
+          });
           all.forEach(function (x) { x.list = l; });
           recv({ t: 'saved', ok: true, key: key });
           recv(entry);
@@ -147,6 +151,10 @@
             if (m.src !== undefined) rt.src = m.src;
             if (m.dst !== undefined) rt.dst = m.dst;
             if (m.amt !== undefined) rt.amt = Math.max(-1, Math.min(1, m.amt));
+            if (m.aux !== undefined) rt.aux = m.aux;
+            if (m.curve !== undefined) rt.curve = m.curve;
+            if (m.bipolar !== undefined) rt.bipolar = m.bipolar;
+            if (m.muted !== undefined) rt.muted = m.muted;
           } else if (m.op === 'del' && m.index >= 0 && m.index < mockRoutes.length) {
             mockRoutes.splice(m.index, 1);
           }
