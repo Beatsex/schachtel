@@ -275,32 +275,49 @@ try {
       await page.waitForTimeout(150);
       const rows = await page.evaluate(() => [document.querySelectorAll('#fx-list .fx-row').length, document.querySelectorAll('#fx-spare .fx-row').length]);
       check(rows[0] === 10 && rows[1] === 3, `FX rack shows 10 slots + 3 spare (${rows.join(' + ')})`);
-      const lastOrder = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'fx-order').at(-1)?.order || []);
-      await page.click('.fx-row[data-fx="distortion"] .fx-down');
+      const lastOrder = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'fx-order' && !m.rack).at(-1)?.order || []);
+      await page.click('#fx-rack-chain .fx-row[data-fx="distortion"] .fx-down');
       let ord = await lastOrder();
       check(ord[0] === 'multiband' && ord[1] === 'distortion', `▼ moves Distortion to slot 2 (${ord.slice(0, 2).join(', ')})`);
-      await page.focus('.fx-row[data-fx="freq_shift"] .fx-name');
+      await page.focus('#fx-rack-chain .fx-row[data-fx="freq_shift"] .fx-name');
       await page.keyboard.press('Alt+ArrowUp');
       await page.waitForTimeout(50);
       ord = await lastOrder();
       check(ord[9] === 'freq_shift' && ord.length === 10 && !ord.includes('utility'), 'Alt+↑ swaps a spare module into slot 10');
-      const grip = await page.locator('.fx-row[data-fx="reverb"] .fx-grip').boundingBox();
-      const top = await page.locator('.fx-row[data-fx="multiband"]').boundingBox();
+      const grip = await page.locator('#fx-rack-chain .fx-row[data-fx="reverb"] .fx-grip').boundingBox();
+      const top = await page.locator('#fx-rack-chain .fx-row[data-fx="multiband"]').boundingBox();
       await page.mouse.move(grip.x + 6, grip.y + 8);
       await page.mouse.down();
       await page.mouse.move(grip.x + 6, top.y + 4, { steps: 8 });
       await page.mouse.up();
       ord = await lastOrder();
       check(ord[0] === 'reverb', `drag moves Reverb to the top (${ord[0]})`);
-      await page.click('.fx-row[data-fx="eq"] .fx-name');
+      await page.click('#fx-rack-chain .fx-row[data-fx="eq"] .fx-name');
       const shown = await page.evaluate(() => [...document.querySelectorAll('#fx-detail .fx-panel')].filter((p) => !p.hidden).map((p) => p.dataset.fx));
       check(shown.length === 1 && shown[0] === 'eq', `selecting a slot shows only its panel (${shown.join(', ')})`);
-      await page.click('.fx-row[data-fx="eq"] .tog');
+      await page.click('#fx-rack-chain .fx-row[data-fx="eq"] .tog');
       const eqOn = await page.evaluate(() => window.schachtel.param('fx_eq_on').v);
       check(eqOn === 1, 'the row ON toggles the module');
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-fx-reordered.png') });
       await page.evaluate(() => window.schachtel.receive({ t: 'fx-order', order: [] }));
       check((await page.evaluate(() => document.querySelector('#fx-list .fx-row').dataset.fx)) === 'distortion', 'host order (default) resets the list');
+
+      // FX buses: Main / Bus 1 / Bus 2 tabs; a bus rack has its own order (rack 1) and its own params.
+      await page.click('.fx-tabs [data-fx-rack="1"]');
+      const vis = await page.evaluate(() => [...document.querySelectorAll('.page-fx [data-rack]')].filter((e) => !e.hidden).map((e) => e.className.split(' ').at(-1) + e.dataset.rack));
+      check(vis.join() === 'fx-bus-head1,fx-rack1', `Bus 1 tab shows only the Bus 1 sends + rack (${vis.join()})`);
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+      await page.click('#b1-fx-rack-chain .fx-row[data-fx="distortion"] .fx-down');
+      const busMsg = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'fx-order').at(-1));
+      check(busMsg && busMsg.rack === 1 && busMsg.order[1] === 'distortion', `a Bus 1 move sends rack 1 (${JSON.stringify(busMsg && busMsg.rack)})`);
+      check((await page.evaluate(() => document.querySelector('#fx-list .fx-row').dataset.fx)) === 'distortion', 'the main rack keeps its own order');
+      await page.click('#b1-fx-rack-chain .fx-row[data-fx="reverb"] .tog');
+      const busRev = await page.evaluate(() => [window.schachtel.param('bus1_rev_on').v, window.schachtel.param('fx_rev_on').v]);
+      check(busRev[0] === 1 && busRev[1] === 0, `the Bus 1 row toggles bus1_rev_on only (${busRev.join(', ')})`);
+      const busBound = await page.evaluate(() => [...document.querySelectorAll('.fx-bus-head[data-rack="1"] [data-param]')].length);
+      check(busBound === 6, `Bus 1 head has 5 sends + return (${busBound})`);
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-fx-bus1.png') });
+      await page.click('.fx-tabs [data-fx-rack="0"]');
 
       // Mix page: a fader drag sends one gesture; keys step it; the Osc page's footer follows.
       await page.click('#tabs button[data-page="mix"]');
@@ -322,13 +339,19 @@ try {
       check(Math.abs(fv2 - (fv - 0.1)) < 1e-6 && Math.abs(parseFloat(footW) - fv2 * 100) < 0.1, `PageDown steps the fader and the footer follows (${footW})`);
       await page.waitForTimeout(150);
       const lv = await page.evaluate(() => {
-        const ons = ['osc1_on', 'osc2_on', 'osc3_on', 'sub_on', 'noise_on', 'flt1_on', 'flt2_on'].map((id) => window.schachtel.param(id).v >= 0.5).concat([true]);
+        const ons = ['osc1_on', 'osc2_on', 'osc3_on', 'sub_on', 'noise_on', 'flt1_on', 'flt2_on'].map((id) => window.schachtel.param(id).v >= 0.5).concat([false, false, true]);
         const h = [...document.querySelectorAll('.page-mix .vf-meter b')].map((b) => parseFloat(b.style.height) || 0);
-        return [window.SCHACHTEL_MOCK_METERS_ON(), h.length === 8 && h.every((x, i) => (x > 30) === ons[i]), h.map((x) => x.toFixed(0)).join(' ')];
+        return [window.SCHACHTEL_MOCK_METERS_ON(), h.length === 10 && h.every((x, i) => (x > 30) === ons[i]), h.map((x) => x.toFixed(0)).join(' ')];
       });
       check(lv[0] && lv[1], `Mix page asks for levels and meters exactly the channels that are on (${lv[2]})`);
       const mixBound = await page.evaluate(() => [...document.querySelectorAll('.page-mix [data-param]')].filter((e) => e.hidden).map((e) => e.dataset.param));
       check(mixBound.length === 0, `every Mix control is bound (${mixBound.join(', ') || 'all'})`);
+      if (shots) await page.screenshot({ path: join(shots, 'editor-dark-mix-buses.png') });
+      await page.click('[data-fx-goto="2"]');
+      const goto = await page.evaluate(() => [!document.querySelector('.page-fx').hidden, !document.querySelector('.fx-rack[data-rack="2"]').hidden]);
+      check(goto[0] && goto[1], 'Bus 2 "FX ›" on the Mix page opens the Bus 2 rack');
+      await page.click('.fx-tabs [data-fx-rack="0"]');
+      await page.click('#tabs button[data-page="mix"]');
       const ft0 = await page.evaluate(() => window.schachtel.param('flt1_type').v);
       await page.click('.page-mix .stepper:has([data-param="flt1_type"]) .step-btn:last-child');
       await page.waitForTimeout(50);

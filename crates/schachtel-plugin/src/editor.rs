@@ -375,7 +375,7 @@ impl Editor for WebEditor {
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
-                                out.push_back(page::fx_order_msg(&b.fx_order));
+                                out.extend(page::fx_order_msgs(&b));
                                 out.push_back(import_bridge::wavetables_msg(&b));
                             }
                         }
@@ -384,10 +384,10 @@ impl Editor for WebEditor {
                         // to the new order click-free.
                         Some("fx-order") => {
                             if let Ok(mut b) = params.blobs.write() {
-                                if page::apply_fx_order_msg(&mut b.fx_order, &msg) {
+                                if page::apply_fx_order_msg(&mut b, &msg).is_some() {
                                     viz.bump_routes();
                                 }
-                                outbox.borrow_mut().push_back(page::fx_order_msg(&b.fx_order));
+                                outbox.borrow_mut().extend(page::fx_order_msgs(&b));
                             }
                         }
                         // Select a built-in clean-room wavetable for osc `slot`.
@@ -504,7 +504,7 @@ impl Editor for WebEditor {
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
-                                out.push_back(page::fx_order_msg(&b.fx_order));
+                                out.extend(page::fx_order_msgs(&b));
                             }
                         }
                         // Import a dropped .vital or .SerumPreset file into the live plugin.
@@ -531,7 +531,7 @@ impl Editor for WebEditor {
                                     if let Ok(b) = params.blobs.read() {
                                         out.push_back(page::routes_msg(&b.mod_routes));
                                         out.push_back(page::lfo_curves_msg(&b.lfo_curves));
-                                        out.push_back(page::fx_order_msg(&b.fx_order));
+                                        out.extend(page::fx_order_msgs(&b));
                                     }
                                     out.push_back(report_msg);
                                 }

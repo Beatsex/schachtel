@@ -197,6 +197,13 @@ pub struct PatchBlobs {
     /// Custom MSEG LFO breakpoint curves for LFO 1..8 (`LfoShape::Custom`). Omitted when empty.
     #[serde(default, skip_serializing_if = "no_lfo_curves")]
     pub lfo_curves: [Vec<LfoPointSpec>; 8],
+    /// Custom slot order of FX bus 1 and 2 (M5f), like `fx_order`. Omitted when both are default.
+    #[serde(default, skip_serializing_if = "no_bus_orders")]
+    pub bus_fx_order: [Vec<String>; 2],
+}
+
+fn no_bus_orders(o: &[Vec<String>; 2]) -> bool {
+    o.iter().all(Vec::is_empty)
 }
 
 fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {

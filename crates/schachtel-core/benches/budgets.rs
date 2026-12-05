@@ -1,7 +1,7 @@
 //! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1, M1b, M2).
 //! 48 kHz, 128-sample blocks, one core. CPU % = time per block / (128 / 48000 s).
 //!
-//! Rows not benchmarked yet (feature not built): Spectral, Stretch, FX rack,
+//! Rows not benchmarked yet (feature not built): Spectral, Stretch,
 //! Convolve. They get a bench in the milestone that adds the feature.
 
 use std::time::Instant;
@@ -371,6 +371,49 @@ const ROWS: &[Row] = &[
         setup: |s| {
             all_sources(s, 1.0);
             s.set_mod_routes(&matrix_routes(true));
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: dist, mb, chorus, delay, reverb",
+        budget_pct: 11.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for p in [Pid::FxDistOn, Pid::FxMbOn, Pid::FxChrOn, Pid::FxDlyOn, Pid::FxRevOn] {
+                s.set_param(p, 1.0);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same + both FX buses (same 5 FX, sends from 3 oscs)",
+        budget_pct: 17.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for p in [
+                Pid::FxDistOn,
+                Pid::FxMbOn,
+                Pid::FxChrOn,
+                Pid::FxDlyOn,
+                Pid::FxRevOn,
+                Pid::Bus1DistOn,
+                Pid::Bus1MbOn,
+                Pid::Bus1ChrOn,
+                Pid::Bus1DlyOn,
+                Pid::Bus1RevOn,
+                Pid::Bus2DistOn,
+                Pid::Bus2MbOn,
+                Pid::Bus2ChrOn,
+                Pid::Bus2DlyOn,
+                Pid::Bus2RevOn,
+            ] {
+                s.set_param(p, 1.0);
+            }
+            for p in [Pid::Bus1SendOsc1, Pid::Bus1SendOsc2, Pid::Bus2SendOsc3, Pid::Bus2SendOsc1] {
+                s.set_param(p, 0.5);
+            }
         },
         notes: 16,
         mpe: false,

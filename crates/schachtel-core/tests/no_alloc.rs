@@ -80,6 +80,18 @@ fn process_path_does_not_allocate() {
 
     // Mix-page meters on (their accumulation must not allocate either).
     s.set_meters(true);
+    // FX buses: sends from every source into both buses, delay + reverb on the bus racks.
+    for (p, v) in [
+        (Pid::Bus1SendOsc1, 0.5),
+        (Pid::Bus1SendSub, 0.3),
+        (Pid::Bus2SendOsc2, 0.4),
+        (Pid::Bus2SendNoise, 0.2),
+        (Pid::Bus1RevOn, 1.0),
+        (Pid::Bus2DlyOn, 1.0),
+        (Pid::Bus2ChrOn, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
     // Filter 1 & 2 active with Serial/Parallel + type switches inside assert_no_alloc.
     s.set_param(Pid::Flt1On, 1.0);
     s.set_param(Pid::Flt2On, 1.0);

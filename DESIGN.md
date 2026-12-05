@@ -154,13 +154,14 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 | Preset box (`.preset`) | ‹, name/menu button, ›, Save | Browse and save presets | `*` after the name when edited |
 | A/B compare (`.ab`) | two pressed-state buttons | Two value snapshots | — |
 | Page tabs (`.tabs`) | segmented | Osc / Mix / FM / Matrix / FX / Global / Browse pages | 9 px padding so seven tabs fit |
-| Channel strip (`.mix-strip`) | header (accent square, name, ON), route or type dropdown, pan or drive knob, vertical fader `.vfader` with value and label | One source, filter or the output on the Mix page | Rows line up across strips; the Out strip keeps empty spacers |
+| Channel strip (`.mix-strip`) | header (accent square, name, ON), route or type dropdown, pan or drive knob, vertical fader `.vfader` with value and label | One source, filter, FX bus return or the output on the Mix page | Rows line up across strips; the Out strip keeps empty spacers; bus strips (`.mix-bus`) are 0.72× wide with an "FX ›" button in the route row |
 | Route row, full (`.mxp-row`) | number, source, curve (+ ✎ when DRAW), amount bar + %, polarity Bi/Uni, destination with group dot, aux source, Inv (disabled without aux), output bar + %, mute (`--mod` when on), remove | One route on the Matrix page | A muted row dims everything but its mute |
 | Route curve editor (`.mxp-ced`) | title (route, source → destination), 5 preset buttons, close ×, SVG with grid + dashed identity line, `--mod` path, square nodes, round bend handles | Drawn curve of one route (x = source, y = output) | Shown only for a DRAW route; double-click adds/removes a point, drag a node or bend a segment |
 | Preset browser (`.br`) | search, bank and category lists with counts, sortable list, details panel | Find and load presets | The loaded preset is the selected row (ink fill) |
 | Mod matrix row (`.mx-row`) | source/target dropdowns, bipolar amount bar `.mx-bar`, delete | One of 64 routes | `+` adds a row (`.mx-add`) |
 | Mixer cell (`.mix-cell`) | label + draggable level bar | Footer levels for OSC 1–3, SUB, NOISE, OUT | double-click resets |
 | Macro grid (`.macro-grid`) | 8 knobs M1–M8 | Macros | 4 × 2 |
+| FX rack tabs (`.fx-tabs`) | Main / Bus 1 / Bus 2 buttons (`aria-pressed`) + one-line hint | Switch the FX page between the main rack and the two buses | Pressed = `--ink` fill; borders `--ink-3` (3:1 control edge) |
 | FX chain row (`.fx-row`) | slot number, drag grip, name (selects), ▲ ▼, ON toggle | One module in the FX rack's signal chain | Rack rows 1–10 solid; spare rows dashed, with ▲ in `--warn` when on but not heard |
 
 ### Overlays
@@ -181,7 +182,7 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 3. **Modulation bay**, 3 columns `184px 1fr 246px`: MACROS · ENV + LFO · MATRIX.
 4. **Footer**, 44 px: latency / sample rate / quality info · mixer cells.
 
-The FM and Global pages replace rows 2–3 with the 5 × 3 FM matrix and the global/MPE settings. The **Mix page** is eight equal channel strips; the **Matrix page** is one full-width route table; the **Browse page** is three columns (200 px filters · list · 240 px details). The **FX page** is list + detail: a 264 px chain column (10 rack slots top to bottom = signal order, then the spare modules below a dashed line) and the selected module's panel. Reorder by dragging the grip, ▲ ▼, or Alt + ↑ ↓; moving a spare module above the line swaps it into the rack.
+The FM and Global pages replace rows 2–3 with the 5 × 3 FM matrix and the global/MPE settings. The **Mix page** is eight channel strips plus two narrower bus returns before Out; the **Matrix page** is one full-width route table; the **Browse page** is three columns (200 px filters · list · 240 px details). The **FX page** is list + detail: a 264 px chain column (10 rack slots top to bottom = signal order, then the spare modules below a dashed line) and the selected module's panel. Reorder by dragging the grip, ▲ ▼, or Alt + ↑ ↓; moving a spare module above the line swaps it into the rack. Rack tabs above switch to Bus 1 / Bus 2: the same list + detail, with a send/return knob row on top.
 
 ---
 

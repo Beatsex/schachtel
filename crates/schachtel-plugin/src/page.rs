@@ -132,7 +132,7 @@ pub fn preset_op(msg: &Value, dir: Option<&std::path::Path>, current: &mut Strin
     }
 }
 
-/// `{t:"levels", db:[osc1, osc2, osc3, sub, noise, flt1, flt2, out]}`: peak dBFS per Mix-page
+/// `{t:"levels", db:[osc1, osc2, osc3, sub, noise, flt1, flt2, bus1, bus2, out]}`: peak dBFS per Mix-page
 /// channel since the last call (−70 = silent), sent at ≤ 30 Hz while the Mix page is shown.
 pub fn levels_msg(viz: &crate::viz::VizTap) -> Value {
     let db: Vec<f32> = viz
@@ -306,35 +306,50 @@ pub fn lfo_curves_msg(curves: &[Vec<schachtel_core::LfoPointSpec>; 8]) -> Value 
     json!({"t": "lfo-curves", "curves": list})
 }
 
-/// `{t:"fx-order", order:[10 module ids]}` for the editor, top slot first. An empty stored order
-/// means the core's default.
-pub fn fx_order_msg(order: &[String]) -> Value {
+/// `{t:"fx-order", rack, order:[10 module ids]}` for the editor, top slot first; rack 0 is the
+/// main rack, 1 and 2 the FX buses. An empty stored order means the core's default.
+pub fn fx_order_msg(rack: usize, order: &[String]) -> Value {
     use schachtel_core::{DEFAULT_FX_ORDER, FX_SLOTS};
     let list: Vec<&str> = if order.len() == FX_SLOTS {
         order.iter().map(String::as_str).collect()
     } else {
         DEFAULT_FX_ORDER.iter().map(|m| m.id()).collect()
     };
-    json!({"t": "fx-order", "order": list})
+    json!({"t": "fx-order", "rack": rack, "order": list})
 }
 
-/// Apply one `{t:"fx-order", order:[...]}` message: exactly 10 distinct known module ids, else
-/// `false` and nothing changes. The default order is stored empty, so files using it stay as before.
-pub fn apply_fx_order_msg(order: &mut Vec<String>, m: &Value) -> bool {
+/// One `fx-order` message per rack: main, bus 1, bus 2.
+pub fn fx_order_msgs(b: &schachtel_core::PatchBlobs) -> [Value; 3] {
+    [fx_order_msg(0, &b.fx_order), fx_order_msg(1, &b.bus_fx_order[0]), fx_order_msg(2, &b.bus_fx_order[1])]
+}
+
+/// The stored order of `rack` (0 main, 1–2 buses).
+fn rack_order(b: &mut schachtel_core::PatchBlobs, rack: usize) -> Option<&mut Vec<String>> {
+    match rack {
+        0 => Some(&mut b.fx_order),
+        1 | 2 => Some(&mut b.bus_fx_order[rack - 1]),
+        _ => None,
+    }
+}
+
+/// Apply one `{t:"fx-order", rack, order:[...]}` message (no `rack` = main): exactly 10 distinct
+/// known module ids, else `None` and nothing changes. Returns the rack it changed. The default
+/// order is stored empty, so files using it stay as before.
+pub fn apply_fx_order_msg(b: &mut schachtel_core::PatchBlobs, m: &Value) -> Option<usize> {
     use schachtel_core::{FxModuleId, DEFAULT_FX_ORDER, FX_SLOTS};
-    let Some(arr) = m.get("order").and_then(Value::as_array).filter(|a| a.len() == FX_SLOTS) else {
-        return false;
-    };
+    let rack = m.get("rack").map_or(Some(0), |r| r.as_u64().map(|r| r as usize))?;
+    let arr = m.get("order").and_then(Value::as_array).filter(|a| a.len() == FX_SLOTS)?;
     let mut ids: Vec<FxModuleId> = Vec::with_capacity(FX_SLOTS);
     for v in arr {
         match v.as_str().and_then(FxModuleId::from_id) {
             Some(id) if !ids.contains(&id) => ids.push(id),
-            _ => return false,
+            _ => return None,
         }
     }
+    let order = rack_order(b, rack)?;
     *order =
         if ids[..] == DEFAULT_FX_ORDER[..] { Vec::new() } else { ids.iter().map(|m| m.id().to_string()).collect() };
-    true
+    Some(rack)
 }
 
 /// Apply one `{t:"lfo-curve", slot, points:[{x, y, curve}, ...]}` message: clamps every value,
@@ -412,26 +427,62 @@ mod tests {
         assert!(missing.is_empty(), "parameters without an editor control: {missing:?}");
     }
 
+    /// The two FX bus racks in body.html are the main rack with `busN_` parameters, so a control
+    /// added to the main rack can't be forgotten on a bus.
+    #[test]
+    fn bus_rack_markup_mirrors_the_main_rack() {
+        let block = |r: usize| {
+            let open = format!("<!-- fx-rack {r}");
+            let a = PAGE.find(&open).unwrap_or_else(|| panic!("no fx-rack {r} block"));
+            let a = a + PAGE[a..].find("-->\n").unwrap() + 4;
+            let b = a + PAGE[a..].find(&format!("<!-- /fx-rack {r} -->")).unwrap();
+            &PAGE[a..b]
+        };
+        let main = block(0);
+        assert!(main.contains("data-param=\"fx_rev_on\""));
+        for b in 1..=2 {
+            let want = main
+                .replace("data-param=\"fx_", &format!("data-param=\"bus{b}_"))
+                .replace("data-on=\"fx_", &format!("data-on=\"bus{b}_"))
+                .replace("aria-label=\"", &format!("aria-label=\"Bus {b} "))
+                .replace("id=\"fx-", &format!("id=\"b{b}-fx-"))
+                .replacen("data-rack=\"0\">", &format!("data-rack=\"{b}\" hidden>"), 1);
+            assert_eq!(block(b), want, "bus {b} rack markup differs from the main rack");
+        }
+    }
+
     #[test]
     fn fx_order_messages_roundtrip_and_reject_garbage() {
-        let mut order = Vec::new();
-        assert_eq!(fx_order_msg(&order)["order"][9], "utility", "empty = default order");
+        let mut b = schachtel_core::PatchBlobs::default();
+        assert_eq!(fx_order_msg(0, &b.fx_order)["order"][9], "utility", "empty = default order");
         let swapped = json!({"order": ["hyper_dim", "multiband", "eq", "chorus", "flanger", "phaser", "delay", "reverb", "convolve", "distortion"]});
-        assert!(apply_fx_order_msg(&mut order, &swapped));
-        assert_eq!(order[0], "hyper_dim");
-        assert_eq!(fx_order_msg(&order)["order"], swapped["order"]);
-        // Rejected, order unchanged: wrong length, unknown id, duplicate.
-        assert!(!apply_fx_order_msg(&mut order, &json!({"order": ["eq"]})));
+        assert_eq!(apply_fx_order_msg(&mut b, &swapped), Some(0), "no rack = main");
+        assert_eq!(b.fx_order[0], "hyper_dim");
+        assert_eq!(fx_order_msg(0, &b.fx_order)["order"], swapped["order"]);
+        // Rejected, order unchanged: wrong length, unknown id, duplicate, unknown rack.
+        assert_eq!(apply_fx_order_msg(&mut b, &json!({"order": ["eq"]})), None);
         let mut bad = swapped.clone();
         bad["order"][3] = json!("wah");
-        assert!(!apply_fx_order_msg(&mut order, &bad));
+        assert_eq!(apply_fx_order_msg(&mut b, &bad), None);
         bad["order"][3] = json!("eq");
-        assert!(!apply_fx_order_msg(&mut order, &bad));
-        assert_eq!(order[0], "hyper_dim");
+        assert_eq!(apply_fx_order_msg(&mut b, &bad), None);
+        let mut far = swapped.clone();
+        far["rack"] = json!(3);
+        assert_eq!(apply_fx_order_msg(&mut b, &far), None);
+        assert_eq!(b.fx_order[0], "hyper_dim");
+        // A bus rack keeps its own order.
+        let mut bus = swapped.clone();
+        bus["rack"] = json!(2);
+        assert_eq!(apply_fx_order_msg(&mut b, &bus), Some(2));
+        assert_eq!(b.bus_fx_order[1][0], "hyper_dim");
+        assert!(b.bus_fx_order[0].is_empty());
+        let msgs = fx_order_msgs(&b);
+        assert_eq!((msgs[1]["rack"].clone(), msgs[1]["order"][0].clone()), (json!(1), json!("distortion")));
+        assert_eq!(msgs[2]["order"], swapped["order"]);
         // Back to the default stores nothing.
-        let default = fx_order_msg(&[]);
-        assert!(apply_fx_order_msg(&mut order, &default));
-        assert!(order.is_empty());
+        let default = fx_order_msg(0, &[]);
+        assert_eq!(apply_fx_order_msg(&mut b, &default), Some(0));
+        assert!(b.fx_order.is_empty());
     }
 
     #[test]

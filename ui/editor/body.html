@@ -1069,6 +1069,24 @@
             <span class="mix-lbl">Mix</span>
           </div>
         </section>
+        <section class="panel mix-strip mix-bus" style="--sg-accent: var(--ink-2)" aria-label="Bus 1 return">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>BUS 1</span><span class="grow"></span></div>
+          <div class="mix-body">
+            <button class="mix-route mix-bus-edit" type="button" data-fx-goto="1" title="Open the Bus 1 rack and its sends on the FX page">FX ›</button>
+            <span class="mix-pan-gap"></span>
+            <div class="vfader" data-vfader data-param="bus1_level" tabindex="0" role="slider" aria-label="Bus 1 return level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Return</span>
+          </div>
+        </section>
+        <section class="panel mix-strip mix-bus" style="--sg-accent: var(--ink-2)" aria-label="Bus 2 return">
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>BUS 2</span><span class="grow"></span></div>
+          <div class="mix-body">
+            <button class="mix-route mix-bus-edit" type="button" data-fx-goto="2" title="Open the Bus 2 rack and its sends on the FX page">FX ›</button>
+            <span class="mix-pan-gap"></span>
+            <div class="vfader" data-vfader data-param="bus2_level" tabindex="0" role="slider" aria-label="Bus 2 return level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
+            <span class="mix-lbl">Return</span>
+          </div>
+        </section>
         <section class="panel mix-strip" style="--sg-accent: var(--ink)" aria-label="Out channel">
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>OUT</span><span class="grow"></span></div>
           <div class="mix-body">
@@ -1166,7 +1184,12 @@
 
     <!-- FX RACK PAGE (M5d) -->
     <section class="page page-sub page-fx" data-page="fx" hidden>
-      <div class="fx-rack">
+      <div class="fx-tabs" role="group" aria-label="FX rack">
+        <button type="button" aria-pressed="true" data-fx-rack="0">Main</button><button type="button" aria-pressed="false" data-fx-rack="1">Bus 1</button><button type="button" aria-pressed="false" data-fx-rack="2">Bus 2</button>
+        <span class="fx-tabs-hint" id="fx-tabs-hint">The main rack processes the whole synth · buses add parallel FX, fed by sends</span>
+      </div>
+      <!-- fx-rack 0 -->
+      <div class="fx-rack" data-rack="0">
         <nav class="panel fx-chain" id="fx-rack-chain" aria-label="FX chain">
           <h3>Chain<span class="grow"></span><span class="fx-io">In ↓ Out</span></h3>
           <ol class="fx-list" id="fx-list" aria-label="FX slots, top to bottom"></ol>
@@ -1308,6 +1331,319 @@
           </section>
         </div>
       </div>
+      <!-- /fx-rack 0 -->
+      <section class="panel fx-bus-head" data-rack="1" hidden aria-label="Bus 1 sends and return">
+        <h3>Bus 1<span class="hint body">Sends from each source, before its filter</span><span class="grow"></span></h3>
+        <div class="inline">
+          <div data-knob tabindex="0" style="--sg-accent: var(--osc-1)" data-param="bus1_send_osc1" data-label="Osc 1"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--osc-2)" data-param="bus1_send_osc2" data-label="Osc 2"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--osc-3)" data-param="bus1_send_osc3" data-label="Osc 3"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus1_send_sub" data-label="Sub"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus1_send_noise" data-label="Noise"></div>
+          <span class="fx-bus-gap"></span>
+          <div data-knob tabindex="0" data-param="bus1_level" data-label="Return"></div>
+        </div>
+      </section>
+      <!-- fx-rack 1: generated from fx-rack 0 (page.rs test checks it) -->
+      <div class="fx-rack" data-rack="1" hidden>
+        <nav class="panel fx-chain" id="b1-fx-rack-chain" aria-label="Bus 1 FX chain">
+          <h3>Chain<span class="grow"></span><span class="fx-io">In ↓ Out</span></h3>
+          <ol class="fx-list" id="b1-fx-list" aria-label="Bus 1 FX slots, top to bottom"></ol>
+          <div class="fx-spare-h">Not in rack</div>
+          <ol class="fx-list is-spare" id="b1-fx-spare" aria-label="Bus 1 Modules not in the rack"></ol>
+          <p class="fx-hint">Drag ⋮⋮ or Alt + ↑ ↓ to move · the rack holds 10</p>
+        </nav>
+        <div class="fx-detail" id="b1-fx-detail">
+          <section class="panel fx-panel" data-fx="distortion" data-on="bus1_dist_on" aria-label="Bus 1 Distortion">
+            <h3>Distortion<span class="grow"></span><button class="tog" data-param="bus1_dist_on">On</button></h3>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_dist_mode" aria-label="Bus 1 Distortion mode"></select>
+              <div data-knob tabindex="0" data-param="bus1_dist_drive" data-label="Drive"></div>
+              <div data-knob tabindex="0" data-param="bus1_dist_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus1_dist_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="multiband" data-on="bus1_mb_on" aria-label="Bus 1 Multiband Compressor">
+            <h3>Multiband Comp<span class="grow"></span><button class="tog" data-param="bus1_mb_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_mb_amt" data-label="Amount"></div>
+              <div data-knob tabindex="0" data-param="bus1_mb_time" data-label="Time"></div>
+              <div data-knob tabindex="0" data-param="bus1_mb_low" data-label="Low"></div>
+              <div data-knob tabindex="0" data-param="bus1_mb_mid" data-label="Mid"></div>
+              <div data-knob tabindex="0" data-param="bus1_mb_high" data-label="High"></div>
+              <div data-knob tabindex="0" data-param="bus1_mb_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="eq" data-on="bus1_eq_on" aria-label="Bus 1 4-Band EQ">
+            <h3>4-Band EQ<span class="grow"></span><button class="tog" data-param="bus1_eq_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_eq_lo_freq" data-label="Lo Frq"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_lo_gain" data-label="Lo Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_m1_freq" data-label="M1 Frq"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_m1_gain" data-label="M1 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_m2_freq" data-label="M2 Frq"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_m2_gain" data-label="M2 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_hi_freq" data-label="Hi Frq"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_hi_gain" data-label="Hi Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="chorus" data-on="bus1_chr_on" aria-label="Bus 1 Chorus">
+            <h3>Chorus<span class="grow"></span><button class="tog" data-param="bus1_chr_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_chr_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus1_chr_depth" data-label="Depth"></div>
+              <div data-knob tabindex="0" data-param="bus1_chr_delay" data-label="Delay"></div>
+              <div data-knob tabindex="0" data-param="bus1_chr_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus1_chr_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="flanger" data-on="bus1_flg_on" aria-label="Bus 1 Flanger">
+            <h3>Flanger<span class="grow"></span><button class="tog" data-param="bus1_flg_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_flg_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus1_flg_depth" data-label="Depth"></div>
+              <div data-knob tabindex="0" data-param="bus1_flg_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus1_flg_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="phaser" data-on="bus1_phs_on" aria-label="Bus 1 Phaser">
+            <h3>Phaser<span class="grow"></span><button class="tog" data-param="bus1_phs_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_phs_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus1_phs_depth" data-label="Depth"></div>
+              <div data-knob tabindex="0" data-param="bus1_phs_freq" data-label="Freq"></div>
+              <div data-knob tabindex="0" data-param="bus1_phs_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus1_phs_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="delay" data-on="bus1_dly_on" aria-label="Bus 1 Delay">
+            <h3>Delay<span class="grow"></span><button class="tog" data-param="bus1_dly_sync" data-on-text="Sync" data-off-text="Sync">Sync</button><button class="tog" data-param="bus1_dly_on">On</button></h3>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_dly_mode" aria-label="Bus 1 Delay mode"></select>
+              <select class="st-win-sel" data-select data-param="bus1_dly_div" aria-label="Bus 1 Delay sync division"></select>
+              <div data-knob tabindex="0" data-param="bus1_dly_time" data-label="Time"></div>
+              <div data-knob tabindex="0" data-param="bus1_dly_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus1_dly_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus1_dly_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="reverb" data-on="bus1_rev_on" aria-label="Bus 1 Reverb">
+            <h3>Reverb<span class="grow"></span><button class="tog" data-param="bus1_rev_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_rev_size" data-label="Size"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_pre" data-label="PreDly"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="convolve" data-on="bus1_conv_on" aria-label="Bus 1 Convolve">
+            <h3>Convolve<span class="grow"></span><button class="tog" data-param="bus1_conv_on">On</button></h3>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_conv_ir" aria-label="Bus 1 Convolve IR"></select>
+              <div data-knob tabindex="0" data-param="bus1_conv_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus1_conv_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="freq_shift" data-on="bus1_fsh_on" aria-label="Bus 1 Frequency Shifter">
+            <h3>Freq Shifter<span class="grow"></span><button class="tog" data-param="bus1_fsh_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_fsh_hz" data-label="Shift"></div>
+              <div data-knob tabindex="0" data-param="bus1_fsh_fine" data-label="Fine"></div>
+              <div data-knob tabindex="0" data-param="bus1_fsh_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus1_fsh_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="utility" data-on="bus1_util_on" aria-label="Bus 1 Utility">
+            <h3>Utility<span class="grow"></span><button class="tog" data-param="bus1_util_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_util_gain" data-label="Gain"></div>
+              <div data-knob tabindex="0" data-param="bus1_util_width" data-label="Width"></div>
+              <div data-knob tabindex="0" data-param="bus1_util_mono" data-label="MonoB"></div>
+              <div data-knob tabindex="0" data-param="bus1_util_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="splitter" data-on="bus1_split_on" aria-label="Bus 1 Splitter">
+            <h3>Splitter<span class="grow"></span><button class="tog" data-param="bus1_split_on">On</button></h3>
+            <div class="inline">
+              <div class="sg-seg is-flat" data-seg data-param="bus1_split_mode" aria-label="Bus 1 Splitter mode"></div>
+              <div data-knob tabindex="0" data-param="bus1_split_freq" data-label="Freq"></div>
+              <div data-knob tabindex="0" data-param="bus1_split_a" data-label="Lane A"></div>
+              <div data-knob tabindex="0" data-param="bus1_split_b" data-label="Lane B"></div>
+              <div data-knob tabindex="0" data-param="bus1_split_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="hyper_dim" data-on="bus1_hyp_on" aria-label="Bus 1 Hyper / Dimension">
+            <h3>Hyper / Dim<span class="grow"></span><button class="tog" data-param="bus1_hyp_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_hyp_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus1_hyp_detune" data-label="Detune"></div>
+              <div data-knob tabindex="0" data-param="bus1_hyp_voices" data-label="Voices"></div>
+              <div data-knob tabindex="0" data-param="bus1_hyp_mix" data-label="Hyper"></div>
+              <div data-knob tabindex="0" data-param="bus1_dim_size" data-label="Dim Sz"></div>
+              <div data-knob tabindex="0" data-param="bus1_dim_mix" data-label="Dim"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <!-- /fx-rack 1 -->
+      <section class="panel fx-bus-head" data-rack="2" hidden aria-label="Bus 2 sends and return">
+        <h3>Bus 2<span class="hint body">Sends from each source, before its filter</span><span class="grow"></span></h3>
+        <div class="inline">
+          <div data-knob tabindex="0" style="--sg-accent: var(--osc-1)" data-param="bus2_send_osc1" data-label="Osc 1"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--osc-2)" data-param="bus2_send_osc2" data-label="Osc 2"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--osc-3)" data-param="bus2_send_osc3" data-label="Osc 3"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus2_send_sub" data-label="Sub"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus2_send_noise" data-label="Noise"></div>
+          <span class="fx-bus-gap"></span>
+          <div data-knob tabindex="0" data-param="bus2_level" data-label="Return"></div>
+        </div>
+      </section>
+      <!-- fx-rack 2: generated from fx-rack 0 (page.rs test checks it) -->
+      <div class="fx-rack" data-rack="2" hidden>
+        <nav class="panel fx-chain" id="b2-fx-rack-chain" aria-label="Bus 2 FX chain">
+          <h3>Chain<span class="grow"></span><span class="fx-io">In ↓ Out</span></h3>
+          <ol class="fx-list" id="b2-fx-list" aria-label="Bus 2 FX slots, top to bottom"></ol>
+          <div class="fx-spare-h">Not in rack</div>
+          <ol class="fx-list is-spare" id="b2-fx-spare" aria-label="Bus 2 Modules not in the rack"></ol>
+          <p class="fx-hint">Drag ⋮⋮ or Alt + ↑ ↓ to move · the rack holds 10</p>
+        </nav>
+        <div class="fx-detail" id="b2-fx-detail">
+          <section class="panel fx-panel" data-fx="distortion" data-on="bus2_dist_on" aria-label="Bus 2 Distortion">
+            <h3>Distortion<span class="grow"></span><button class="tog" data-param="bus2_dist_on">On</button></h3>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_dist_mode" aria-label="Bus 2 Distortion mode"></select>
+              <div data-knob tabindex="0" data-param="bus2_dist_drive" data-label="Drive"></div>
+              <div data-knob tabindex="0" data-param="bus2_dist_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus2_dist_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="multiband" data-on="bus2_mb_on" aria-label="Bus 2 Multiband Compressor">
+            <h3>Multiband Comp<span class="grow"></span><button class="tog" data-param="bus2_mb_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_mb_amt" data-label="Amount"></div>
+              <div data-knob tabindex="0" data-param="bus2_mb_time" data-label="Time"></div>
+              <div data-knob tabindex="0" data-param="bus2_mb_low" data-label="Low"></div>
+              <div data-knob tabindex="0" data-param="bus2_mb_mid" data-label="Mid"></div>
+              <div data-knob tabindex="0" data-param="bus2_mb_high" data-label="High"></div>
+              <div data-knob tabindex="0" data-param="bus2_mb_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="eq" data-on="bus2_eq_on" aria-label="Bus 2 4-Band EQ">
+            <h3>4-Band EQ<span class="grow"></span><button class="tog" data-param="bus2_eq_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_eq_lo_freq" data-label="Lo Frq"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_lo_gain" data-label="Lo Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_m1_freq" data-label="M1 Frq"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_m1_gain" data-label="M1 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_m2_freq" data-label="M2 Frq"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_m2_gain" data-label="M2 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_hi_freq" data-label="Hi Frq"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_hi_gain" data-label="Hi Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="chorus" data-on="bus2_chr_on" aria-label="Bus 2 Chorus">
+            <h3>Chorus<span class="grow"></span><button class="tog" data-param="bus2_chr_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_chr_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus2_chr_depth" data-label="Depth"></div>
+              <div data-knob tabindex="0" data-param="bus2_chr_delay" data-label="Delay"></div>
+              <div data-knob tabindex="0" data-param="bus2_chr_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus2_chr_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="flanger" data-on="bus2_flg_on" aria-label="Bus 2 Flanger">
+            <h3>Flanger<span class="grow"></span><button class="tog" data-param="bus2_flg_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_flg_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus2_flg_depth" data-label="Depth"></div>
+              <div data-knob tabindex="0" data-param="bus2_flg_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus2_flg_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="phaser" data-on="bus2_phs_on" aria-label="Bus 2 Phaser">
+            <h3>Phaser<span class="grow"></span><button class="tog" data-param="bus2_phs_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_phs_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus2_phs_depth" data-label="Depth"></div>
+              <div data-knob tabindex="0" data-param="bus2_phs_freq" data-label="Freq"></div>
+              <div data-knob tabindex="0" data-param="bus2_phs_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus2_phs_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="delay" data-on="bus2_dly_on" aria-label="Bus 2 Delay">
+            <h3>Delay<span class="grow"></span><button class="tog" data-param="bus2_dly_sync" data-on-text="Sync" data-off-text="Sync">Sync</button><button class="tog" data-param="bus2_dly_on">On</button></h3>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_dly_mode" aria-label="Bus 2 Delay mode"></select>
+              <select class="st-win-sel" data-select data-param="bus2_dly_div" aria-label="Bus 2 Delay sync division"></select>
+              <div data-knob tabindex="0" data-param="bus2_dly_time" data-label="Time"></div>
+              <div data-knob tabindex="0" data-param="bus2_dly_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus2_dly_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus2_dly_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="reverb" data-on="bus2_rev_on" aria-label="Bus 2 Reverb">
+            <h3>Reverb<span class="grow"></span><button class="tog" data-param="bus2_rev_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_rev_size" data-label="Size"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_pre" data-label="PreDly"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="convolve" data-on="bus2_conv_on" aria-label="Bus 2 Convolve">
+            <h3>Convolve<span class="grow"></span><button class="tog" data-param="bus2_conv_on">On</button></h3>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_conv_ir" aria-label="Bus 2 Convolve IR"></select>
+              <div data-knob tabindex="0" data-param="bus2_conv_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus2_conv_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="freq_shift" data-on="bus2_fsh_on" aria-label="Bus 2 Frequency Shifter">
+            <h3>Freq Shifter<span class="grow"></span><button class="tog" data-param="bus2_fsh_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_fsh_hz" data-label="Shift"></div>
+              <div data-knob tabindex="0" data-param="bus2_fsh_fine" data-label="Fine"></div>
+              <div data-knob tabindex="0" data-param="bus2_fsh_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus2_fsh_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="utility" data-on="bus2_util_on" aria-label="Bus 2 Utility">
+            <h3>Utility<span class="grow"></span><button class="tog" data-param="bus2_util_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_util_gain" data-label="Gain"></div>
+              <div data-knob tabindex="0" data-param="bus2_util_width" data-label="Width"></div>
+              <div data-knob tabindex="0" data-param="bus2_util_mono" data-label="MonoB"></div>
+              <div data-knob tabindex="0" data-param="bus2_util_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="splitter" data-on="bus2_split_on" aria-label="Bus 2 Splitter">
+            <h3>Splitter<span class="grow"></span><button class="tog" data-param="bus2_split_on">On</button></h3>
+            <div class="inline">
+              <div class="sg-seg is-flat" data-seg data-param="bus2_split_mode" aria-label="Bus 2 Splitter mode"></div>
+              <div data-knob tabindex="0" data-param="bus2_split_freq" data-label="Freq"></div>
+              <div data-knob tabindex="0" data-param="bus2_split_a" data-label="Lane A"></div>
+              <div data-knob tabindex="0" data-param="bus2_split_b" data-label="Lane B"></div>
+              <div data-knob tabindex="0" data-param="bus2_split_mix" data-label="Mix"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="hyper_dim" data-on="bus2_hyp_on" aria-label="Bus 2 Hyper / Dimension">
+            <h3>Hyper / Dim<span class="grow"></span><button class="tog" data-param="bus2_hyp_on">On</button></h3>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_hyp_rate" data-label="Rate"></div>
+              <div data-knob tabindex="0" data-param="bus2_hyp_detune" data-label="Detune"></div>
+              <div data-knob tabindex="0" data-param="bus2_hyp_voices" data-label="Voices"></div>
+              <div data-knob tabindex="0" data-param="bus2_hyp_mix" data-label="Hyper"></div>
+              <div data-knob tabindex="0" data-param="bus2_dim_size" data-label="Dim Sz"></div>
+              <div data-knob tabindex="0" data-param="bus2_dim_mix" data-label="Dim"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <!-- /fx-rack 2 -->
     </section>
 
     <!-- GLOBAL PAGE -->

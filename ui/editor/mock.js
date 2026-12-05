@@ -49,7 +49,7 @@
       zones: zs,
     };
   }
-  var mockFxOrder = [];   // empty = default order, like PatchBlobs::fx_order
+  var mockFxOrder = [[], [], []];   // per rack (main, bus 1, bus 2); empty = default, like PatchBlobs
   // A subset of the built-in table names (schachtel_dsp::wavetable::BUILTIN_NAMES).
   var mockTables = { builtin: ["Basic Shapes","Analog Mini","PWM Sweep","Sub BD Sine","Juno Saw","Warm Square","Acid Reese","Formant Vowel","Choir Pad","Digital FM","Glass Bell","Crystal Shimmer"], slots: ['Basic Shapes', 'Basic Shapes', 'Basic Shapes'] };
   var mockRoutes = [
@@ -83,7 +83,7 @@
           if (window.SCHACHTEL_MOCK_PRESETS) recv(window.SCHACHTEL_MOCK_PRESETS[0]);
           recv({ t: 'samples', list: samples.slice() });
           recv({ t: 'routes', list: JSON.parse(JSON.stringify(mockRoutes)), meta: window.SCHACHTEL_MOCK_MOD_META || {} });
-          recv({ t: 'fx-order', order: mockFxOrder.slice() });
+          mockFxOrder.forEach(function (o, r) { recv({ t: 'fx-order', rack: r, order: o.slice() }); });
           recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
           break;
         case 'set':
@@ -150,6 +150,11 @@
             mockMeterTimer = setInterval(function () {
               var ons = ['osc1_on', 'osc2_on', 'osc3_on', 'sub_on', 'noise_on', 'flt1_on', 'flt2_on'];
               var db = ons.map(function (id) { return byId[id] && byId[id].v >= 0.5 ? -14 + Math.random() * 6 : -70; });
+              // Bus returns: heard when any send to that bus is up.
+              [1, 2].forEach(function (b) {
+                var up = ['osc1', 'osc2', 'osc3', 'sub', 'noise'].some(function (s) { var q = byId['bus' + b + '_send_' + s]; return q && q.v > 0; });
+                db.push(up ? -18 + Math.random() * 6 : -70);
+              });
               db.push(-10 + Math.random() * 4);
               recv({ t: 'levels', db: db });
             }, 33);
@@ -189,8 +194,9 @@
           recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
           break;
         case 'fx-order':
-          mockFxOrder = (m.order || []).slice(0, 10);
-          recv({ t: 'fx-order', order: mockFxOrder.slice() });
+          var rk = m.rack || 0;
+          if (rk >= 0 && rk < 3) mockFxOrder[rk] = (m.order || []).slice(0, 10);
+          mockFxOrder.forEach(function (o, r) { recv({ t: 'fx-order', rack: r, order: o.slice() }); });
           break;
         case 'route': {
           if (m.op === 'add' && mockRoutes.length < 64) {

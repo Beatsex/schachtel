@@ -36,7 +36,7 @@ Rows from the first sample:
 | **Noise osc plays a sample** (e.g. `AC hum1.wav`), with detune | **PLANNED:** noise source gets a "sample" mode (looped WAV, pitch/detune, keytrack on/off) next to white/pink/brown | M5f |
 | Sub osc (octave, level) | HAVE | M1 |
 | Voice filter types (e.g. `N12`) | HAVE / APPROX per type; every type code found gets a row | M5b |
-| **3 FX racks** (main + 2) | **PLANNED:** 2 extra FX buses with per-osc sends, in addition to the main rack and its splitter | M5f |
+| **3 FX racks** (main + 2) | **HAVE:** 2 FX buses (`bus{1,2}_*`), each a full 10-slot rack with its own order, sends from Osc 1–3 / Sub / Noise (pre-filter) and a return level. Importer: Serum 2 `FXRack1/2` not mapped yet (send parameter names need diff presets) | M5f |
 | FX `HyperD` (hyper/dimension widener) | **PLANNED:** "Hyper/Dimension" module | M5f |
 | Other FX types (distortion, chorus, comp, reverb, delay, filter, …) | HAVE / APPROX per type | M5d |
 | **Per-point LFO modulation** (`LFOPointModBus`) | **PLANNED:** mod-matrix targets on LFO shape points | M5f |
