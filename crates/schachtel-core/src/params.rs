@@ -1262,6 +1262,14 @@ registry! {
         "Lowest MIDI note Osc 3 sounds on (notes below are muted for this osc; it still modulates)."),
     Osc3KeyHi => int("osc3_key_hi", "Osc 3 Key High", "O3 KHi", Unit::None, (0, 127, 127),
         "Highest MIDI note Osc 3 sounds on (notes above are muted for this osc; it still modulates)."),
+
+    // Filter split + stereo spread (appended).
+    FltSplit => boolean("flt_split", "Filter Split", "Flt Spl", false,
+        "Split: the filtered sum's left channel runs through Filter 1, its right channel through Filter 2 (overrides Serial/Parallel)."),
+    Flt1Spread => float("flt1_spread", "Filter 1 Spread", "F1 Sprd", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 1 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps)."),
+    Flt2Spread => float("flt2_spread", "Filter 2 Spread", "F2 Sprd", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 2 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps)."),
 }
 
 /// Arpeggiator mode names (`arp_mode`). Order matches [`schachtel_engines::ArpMode`].
@@ -1446,6 +1454,7 @@ pub struct FilterPids {
     pub env: Pid,
     pub keytrk: Pid,
     pub mix: Pid,
+    pub spread: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -1459,6 +1468,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         env: Pid::Flt1Env,
         keytrk: Pid::Flt1Keytrk,
         mix: Pid::Flt1Mix,
+        spread: Pid::Flt1Spread,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -1469,6 +1479,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         env: Pid::Flt2Env,
         keytrk: Pid::Flt2Keytrk,
         mix: Pid::Flt2Mix,
+        spread: Pid::Flt2Spread,
     },
 ];
 

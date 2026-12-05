@@ -1436,7 +1436,9 @@ impl Synth {
             flt_on_ramp[1][0] > 1e-5 || flt_on_ramp[1][1] > 1e-5,
         ];
         let flt_any = flt_active[0] || flt_active[1];
-        let flt_parallel = val(Pid::FltRouting) >= 0.5;
+        // Split overrides Serial/Parallel; its bus feeding follows Serial (a "Both" source enters once).
+        let flt_split = val(Pid::FltSplit) >= 0.5;
+        let flt_parallel = !flt_split && val(Pid::FltRouting) >= 0.5;
         let flt_cfg = [0, 1].map(|f| {
             let p = FLT_PIDS[f];
             (
@@ -1447,6 +1449,7 @@ impl Synth {
                 ramp(p.env),
                 ramp(p.keytrk),
                 ramp(p.mix),
+                ramp(p.spread),
             )
         });
         let oscs_split_flt = flt_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
@@ -2215,12 +2218,23 @@ impl Synth {
                         ]
                     };
 
+                    if flt_split {
+                        // Split: one filtered sum; F1 takes its left channel, F2 its right channel.
+                        for i in 0..len {
+                            f1_l[i] += f2_l[i];
+                            f1_r[i] += f2_r[i];
+                        }
+                        f2_l[..len].copy_from_slice(&f1_l[..len]);
+                        f2_r[..len].copy_from_slice(&f1_r[..len]);
+                    }
                     if flt_active[0] {
-                        let (kind, cut, res, drv, env_a, kt, mix) = flt_cfg[0];
+                        let (kind, cut, res, drv, env_a, kt, mix, spread) = flt_cfg[0];
                         let m_oct = [m0.get(ModTarget::Flt1Cutoff) * 4.0, m1.get(ModTarget::Flt1Cutoff) * 4.0];
+                        let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
                         let fp = FilterParams {
                             kind,
-                            cutoff_hz: mod_cut(cut, env_a, kt, m_oct),
+                            cutoff_hz: cut_l,
+                            cutoff_r_hz: cut_r,
                             res: [
                                 (res[0] + m0.get(ModTarget::Flt1Res)).clamp(0.0, 0.995),
                                 (res[1] + m1.get(ModTarget::Flt1Res)).clamp(0.0, 0.995),
@@ -2239,7 +2253,7 @@ impl Synth {
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][0].process_os(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os);
                     }
-                    if !flt_parallel {
+                    if !flt_parallel && !flt_split {
                         // Serial topology: F1 output feeds into F2 input.
                         for i in 0..len {
                             f2_l[i] += f1_l[i];
@@ -2247,11 +2261,13 @@ impl Synth {
                         }
                     }
                     if flt_active[1] {
-                        let (kind, cut, res, drv, env_a, kt, mix) = flt_cfg[1];
+                        let (kind, cut, res, drv, env_a, kt, mix, spread) = flt_cfg[1];
                         let m_oct = [m0.get(ModTarget::Flt2Cutoff) * 4.0, m1.get(ModTarget::Flt2Cutoff) * 4.0];
+                        let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
                         let fp = FilterParams {
                             kind,
-                            cutoff_hz: mod_cut(cut, env_a, kt, m_oct),
+                            cutoff_hz: cut_l,
+                            cutoff_r_hz: cut_r,
                             res: [
                                 (res[0] + m0.get(ModTarget::Flt2Res)).clamp(0.0, 0.995),
                                 (res[1] + m1.get(ModTarget::Flt2Res)).clamp(0.0, 0.995),
@@ -2270,7 +2286,12 @@ impl Synth {
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][1].process_os(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os);
                     }
-                    if flt_parallel {
+                    if flt_split {
+                        for i in 0..len {
+                            vl[i] = dir_l[i] + f1_l[i];
+                            vr[i] = dir_r[i] + f2_r[i];
+                        }
+                    } else if flt_parallel {
                         for i in 0..len {
                             vl[i] = dir_l[i] + f1_l[i] + f2_l[i];
                             vr[i] = dir_r[i] + f1_r[i] + f2_r[i];
@@ -3342,4 +3363,15 @@ fn curve(kind: u32, x: f32) -> f32 {
         2 => x * x * (3.0 - 2.0 * x),
         _ => x,
     }
+}
+
+/// Stereo spread of a cutoff ramp: left ×2^(−s/2), right ×2^(+s/2) (`s` = spread `-1..1`).
+/// Spread 0 returns the input for both channels (one shared coefficient set in the filter).
+#[inline]
+fn spread_cut(cut: [f32; 2], spread: [f32; 2]) -> ([f32; 2], [f32; 2]) {
+    if spread[0] == 0.0 && spread[1] == 0.0 {
+        return (cut, cut);
+    }
+    let f = |c: f32, s: f32, sign: f32| (c * fast_exp2(sign * 0.5 * s)).clamp(20.0, 20_000.0);
+    ([f(cut[0], spread[0], -1.0), f(cut[1], spread[1], -1.0)], [f(cut[0], spread[0], 1.0), f(cut[1], spread[1], 1.0)])
 }

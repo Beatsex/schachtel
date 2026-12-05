@@ -80,8 +80,11 @@ impl FilterType {
 pub struct FilterParams {
     /// Filter algorithm.
     pub kind: FilterType,
-    /// Cutoff frequency in Hz at block start and end (`20..20_000`).
+    /// Cutoff frequency in Hz at block start and end (`20..20_000`), left channel.
     pub cutoff_hz: [f32; 2],
+    /// Right-channel cutoff in Hz (`20..20_000`); equal to `cutoff_hz` for no stereo spread
+    /// (then both channels share one coefficient set, bit-identical to a mono-coefficient filter).
+    pub cutoff_r_hz: [f32; 2],
     /// Normalized resonance (`0..1`).
     pub res: [f32; 2],
     /// Pre-filter drive in dB (`0..24`).
@@ -320,6 +323,7 @@ impl StereoFilter {
             let sub_p = FilterParams {
                 kind: p.kind,
                 cutoff_hz: [lerp(p.cutoff_hz, t0), lerp(p.cutoff_hz, t1)],
+                cutoff_r_hz: [lerp(p.cutoff_r_hz, t0), lerp(p.cutoff_r_hz, t1)],
                 res: [lerp(p.res, t0), lerp(p.res, t1)],
                 drive_db: [lerp(p.drive_db, t0), lerp(p.drive_db, t1)],
                 mix: [lerp(p.mix, t0), lerp(p.mix, t1)],
@@ -379,28 +383,32 @@ impl StereoFilter {
         let dmix = (mix1 - mix0) * inv_n;
 
         let sr = self.sr;
+        // Stereo spread: the right channel gets its own coefficients only when its cutoff differs.
+        let stereo = p.cutoff_r_hz != p.cutoff_hz;
         let res0 = p.res[0].clamp(0.0, 0.995);
         let res1 = p.res[1].clamp(0.0, 0.995);
         let dres = (res1 - res0) * inv_n;
 
         match p.kind {
             FilterType::LadderLp => {
-                let g0 = tpt_g(p.cutoff_hz[0], sr);
-                let g1 = tpt_g(p.cutoff_hz[1], sr);
-                let dg = (g1 - g0) * inv_n;
-                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
                 for i in 0..n {
                     // Resonance feedback k in [0..3.92] (self-oscillates smoothly near 1.0).
                     let k = res * 3.92;
-                    let gp = g / (1.0 + g);
-                    let one_m_gp = 1.0 - gp;
-                    let gp2 = gp * gp;
-                    let gp3 = gp2 * gp;
-                    let gp4 = gp2 * gp2;
-                    let inv_denom = 1.0 / (1.0 + k * gp4);
+                    let coefs = |g: f32| {
+                        let gp = g / (1.0 + g);
+                        let gp2 = gp * gp;
+                        (gp, 1.0 - gp, gp2, gp2 * gp, 1.0 / (1.0 + k * gp2 * gp2))
+                    };
+                    let cl = coefs(g);
+                    let cr = if stereo { coefs(gr) } else { cl };
                     // Passband bass compensation so raising resonance doesn't thin out the low end.
                     let comp = 1.0 + 0.35 * k;
-                    for (ch, sample) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                    for (ch, sample, (gp, one_m_gp, gp2, gp3, inv_denom)) in
+                        [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)]
+                    {
                         let dry = *ch;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let s = &mut self.ladder[sample];
@@ -418,6 +426,7 @@ impl StereoFilter {
                         *ch = dry + (y - dry) * mix;
                     }
                     g += dg;
+                    gr += dgr;
                     res += dres;
                     drv += dd;
                     mix += dmix;
@@ -434,18 +443,18 @@ impl StereoFilter {
             | FilterType::SvfBp12
             | FilterType::SvfNotch
             | FilterType::SvfPeak => {
-                let g0 = tpt_g(p.cutoff_hz[0], sr);
-                let g1 = tpt_g(p.cutoff_hz[1], sr);
-                let dg = (g1 - g0) * inv_n;
-                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
                 let kind = p.kind;
                 for i in 0..n {
                     // Damping k = 2*(1 - res) clamped >= 0.04 (max Q = 25, always stable).
                     let k = (2.0 * (1.0 - res)).max(0.04);
-                    let c = SvfCoefs::new(g, k);
+                    let cl = SvfCoefs::new(g, k);
+                    let cr = if stereo { SvfCoefs::new(gr, k) } else { cl };
                     // Smoothly crossfade soft saturation in over res 0.75..0.90 (click-free).
                     let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
-                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                    for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let (lp, bp, hp) = self.svf[ch][0].tick(x, c);
@@ -466,6 +475,7 @@ impl StereoFilter {
                         *sample_ref = dry + (wet - dry) * mix;
                     }
                     g += dg;
+                    gr += dgr;
                     res += dres;
                     drv += dd;
                     mix += dmix;
@@ -475,18 +485,17 @@ impl StereoFilter {
             }
 
             FilterType::SvfLp24 | FilterType::SvfHp24 => {
-                let g0 = tpt_g(p.cutoff_hz[0], sr);
-                let g1 = tpt_g(p.cutoff_hz[1], sr);
-                let dg = (g1 - g0) * inv_n;
-                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
                 let is_hp = p.kind == FilterType::SvfHp24;
                 for i in 0..n {
                     // Two cascaded TPT stages: stage 1 Butterworth-ish, stage 2 carries resonance.
                     let k1 = (1.65 - res * 1.15).max(0.25);
                     let k2 = (1.9 - res * 1.84).max(0.06);
-                    let c1 = SvfCoefs::new(g, k1);
-                    let c2 = SvfCoefs::new(g, k2);
-                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                    let cl = (SvfCoefs::new(g, k1), SvfCoefs::new(g, k2));
+                    let cr = if stereo { (SvfCoefs::new(gr, k1), SvfCoefs::new(gr, k2)) } else { cl };
+                    for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let (lp1, _, hp1) = self.svf[ch][0].tick(x, c1);
@@ -496,6 +505,7 @@ impl StereoFilter {
                         *sample_ref = dry + (wet - dry) * mix;
                     }
                     g += dg;
+                    gr += dgr;
                     res += dres;
                     drv += dd;
                     mix += dmix;
@@ -508,23 +518,36 @@ impl StereoFilter {
 
             FilterType::CombPos | FilterType::CombNeg => {
                 let sign = if p.kind == FilterType::CombPos { 1.0f32 } else { -1.0f32 };
-                let del0 = (sr / p.cutoff_hz[0].clamp(20.0, 12_000.0)).clamp(2.0, (COMB_BUF_LEN - 4) as f32);
-                let del1 = (sr / p.cutoff_hz[1].clamp(20.0, 12_000.0)).clamp(2.0, (COMB_BUF_LEN - 4) as f32);
+                let delay = |hz: f32| (sr / hz.clamp(20.0, 12_000.0)).clamp(2.0, (COMB_BUF_LEN - 4) as f32);
+                let (del0, del1) = (delay(p.cutoff_hz[0]), delay(p.cutoff_hz[1]));
                 let ddel = (del1 - del0) * inv_n;
+                let (delr0, ddelr) = if stereo {
+                    let (a, b) = (delay(p.cutoff_r_hz[0]), delay(p.cutoff_r_hz[1]));
+                    (a, (b - a) * inv_n)
+                } else {
+                    (del0, ddel)
+                };
                 let damp = self.comb_damp;
-                let (mut del, mut res, mut drv, mut mix) = (del0, res0, d0, mix0);
+                let (mut del, mut delr, mut res, mut drv, mut mix) = (del0, delr0, res0, d0, mix0);
                 for i in 0..n {
                     let fb = sign * (res * 0.94);
                     let wp = self.comb_pos;
-                    let int_d = (del as usize).clamp(2, COMB_BUF_LEN - 3);
-                    let frac = (del - int_d as f32).clamp(0.0, 1.0);
                     // Increasing-delay order so hermite(xm1, x0, x1, x2, frac) interpolates
                     // smoothly from delay `int_d` (frac=0) to `int_d + 1` (frac=1).
-                    let i0 = wp.wrapping_sub(int_d - 1) & COMB_MASK;
-                    let i1 = wp.wrapping_sub(int_d) & COMB_MASK;
-                    let i2 = wp.wrapping_sub(int_d + 1) & COMB_MASK;
-                    let i3 = wp.wrapping_sub(int_d + 2) & COMB_MASK;
-                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                    let taps = |del: f32| {
+                        let int_d = (del as usize).clamp(2, COMB_BUF_LEN - 3);
+                        let frac = (del - int_d as f32).clamp(0.0, 1.0);
+                        (
+                            wp.wrapping_sub(int_d - 1) & COMB_MASK,
+                            wp.wrapping_sub(int_d) & COMB_MASK,
+                            wp.wrapping_sub(int_d + 1) & COMB_MASK,
+                            wp.wrapping_sub(int_d + 2) & COMB_MASK,
+                            frac,
+                        )
+                    };
+                    let tl = taps(del);
+                    let tr = if stereo { taps(delr) } else { tl };
+                    for (sample_ref, ch, (i0, i1, i2, i3, frac)) in [(&mut l[i], 0usize, tl), (&mut r[i], 1usize, tr)] {
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let buf = &mut self.comb_buf[ch];
@@ -537,6 +560,7 @@ impl StereoFilter {
                     }
                     self.comb_pos = (wp + 1) & COMB_MASK;
                     del += ddel;
+                    delr += ddelr;
                     res += dres;
                     drv += dd;
                     mix += dmix;
@@ -562,29 +586,41 @@ impl StereoFilter {
                     }
                     (gs, amps)
                 };
-                let (g0, a0) = vowel_fg(morph(p.cutoff_hz[0]));
-                let (g1, a1) = vowel_fg(morph(p.cutoff_hz[1]));
-                let dg = [(g1[0] - g0[0]) * inv_n, (g1[1] - g0[1]) * inv_n, (g1[2] - g0[2]) * inv_n];
-                let da = [(a1[0] - a0[0]) * inv_n, (a1[1] - a0[1]) * inv_n, (a1[2] - a0[2]) * inv_n];
-                let (mut gs, mut amps, mut res, mut drv, mut mix) = (g0, a0, res0, d0, mix0);
+                // Per channel (`[L, R]`): band coefficients, gains and their per-sample steps.
+                let ramp_vowel = |cut: [f32; 2]| {
+                    let (g0, a0) = vowel_fg(morph(cut[0]));
+                    let (g1, a1) = vowel_fg(morph(cut[1]));
+                    let dg = [(g1[0] - g0[0]) * inv_n, (g1[1] - g0[1]) * inv_n, (g1[2] - g0[2]) * inv_n];
+                    let da = [(a1[0] - a0[0]) * inv_n, (a1[1] - a0[1]) * inv_n, (a1[2] - a0[2]) * inv_n];
+                    (g0, a0, dg, da)
+                };
+                let vl = ramp_vowel(p.cutoff_hz);
+                let vr = if stereo { ramp_vowel(p.cutoff_r_hz) } else { vl };
+                let (mut gs, mut amps) = ([vl.0, vr.0], [vl.1, vr.1]);
+                let (dg, da) = ([vl.2, vr.2], [vl.3, vr.3]);
+                let (mut res, mut drv, mut mix) = (res0, d0, mix0);
                 for i in 0..n {
                     // Formant Q from ~3.5 (res=0) to ~16 (res=1).
                     let k = (0.32 - res * 0.26).max(0.06);
-                    let cs = [SvfCoefs::new(gs[0], k), SvfCoefs::new(gs[1], k), SvfCoefs::new(gs[2], k)];
-                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                    let band = |g: [f32; 3]| [SvfCoefs::new(g[0], k), SvfCoefs::new(g[1], k), SvfCoefs::new(g[2], k)];
+                    let csl = band(gs[0]);
+                    let csr = if stereo { band(gs[1]) } else { csl };
+                    for (sample_ref, ch, cs) in [(&mut l[i], 0usize, csl), (&mut r[i], 1usize, csr)] {
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let mut sum = 0.0f32;
                         for b in 0..3 {
                             let (_, bp, _) = self.svf[ch][b].tick(x, cs[b]);
-                            sum += bp * amps[b];
+                            sum += bp * amps[ch][b];
                         }
                         let wet = fast_tanh(sum * 0.75);
                         *sample_ref = dry + (wet - dry) * mix;
                     }
-                    for b in 0..3 {
-                        gs[b] += dg[b];
-                        amps[b] += da[b];
+                    for ch in 0..2 {
+                        for b in 0..3 {
+                            gs[ch][b] += dg[ch][b];
+                            amps[ch][b] += da[ch][b];
+                        }
                     }
                     res += dres;
                     drv += dd;
@@ -598,14 +634,14 @@ impl StereoFilter {
             }
 
             FilterType::Phaser => {
-                let g0 = tpt_g(p.cutoff_hz[0], sr);
-                let g1 = tpt_g(p.cutoff_hz[1], sr);
-                let dg = (g1 - g0) * inv_n;
-                let (mut g, mut res, mut drv, mut mix) = (g0, res0, d0, mix0);
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
                 for i in 0..n {
-                    let gp = g / (1.0 + g);
+                    let gpl = g / (1.0 + g);
+                    let gpr = if stereo { gr / (1.0 + gr) } else { gpl };
                     let fb = res * 0.88;
-                    for (sample_ref, ch) in [(&mut l[i], 0usize), (&mut r[i], 1usize)] {
+                    for (sample_ref, ch, gp) in [(&mut l[i], 0usize, gpl), (&mut r[i], 1usize, gpr)] {
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let mut y = fast_tanh(x - fb * self.ap_fb[ch]);
@@ -621,6 +657,7 @@ impl StereoFilter {
                         *sample_ref = dry + (wet - dry) * mix;
                     }
                     g += dg;
+                    gr += dgr;
                     res += dres;
                     drv += dd;
                     mix += dmix;
@@ -636,6 +673,14 @@ impl StereoFilter {
     }
 }
 
+/// TPT `g` at block start and end plus its per-sample step (`inv_n` = 1 / block length).
+#[inline]
+fn ramp_g(cut: [f32; 2], sr: f32, inv_n: f32) -> (f32, f32, f32) {
+    let g0 = tpt_g(cut[0], sr);
+    let g1 = tpt_g(cut[1], sr);
+    (g0, g1, (g1 - g0) * inv_n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -648,7 +693,14 @@ mod tests {
         let n = 4096;
         let mut l: Vec<f32> = (0..n).map(|i| (TAU * test_hz * i as f32 / SR).sin()).collect();
         let mut r = l.clone();
-        let params = FilterParams { kind, cutoff_hz: [cutoff; 2], res: [res; 2], drive_db: [0.0; 2], mix: [1.0; 2] };
+        let params = FilterParams {
+            kind,
+            cutoff_hz: [cutoff; 2],
+            cutoff_r_hz: [cutoff; 2],
+            res: [res; 2],
+            drive_db: [0.0; 2],
+            mix: [1.0; 2],
+        };
         let mut i = 0;
         while i < n {
             let k = (n - i).min(32);
@@ -728,6 +780,7 @@ mod tests {
                 let params = FilterParams {
                     kind,
                     cutoff_hz: [c0, c1],
+                    cutoff_r_hz: [c0, c1],
                     res: [0.995, 0.995],
                     drive_db: [24.0, 24.0],
                     mix: [1.0, 1.0],

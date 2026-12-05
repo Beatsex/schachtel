@@ -1393,6 +1393,15 @@ pub struct SchachtelParams {
     /// Highest MIDI note Osc 3 sounds on (notes above are muted for this osc; it still modulates).
     #[id = "osc3_key_hi"]
     pub osc3_key_hi: IntParam,
+    /// Split: the filtered sum's left channel runs through Filter 1, its right channel through Filter 2 (overrides Serial/Parallel).
+    #[id = "flt_split"]
+    pub flt_split: BoolParam,
+    /// Filter 1 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps).
+    #[id = "flt1_spread"]
+    pub flt1_spread: FloatParam,
+    /// Filter 2 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps).
+    #[id = "flt2_spread"]
+    pub flt2_spread: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -2682,6 +2691,13 @@ impl Default for SchachtelParams {
             osc3_key_hi: IntParam::new("Osc 3 Key High", 127, IntRange::Linear { min: 0, max: 127 })
                 .with_value_to_string(v2s_int(457))
                 .with_string_to_value(s2v_int(457)),
+            flt_split: BoolParam::new("Filter Split", false),
+            flt1_spread: FloatParam::new("Filter 1 Spread", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(459))
+                .with_string_to_value(s2v(459)),
+            flt2_spread: FloatParam::new("Filter 2 Spread", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(460))
+                .with_string_to_value(s2v(460)),
         }
     }
 }
@@ -3147,5 +3163,8 @@ impl SchachtelParams {
         out[455] = self.osc3_phase.value();
         out[456] = self.osc3_key_lo.value() as f32;
         out[457] = self.osc3_key_hi.value() as f32;
+        out[458] = if self.flt_split.value() { 1.0 } else { 0.0 };
+        out[459] = self.flt1_spread.value();
+        out[460] = self.flt2_spread.value();
     }
 }

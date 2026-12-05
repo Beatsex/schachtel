@@ -136,3 +136,126 @@ fn all_twelve_filter_types_render_cleanly_in_polyphonic_synth() {
         assert!(peak > 0.005 && peak < 6.0, "filter type {ty}: peak={peak}");
     }
 }
+
+// ---- Filter split (L → F1, R → F2) and stereo spread ------------------------------------
+
+fn saw_chord(s: &mut Synth) {
+    s.set_param(Pid::Osc1Pos, 0.67); // saw frame of the basic shapes
+    for n in [48u8, 55, 60] {
+        s.queue_midi(0, [0x90, n, 100]);
+    }
+}
+
+#[test]
+fn spread_zero_is_bit_identical_for_every_filter_type() {
+    for ty in 0..12 {
+        let make = |spread: Option<f32>| {
+            let mut s = synth();
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, ty as f32);
+            s.set_param(Pid::Flt1Res, 0.6);
+            if let Some(v) = spread {
+                s.set_param(Pid::Flt1Spread, v);
+            }
+            saw_chord(&mut s);
+            render(&mut s, 8192)
+        };
+        let (al, ar) = make(None);
+        let (bl, br) = make(Some(0.0));
+        assert!(al.iter().zip(&bl).all(|(x, y)| x.to_bits() == y.to_bits()), "type {ty} L");
+        assert!(ar.iter().zip(&br).all(|(x, y)| x.to_bits() == y.to_bits()), "type {ty} R");
+        // Mono source + no spread → L == R exactly (one shared coefficient set).
+        assert!(al.iter().zip(&ar).all(|(x, y)| x.to_bits() == y.to_bits()), "type {ty} L != R");
+    }
+}
+
+#[test]
+fn positive_spread_makes_a_lowpass_brighter_on_the_right() {
+    let mut s = synth();
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Flt1Type, 1.0); // SVF LP 12
+    s.set_param(Pid::Flt1Cutoff, 800.0);
+    s.set_param(Pid::Flt1Spread, 1.0);
+    saw_chord(&mut s);
+    let (l, r) = render(&mut s, 16384);
+    let (hl, hr) = (hf_ratio(&l[4096..]), hf_ratio(&r[4096..]));
+    assert!(hr > hl * 1.15, "right should be brighter: L {hl:.4} R {hr:.4}");
+    // Negative spread swaps the sides.
+    let mut s = synth();
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Flt1Type, 1.0);
+    s.set_param(Pid::Flt1Cutoff, 800.0);
+    s.set_param(Pid::Flt1Spread, -1.0);
+    saw_chord(&mut s);
+    let (l, r) = render(&mut s, 16384);
+    assert!(hf_ratio(&l[4096..]) > hf_ratio(&r[4096..]) * 1.15);
+}
+
+#[test]
+fn full_spread_stays_bounded_on_every_filter_type() {
+    for ty in 0..12 {
+        for sp in [-1.0f32, 1.0] {
+            let mut s = synth();
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, ty as f32);
+            s.set_param(Pid::Flt1Res, 0.95);
+            s.set_param(Pid::Flt1Drive, 12.0);
+            s.set_param(Pid::Flt1Spread, sp);
+            saw_chord(&mut s);
+            let (l, r) = render(&mut s, 8192);
+            let pk = l.iter().chain(&r).fold(0.0f32, |a, &b| a.max(b.abs()));
+            assert!(pk < 8.0, "type {ty} spread {sp}: peak {pk}");
+        }
+    }
+}
+
+#[test]
+fn split_puts_filter_1_on_the_left_and_filter_2_on_the_right() {
+    let setup = |s: &mut Synth| {
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1Type, 1.0); // SVF LP 12
+        s.set_param(Pid::Flt1Cutoff, 400.0);
+        s.set_param(Pid::Flt2On, 1.0);
+        s.set_param(Pid::Flt2Type, 3.0); // SVF HP 12
+        s.set_param(Pid::Flt2Cutoff, 4000.0);
+    };
+    let mut s = synth();
+    setup(&mut s);
+    s.set_param(Pid::FltSplit, 1.0);
+    saw_chord(&mut s);
+    let (l, r) = render(&mut s, 16384);
+    // Reference: each filter alone in Serial mode with the other one off.
+    let mut f1 = synth();
+    setup(&mut f1);
+    f1.set_param(Pid::Flt2On, 0.0);
+    saw_chord(&mut f1);
+    let (f1l, _) = render(&mut f1, 16384);
+    let mut f2 = synth();
+    setup(&mut f2);
+    f2.set_param(Pid::Flt1On, 0.0);
+    saw_chord(&mut f2);
+    let (_, f2r) = render(&mut f2, 16384);
+    let err = |a: &[f32], b: &[f32]| a.iter().zip(b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
+    assert!(err(&l, &f1l) < 1e-5, "split left != F1 alone ({})", err(&l, &f1l));
+    assert!(err(&r, &f2r) < 1e-5, "split right != F2 alone ({})", err(&r, &f2r));
+    assert!(hf_ratio(&r[4096..]) > 3.0 * hf_ratio(&l[4096..]), "right (HP) must be much brighter than left (LP)");
+}
+
+#[test]
+fn split_with_both_routing_feeds_each_source_once() {
+    let mut a = synth();
+    a.set_param(Pid::Flt1On, 1.0);
+    a.set_param(Pid::Flt1Mix, 0.0); // dry filters: output must equal the unfiltered source level
+    a.set_param(Pid::Flt2On, 1.0);
+    a.set_param(Pid::Flt2Mix, 0.0);
+    a.set_param(Pid::FltSplit, 1.0);
+    a.set_param(Pid::Osc1Flt, 2.0); // Both
+    saw_chord(&mut a);
+    let (l, r) = render(&mut a, 8192);
+    let mut b = synth();
+    saw_chord(&mut b);
+    let (dl, dr) = render(&mut b, 8192);
+    let ratio = rms(&l[2048..]) / rms(&dl[2048..]);
+    assert!((ratio - 1.0).abs() < 0.02, "Both + split doubled the source: {ratio}");
+    assert!((rms(&r[2048..]) / rms(&dr[2048..]) - 1.0).abs() < 0.02);
+}

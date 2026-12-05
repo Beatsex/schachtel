@@ -582,6 +582,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .aux-deck .flt-sel { height: 22px; border: 0; border-left: 1px solid var(--studio-rule); padding: 0 10px 0 3px; background-position: calc(100% - 6px) 9px, calc(100% - 3px) 9px; }
 .flt-route-seg button { min-width: 0 !important; height: 16px !important; padding: 0 5px !important; font-size: 8.5px !important; line-height: 16px !important; }
 .flt-knobs .sg-knob { width: 52px; }
+.flt-knobs.flt-knobs-4 .sg-knob { width: 40px; }
+.flt-knobs.flt-knobs-4 .sg-knob .dial, .flt-knobs.flt-knobs-4 .sg-knob svg { width: 26px; height: 26px; }
+.flt-knobs.flt-knobs-4 .sg-knob .lbl { max-width: 40px; font-size: 8px; }
 .flt-knobs .sg-knob .dial, .flt-knobs .sg-knob svg { width: 32px; height: 32px; }
 .flt-knobs .sg-knob .lbl { max-width: 52px; font-size: 8.5px; }
 .flt-knobs .sg-knob .val { font-size: 9px; }

@@ -653,7 +653,7 @@
     if (ftl && cutP) ftl.textContent = cutP.text;
     if (ftr && resP) ftr.textContent = 'RES ' + resP.text;
     var rLbl = $('#flt2-route-lbl');
-    if (rLbl) rLbl.textContent = paramIdx('flt_routing') === 1 ? 'F1 + F2' : 'F1 → F2';
+    if (rLbl) rLbl.textContent = paramIdx('flt_split') === 1 ? 'L: F1 · R: F2' : (paramIdx('flt_routing') === 1 ? 'F1 + F2' : 'F1 → F2');
 
     var W = 180, H = 112;
     var out = gridSvg(W, H, 3, 4);
