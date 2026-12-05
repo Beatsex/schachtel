@@ -601,6 +601,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .more-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--accent-ink); }
 
 .deck-main, .deck-more { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+/* Secondary parameters can be taller than the deck: stay inside it and scroll, never spill over the display. */
+.deck-more { justify-content: safe center; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--track) transparent; overscroll-behavior: contain; }
 .knobs3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -663,9 +665,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 
 /* More-page segmented controls */
-.more-seg { display: flex; justify-content: center; gap: 3px; margin-bottom: 4px; }
+.more-seg { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-bottom: 4px; }
 .more-seg .sg-seg button { min-width: 0; height: 18px; padding: 0 6px; font-size: 8.5px; line-height: 18px; }
-.more-seg-2 { flex-direction: column; align-items: center; gap: 3px; margin-bottom: 3px; }
+.more-seg-2 { align-items: center; gap: 3px; margin-bottom: 3px; }
 .more-seg-2 .sg-seg button { padding: 0 6px; font-size: 8.5px; }
 .st-win-sel {
   height: 18px;
