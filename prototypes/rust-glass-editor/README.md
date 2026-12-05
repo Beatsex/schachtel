@@ -51,3 +51,19 @@ the loop and gives us a child view) and `Headless` (offscreen). The renderer (`g
 (grain cloud, spectrum, zone list, LFO/curve editors) and the mock/Playwright test setup in
 Rust; the claude.ai design-system copy workflow ends. Gain: real refraction everywhere and a
 Linux editor.
+
+### Checked against Apple's guidance (WWDC25 session 323, "Build a SwiftUI app with the new design")
+
+Applied in the prototype:
+- **Glass can't sample glass** → knob caps are solid fills (`--ground-200`) on the glass panel
+  and become a clear lens only while dragged ("controls transform into glass during
+  interaction"). The first version put glass caps on the glass panel.
+- **Tint only for meaning** → the toggle's default iOS green is replaced by neutral ink.
+- **Slider `neutralValue`** → bipolar knobs (Pan, Oct, Semi, Fine) fill from the centre.
+- **Slider ticks for stepped values** → knobs with ≤ 12 steps (Oct) show tick marks.
+
+rust-glass already follows the rest that applies to us: adaptive light/dark glass, capsule
+controls, liquid morphing on springs, and Reduce Transparency / Reduce Motion /
+Increase Contrast in `ctx.theme`. Not relevant to a plugin editor: tab bars, sheets,
+search, scroll edge effects under toolbars. The same rules apply to the web editor's
+`.sg-glass` if we stay on it.

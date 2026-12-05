@@ -19,6 +19,8 @@ struct Palette {
     ink: Color,
     ink_3: Color,
     track: Color,
+    /// Knob cap at rest (--ground-200): a solid control, glass only while held.
+    cap: Color,
     dark: bool,
 }
 
@@ -31,6 +33,7 @@ fn palette(theme: usize) -> Palette {
             ink: Color::hex(0xebe5d8),
             ink_3: Color::hex(0x8a8478),
             track: Color::hex(0x2a2825),
+            cap: Color::hex(0x1b1a18),
             dark: true,
         }
     } else {
@@ -41,6 +44,7 @@ fn palette(theme: usize) -> Palette {
             ink: Color::hex(0x111111),
             ink_3: Color::hex(0x4a4a4a),
             track: Color::black(0.15),
+            cap: Color::hex(0xe6e4de),
             dark: false,
         }
     }
@@ -126,6 +130,8 @@ struct Knob<'a> {
     min: f32,
     max: f32,
     default: f32,
+    /// Where the value arc starts (WWDC25 323: slider `neutralValue`); 0 for bipolar knobs.
+    neutral: f32,
     step: f32,
     unit: &'static str,
     pal: &'a Palette,
@@ -153,16 +159,34 @@ impl Widget for Knob<'_> {
         // The cap lifts into a clear lens while held, like rust-glass's slider thumb.
         let lift = ui.ctx.animate_bool(r.id.with("lift"), r.held, Tuning::PRESS);
         let pal = self.pal;
+        let tn = (self.neutral - self.min) / span;
         {
             let mut p = ui.painter();
             p.arc(c, 25.0, 3.0, start, sweep, pal.track, pal.track);
-            if t > 0.001 {
-                p.arc(c, 25.0, 3.0, start, sweep * t, pal.ink, pal.ink);
+            let (a0, a1) = (tn.min(t), tn.max(t));
+            if a1 - a0 > 0.001 {
+                p.arc(c, 25.0, 3.0, start + sweep * a0, sweep * (a1 - a0), pal.ink, pal.ink);
+            }
+            // Tick marks for stepped knobs with few positions (WWDC25 323: slider ticks).
+            let steps = if self.step > 0.0 { (span / self.step).round() as i32 } else { 0 };
+            if (1..=12).contains(&steps) {
+                for i in 0..=steps {
+                    let a = start + sweep * i as f32 / steps as f32;
+                    let d = vec2(a.cos(), a.sin());
+                    p.line(c + d * 30.0, c + d * 32.0, 1.5, pal.ink_3);
+                }
             }
         }
+        // At rest the cap is a solid fill: glass never sits on the glass panel (glass can't
+        // sample glass). While held it turns into a clear lens, as system controls do.
         let cap = Rect::from_center_size(c, Vec2::splat(34.0 + 10.0 * lift));
-        let material = if lift > 0.01 { ui.ctx.theme.lens } else { ui.ctx.theme.regular };
-        ui.glass(r.id.with("cap"), cap, Corner::Capsule, material, true);
+        if lift > 0.01 {
+            ui.glass(r.id.with("cap"), cap, Corner::Capsule, ui.ctx.theme.lens, true);
+        } else {
+            let mut p = ui.painter();
+            p.shadow(cap.translate(vec2(0.0, 1.5)), Corner::Capsule, 4.0, Color::black(0.35));
+            p.fill(cap, Corner::Capsule, pal.cap);
+        }
         let a = start + sweep * t;
         let dir = vec2(a.cos(), a.sin());
         let label = ui.layout_text(self.label, &TextStyle::new(11.0).weight(Weight::Semibold));
@@ -199,18 +223,19 @@ impl App for Editor {
 
         // Header bar.
         let theme = &mut self.theme;
-        Panel::new("header", rect(16.0, 16.0, s.width() - 32.0, 56.0))
+        let header = rect(16.0, 16.0, s.width() - 32.0, 56.0);
+        let switch = rect(header.max.x - 12.0 - 180.0, header.min.y + 10.0, 180.0, 36.0);
+        Panel::new("header", header)
             .corner(Corner::Capsule)
             .padding(10.0)
             .show(ctx, |ui| {
+                ui.space(8.0);
                 ui.horizontal(|ui| {
                     ui.space(10.0);
                     ui.strong("schachtel");
                     ui.secondary("02 FM Glass Bell");
-                    ui.horizontal_right(|ui| {
-                        ui.add(Segmented::new(theme, &["Dark", "Vellum"]).fit());
-                    });
                 });
+                ui.in_rect("theme", switch, |ui| ui.add(Segmented::new(theme, &["Dark", "Vellum"])));
             });
 
         // Osc 1 panel.
@@ -220,17 +245,18 @@ impl App for Editor {
             ui.subheading("Osc 1");
             ui.add(Segmented::new(&mut self.engine, &ENGINES).fit());
             ui.space(6.0);
-            let knobs: [(&'static str, &mut f32, f32, f32, f32, f32, &'static str); 6] = [
-                ("Level", &mut self.level, 0.0, 1.0, 0.8, 0.0, ""),
-                ("Pan", &mut self.pan, -1.0, 1.0, 0.0, 0.0, ""),
-                ("Pos", &mut self.pos, 0.0, 1.0, 0.0, 0.0, ""),
-                ("Unison", &mut self.unison, 1.0, 16.0, 1.0, 1.0, ""),
-                ("Detune", &mut self.detune, 0.0, 1.0, 0.2, 0.0, ""),
-                ("Width", &mut self.width, 0.0, 1.0, 0.5, 0.0, ""),
+            let knobs: [(&'static str, &mut f32, f32, f32, f32, f32, f32); 6] = [
+                ("Level", &mut self.level, 0.0, 1.0, 0.8, 0.0, 0.0),
+                ("Pan", &mut self.pan, -1.0, 1.0, 0.0, 0.0, 0.0),
+                ("Pos", &mut self.pos, 0.0, 1.0, 0.0, 0.0, 0.0),
+                ("Unison", &mut self.unison, 1.0, 16.0, 1.0, 1.0, 1.0),
+                ("Detune", &mut self.detune, 0.0, 1.0, 0.2, 0.0, 0.0),
+                ("Width", &mut self.width, 0.0, 1.0, 0.5, 0.0, 0.0),
             ];
             ui.horizontal(|ui| {
-                for (label, value, min, max, default, step, unit) in knobs {
-                    let r = ui.add(Knob { label, value, min, max, default, step, unit, pal: &pal });
+                for (label, value, min, max, default, step, neutral) in knobs {
+                    let k = Knob { label, value, min, max, default, neutral, step, unit: "", pal: &pal };
+                    let r = ui.add(k);
                     rects.push((label, r.rect));
                 }
             });
@@ -241,15 +267,16 @@ impl App for Editor {
             ];
             ui.horizontal(|ui| {
                 for (label, value, min, max, step, unit) in pitch {
-                    let r =
-                        ui.add(Knob { label, value, min, max, default: 0.0, step, unit, pal: &pal });
+                    let k =
+                        Knob { label, value, min, max, default: 0.0, neutral: 0.0, step, unit, pal: &pal };
+                    let r = ui.add(k);
                     rects.push((label, r.rect));
                 }
                 ui.space(16.0);
                 ui.vertical(200.0, |ui| {
                     ui.caption("Filter route");
                     ComboBox::new(&mut self.route, &ROUTES).width(160.0).show(ui);
-                    ui.toggle(&mut self.keytrack, "Keytrack");
+                    ui.add(Toggle::new(&mut self.keytrack).label("Keytrack").tint(pal.ink_3));
                 });
             });
         });
@@ -269,7 +296,7 @@ impl App for Editor {
                 ui.add(Slider::new(v, 0.0..=max).width(ui.available_width()));
             }
             ui.space(8.0);
-            for line in state.split(' ').take(7) {
+            for line in state.split(' ').take(5) {
                 ui.caption(line);
             }
         });
