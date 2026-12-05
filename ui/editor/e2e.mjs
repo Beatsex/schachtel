@@ -254,6 +254,8 @@ try {
       await page.locator('[data-deck-fm="1"] [data-param="fm_osc1_osc2"]').focus();
       await page.keyboard.press('PageUp');
       const fmV = await page.evaluate(() => window.schachtel.param('fm_osc1_osc2').v);
+      // The host echo arrives asynchronously; wait for the FM tab's copy of the knob to catch up.
+      await page.waitForFunction((v) => Math.abs(+document.querySelector('.page[data-page="fm"] [data-param="fm_osc1_osc2"]').dataset.value - v) < 1e-6, fmV, { timeout: 2000 }).catch(() => {});
       const fmTab = await page.evaluate(() => +document.querySelector('.page[data-page="fm"] [data-param="fm_osc1_osc2"]').dataset.value);
       check(fmV > 0.05 && Math.abs(fmTab - fmV) < 1e-6, `drawer knob moves fm_osc1_osc2 and the FM tab follows (${fmV.toFixed(2)})`);
       await page.click('[data-more="1"]');

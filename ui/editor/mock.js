@@ -50,6 +50,8 @@
     };
   }
   var mockFxOrder = [];   // empty = default order, like PatchBlobs::fx_order
+  // A subset of the built-in table names (schachtel_dsp::wavetable::BUILTIN_NAMES).
+  var mockTables = { builtin: ["Basic Shapes","Analog Mini","PWM Sweep","Sub BD Sine","Juno Saw","Warm Square","Acid Reese","Formant Vowel","Choir Pad","Digital FM","Glass Bell","Crystal Shimmer"], slots: ['Basic Shapes', 'Basic Shapes', 'Basic Shapes'] };
   var mockRoutes = [
     { src: 4, dst: 1, amt: 0.45, aux: 0, curve: 0, bipolar: true, muted: false },
     { src: 2, dst: 12, amt: -0.30, aux: 0, curve: 0, bipolar: true, muted: false },
@@ -68,6 +70,7 @@
           recv({ t: 'samples', list: samples.slice() });
           recv({ t: 'routes', list: JSON.parse(JSON.stringify(mockRoutes)), meta: window.SCHACHTEL_MOCK_MOD_META || {} });
           recv({ t: 'fx-order', order: mockFxOrder.slice() });
+          recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
           break;
         case 'set':
           p.v = p.steps ? Math.round(m.v * p.steps) / p.steps : m.v;
@@ -128,6 +131,10 @@
           recv({ t: 'samples', list: samples.slice() });
           break;
         }
+        case 'wavetable':
+          mockTables.slots[m.slot] = m.name;
+          recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
+          break;
         case 'fx-order':
           mockFxOrder = (m.order || []).slice(0, 10);
           recv({ t: 'fx-order', order: mockFxOrder.slice() });

@@ -125,7 +125,7 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 | Segmented | `.sg-seg` | Choose one of 2–7 options | `is-flat` (ground-200 track), `has-thumb` sliding pill, `has-glass-thumb` | selected (accent fill + accent-ink), hover, focus, dragging |
 | Button | `.sg-btn` | Actions and toggles | default, `is-filled`, `is-sm` (28 px), `is-icon` (32 × 32), glass | pressed (`aria-pressed`: ink fill), focus, disabled (dashed outline + strike-through) |
 | ON toggle | `.tog`, `.cell-tog` | Source / filter on-off | accent block | on (accent fill), off |
-| Dropdown | `.eng-sel`, `.flt-sel`, `.mx-sel` | Engine, filter type, routing, matrix source/target | with colour dot (matrix) | open, focus |
+| Dropdown | `.eng-sel`, `.flt-sel`, `.mx-sel` | Engine, filter type, routing, wavetable, matrix source/target | with colour dot (matrix); all use a CSS chevron (`appearance: none`), never the native arrow | open, focus |
 | Meter | `.sg-meter`, `.meter` | Level / CPU / voices | bars, readout | normal, hot (warn + ▲), CLIP pill on |
 | Well | `.sg-well` | Solid ground for live visuals | — | — |
 | Glass | `.sg-glass` | Material for panels, buttons, overlays | regular, `is-clear` (lens only), `is-strong` (overlays) | reduced-transparency fallback to ground-100 |
@@ -134,7 +134,7 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 
 | Component | Contains | Purpose | Notes |
 |---|---|---|---|
-| Source panel (`.panel`) | header (accent square, title, engine dropdown, ON), display, knob deck, routing dropdown, MORE | One sound source (Osc 1–3, Sub/Noise, Filter 1–2) | Accent set once per panel via `--sg-accent` |
+| Source panel (`.panel`) | header (accent square, title, engine dropdown, ON), display, deck bar (engine tag, or the table picker for Wavetable; routing dropdown; MORE; FM), knob deck | One sound source (Osc 1–3, Sub/Noise, Filter 1–2) | Accent set once per panel via `--sg-accent` |
 | Live display (`.viz-svg`, `.curve`, `.lfo-svg`, `.scope`) | SVG/canvas + corner labels `.viz-tl/tr/bl/br` | Shows what the engine is doing now: wavetable stack, sample + loop, grain cloud, 64-band spectrum, filter response, ADSR, LFO shape | ≤ 30 Hz, decimated, only while visible |
 | MORE drawer (`.more-btn`, `.deck-more`) | knobs, segmented | Secondary parameters of a source | Hidden by default |
 | FM drawer (`[data-fm]`, `.deck-fm`) | mode segmented (PM/FM/AM), Sync (Osc 2/3), 7 input knobs | What modulates this oscillator: Osc 1–3 (own = FB), Sub, Noise, Flt 1, Flt 2 | Same parameters as the FM tab, which stays the whole-matrix overview |
@@ -260,12 +260,11 @@ Ruled themes (Bone, Obsidian) disable all transitions and animations. `prefers-r
 
 ## Known drift (to resolve)
 
-Fixed on 2026-12-05: Filter 2 in Bone/Obsidian, editor text below 11 px, knob label style, Obsidian modulation red, and white text on accent-filled toggles (now `--accent-ink`).
+Fixed on 2026-12-05: Filter 2 in Bone/Obsidian, editor text below 11 px, knob label style, Obsidian modulation red, and white text on accent-filled toggles (now `--accent-ink`). Then: Filter Cutoff's value in the 4-column filter decks (narrow cells show kilohertz as `1.80k`), clipped filter-type, matrix and noise-colour dropdowns, clipped knob labels (MPE Bend, Pressure, Spec), the FM drawer caption, undefined tokens (`--bg-*`, `--fg-2`, `--font-serif`, `--studio-card`) and raw colour fallbacks; the Dark/Vellum wordmark now uses `--text-wordmark`.
 
 | # | Finding | Where | Severity |
 |---|---|---|---|
-| 1 | Filter Cutoff's value (`1.80 kHz`) is wider than its knob column and runs into RES in the 4-column filter decks. | `.flt-knobs-4` | P2 |
-| 2 | Spacing uses many off-grid values (3, 5, 6, 7, 9, 10, 14 px) instead of the 4 px scale. | `editor.css` | P2 |
-| 3 | `docs/UI_UX.md` §4 still describes the earlier direction (Inter Tight / IBM Plex Mono, sand/clay osc colours, square corners everywhere, 11/13/16 type sizes). The shipped look is the one above. | `docs/UI_UX.md` §4 | P2 |
-| 4 | `tokens.css` defines a Monolith theme the editor doesn't offer; Bone and Obsidian live only in `editor.css`, not in the design system. | `tokens.css`, `editor.css` | P3 |
-| 5 | No mod-source colours yet (Env / LFO / Macro / MPE), although `docs/UI_UX.md` §4 plans them. | — | P3 |
+| 1 | Spacing uses many off-grid values (3, 5, 6, 7, 9, 10, 14 px) instead of the 4 px scale. | `editor.css` | P2 |
+| 2 | `docs/UI_UX.md` §4 still describes the earlier direction (Inter Tight / IBM Plex Mono, sand/clay osc colours, square corners everywhere, 11/13/16 type sizes). The shipped look is the one above. | `docs/UI_UX.md` §4 | P2 |
+| 3 | `tokens.css` defines a Monolith theme the editor doesn't offer; Bone and Obsidian live only in `editor.css`, not in the design system. | `tokens.css`, `editor.css` | P3 |
+| 4 | No mod-source colours yet (Env / LFO / Macro / MPE), although `docs/UI_UX.md` §4 plans them. | — | P3 |

@@ -17,7 +17,8 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
-  function display(p) { return p.text; }
+  // Narrow knob cells (the 4-up filter decks) shorten kilohertz so the value stays in its column.
+  function display(p, el) { return el && el.closest('.flt-knobs-4') ? p.text.replace(/ kHz$/, 'k') : p.text; }
 
   // ---- gestures -------------------------------------------------------------------------------
   function begin(id) { if (active !== id) { if (active) end(active); active = id; send({ t: 'begin', id: id }); } }
@@ -1117,7 +1118,7 @@
     (controls[id] || []).forEach(function (el) {
       if (el.hasAttribute('data-knob')) {
         if (active !== id) el.dataset.value = p.v;
-        el.dataset.display = display(p);
+        el.dataset.display = display(p, el);
         Schachtel.knob(el);
       } else if (el.classList.contains('tog')) {
         var on = p.v >= 0.5;
@@ -1300,7 +1301,7 @@
       var p = params[el.dataset.param];
       if (!p) { el.hidden = true; return; }
       (controls[p.id] = controls[p.id] || []).push(el);
-      if (el.hasAttribute('data-knob')) { el.dataset.value = p.v; el.dataset.display = p.text; Schachtel.knob(el); bindKnob(el, p); }
+      if (el.hasAttribute('data-knob')) { el.dataset.value = p.v; el.dataset.display = display(p, el); Schachtel.knob(el); bindKnob(el, p); }
       else if (el.classList.contains('tog')) bindToggle(el, p);
       else if (el.hasAttribute('data-select')) bindSelect(el, p);
       else if (el.hasAttribute('data-seg')) bindSeg(el, p);
@@ -1374,6 +1375,7 @@
       }
       var cur = slots[slot] || 'Basic Shapes';
       if (builtin.indexOf(cur) >= 0) sel.value = cur;
+      sel.title = 'Osc ' + (slot + 1) + ' wavetable: ' + cur;
       var lbl = $('[data-vbl="' + slot + '"]');
       if (lbl) lbl.textContent = cur.toUpperCase();
     });
