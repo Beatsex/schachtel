@@ -387,6 +387,7 @@ Explore → Plan → Code → Commit. One engine or feature per commit series. C
 # References
 - @README.md
 - @PROMPT.md (kickoff + milestone prompts)
+- @docs/CODING_GUIDELINES.md (general coding behavior: think first, simplicity, surgical changes, goal-driven; from multica-ai/andrej-karpathy-skills)
 - median: https://github.com/Cycling74/median
 - Paulstretch algorithm (public domain reference): https://github.com/paulnasca/paulstretch_python
 - PaulXStretch (GPL-3.0 — features only, don't copy code): https://sourceforge.net/projects/paulxstretch/
