@@ -290,7 +290,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 # Licensing (PaulXStretch)
 - PaulXStretch's C++ source is **GPL-3.0**. The original Paulstretch algorithm (Paul Nasca's paulstretch_python) is public domain.
 - **Default: clean-room.** Implement Stretch from the algorithm description above and the public-domain Python reference. **Do not copy or translate code from the PaulXStretch repository** — doing so would make schachtel GPL-3.0. Feature ideas (the spectral chain) are fine to reimplement.
-- If the project is ever declared GPL-3.0, this rule can be lifted — only the user decides that.
+- **Project license (decided Dec 2026, wayfinder ticket #18): GPL-3.0-or-later, no dual-licensing; contributions under DCO; presets/wavetables CC0, docs CC-BY-4.0.** GPL would now allow porting GPL code, but the user chose to keep this clean-room rule (and the Vital rule under "Preset import") until they lift it.
 
 # Code style
 - `cargo fmt` defaults; clippy clean with `-D warnings`.
