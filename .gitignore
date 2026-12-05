@@ -5,3 +5,4 @@ tests/fixtures/private/
 *.phaseplant
 /target
 *.wav.tmp
+crates/*/target/
