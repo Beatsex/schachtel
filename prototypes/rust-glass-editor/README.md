@@ -10,6 +10,15 @@ Run (desktop with a GPU):
 cargo run --release --manifest-path prototypes/rust-glass-editor/Cargo.toml
 ```
 
+Embedding spike (plugin window), see "Embedding spike" below:
+
+```bash
+# glass panel as a child of a stand-in host window (baseview, like nih-plug)
+cargo run --release --manifest-path prototypes/rust-glass-editor/Cargo.toml --bin embed
+# the test CLAP: a sine with one Level parameter and the glass panel as its editor
+prototypes/rust-glass-editor/bundle.sh   # → prototypes/rust-glass-editor/target/bundled/schachtel-glass-spike.clap
+```
+
 Render offscreen to PNG (needs a GPU or a software Vulkan driver such as Mesa lavapipe),
 with a scripted knob drag; prints the panel state and frame timings:
 
@@ -67,3 +76,47 @@ controls, liquid morphing on springs, and Reduce Transparency / Reduce Motion /
 Increase Contrast in `ctx.theme`. Not relevant to a plugin editor: tab bars, sheets,
 search, scroll edge effects under toolbars. The same rules apply to the web editor's
 `.sg-glass` if we stay on it.
+
+## Embedding spike (Dec 2026)
+
+**Verdict: it embeds.** With a ~150-line patch to rust-glass (a public `SurfaceHost`, see
+`vendor/rust-glass/PROTOTYPE_PATCH.md`) and ~200 lines of baseview glue (`src/embed.rs`), the
+glass panel runs as a plugin editor in nih-plug's CLAP wrapper.
+
+Pieces:
+- `src/embed.rs` — baseview `WindowHandler`: converts baseview's raw-window-handle 0.5 handles
+  to wgpu's 0.6 (X11 Xlib/Xcb, AppKit, Win32), mouse/wheel/focus/resize events →
+  `rust_glass::input::Event`, and draws a frame only when there is input, an animation or a
+  host change (`SurfaceHost::wants_frame`). A `Bridge` trait connects host parameters.
+- `glass-clap/` — test CLAP (nih-plug, vendored copy from the repo, no VST3): a sine with one
+  `Level` parameter bound to the Level knob; drags become begin/set/end gestures,
+  double-click = one complete gesture, host changes flow back into the panel.
+- `src/bin/gui_host.rs` — the smallest CLAP host that embeds a GUI (X11), used to test the
+  CLAP here without a DAW: flushes and prints parameter events, sends one automation value.
+- `bundle.sh` — builds and wraps the `.clap` (macOS bundle + ad-hoc signature, Linux .so).
+  Windows: `cargo build --release -p glass-clap`, then copy `target\release\glass_clap.dll` to
+  `C:\Program Files\Common Files\CLAP\schachtel-glass-spike.clap`.
+
+Measured in the Linux container (Xvfb + Mesa lavapipe software Vulkan, so GPU numbers are
+pessimistic):
+- clap-validator 0.3: 36 passed, 0 failed, 8 skipped (same with the bundled file).
+- gui-host: `gui.create("x11")` → `set_parent` → panel draws, first frame 260–340 ms after
+  open; scripted drag on Level → host received gesture begin, 12 values 0.767…0.400, gesture
+  end; double-click → begin, value 0.800, end; host automation 0.25 → panel shows 0.25;
+  `gui.destroy` → clean exit.
+- Idle: the panel stops drawing ~0.3 s after the last input (traced with `GLASS_TRACE=1`).
+  What remains is baseview's own 60 Hz loop (~6 % per window on this container; an empty
+  baseview window costs the same, and the current web editor runs on that same loop).
+- nih-plug's `gui.show()` returns false for embedded editors (a no-op upstream); hosts ignore
+  it, the spike's host had to as well.
+
+Not done / open (for a real editor):
+- **DAW test on macOS/Windows** (Metal layer in a host NSView, DX12/Vulkan swapchain in a host
+  HWND) — the one thing this container can't check. Please try: Bitwig/Reaper (CLAP), open
+  and close the editor several times, drag Level while recording automation, play it back,
+  two instances at once, HiDPI display.
+- Keyboard (value typing, arrows, Tab focus), cursors, drag-and-drop of WAVs, clipboard,
+  AccessKit (screen readers) — `SurfaceHost` skips what `run()` does through winit.
+- A click without movement sends an empty begin/end gesture pair (filter in the bridge).
+- Resizing from the host and the Settings → Size steps.
+- Every other control and display of the real editor, rebuilt in Rust.
