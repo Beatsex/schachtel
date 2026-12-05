@@ -71,6 +71,18 @@ Each accent marks everything that belongs to its source: heading, ON pill, knob 
 | `--warn` | `#d9a441` | `#7f5500` | `#a86400` | `#e0a83b` | Warning (hot meter, over-budget CPU); always with a ▲ glyph |
 | `--clip` | `#ff7a45` | `#b33a00` | `#c84b11` | `#ff7e47` | Error / clipping: the CLIP pill fill; error messages |
 
+### Mod-source families (editor tokens)
+
+| Token | Maps to | Use |
+|---|---|---|
+| `--src-env` | `--osc-1` | Envelopes: Env panel accent, ENV tab route counts, matrix source bar |
+| `--src-lfo` | `--mod` | LFOs: LFO panel accent, LFO tab route counts, matrix source bar |
+| `--src-macro` | `--sub` | Macros: macro knobs, macro route counts, matrix source bar |
+| `--src-perf` | `--ink-2` | Velocity, note, random, wheel, CC, bend, MPE: neutral |
+| `--src-seq` | `--ink-2` | Sequencer lanes: neutral |
+
+A source shows its family as a 3 px bar on the left edge of its select (`.mx-src`); destinations keep their group dot. The design system has no spare hues, so the families reuse theme hues; `--warn` is never one of them.
+
 There is no success or info colour: "on" is said by ink fill or the source accent, never by green.
 
 ### Glass (Dark, Vellum)
@@ -266,11 +278,10 @@ Ruled themes (Bone, Obsidian) disable all transitions and animations. `prefers-r
 
 ## Known drift (to resolve)
 
-Fixed on 2026-12-05: Filter 2 in Bone/Obsidian, editor text below 11 px, knob label style, Obsidian modulation red, and white text on accent-filled toggles (now `--accent-ink`). Then: Filter Cutoff's value in the 4-column filter decks (narrow cells show kilohertz as `1.80k`), clipped filter-type, matrix and noise-colour dropdowns, clipped knob labels (MPE Bend, Pressure, Spec), the FM drawer caption, undefined tokens (`--bg-*`, `--fg-2`, `--font-serif`, `--studio-card`) and raw colour fallbacks; the Dark/Vellum wordmark now uses `--text-wordmark`.
+Fixed on 2026-12-05: Filter 2 in Bone/Obsidian, editor text below 11 px, knob label style, Obsidian modulation red, and white text on accent-filled toggles (now `--accent-ink`). Then: Filter Cutoff's value in the 4-column filter decks (narrow cells show kilohertz as `1.80k`), clipped filter-type, matrix and noise-colour dropdowns, clipped knob labels (MPE Bend, Pressure, Spec), the FM drawer caption, undefined tokens (`--bg-*`, `--fg-2`, `--font-serif`, `--studio-card`) and raw colour fallbacks; the Dark/Vellum wordmark now uses `--text-wordmark`. Later the same day: mod-source colours (`--src-*`), and filter curves that turn grey with their filter off.
 
 | # | Finding | Where | Severity |
 |---|---|---|---|
 | 1 | Spacing uses many off-grid values (3, 5, 6, 7, 9, 10, 14 px) instead of the 4 px scale. | `editor.css` | P2 |
 | 2 | `docs/UI_UX.md` §4 still describes the earlier direction (Inter Tight / IBM Plex Mono, sand/clay osc colours, square corners everywhere, 11/13/16 type sizes). The shipped look is the one above. | `docs/UI_UX.md` §4 | P2 |
 | 3 | `tokens.css` defines a Monolith theme the editor doesn't offer; Bone and Obsidian live only in `editor.css`, not in the design system. | `tokens.css`, `editor.css` | P3 |
-| 4 | No mod-source colours yet (Env / LFO / Macro / MPE), although `docs/UI_UX.md` §4 plans them. | — | P3 |

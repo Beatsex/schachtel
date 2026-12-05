@@ -18,6 +18,15 @@ body { color: var(--ink); font: 400 12px/16px var(--font-sans); -webkit-font-smo
   --studio-rad: var(--radius-md);
   --studio-gap: 6px;
   --studio-card: var(--studio-well);
+  /* Mod-source families (matrix source marks, route-count badges, bay panels). Mapped onto
+     existing theme hues so every theme keeps its contrast: envelopes keep the bay's blue, LFOs the
+     modulation red, macros violet; performance sources (velocity, note, MPE, wheel, CC, bend) and
+     the sequencer lanes stay neutral ink. --warn is never used here: it means "warning". */
+  --src-env: var(--osc-1);
+  --src-lfo: var(--mod);
+  --src-macro: var(--sub);
+  --src-perf: var(--ink-2);
+  --src-seq: var(--ink-2);
 }
 
 [data-theme="bone"] {
@@ -512,8 +521,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .viz-svg .v-spray { fill: var(--sg-accent, var(--osc-2)); fill-opacity: .14; }
 .viz-svg .v-grain { fill: none; stroke: var(--sg-accent, var(--osc-2)); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .viz-svg .v-dot { fill: var(--sg-accent, var(--osc-2)); }
-.viz-svg .vp-curve { fill: none; stroke: var(--flt-1); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
-.viz-svg .vp-cut { stroke: var(--flt-1); stroke-opacity: .55; stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.viz-svg .vp-curve { fill: none; stroke: var(--sg-accent, var(--flt-1)); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+.viz-svg .vp-cut { stroke: var(--sg-accent, var(--flt-1)); stroke-opacity: .55; stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
 
 .viz-tl, .viz-tr, .viz-bl, .viz-br {
   position: absolute;
@@ -857,8 +866,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .btab .cnt { font-size: 11px; padding: 1px 3px; border: 1px solid currentColor; opacity: .85; }
 /* Route count: how many matrix routes this source feeds (set by renderSourceCounts). */
 .btab[data-rc]::after { content: attr(data-rc); margin-left: 4px; padding: 0 3px; font: 700 10px/13px var(--font-mono); color: var(--mod); border: 1px solid currentColor; }
+[data-env-tab][data-rc]::after { color: var(--src-env); }
+[data-lfo-tab][data-rc]::after { color: var(--src-lfo); }
 .btab.is-active[data-rc]::after { color: inherit; }
-.bay-macros [data-rc] .lbl::after { content: var(--rc); margin-left: 4px; padding: 0 2px; font: 700 10px/12px var(--font-mono); letter-spacing: 0; color: var(--mod); border: 1px solid currentColor; }
+.bay-macros [data-rc] .lbl::after { content: var(--rc); margin-left: 4px; padding: 0 2px; font: 700 10px/12px var(--font-mono); letter-spacing: 0; color: var(--src-macro); border: 1px solid currentColor; }
+.bay-macros [data-param^=cc][data-rc] .lbl::after { color: var(--src-perf); }
 .bay-hint {
   display: inline-flex;
   align-items: center;
@@ -1008,6 +1020,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   font: 600 11px/1 var(--font-mono);
   color: var(--ink-2);
 }
+/* .mx-src: a source select; its family colour is a 3px bar on the left edge (markSource). */
+.mx-sel.mx-src { padding-left: 5px; }
 .mx-sel {
   width: 100%;
   min-width: 0;

@@ -709,7 +709,7 @@
       var x = u * W;
       d += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
     }
-    out += '<path class="v-area" style="fill:var(--flt-1);fill-opacity:.14" d="' + d + ' L' + W + ' ' + H + ' L0 ' + H + ' Z"/>';
+    out += '<path class="v-area" style="fill:var(--sg-accent, var(--flt-1));fill-opacity:.14" d="' + d + ' L' + W + ' ' + H + ' L0 ' + H + ' Z"/>';
     out += '<path class="vp-curve" d="' + d + '"/>';
     svg.innerHTML = out;
   }
@@ -860,6 +860,25 @@
     return 'var(--mod)';
   }
 
+  // Mod-source family colour, from the source's label (ENV n, LFO n, Mn, SEQ n, the rest =
+  // performance: velocity, note, random, wheel, CC, bend, MPE). `Off` gets no colour.
+  function srcVar(srcIndex) {
+    var o = (modMeta.sources || []).filter(function (s) { return s.i === srcIndex; })[0];
+    var l = o ? o.label : 'Off';
+    if (l === 'Off') return '';
+    if (/^ENV/.test(l)) return 'var(--src-env)';
+    if (/^LFO/.test(l)) return 'var(--src-lfo)';
+    if (/^M\d/.test(l)) return 'var(--src-macro)';
+    if (/^SEQ/.test(l)) return 'var(--src-seq)';
+    return 'var(--src-perf)';
+  }
+  // A source select carries its family as a bar on its left edge.
+  function markSource(sel) {
+    var c = srcVar(+sel.value);
+    sel.style.boxShadow = c ? 'inset 3px 0 0 ' + c : '';
+    sel.classList.add('mx-src');
+  }
+
   // Bipolar route amount: drag sideways (Shift = fine), double-click resets. `out` shows the value.
   // The host echoes the route list on every change; rebuilding the rows mid-drag would drop the
   // pointer capture, so an amount drag holds the rebuild until release.
@@ -963,6 +982,7 @@
         if (o.i === r.src) opt.selected = true;
         selSrc.appendChild(opt);
       });
+      markSource(selSrc);
       selSrc.addEventListener('change', function () {
         send({ t: 'route', op: 'set', index: idx, src: +selSrc.value });
       });
@@ -1684,12 +1704,16 @@
       del.addEventListener('click', function () { send({ t: 'route', op: 'del', index: idx }); });
 
       row.appendChild(num);
-      row.appendChild(routeSelect(modMeta.sources, r.src, 'Route ' + n + ' source', function (v) { setR({ src: v }); }));
+      var src = routeSelect(modMeta.sources, r.src, 'Route ' + n + ' source', function (v) { setR({ src: v }); });
+      markSource(src);
+      row.appendChild(src);
       row.appendChild(routeSelect(modMeta.curves, r.curve, 'Route ' + n + ' curve', function (v) { setR({ curve: v }); }));
       row.appendChild(amt);
       row.appendChild(routeToggle('mxp-pol', r.bipolar ? 'Bi' : 'Uni', r.bipolar, 'Bipolar: the source swings both ways around the target', function () { setR({ bipolar: !r.bipolar }); }));
       row.appendChild(dest);
-      row.appendChild(routeSelect(modMeta.sources, r.aux, 'Route ' + n + ' aux source', function (v) { setR({ aux: v }); }));
+      var aux = routeSelect(modMeta.sources, r.aux, 'Route ' + n + ' aux source', function (v) { setR({ aux: v }); });
+      markSource(aux);
+      row.appendChild(aux);
       row.appendChild(routeToggle('mxp-mute', 'M', r.muted, 'Mute route ' + n, function () { setR({ muted: !r.muted }); }));
       row.appendChild(del);
       box.appendChild(row);
