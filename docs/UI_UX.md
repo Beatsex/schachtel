@@ -119,14 +119,16 @@ Chain of cards (chorus, delay, reverb, later more) with bypass, mix, and a mini 
 
 ## 4. Visual design system
 
-- **Direction (chosen):** *layout* in the spirit of Vital: oscillator rows with large wavetable displays, flat arc knobs, a modulation section docked at the bottom with source tabs and a big graph editor, and route-by-knob. *Look:* stark monochrome minimalism. Near-black and concrete greys, bone/sand/clay earth tones per oscillator, **one red accent reserved for modulation** (mod rings, playheads, armed state). Square corners, heavy all-caps wide-tracked type (Inter Tight 800), mono values (IBM Plex Mono), lots of negative space, no gradients or glow. Take inspiration only: no Vital assets/code (Vital is GPL-3.0) and no artist names, logos or album art.
-- **Palette tokens:** bg `#0a0a0a`, panel `#121211`, line `#1f1e1c`, text `#ebe5d8` / `#a39c8e` / `#8a8478`, Osc 1 sand `#d9c9a3`, Osc 2 clay `#b9875e`, Osc 3 stone `#a8a49a`, Sub `#c2b98a`, Noise `#a39c8e`, modulation red `#e3342f`.
-- **Theme:** follows Live's current theme (light/dark and accent) for the strip — use Live's theme color names in Max styles/objects; check how `v8ui` and `jweb` can read them and pass the palette to the web UI on load and on theme change.
-- **Tokens** (defined once, shared by `v8ui` and web UI via a generated JSON): background layers (3), text (primary/secondary/disabled), lines, **osc accents** (Osc 1/2/3, Sub, Noise — 5 hues, equal lightness), **mod source colors** (Env, LFO, Macro, MPE), state colors (active, warning, clip).
-- **Typography:** the strip uses Live's UI font and sizes; the editor uses one sans family, 3 sizes (11/13/16 px at 100 %), tabular numerals for values.
-- **Grid & shape:** 4 px grid, 8 px card padding, consistent corner radius, 1 px hairlines.
-- **Motion:** 120–200 ms ease-out for state changes; live visuals at ≤ 30 fps (60 fps only for the 3D wavetable while dragging); nothing animates while idle.
-- **Iconography:** one consistent stroke icon set, drawn as SVG, no emoji, no mixed styles.
+**Source of truth: [`DESIGN.md`](../DESIGN.md)** (extracted from the shipped editor code). This section only keeps the direction and the rules that hold beyond the editor; the earlier palette and type proposal (sand/clay oscillator colours, Inter Tight / IBM Plex Mono, 11/13/16 px) was replaced by what shipped.
+
+- **Direction:** *layout* in the spirit of Vital (oscillator columns with large live displays, flat arc knobs, a modulation bay docked at the bottom with source tabs and a big graph editor). *Look:* our own Studio Grid: one accent per sound source, **one red reserved for modulation** (mod rings, playheads, armed state), everything else ink on ground. Take inspiration only: no Vital or Serum assets, code or look, and no artist names, logos or album art.
+- **Themes:** four, one grid. *Ruled* Bone and Obsidian (square, hairline rules, mono panel text, no motion) and *glass* Dark and Vellum (10 px cards, frosted overlays). Base tokens come unchanged from the design system (`ui/editor/tokens.css`); Bone and Obsidian and the editor-level tokens (`--studio-*`, mod-source families `--src-*`) live in `editor.css`.
+- **Colour roles:** `--osc-1/2/3`, `--sub`, `--flt-1/2` per source; `--mod` for modulation; `--warn` (always with ▲) and `--clip` for status; no success/info colour. Mod-source families: Env = Osc 1 blue, LFO = modulation red, Macro = violet, performance and sequencer sources neutral. Text keeps WCAG AA (4.5:1) in every theme, also in switched-off sections (they grey their accent, never fade text).
+- **Typography:** Geist (interface), Geist Mono (values, all panel text in ruled themes), Instrument Serif italic for the wordmark only, all embedded (OFL). Interface text ≥ 11 px; labels uppercase with wide tracking; values tabular with units.
+- **Grid & shape:** fixed 1100 × 700 CSS px (window size zooms, never reflows), 4 px base unit, 1 px hairlines.
+- **Theme in Live (L-track):** the strip follows Live's theme; `v8ui` and `jweb` read Live's theme colours and pass them to the web UI on load and on change.
+- **Motion:** 160–200 ms for state changes; live visuals ≤ 30 fps; nothing animates while idle; ruled themes and reduce-motion turn decorative motion off.
+- **Iconography:** one stroke icon set drawn as inline SVG; no emoji.
 
 ---
 

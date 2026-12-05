@@ -278,10 +278,8 @@ Ruled themes (Bone, Obsidian) disable all transitions and animations. `prefers-r
 
 ## Known drift (to resolve)
 
-Fixed on 2026-12-05: Filter 2 in Bone/Obsidian, editor text below 11 px, knob label style, Obsidian modulation red, and white text on accent-filled toggles (now `--accent-ink`). Then: Filter Cutoff's value in the 4-column filter decks (narrow cells show kilohertz as `1.80k`), clipped filter-type, matrix and noise-colour dropdowns, clipped knob labels (MPE Bend, Pressure, Spec), the FM drawer caption, undefined tokens (`--bg-*`, `--fg-2`, `--font-serif`, `--studio-card`) and raw colour fallbacks; the Dark/Vellum wordmark now uses `--text-wordmark`. Later the same day: mod-source colours (`--src-*`), and filter curves that turn grey with their filter off.
+Fixed on 2026-12-05: Filter 2 in Bone/Obsidian, editor text below 11 px, knob label style, Obsidian modulation red, and white text on accent-filled toggles (now `--accent-ink`). Then: Filter Cutoff's value in the 4-column filter decks (narrow cells show kilohertz as `1.80k`), clipped filter-type, matrix and noise-colour dropdowns, clipped knob labels (MPE Bend, Pressure, Spec), the FM drawer caption, undefined tokens (`--bg-*`, `--fg-2`, `--font-serif`, `--studio-card`) and raw colour fallbacks; the Dark/Vellum wordmark now uses `--text-wordmark`. Later the same day: mod-source colours (`--src-*`), filter curves that turn grey with their filter off, `docs/UI_UX.md` §4 rewritten to point here, and layout gaps and paddings snapped to an even 2 px sub-grid of the 4 px scale (6 px = the studio gap). Insets inside small controls (1–5 px text insets, 9–14 px chevron room in selects) are component metrics, not spacing tokens, and stay as tuned.
 
 | # | Finding | Where | Severity |
 |---|---|---|---|
-| 1 | Spacing uses many off-grid values (3, 5, 6, 7, 9, 10, 14 px) instead of the 4 px scale. | `editor.css` | P2 |
-| 2 | `docs/UI_UX.md` §4 still describes the earlier direction (Inter Tight / IBM Plex Mono, sand/clay osc colours, square corners everywhere, 11/13/16 type sizes). The shipped look is the one above. | `docs/UI_UX.md` §4 | P2 |
 | 3 | `tokens.css` defines a Monolith theme the editor doesn't offer; Bone and Obsidian live only in `editor.css`, not in the design system. | `tokens.css`, `editor.css` | P3 |
