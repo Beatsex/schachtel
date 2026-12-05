@@ -1474,11 +1474,15 @@ impl Synth {
         // FM / PM / AM routes: amount ramps per [modulator][carrier]; which modulators are used.
         let mut fm = FmBlock::default();
         for r in FM_ROUTES {
-            // Filter outputs only exist while a filter runs: otherwise keep the no-FM fast path.
-            if !flt_any && SRC_FLT.contains(&r.src) {
-                continue;
+            let mut a = ramp(r.pid);
+            // A filter route follows its filter's on/off fade (click-free), and is skipped while
+            // that filter is off, which keeps the no-FM fast path.
+            if let Some(f) = SRC_FLT.iter().position(|&s| s == r.src) {
+                if !flt_active[f] {
+                    continue;
+                }
+                a = [a[0] * flt_on_ramp[f][0], a[1] * flt_on_ramp[f][1]];
             }
-            let a = ramp(r.pid);
             if a[0] != 0.0 || a[1] != 0.0 {
                 fm.amt[r.src][r.dst] = a;
                 fm.used[r.src] = true;

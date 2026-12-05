@@ -124,3 +124,38 @@ fn uneven_blocks_and_mid_block_events_keep_the_history_in_range() {
         assert!(l.iter().chain(&r).all(|v| v.is_finite() && v.abs() < 4.0));
     }
 }
+
+/// Largest sample-to-sample step: a click shows up as a step far above the signal's slope.
+fn max_step(x: &[f32]) -> f32 {
+    x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()))
+}
+
+#[test]
+fn switching_a_routed_filter_off_or_on_is_click_free() {
+    for mode in 0..3 {
+        for (toggle, value) in [(Pid::Flt1On, 0.0f32), (Pid::Flt1On, 1.0)] {
+            let mut s = synth();
+            s.set_param(Pid::Osc2Pos, 0.0); // smooth sine source: no saw edges in the step metric
+            s.set_param(Pid::Osc1FmMode, mode as f32);
+            s.set_param(Pid::FmFlt1To1, 1.0);
+            if value == 1.0 {
+                s.set_param(Pid::Flt1On, 0.0);
+            }
+            let (mut l, mut r) = (vec![0.0f32; 80 * BLOCK], vec![0.0f32; 80 * BLOCK]);
+            s.queue_midi(0, [0x90, 57, 100]);
+            for b in 0..80 {
+                if b == 40 {
+                    s.set_param(toggle, value);
+                }
+                let i = b * BLOCK;
+                s.process(&mut l[i..i + BLOCK], &mut r[i..i + BLOCK]);
+            }
+            let steady = max_step(&l[20 * BLOCK..40 * BLOCK]).max(max_step(&l[60 * BLOCK..80 * BLOCK]));
+            let around = max_step(&l[40 * BLOCK - 1..60 * BLOCK]);
+            assert!(
+                around <= 1.5 * steady + 1e-4,
+                "mode {mode}, filter on = {value}: step {around} vs steady {steady}"
+            );
+        }
+    }
+}
