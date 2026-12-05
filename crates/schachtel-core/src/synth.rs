@@ -38,9 +38,7 @@ use schachtel_engines::{
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
-use crate::mod_matrix::{
-    ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, CC_SOURCES, MOD_ENV_SOURCES,
-};
+use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
 use crate::params::{
     Pid, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB,
     LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
@@ -71,6 +69,50 @@ const SRC_FLT: [usize; 2] = [FM_SRC_FLT1, FM_SRC_FLT2];
 const SRC_EXT: [usize; 4] = [SRC_SUB, SRC_NOISE, FM_SRC_FLT1, FM_SRC_FLT2];
 /// Per-voice history of each filter's mono output (power of two), read one block later as FM.
 const FLT_HIST: usize = 64;
+/// Per-osc key handling for one block: keytrack on/off and the key range (MIDI notes, inclusive).
+#[derive(Clone, Copy)]
+struct OscKey {
+    track: bool,
+    lo: u8,
+    hi: u8,
+}
+
+impl OscKey {
+    fn contains(self, note: u8) -> bool {
+        (self.lo..=self.hi).contains(&note)
+    }
+}
+
+/// One filter's block settings: type and the start/end ramps of its parameters.
+#[derive(Clone, Copy)]
+struct FltCfg {
+    kind: FilterType,
+    cutoff: [f32; 2],
+    res: [f32; 2],
+    drive: [f32; 2],
+    env: [f32; 2],
+    keytrk: [f32; 2],
+    mix: [f32; 2],
+    spread: [f32; 2],
+}
+
+/// Write one block of a filter's output into its FM history ring at `wp`: `a` alone (split mode,
+/// the heard channel), or the mono sum of `a` and `b`.
+fn write_flt_hist(hist: &mut [f32; FLT_HIST], wp: usize, a: &[f32], b: Option<&[f32]>) {
+    match b {
+        Some(b) => {
+            for (i, (x, y)) in a.iter().zip(b).enumerate() {
+                hist[(wp + i) & (FLT_HIST - 1)] = 0.5 * (x + y);
+            }
+        }
+        None => {
+            for (i, x) in a.iter().enumerate() {
+                hist[(wp + i) & (FLT_HIST - 1)] = *x;
+            }
+        }
+    }
+}
+
 /// Time constant of the CC A–D source smoothing, seconds.
 const CC_SMOOTH_S: f32 = 0.008;
 /// Modulation index (radians) of an FM route at amount 1.
@@ -172,7 +214,8 @@ struct VoiceDsp {
     rendered: bool,
     /// 2× decimators, left and right per oscillator slot (slot 0 used when summed).
     dec: [[Decimator2x; 2]; 3],
-    /// Last sub and noise sample, for upsampling them as 2× modulators.
+    /// Last sample of each external modulator (sub, noise, filter 1, filter 2; `SRC_EXT` order),
+    /// for upsampling them as 2× modulators.
     os_ext: [f32; 4],
     /// Mono output history of filter 1 / 2 (ring, `FLT_HIST`) for filter → osc FM routes.
     flt_hist: [[f32; FLT_HIST]; 2],
@@ -180,7 +223,7 @@ struct VoiceDsp {
     flt_wp: usize,
     /// Per-osc key-range gain (1 = note inside the osc's range), faded like a source on/off.
     key_gain: [f32; 3],
-    /// Secondary modulation envelopes (Env 2, Env 3).
+    /// Secondary modulation envelopes (Env 2–6).
     mod_envs: [Adsr; MOD_ENVS],
     /// Per-voice LFOs (used in Retrig and Env modes).
     lfos: [Lfo; 8],
@@ -276,7 +319,7 @@ pub struct Synth {
     smooth: [LinearSmoother; NUM_PARAMS],
     adsr: AdsrCoefs,
     adsr_dirty: bool,
-    /// Secondary modulation envelope coefficients (Env 2, Env 3).
+    /// Secondary modulation envelope coefficients (Env 2–6).
     mod_adsr: [AdsrCoefs; MOD_ENVS],
     mod_adsr_dirty: [bool; MOD_ENVS],
     /// Global free-running LFOs (used when `LfoMode::Free`).
@@ -1419,9 +1462,9 @@ impl Synth {
             ];
             self.slots[i].wavetable_mut().set_phase_warps(phase_warps);
         }
-        let osc_key: [(bool, u8, u8); 3] = std::array::from_fn(|i| {
+        let osc_key: [OscKey; 3] = std::array::from_fn(|i| {
             let ids = &OSC_PIDS[i];
-            (val(ids.keytrack) >= 0.5, val(ids.key_lo) as u8, val(ids.key_hi) as u8)
+            OscKey { track: val(ids.keytrack) >= 0.5, lo: val(ids.key_lo) as u8, hi: val(ids.key_hi) as u8 }
         });
         // Hard sync of Osc 2 / 3 to Osc 1: per-sample path for the voices.
         // An osc that only modulates (not heard) stays synced too, so its timbre doesn't change
@@ -1473,16 +1516,16 @@ impl Synth {
             if flt_split { (Channels::Left, Channels::Right) } else { (Channels::Both, Channels::Both) };
         let flt_cfg = [0, 1].map(|f| {
             let p = FLT_PIDS[f];
-            (
-                FilterType::from_index(val(p.kind) as u32),
-                ramp(p.cutoff),
-                ramp(p.res),
-                ramp(p.drive),
-                ramp(p.env),
-                ramp(p.keytrk),
-                ramp(p.mix),
-                ramp(p.spread),
-            )
+            FltCfg {
+                kind: FilterType::from_index(val(p.kind) as u32),
+                cutoff: ramp(p.cutoff),
+                res: ramp(p.res),
+                drive: ramp(p.drive),
+                env: ramp(p.env),
+                keytrk: ramp(p.keytrk),
+                mix: ramp(p.mix),
+                spread: ramp(p.spread),
+            }
         });
         let oscs_split_flt = flt_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
 
@@ -1568,9 +1611,7 @@ impl Synth {
             gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
             gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
             gsrc.v[ModSource::PitchBend as usize] = global_bend;
-            for (s, v) in CC_SOURCES.iter().zip(cc_val) {
-                gsrc.v[*s as usize] = v;
-            }
+            gsrc.set_ccs(cc_val);
             let gmod = self.mod_matrix.evaluate(&gsrc);
             let rate_targets = LFO_RATE_TARGETS;
             for i in 0..8 {
@@ -1667,9 +1708,7 @@ impl Synth {
                             init_src.v[*src as usize] = d.mod_envs[i].value();
                         }
                     }
-                    for (src, v) in CC_SOURCES.iter().zip(cc_val) {
-                        init_src.v[*src as usize] = v;
-                    }
+                    init_src.set_ccs(cc_val);
                     for i in 0..8 {
                         if self.mod_matrix.lfo_used(i) {
                             init_src.v[ModSource::Lfo1 as usize + i] =
@@ -1700,9 +1739,7 @@ impl Synth {
                         src.v[*s as usize] = d.mod_envs[i].advance(&self.mod_adsr[i], len);
                     }
                 }
-                for (s, v) in CC_SOURCES.iter().zip(cc_val) {
-                    src.v[*s as usize] = v;
-                }
+                src.set_ccs(cc_val);
                 let rate_targets = LFO_RATE_TARGETS;
                 for i in 0..8 {
                     if self.mod_matrix.lfo_used(i) {
@@ -1774,16 +1811,15 @@ impl Synth {
                 // in the mix like level 0; the osc still runs if it modulates another one). The range
                 // applies at once on a voice's first block, and fades over 5 ms when it changes later
                 // (range edited, or a legato note crossing its edge).
-                let key_step = len as f32 / flt_fade as f32;
+                let key_step = len as f32 / (SOURCE_FADE_S * sr).round().max(1.0);
                 let mut key_g = [(1.0f32, 1.0f32); 3];
                 for (s, sb) in slot_v.iter_mut().enumerate() {
-                    let (track, lo, hi) = osc_key[s];
-                    if !track {
+                    if !osc_key[s].track {
                         // Cancel the key and the glide offset; bend (MPE pitch) still applies.
                         sb.offset_semis[0] += 60.0 - note - glide_off[0];
                         sb.offset_semis[1] += 60.0 - note - glide_off[1];
                     }
-                    let target = if info.note < lo || info.note > hi { 0.0 } else { 1.0 };
+                    let target = if osc_key[s].contains(info.note) { 1.0 } else { 0.0 };
                     let g0 = if d.rendered { d.key_gain[s] } else { target };
                     let g1 = if g0 < target { (g0 + key_step).min(target) } else { (g0 - key_step).max(target) };
                     d.key_gain[s] = g1;
@@ -2304,7 +2340,8 @@ impl Synth {
                         f2_r[..len].copy_from_slice(&f1_r[..len]);
                     }
                     if flt_active[0] {
-                        let (kind, cut, res, drv, env_a, kt, mix, spread) = flt_cfg[0];
+                        let FltCfg { kind, cutoff: cut, res, drive: drv, env: env_a, keytrk: kt, mix, spread } =
+                            flt_cfg[0];
                         let m_oct = [m0.get(ModTarget::Flt1Cutoff) * 4.0, m1.get(ModTarget::Flt1Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
                         let fp = FilterParams {
@@ -2329,14 +2366,10 @@ impl Synth {
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][0].process_os_ch(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os, f1_ch);
                     }
-                    {
-                        // F1's output (its bus when F1 is off) for filter → osc FM next block. Kept
-                        // while any filter runs, so a route that starts mid-note reads fresh output.
-                        for i in 0..len {
-                            d.flt_hist[0][(d.flt_wp + i) & (FLT_HIST - 1)] =
-                                if flt_split { f1_l[i] } else { 0.5 * (f1_l[i] + f1_r[i]) };
-                        }
-                    }
+                    // F1's output (its bus when F1 is off) for filter → osc FM next block, the heard
+                    // channel in split mode. Kept while any filter runs, so a route that starts
+                    // mid-note reads fresh output.
+                    write_flt_hist(&mut d.flt_hist[0], d.flt_wp, &f1_l[..len], (!flt_split).then_some(&f1_r[..len]));
                     if !flt_parallel && !flt_split {
                         // Serial topology: F1 output feeds into F2 input.
                         for i in 0..len {
@@ -2345,7 +2378,8 @@ impl Synth {
                         }
                     }
                     if flt_active[1] {
-                        let (kind, cut, res, drv, env_a, kt, mix, spread) = flt_cfg[1];
+                        let FltCfg { kind, cutoff: cut, res, drive: drv, env: env_a, keytrk: kt, mix, spread } =
+                            flt_cfg[1];
                         let m_oct = [m0.get(ModTarget::Flt2Cutoff) * 4.0, m1.get(ModTarget::Flt2Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
                         let fp = FilterParams {
@@ -2370,13 +2404,8 @@ impl Synth {
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][1].process_os_ch(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os, f2_ch);
                     }
-                    {
-                        for i in 0..len {
-                            d.flt_hist[1][(d.flt_wp + i) & (FLT_HIST - 1)] =
-                                if flt_split { f2_r[i] } else { 0.5 * (f2_l[i] + f2_r[i]) };
-                        }
-                        d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
-                    }
+                    write_flt_hist(&mut d.flt_hist[1], d.flt_wp, &f2_r[..len], (!flt_split).then_some(&f2_l[..len]));
+                    d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
                     if flt_split {
                         for i in 0..len {
                             vl[i] = dir_l[i] + f1_l[i];
@@ -2458,9 +2487,7 @@ impl Synth {
                 gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
                 gsrc.v[ModSource::Lfo1 as usize..ModSource::Lfo1 as usize + 8].copy_from_slice(&global_lfo_val);
                 gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
-                for (s, v) in CC_SOURCES.iter().zip(cc_val) {
-                    gsrc.v[*s as usize] = v;
-                }
+                gsrc.set_ccs(cc_val);
                 let seq_m = self.arp.mod_lanes();
                 gsrc.v[ModSource::SeqMod1 as usize] = seq_m[0];
                 gsrc.v[ModSource::SeqMod2 as usize] = seq_m[1];

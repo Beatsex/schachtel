@@ -183,8 +183,11 @@ fn comb_damp_coef(sr: f32) -> f32 {
 /// Which channels of a stereo filter to process.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channels {
+    /// Left and right.
     Both,
+    /// Left only; the right channel is passed through and its state paused.
     Left,
+    /// Right only; the left channel is passed through and its state paused.
     Right,
 }
 
@@ -398,6 +401,21 @@ impl StereoFilter {
 
     /// Kernel for the channels `L` / `R`; a channel left out keeps its input and its state.
     fn run<const L: bool, const R: bool>(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams) {
+        // Stereo spread: the right channel gets its own coefficients only when its cutoff differs
+        // (and only when it is processed at all). A const parameter keeps the test out of the loops.
+        if R && p.cutoff_r_hz != p.cutoff_hz {
+            self.run_k::<L, R, true>(l, r, p);
+        } else {
+            self.run_k::<L, R, false>(l, r, p);
+        }
+    }
+
+    fn run_k<const L: bool, const R: bool, const STEREO: bool>(
+        &mut self,
+        l: &mut [f32],
+        r: &mut [f32],
+        p: &FilterParams,
+    ) {
         let n = l.len().min(r.len());
         if n == 0 {
             return;
@@ -428,9 +446,7 @@ impl StereoFilter {
         let dmix = (mix1 - mix0) * inv_n;
 
         let sr = self.sr;
-        // Stereo spread: the right channel gets its own coefficients only when its cutoff differs
-        // (and only when it is processed at all).
-        let stereo = R && p.cutoff_r_hz != p.cutoff_hz;
+        let stereo = STEREO;
         let res0 = p.res[0].clamp(0.0, 0.995);
         let res1 = p.res[1].clamp(0.0, 0.995);
         let dres = (res1 - res0) * inv_n;
@@ -455,7 +471,7 @@ impl StereoFilter {
                     for (ch, sample, (gp, one_m_gp, gp2, gp3, inv_denom)) in
                         [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)]
                     {
-                        if (sample == 0 && !L) || (sample == 1 && !R) {
+                        if skipped::<L, R>(sample) {
                             continue;
                         }
                         let dry = *ch;
@@ -504,7 +520,7 @@ impl StereoFilter {
                     // Smoothly crossfade soft saturation in over res 0.75..0.90 (click-free).
                     let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
                     for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
-                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                        if skipped::<L, R>(ch) {
                             continue;
                         }
                         let dry = *sample_ref;
@@ -548,7 +564,7 @@ impl StereoFilter {
                     let cl = (SvfCoefs::new(g, k1), SvfCoefs::new(g, k2));
                     let cr = if stereo { (SvfCoefs::new(gr, k1), SvfCoefs::new(gr, k2)) } else { cl };
                     for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
-                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                        if skipped::<L, R>(ch) {
                             continue;
                         }
                         let dry = *sample_ref;
@@ -603,7 +619,7 @@ impl StereoFilter {
                     let tl = taps(del);
                     let tr = if stereo { taps(delr) } else { tl };
                     for (sample_ref, ch, (i0, i1, i2, i3, frac)) in [(&mut l[i], 0usize, tl), (&mut r[i], 1usize, tr)] {
-                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                        if skipped::<L, R>(ch) {
                             continue;
                         }
                         let dry = *sample_ref;
@@ -664,7 +680,7 @@ impl StereoFilter {
                     let csl = band(gs[0]);
                     let csr = if stereo { band(gs[1]) } else { csl };
                     for (sample_ref, ch, cs) in [(&mut l[i], 0usize, csl), (&mut r[i], 1usize, csr)] {
-                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                        if skipped::<L, R>(ch) {
                             continue;
                         }
                         let dry = *sample_ref;
@@ -703,7 +719,7 @@ impl StereoFilter {
                     let gpr = if stereo { gr / (1.0 + gr) } else { gpl };
                     let fb = res * 0.88;
                     for (sample_ref, ch, gp) in [(&mut l[i], 0usize, gpl), (&mut r[i], 1usize, gpr)] {
-                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                        if skipped::<L, R>(ch) {
                             continue;
                         }
                         let dry = *sample_ref;
@@ -735,6 +751,12 @@ impl StereoFilter {
             }
         }
     }
+}
+
+/// Whether channel `ch` (0 = left, 1 = right) is left out of a `run::<L, R>` pass.
+#[inline(always)]
+fn skipped<const L: bool, const R: bool>(ch: usize) -> bool {
+    (ch == 0 && !L) || (ch == 1 && !R)
 }
 
 /// TPT `g` at block start and end plus its per-sample step (`inv_n` = 1 / block length).

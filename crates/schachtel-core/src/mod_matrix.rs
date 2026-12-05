@@ -1014,6 +1014,15 @@ pub struct ModSourceValues {
     pub v: [f32; ModSource::COUNT],
 }
 
+impl ModSourceValues {
+    /// Set the CC A–D sources (`0..1`).
+    pub fn set_ccs(&mut self, cc: [f32; 4]) {
+        for (s, v) in CC_SOURCES.iter().zip(cc) {
+            self.v[*s as usize] = v;
+        }
+    }
+}
+
 impl Default for ModSourceValues {
     fn default() -> Self {
         Self { v: [0.0; ModSource::COUNT] }
