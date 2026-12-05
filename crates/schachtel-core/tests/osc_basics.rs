@@ -124,3 +124,29 @@ fn start_phase_quarter_starts_near_the_crest_without_nan() {
     assert!(x.iter().all(|v| v.is_finite()));
     assert!(peak(&x) > 0.05 && peak(&x) < 1.0);
 }
+
+fn max_step(x: &[f32]) -> f32 {
+    x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()))
+}
+
+#[test]
+fn key_range_change_while_a_note_sounds_fades_instead_of_clicking() {
+    for (from, to) in [(127.0f32, 50.0f32), (50.0, 127.0)] {
+        let mut s = synth();
+        s.set_param(Pid::Osc1KeyHi, from);
+        let (mut l, mut r) = (vec![0.0f32; 60 * BLOCK], vec![0.0f32; 60 * BLOCK]);
+        s.queue_midi(0, [0x90, 60, 100]);
+        for b in 0..60 {
+            if b == 30 {
+                s.set_param(Pid::Osc1KeyHi, to);
+            }
+            let i = b * BLOCK;
+            s.process(&mut l[i..i + BLOCK], &mut r[i..i + BLOCK]);
+        }
+        let sounding = if from > to { &l[10 * BLOCK..30 * BLOCK] } else { &l[40 * BLOCK..60 * BLOCK] };
+        let steady = max_step(sounding);
+        let around = max_step(&l[30 * BLOCK - 1..40 * BLOCK]);
+        assert!(steady > 1e-3, "the note must sound on one side of the change");
+        assert!(around <= 1.5 * steady, "key hi {from} -> {to}: step {around} vs steady {steady}");
+    }
+}

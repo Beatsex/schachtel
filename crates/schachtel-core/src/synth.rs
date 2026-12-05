@@ -176,6 +176,8 @@ struct VoiceDsp {
     flt_hist: [[f32; FLT_HIST]; 2],
     /// Next write index into `flt_hist`.
     flt_wp: usize,
+    /// Per-osc key-range gain (1 = note inside the osc's range), faded like a source on/off.
+    key_gain: [f32; 3],
     /// Secondary modulation envelopes (Env 2, Env 3).
     mod_envs: [Adsr; MOD_ENVS],
     /// Per-voice LFOs (used in Retrig and Env modes).
@@ -219,6 +221,7 @@ impl Default for VoiceDsp {
             os_ext: [0.0; 4],
             flt_hist: [[0.0; FLT_HIST]; 2],
             flt_wp: 0,
+            key_gain: [1.0; 3],
             mod_envs: [Adsr::default(); MOD_ENVS],
             lfos: std::array::from_fn(|i| Lfo::new(i as u32 + 1)),
             note_rand: 0.5,
@@ -1750,7 +1753,11 @@ impl Synth {
                 let mut noise_gl_v = noise_gl;
                 let mut noise_gr_v = noise_gr;
                 // Per-osc keytrack (off = pitch fixed at C4 + offsets) and key range (outside = muted
-                // in the mix like level 0; the osc still runs if it modulates another one).
+                // in the mix like level 0; the osc still runs if it modulates another one). The range
+                // applies at once on a voice's first block, and fades over 5 ms when it changes later
+                // (range edited, or a legato note crossing its edge).
+                let key_step = len as f32 / flt_fade as f32;
+                let mut key_g = [(1.0f32, 1.0f32); 3];
                 for (s, sb) in slot_v.iter_mut().enumerate() {
                     let (track, lo, hi) = osc_key[s];
                     if !track {
@@ -1758,9 +1765,14 @@ impl Synth {
                         sb.offset_semis[0] += 60.0 - note - glide_off[0];
                         sb.offset_semis[1] += 60.0 - note - glide_off[1];
                     }
-                    if info.note < lo || info.note > hi {
-                        sb.level = [0.0, 0.0];
-                        sb.on = false;
+                    let target = if info.note < lo || info.note > hi { 0.0 } else { 1.0 };
+                    let g0 = if d.rendered { d.key_gain[s] } else { target };
+                    let g1 = if g0 < target { (g0 + key_step).min(target) } else { (g0 - key_step).max(target) };
+                    d.key_gain[s] = g1;
+                    key_g[s] = (g0, g1);
+                    if g0 != 1.0 || g1 != 1.0 {
+                        sb.level = [sb.level[0] * g0, sb.level[1] * g1];
+                        sb.on = sb.level[0] > 0.0 || sb.level[1] > 0.0;
                     }
                 }
                 if mod_active {
@@ -1798,8 +1810,7 @@ impl Synth {
                         sb.gr_pos[1] = (sb.gr_pos[1] + m1.get(t_gpos)).clamp(0.0, 1.0);
                         let l0 = (raw_osc_level[s][0] + m0.get(t_lvl)).clamp(0.0, 1.0) * on[s].0;
                         let l1 = (raw_osc_level[s][1] + m1.get(t_lvl)).clamp(0.0, 1.0) * on[s].1;
-                        let in_range = info.note >= osc_key[s].1 && info.note <= osc_key[s].2;
-                        let (l0, l1) = if in_range { (l0, l1) } else { (0.0, 0.0) };
+                        let (l0, l1) = (l0 * key_g[s].0, l1 * key_g[s].1);
                         sb.level = [l0, l1];
                         sb.on = l0 > 0.0 || l1 > 0.0;
                         sb.pan = (sb.pan + m1.get(t_pan)).clamp(-1.0, 1.0);
