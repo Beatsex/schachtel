@@ -491,6 +491,7 @@ pub fn import_vital(
                         curve: ModCurve::Linear,
                         bipolar,
                         muted,
+                        ..ModRoute::default()
                     });
                     report.push(
                         format!("mod:{src_name}->{dst_name}"),

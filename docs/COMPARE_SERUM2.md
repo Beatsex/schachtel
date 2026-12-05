@@ -33,9 +33,9 @@ planned yet; the user decides).
 ### Matrix
 | Idea | Notes | State |
 |---|---|---|
-| Drawable route curve | We have 5 fixed curves (Lin/Exp/Log/S/Step) | GAP |
-| Aux invert and aux curve | Aux source scales the amount; no invert or curve yet | GAP |
-| Output/scale column (post-curve gain) | | GAP |
+| Drawable route curve | Curve **DRAW**: up to 16 points with bendable segments, editor below the Matrix list (presets Linear / Inverse / Ease in / Ease out / Steps); the 5 fixed curves stay | NEW |
+| Aux invert and aux curve | **Inv** per route (more aux turns the route down); no separate aux curve yet | partly |
+| Output/scale column (post-curve gain) | **Output** 0–100 % per route, after curve, amount and aux | NEW |
 | Route-count badge on each source (macro, LFO, env) | Number on the ENV / LFO tabs and beside the macro and CC labels | NEW |
 | Drag a source onto a knob to create a route | | GAP |
 
@@ -77,6 +77,6 @@ planned yet; the user decides).
 
 1. ~~Route-count badges, ‹ › steppers, editable metadata on save, rename/delete user presets~~ (done).
 2. ~~Per-channel meters on the Mix tab~~ (done).
-3. Matrix: aux invert, output column, drawable curves (core + preset format).
+3. ~~Matrix: aux invert, output column, drawable curves~~ (done; aux curve still open).
 4. FX buses with sends (M5f), then the Mix tab grows bus strips.
 5. Wavetable editor (its own milestone).

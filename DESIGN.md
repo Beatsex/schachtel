@@ -155,7 +155,8 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 | A/B compare (`.ab`) | two pressed-state buttons | Two value snapshots | — |
 | Page tabs (`.tabs`) | segmented | Osc / Mix / FM / Matrix / FX / Global / Browse pages | 9 px padding so seven tabs fit |
 | Channel strip (`.mix-strip`) | header (accent square, name, ON), route or type dropdown, pan or drive knob, vertical fader `.vfader` with value and label | One source, filter or the output on the Mix page | Rows line up across strips; the Out strip keeps empty spacers |
-| Route row, full (`.mxp-row`) | number, source, curve, amount bar + %, polarity Bi/Uni, destination with group dot, aux source, mute (`--mod` when on), remove | One route on the Matrix page | A muted row dims everything but its mute |
+| Route row, full (`.mxp-row`) | number, source, curve (+ ✎ when DRAW), amount bar + %, polarity Bi/Uni, destination with group dot, aux source, Inv (disabled without aux), output bar + %, mute (`--mod` when on), remove | One route on the Matrix page | A muted row dims everything but its mute |
+| Route curve editor (`.mxp-ced`) | title (route, source → destination), 5 preset buttons, close ×, SVG with grid + dashed identity line, `--mod` path, square nodes, round bend handles | Drawn curve of one route (x = source, y = output) | Shown only for a DRAW route; double-click adds/removes a point, drag a node or bend a segment |
 | Preset browser (`.br`) | search, bank and category lists with counts, sortable list, details panel | Find and load presets | The loaded preset is the selected row (ink fill) |
 | Mod matrix row (`.mx-row`) | source/target dropdowns, bipolar amount bar `.mx-bar`, delete | One of 64 routes | `+` adds a row (`.mx-add`) |
 | Mixer cell (`.mix-cell`) | label + draggable level bar | Footer levels for OSC 1–3, SUB, NOISE, OUT | double-click resets |

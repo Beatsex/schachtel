@@ -1659,6 +1659,184 @@
     return b;
   }
 
+  // Unipolar 0..100 % bar for a route's output level (drag sideways, double-click = 100 %).
+  function outputBar(r, idx, out) {
+    var bar = document.createElement('span');
+    bar.className = 'mx-bar';
+    var fill = document.createElement('b');
+    var level = function () { return r.out === undefined ? 1 : r.out; };
+    var setBar = function (o) {
+      fill.style.left = '0';
+      fill.style.width = (o * 100).toFixed(1) + '%';
+      bar.title = 'Output ' + Math.round(o * 100) + ' %';
+      if (out) out.textContent = Math.round(o * 100) + ' %';
+    };
+    setBar(level());
+    bar.appendChild(fill);
+    var drag = false, x0 = 0, o0 = 1;
+    bar.addEventListener('pointerdown', function (e) {
+      bar.setPointerCapture(e.pointerId);
+      drag = true; routeDrag = true; x0 = e.clientX; o0 = level();
+    });
+    bar.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var no = Math.max(0, Math.min(1, o0 + (e.clientX - x0) / (e.shiftKey ? 400 : 100)));
+      r.out = no;
+      setBar(no);
+      send({ t: 'route', op: 'set', index: idx, out: +no.toFixed(3) });
+    });
+    var stop = function () {
+      if (!drag) return;
+      drag = false; routeDrag = false;
+      if (routesPending) { routesPending = false; renderRoutes(); }
+    };
+    bar.addEventListener('pointerup', stop);
+    bar.addEventListener('pointercancel', stop);
+    bar.addEventListener('lostpointercapture', stop);
+    bar.addEventListener('dblclick', function () {
+      r.out = 1; setBar(1);
+      send({ t: 'route', op: 'set', index: idx, out: 1 });
+    });
+    return bar;
+  }
+
+  // ---- Drawn route curves (curve DRAW): x = source value, y = output, both 0..1 -------------
+  var CURVE_DRAW = 5;
+  var editRoute = -1;
+  var RC_PRESETS = {
+    linear: [[0, 0, 0], [1, 1, 0]],
+    inverse: [[0, 1, 0], [1, 0, 0]],
+    'ease-in': [[0, 0, 0.5], [1, 1, 0]],
+    'ease-out': [[0, 0, -0.5], [1, 1, 0]],
+    steps: [[0, 0, 0], [0.249, 0, 0], [0.25, 0.333, 0], [0.499, 0.333, 0], [0.5, 0.667, 0], [0.749, 0.667, 0], [0.75, 1, 0], [1, 1, 0]]
+  };
+  function routePts(r) {
+    var p = (r && r.pts) || [];
+    return (p.length >= 2 ? p : RC_PRESETS.linear).map(function (q) { return { x: q[0], y: q[1], curve: q[2] || 0 }; });
+  }
+  function sendRoutePts(idx, pts) {
+    var list = pts.map(function (q) { return [+q.x.toFixed(4), +q.y.toFixed(4), +(q.curve || 0).toFixed(4)]; });
+    if (modRoutes[idx]) modRoutes[idx].pts = list;
+    send({ t: 'route', op: 'set', index: idx, pts: list });
+  }
+  var RC = { W: 480, H: 140, pad: 8 };
+  function rcX(x) { return RC.pad + x * (RC.W - 2 * RC.pad); }
+  function rcY(y) { return RC.H - RC.pad - y * (RC.H - 2 * RC.pad); }
+  function drawRouteCurve(pts) {
+    var svg = $('#mxp-ced-svg');
+    if (!svg) return;
+    // Draw in real pixels so points and handles keep their shape at any width.
+    RC.W = Math.max(120, svg.clientWidth || 480);
+    svg.setAttribute('viewBox', '0 0 ' + RC.W + ' ' + RC.H);
+    var out = '';
+    var px = function (v) { return Math.round(v) + 0.5; };
+    for (var g = 1; g < 4; g++) {
+      out += '<line class="rc-grid" x1="' + px(rcX(g / 4)) + '" y1="' + RC.pad + '" x2="' + px(rcX(g / 4)) + '" y2="' + (RC.H - RC.pad) + '"/>';
+      out += '<line class="rc-grid" x1="' + RC.pad + '" y1="' + px(rcY(g / 4)) + '" x2="' + (RC.W - RC.pad) + '" y2="' + px(rcY(g / 4)) + '"/>';
+    }
+    out += '<line class="rc-diag" x1="' + rcX(0) + '" y1="' + rcY(0) + '" x2="' + rcX(1) + '" y2="' + rcY(1) + '"/>';
+    var d = '';
+    for (var j = 0; j <= 120; j++) {
+      var ux = j / 120;
+      d += (j ? ' L' : 'M') + rcX(ux).toFixed(1) + ' ' + rcY(msegEval(pts, ux)).toFixed(1);
+    }
+    out += '<path class="rc-path" d="' + d + '"/>';
+    for (var q = 0; q < pts.length; q++) {
+      if (q < pts.length - 1 && pts[q + 1].x - pts[q].x > 0.04) {
+        var mx = (pts[q].x + pts[q + 1].x) / 2;
+        out += '<circle class="mseg-handle" data-seg="' + q + '" cx="' + rcX(mx).toFixed(1) + '" cy="' + rcY(msegEval(pts, mx)).toFixed(1) + '" r="4"/>';
+      }
+      out += '<rect class="mseg-node" data-node="' + q + '" x="' + (rcX(pts[q].x) - 4).toFixed(1) + '" y="' + (rcY(pts[q].y) - 4).toFixed(1) + '" width="8" height="8"/>';
+    }
+    svg.innerHTML = out;
+  }
+  function renderCurveEditor() {
+    var ced = $('#mxp-ced');
+    if (!ced) return;
+    var r = modRoutes[editRoute];
+    var show = !!r && r.curve === CURVE_DRAW;
+    ced.hidden = !show;
+    if (!show) { editRoute = -1; return; }
+    var lab = function (list, i) { var o = (list || []).filter(function (e) { return e.i === i; })[0]; return o ? o.label : '?'; };
+    var n = editRoute + 1;
+    $('#mxp-ced-title').textContent = 'Route ' + (n < 10 ? '0' + n : n) + ' curve · ' + lab(modMeta.sources, r.src) + ' → ' + lab(modMeta.targets, r.dst);
+    drawRouteCurve(routePts(r));
+  }
+  function initCurveEditor() {
+    var svg = $('#mxp-ced-svg');
+    if (!svg) return;
+    var drag = null;
+    var toUnit = function (e) {
+      var b = svg.getBoundingClientRect();
+      var px = (e.clientX - b.left) / Math.max(1, b.width) * RC.W, py = (e.clientY - b.top) / Math.max(1, b.height) * RC.H;
+      return {
+        x: Math.max(0, Math.min(1, (px - RC.pad) / (RC.W - 2 * RC.pad))),
+        y: Math.max(0, Math.min(1, (RC.H - RC.pad - py) / (RC.H - 2 * RC.pad)))
+      };
+    };
+    svg.addEventListener('pointerdown', function (e) {
+      var r = modRoutes[editRoute];
+      if (!r) return;
+      var t = e.target, pts = routePts(r);
+      if (t.dataset && t.dataset.node != null) drag = { kind: 'node', i: +t.dataset.node, pts: pts, idx: editRoute };
+      else if (t.dataset && t.dataset.seg != null) drag = { kind: 'seg', i: +t.dataset.seg, pts: pts, idx: editRoute, y0: e.clientY, c0: pts[+t.dataset.seg].curve };
+      else return;
+      routeDrag = true;
+      svg.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var pts = drag.pts, u = toUnit(e);
+      if (drag.kind === 'node') {
+        var i = drag.i, last = pts.length - 1;
+        var lo = i === 0 ? 0 : pts[i - 1].x + 0.001, hi = i === last ? 1 : pts[i + 1].x - 0.001;
+        pts[i].x = i === 0 ? 0 : (i === last ? 1 : Math.max(lo, Math.min(hi, u.x)));
+        pts[i].y = u.y;
+      } else {
+        var a = pts[drag.i], b = pts[drag.i + 1], dir = b.y >= a.y ? 1 : -1;
+        a.curve = Math.max(-1, Math.min(1, drag.c0 + dir * (e.clientY - drag.y0) / 60));
+      }
+      drawRouteCurve(pts);
+    });
+    var end = function () {
+      if (!drag) return;
+      var d = drag;
+      drag = null;
+      routeDrag = false;
+      sendRoutePts(d.idx, d.pts);
+      if (routesPending) { routesPending = false; renderRoutes(); }
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    svg.addEventListener('dblclick', function (e) {
+      var r = modRoutes[editRoute];
+      if (!r) return;
+      var pts = routePts(r), t = e.target;
+      if (t.dataset && t.dataset.node != null) {
+        var i = +t.dataset.node;
+        if (i > 0 && i < pts.length - 1) pts.splice(i, 1);
+      } else if (pts.length < 16) {
+        var u = toUnit(e), k = 1;
+        while (k < pts.length && pts[k].x < u.x) k++;
+        if (u.x > 0 && u.x < 1) pts.splice(k, 0, { x: u.x, y: u.y, curve: 0 });
+      }
+      sendRoutePts(editRoute, pts);
+      drawRouteCurve(pts);
+    });
+    $$('[data-rcurve]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var pr = RC_PRESETS[b.dataset.rcurve];
+        if (!pr || !modRoutes[editRoute]) return;
+        var pts = pr.map(function (q) { return { x: q[0], y: q[1], curve: q[2] }; });
+        sendRoutePts(editRoute, pts);
+        drawRouteCurve(pts);
+      });
+    });
+    $('#mxp-ced-close').addEventListener('click', function () { editRoute = -1; renderMatrixPage(); });
+    window.addEventListener('resize', function () { if (editRoute >= 0) renderCurveEditor(); });
+  }
+
   function renderMatrixPage() {
     var box = $('#mxp-rows');
     if (!box) return;
@@ -1670,6 +1848,7 @@
       emp.className = 'mx-empty';
       emp.textContent = 'No routes yet · + Route adds one';
       box.appendChild(emp);
+      renderCurveEditor();
       return;
     }
     modRoutes.forEach(function (r, idx) {
@@ -1708,17 +1887,45 @@
       var src = routeSelect(modMeta.sources, r.src, 'Route ' + n + ' source', function (v) { setR({ src: v }); });
       markSource(src);
       row.appendChild(src);
-      row.appendChild(routeSelect(modMeta.curves, r.curve, 'Route ' + n + ' curve', function (v) { setR({ curve: v }); }));
+      var curve = document.createElement('span');
+      curve.className = 'mxp-curve';
+      curve.appendChild(routeSelect(modMeta.curves, r.curve, 'Route ' + n + ' curve', function (v) {
+        // Picking DRAW opens its editor.
+        if (v === CURVE_DRAW) editRoute = idx;
+        setR({ curve: v });
+      }));
+      if (r.curve === CURVE_DRAW) {
+        var draw = document.createElement('button');
+        draw.className = 'mxp-draw';
+        draw.textContent = '✎';
+        draw.title = 'Edit the drawn curve of route ' + n;
+        draw.setAttribute('aria-label', 'Edit the drawn curve of route ' + n);
+        draw.setAttribute('aria-pressed', String(editRoute === idx));
+        draw.addEventListener('click', function () { editRoute = editRoute === idx ? -1 : idx; renderMatrixPage(); });
+        curve.appendChild(draw);
+      }
+      row.appendChild(curve);
       row.appendChild(amt);
       row.appendChild(routeToggle('mxp-pol', r.bipolar ? 'Bi' : 'Uni', r.bipolar, 'Bipolar: the source swings both ways around the target', function () { setR({ bipolar: !r.bipolar }); }));
       row.appendChild(dest);
       var aux = routeSelect(modMeta.sources, r.aux, 'Route ' + n + ' aux source', function (v) { setR({ aux: v }); });
       markSource(aux);
       row.appendChild(aux);
+      var inv = routeToggle('mxp-inv', 'Inv', !!r.aux_inv, 'Invert the aux source: more aux turns route ' + n + ' down', function () { setR({ aux_inv: !r.aux_inv }); });
+      inv.disabled = !r.aux;
+      row.appendChild(inv);
+      var outCell = document.createElement('span');
+      outCell.className = 'mxp-amt mxp-out';
+      var outVal = document.createElement('span');
+      outVal.className = 'mxp-amt-val';
+      outCell.appendChild(outputBar(r, idx, outVal));
+      outCell.appendChild(outVal);
+      row.appendChild(outCell);
       row.appendChild(routeToggle('mxp-mute', 'M', r.muted, 'Mute route ' + n, function () { setR({ muted: !r.muted }); }));
       row.appendChild(del);
       box.appendChild(row);
     });
+    renderCurveEditor();
   }
 
   // ---- Browse page: preset browser ------------------------------------------------------------
@@ -1894,6 +2101,7 @@
     initMeters();
     var add = $('#mxp-add');
     if (add) add.addEventListener('click', function () { send({ t: 'route', op: 'add' }); });
+    initCurveEditor();
 
     var search = $('#br-search');
     if (!search) return;

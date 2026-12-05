@@ -1144,10 +1144,23 @@
       <section class="panel mxp" aria-label="Modulation routes">
         <h3>Modulation routes<span class="mxp-count" id="mxp-count">0/64</span><span class="grow"></span><button class="sg-btn is-sm mxp-add" id="mxp-add" title="Add a route">+ Route</button></h3>
         <div class="mxp-head" aria-hidden="true">
-          <span>#</span><span>Source</span><span>Curve</span><span>Amount</span><span title="Polarity">Pol</span><span>Destination</span><span>Aux source</span><span>Mute</span><span></span>
+          <span>#</span><span>Source</span><span>Curve</span><span>Amount</span><span title="Polarity">Pol</span><span>Destination</span><span>Aux source</span><span title="Invert the aux source">Inv</span><span title="Output level after curve, amount and aux">Output</span><span>Mute</span><span></span>
         </div>
         <div class="mxp-rows" id="mxp-rows" role="list"></div>
-        <p class="mxp-hint">Drag an amount sideways (Shift = fine), double-click resets it · the aux source scales the amount · the Osc page's matrix shows the same routes</p>
+        <div class="mxp-ced" id="mxp-ced" hidden>
+          <div class="mxp-ced-head">
+            <span class="mxp-ced-title" id="mxp-ced-title">Route curve</span>
+            <span class="grow"></span>
+            <button class="mseg-btn" data-rcurve="linear">Linear</button>
+            <button class="mseg-btn" data-rcurve="inverse">Inverse</button>
+            <button class="mseg-btn" data-rcurve="ease-in">Ease in</button>
+            <button class="mseg-btn" data-rcurve="ease-out">Ease out</button>
+            <button class="mseg-btn" data-rcurve="steps">Steps</button>
+            <button class="mx-del" id="mxp-ced-close" title="Close the curve editor" aria-label="Close the curve editor">×</button>
+          </div>
+          <svg class="mxp-ced-svg" id="mxp-ced-svg" viewBox="0 0 480 140" role="img" aria-label="Drawn route curve: source value (left to right) to output (bottom to top)"></svg>
+        </div>
+        <p class="mxp-hint">Drag an amount or output sideways (Shift = fine), double-click resets it · the aux source scales the amount (Inv turns it around) · curve DRAW: double-click adds or removes a point, drag a line to bend it · the Osc page's matrix shows the same routes</p>
       </section>
     </section>
 

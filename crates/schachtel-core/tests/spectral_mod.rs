@@ -223,6 +223,7 @@ fn mod_matrix_targets_modulate_warp_spectral_and_stretch() {
             curve: ModCurve::Linear,
             bipolar: false,
             muted: false,
+            ..ModRoute::default()
         }]);
         s.prepare(sr, 128);
         s.queue_midi(0, [0x90, 60, 110]);
@@ -248,6 +249,7 @@ fn mod_matrix_targets_modulate_warp_spectral_and_stretch() {
             curve: ModCurve::Linear,
             bipolar: false,
             muted: false,
+            ..ModRoute::default()
         }]);
         s.prepare(sr, 128);
         s.queue_midi(0, [0x90, 60, 110]);
@@ -276,6 +278,7 @@ fn mod_matrix_targets_modulate_warp_spectral_and_stretch() {
             curve: ModCurve::Linear,
             bipolar: false,
             muted: false,
+            ..ModRoute::default()
         }]);
         s.prepare(sr, 128);
         s.queue_midi(0, [0x90, 60, 110]);

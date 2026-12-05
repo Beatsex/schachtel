@@ -11,7 +11,9 @@ pub mod transport;
 pub mod zones;
 
 pub use expression::{VoiceExpr, ZoneMode};
-pub use mod_matrix::{ModCurve, ModMatrix, ModRoute, ModSource, ModTarget, MAX_MOD_ROUTES};
+pub use mod_matrix::{
+    ModCurve, ModMatrix, ModRoute, ModSource, ModTarget, RouteCurvePoints, MAX_MOD_ROUTES, MAX_ROUTE_CURVE_POINTS,
+};
 pub use params::{ParamKind, ParamSpec, Pid, Unit, NUM_PARAMS, PARAMS};
 pub use patch::{LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, ZoneSpec};
 pub use schachtel_dsp::fx::{FxLane, FxModuleId, FxRack, PreparedIr, CONVOLVE_LATENCY, DEFAULT_FX_ORDER, FX_SLOTS};

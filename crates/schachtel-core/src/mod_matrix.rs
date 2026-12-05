@@ -4,7 +4,10 @@
 //! Only active, unmuted routes with non-zero amount are evaluated, and bitmasks track which
 //! LFOs and secondary envelopes are referenced so unused modulators cost 0 CPU.
 
-use serde::{Deserialize, Serialize};
+use schachtel_dsp::lfo::LfoCurveLut;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::patch::LfoPointSpec;
 
 /// Maximum number of modulation routes in one patch.
 pub const MAX_MOD_ROUTES: usize = 64;
@@ -234,14 +237,17 @@ pub enum ModCurve {
     SCurve = 3,
     /// 4-step quantized staircase.
     Step = 4,
+    /// Drawn curve: the route's own breakpoints ([`ModRoute::points`]).
+    Custom = 5,
 }
 
 impl ModCurve {
     /// Total number of curve variants.
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 6;
 
     /// All curve variants in UI order.
-    pub const ALL: [ModCurve; Self::COUNT] = [Self::Linear, Self::Exp, Self::Log, Self::SCurve, Self::Step];
+    pub const ALL: [ModCurve; Self::COUNT] =
+        [Self::Linear, Self::Exp, Self::Log, Self::SCurve, Self::Step, Self::Custom];
 
     /// Short display label.
     pub const fn label(self) -> &'static str {
@@ -251,6 +257,7 @@ impl ModCurve {
             Self::Log => "LOG",
             Self::SCurve => "S-CRV",
             Self::Step => "STEP",
+            Self::Custom => "DRAW",
         }
     }
 
@@ -260,7 +267,7 @@ impl ModCurve {
         Self::ALL.get(i).copied().unwrap_or(Self::Linear)
     }
 
-    /// Apply curve to `x` in `[-1, 1]`.
+    /// Apply curve to `x` in `[-1, 1]` (`Custom` is evaluated by the matrix; identity here).
     #[inline]
     pub fn apply(self, x: f32) -> f32 {
         let x = x.clamp(-1.0, 1.0);
@@ -273,6 +280,7 @@ impl ModCurve {
                 x.signum() * (a * a * (3.0 - 2.0 * a))
             }
             Self::Step => (x * 4.0).round() * 0.25,
+            Self::Custom => x,
         }
     }
 }
@@ -949,6 +957,83 @@ impl ModTarget {
     }
 }
 
+/// Most breakpoints in a drawn route curve.
+pub const MAX_ROUTE_CURVE_POINTS: usize = 16;
+
+/// Breakpoints of a drawn route curve: `[x, y, tension]`, x (input) and y (output) in `[0, 1]`,
+/// tension in `[-1, 1]` (0 = straight segment). Fixed size so routes stay `Copy`; saved as a list
+/// of `{x, y, curve}` like the custom LFO shapes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RouteCurvePoints {
+    n: u8,
+    p: [[f32; 3]; MAX_ROUTE_CURVE_POINTS],
+}
+
+impl RouteCurvePoints {
+    /// Up to [`MAX_ROUTE_CURVE_POINTS`] finite points (later ones are dropped), clamped and sorted by x.
+    pub fn from_points(pts: impl IntoIterator<Item = (f32, f32, f32)>) -> Self {
+        let mut out = Self::default();
+        for (x, y, c) in pts {
+            if (out.n as usize) < MAX_ROUTE_CURVE_POINTS && x.is_finite() && y.is_finite() {
+                let c = if c.is_finite() { c.clamp(-1.0, 1.0) } else { 0.0 };
+                out.p[out.n as usize] = [x.clamp(0.0, 1.0), y.clamp(0.0, 1.0), c];
+                out.n += 1;
+            }
+        }
+        out.p[..out.n as usize].sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
+        out
+    }
+
+    /// The stored points.
+    pub fn points(&self) -> &[[f32; 3]] {
+        &self.p[..self.n as usize]
+    }
+
+    /// True when no curve was drawn (a `Custom` route then acts as a straight line).
+    pub fn is_empty(&self) -> bool {
+        self.n == 0
+    }
+
+    /// Bake into a lookup table: no points give the identity line, one point a flat line at its y.
+    fn bake(&self) -> LfoCurveLut {
+        let mut raw = [(0.0f32, 0.0f32, 0.0f32); MAX_ROUTE_CURVE_POINTS];
+        for (d, p) in raw.iter_mut().zip(self.points()) {
+            *d = (p[0], p[1], p[2]);
+        }
+        match self.n {
+            0 => return LfoCurveLut::from_breakpoints(&[(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)]),
+            1 => return LfoCurveLut::from_breakpoints(&[(0.0, raw[0].1, 0.0), (1.0, raw[0].1, 0.0)]),
+            _ => {}
+        }
+        LfoCurveLut::from_breakpoints(&raw[..self.n as usize])
+    }
+}
+
+impl Serialize for RouteCurvePoints {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.points().iter().map(|p| LfoPointSpec { x: p[0], y: p[1], curve: p[2] }))
+    }
+}
+
+impl<'de> Deserialize<'de> for RouteCurvePoints {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = Vec::<LfoPointSpec>::deserialize(d)?;
+        Ok(Self::from_points(v.into_iter().map(|p| (p.x, p.y, p.curve))))
+    }
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+fn is_one(x: &f32) -> bool {
+    *x == 1.0
+}
+
+fn default_one() -> f32 {
+    1.0
+}
+
 /// One modulation route in the 64-slot matrix.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModRoute {
@@ -970,6 +1055,15 @@ pub struct ModRoute {
     /// Mute this route without deleting it.
     #[serde(default)]
     pub muted: bool,
+    /// Invert the aux source (`1 - aux`): the aux then turns the route down instead of up.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub aux_invert: bool,
+    /// Output level after curve, amount and aux, in `[0, 1]` (a trim that leaves `amount` alone).
+    #[serde(default = "default_one", skip_serializing_if = "is_one")]
+    pub output: f32,
+    /// Breakpoints of the drawn curve, used when `curve` is [`ModCurve::Custom`].
+    #[serde(default, skip_serializing_if = "RouteCurvePoints::is_empty")]
+    pub points: RouteCurvePoints,
 }
 
 fn default_true() -> bool {
@@ -986,6 +1080,9 @@ impl Default for ModRoute {
             curve: ModCurve::Linear,
             bipolar: true,
             muted: false,
+            aux_invert: false,
+            output: 1.0,
+            points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
         }
     }
 }
@@ -993,7 +1090,18 @@ impl Default for ModRoute {
 impl ModRoute {
     /// Convenience constructor for an active linear route without aux source.
     pub const fn new(src: ModSource, dst: ModTarget, amount: f32) -> Self {
-        Self { src, dst, amount, aux: ModSource::None, curve: ModCurve::Linear, bipolar: true, muted: false }
+        Self {
+            src,
+            dst,
+            amount,
+            aux: ModSource::None,
+            curve: ModCurve::Linear,
+            bipolar: true,
+            muted: false,
+            aux_invert: false,
+            output: 1.0,
+            points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
+        }
     }
 
     /// True if this route contributes non-zero modulation.
@@ -1004,6 +1112,8 @@ impl ModRoute {
             && self.dst != ModTarget::None
             && self.amount.is_finite()
             && self.amount.abs() > 1e-6
+            && self.output.is_finite()
+            && self.output > 1e-6
     }
 }
 
@@ -1050,6 +1160,32 @@ impl ModOffsets {
     }
 }
 
+/// What `evaluate` needs of one active route, packed small for the per-voice loop.
+#[derive(Clone, Copy, Debug)]
+struct ActiveRoute {
+    src: ModSource,
+    dst: ModTarget,
+    aux: ModSource,
+    curve: ModCurve,
+    bipolar: bool,
+    aux_invert: bool,
+    /// Index into `ModMatrix::luts` (the stored route's index) for `Custom` curves.
+    lut: u8,
+    /// `amount * output`.
+    gain: f32,
+}
+
+const NO_ROUTE: ActiveRoute = ActiveRoute {
+    src: ModSource::None,
+    dst: ModTarget::None,
+    aux: ModSource::None,
+    curve: ModCurve::Linear,
+    bipolar: true,
+    aux_invert: false,
+    lut: 0,
+    gain: 0.0,
+};
+
 /// Preallocated, packed 64-slot modulation matrix.
 /// Zero-cost when empty (`active_len == 0`).
 #[derive(Clone, Debug)]
@@ -1059,13 +1195,18 @@ pub struct ModMatrix {
     /// Number of stored routes (`<= MAX_MOD_ROUTES`).
     len: usize,
     /// Packed active routes for tight branch-free evaluation on the audio thread.
-    active: [ModRoute; MAX_MOD_ROUTES],
+    active: [ActiveRoute; MAX_MOD_ROUTES],
     /// Number of packed active routes.
     active_len: usize,
     /// Bitmask of secondary envelopes referenced (`bit 0 = Env2` … `bit 4 = Env6`).
     env_mask: u8,
     /// Bitmask of LFOs referenced (`bit 0..3 = Lfo1..4`).
     lfo_mask: u8,
+    /// Baked drawn curves, by stored route index (only filled for active `Custom` routes), so
+    /// deleting or reordering other routes bakes nothing again.
+    luts: [LfoCurveLut; MAX_MOD_ROUTES],
+    /// Points each entry of `luts` was baked from, so unchanged curves are not baked again.
+    baked: [Option<RouteCurvePoints>; MAX_MOD_ROUTES],
 }
 
 impl Default for ModMatrix {
@@ -1073,10 +1214,12 @@ impl Default for ModMatrix {
         Self {
             routes: [ModRoute::default(); MAX_MOD_ROUTES],
             len: 0,
-            active: [ModRoute::default(); MAX_MOD_ROUTES],
+            active: [NO_ROUTE; MAX_MOD_ROUTES],
             active_len: 0,
             env_mask: 0,
             lfo_mask: 0,
+            luts: [LfoCurveLut::default(); MAX_MOD_ROUTES],
+            baked: [None; MAX_MOD_ROUTES],
         }
     }
 }
@@ -1133,11 +1276,23 @@ impl ModMatrix {
             ModSource::Lfo8 => *lfo_m |= 1 << 7,
             _ => {}
         };
-        for r in &self.routes[..self.len] {
+        for (i, r) in self.routes[..self.len].iter().enumerate() {
             if r.is_active() {
-                let mut clean = *r;
-                clean.amount = clean.amount.clamp(-1.0, 1.0);
-                self.active[self.active_len] = clean;
+                let clean = *r;
+                if clean.curve == ModCurve::Custom && self.baked[i] != Some(clean.points) {
+                    self.luts[i] = clean.points.bake();
+                    self.baked[i] = Some(clean.points);
+                }
+                self.active[self.active_len] = ActiveRoute {
+                    src: clean.src,
+                    dst: clean.dst,
+                    aux: clean.aux,
+                    curve: clean.curve,
+                    bipolar: clean.bipolar,
+                    aux_invert: clean.aux_invert,
+                    lut: i as u8,
+                    gain: clean.amount.clamp(-1.0, 1.0) * clean.output.min(1.0),
+                };
                 self.active_len += 1;
                 mark_src(clean.src, &mut self.env_mask, &mut self.lfo_mask);
                 if clean.aux != ModSource::None {
@@ -1156,21 +1311,33 @@ impl ModMatrix {
         }
         for r in &self.active[..self.active_len] {
             let mut val = src.v[r.src as usize];
-            if !r.bipolar && r.src.is_bipolar() {
+            let bip = r.src.is_bipolar();
+            if !r.bipolar && bip {
                 val = 0.5 * (val + 1.0);
             }
-            let shaped = r.curve.apply(val);
+            let shaped = if r.curve == ModCurve::Custom {
+                // The drawn curve maps the source's own range onto itself (x, y in 0..1).
+                let lut = &self.luts[r.lut as usize];
+                if bip && r.bipolar {
+                    lut.eval(0.5 * (val + 1.0))
+                } else {
+                    0.5 * (lut.eval(val) + 1.0)
+                }
+            } else {
+                r.curve.apply(val)
+            };
             let aux_scale = if r.aux == ModSource::None {
                 1.0
             } else {
                 let av = src.v[r.aux as usize];
-                if r.aux.is_bipolar() {
-                    0.5 * (av + 1.0)
+                let a = if r.aux.is_bipolar() { 0.5 * (av + 1.0) } else { av };
+                if r.aux_invert {
+                    1.0 - a
                 } else {
-                    av
+                    a
                 }
             };
-            out.t[r.dst as usize] += shaped * r.amount * aux_scale;
+            out.t[r.dst as usize] += shaped * r.gain * aux_scale;
         }
         out
     }
@@ -1205,6 +1372,90 @@ mod tests {
         assert!((ModCurve::Log.apply(0.25) - 0.5).abs() < 1e-6);
         assert!((ModCurve::SCurve.apply(0.5) - 0.5).abs() < 1e-6);
         assert!((ModCurve::Step.apply(0.3) - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn aux_invert_and_output_scale_the_route() {
+        let mut r = ModRoute::new(ModSource::Lfo1, ModTarget::Flt1Cutoff, 0.8);
+        r.aux = ModSource::ModWheel;
+        r.aux_invert = true;
+        r.output = 0.5;
+        let mut mx = ModMatrix::default();
+        mx.set_routes(&[r]);
+        let mut src = ModSourceValues::default();
+        src.v[ModSource::Lfo1 as usize] = 1.0;
+        src.v[ModSource::ModWheel as usize] = 0.25;
+        // 1.0 * 0.8 * (1 - 0.25) * 0.5
+        assert!((mx.evaluate(&src).get(ModTarget::Flt1Cutoff) - 0.3).abs() < 1e-6);
+        src.v[ModSource::ModWheel as usize] = 1.0;
+        assert_eq!(mx.evaluate(&src).get(ModTarget::Flt1Cutoff), 0.0);
+        // Output 0 makes the route inactive (costs nothing).
+        r.output = 0.0;
+        mx.set_routes(&[r]);
+        assert_eq!(mx.active_count(), 0);
+    }
+
+    #[test]
+    fn drawn_curve_maps_the_source_range_and_defaults_to_identity() {
+        let eval = |r: ModRoute, x: f32| {
+            let mut mx = ModMatrix::default();
+            mx.set_routes(&[r]);
+            let mut src = ModSourceValues::default();
+            src.v[r.src as usize] = x;
+            mx.evaluate(&src).get(r.dst)
+        };
+        let mut r = ModRoute::new(ModSource::Lfo1, ModTarget::Osc1Pos, 1.0);
+        r.curve = ModCurve::Custom;
+        // No points drawn: identity, for bipolar and unipolar sources alike.
+        for x in [-1.0, -0.4, 0.0, 0.7, 1.0] {
+            assert!((eval(r, x) - x).abs() < 1e-3, "{x}");
+        }
+        let mut u = r;
+        u.src = ModSource::ModWheel;
+        assert!((eval(u, 0.3) - 0.3).abs() < 1e-3);
+        // A drawn inverted V on a bipolar source: -1 -> -1, 0 -> +1, +1 -> -1.
+        r.points = RouteCurvePoints::from_points([(0.0, 0.0, 0.0), (0.5, 1.0, 0.0), (1.0, 0.0, 0.0)]);
+        // Two drawn routes ahead of it don't disturb its baked table after a delete.
+        let mut mx = ModMatrix::default();
+        let mut a = r;
+        a.points = RouteCurvePoints::from_points([(0.0, 1.0, 0.0), (1.0, 1.0, 0.0)]);
+        mx.set_routes(&[a, a, r]);
+        mx.set_routes(&[a, r]);
+        let mut src = ModSourceValues::default();
+        src.v[ModSource::Lfo1 as usize] = 0.0;
+        assert!((mx.evaluate(&src).get(r.dst) - 2.0).abs() < 1e-2, "flat 1.0 + peak 1.0");
+        // A single point is a flat line at its height.
+        let mut one = u;
+        one.points = RouteCurvePoints::from_points([(0.3, 0.25, 0.0)]);
+        assert!((eval(one, 0.9) - 0.25).abs() < 1e-3);
+        assert!((eval(r, -1.0) + 1.0).abs() < 1e-3);
+        assert!((eval(r, 0.0) - 1.0).abs() < 1e-2);
+        assert!((eval(r, 1.0) + 1.0).abs() < 1e-3);
+        // Unipolar source: output stays in 0..1.
+        u.points = r.points;
+        assert!((eval(u, 0.5) - 1.0).abs() < 1e-2 && eval(u, 0.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn new_route_fields_round_trip_and_old_routes_load_with_defaults() {
+        let mut r = ModRoute::new(ModSource::Lfo2, ModTarget::Osc1Pos, -0.5);
+        r.aux = ModSource::Velocity;
+        r.aux_invert = true;
+        r.output = 0.25;
+        r.curve = ModCurve::Custom;
+        r.points = RouteCurvePoints::from_points([(1.0, 0.0, 0.5), (0.0, 1.0, 0.0)]);
+        let json = serde_json::to_string(&r).unwrap();
+        let back: ModRoute = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, r);
+        assert_eq!(back.points.points()[0], [0.0, 1.0, 0.0], "points sorted by x");
+        // A route saved before these fields existed.
+        let old =
+            r#"{"src":"lfo1","dst":"osc1_pos","amount":0.5,"aux":"none","curve":"exp","bipolar":true,"muted":false}"#;
+        let o: ModRoute = serde_json::from_str(old).unwrap();
+        assert!(!o.aux_invert && o.output == 1.0 && o.points.is_empty() && o.curve == ModCurve::Exp);
+        // Defaults are left out of new files.
+        let plain = serde_json::to_string(&ModRoute::new(ModSource::Lfo1, ModTarget::Osc1Pos, 0.5)).unwrap();
+        assert!(!plain.contains("aux_invert") && !plain.contains("output") && !plain.contains("points"));
     }
 
     #[test]

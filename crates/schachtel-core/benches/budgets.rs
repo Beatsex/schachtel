@@ -1,7 +1,7 @@
 //! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1, M1b, M2).
 //! 48 kHz, 128-sample blocks, one core. CPU % = time per block / (128 / 48000 s).
 //!
-//! Rows not benchmarked yet (feature not built): Spectral, Stretch, LFO/env matrix, FX rack,
+//! Rows not benchmarked yet (feature not built): Spectral, Stretch, FX rack,
 //! Convolve. They get a bench in the milestone that adds the feature.
 
 use std::time::Instant;
@@ -29,6 +29,45 @@ fn queue_expression(s: &mut Synth, block: u32) {
         s.queue_midi(0, [0xB0 | ch, 74, ((block + ch as u32) % 128) as u8]);
         s.queue_midi(0, [0xD0 | ch, ((block * 3 + ch as u32) % 128) as u8, 0]);
     }
+}
+
+/// 16 routes from LFO 1-4, Env 2-3 and two macros onto osc, filter and level targets; with
+/// `draw`, every route has a drawn curve and an inverted mod-wheel aux.
+#[allow(unused_mut)]
+fn matrix_routes(draw: bool) -> Vec<ModRoute> {
+    let srcs = [
+        ModSource::Lfo1,
+        ModSource::Lfo2,
+        ModSource::Lfo3,
+        ModSource::Lfo4,
+        ModSource::Env2,
+        ModSource::Env3,
+        ModSource::Macro1,
+        ModSource::Macro2,
+    ];
+    let dsts = [
+        ModTarget::Osc1Pos,
+        ModTarget::Osc2Pos,
+        ModTarget::Osc3Pos,
+        ModTarget::Flt1Cutoff,
+        ModTarget::Osc1Pan,
+        ModTarget::Osc2Pan,
+        ModTarget::Osc1Level,
+        ModTarget::Osc2Level,
+    ];
+    (0..16)
+        .map(|i| {
+            let mut r = ModRoute::new(srcs[i % 8], dsts[(i * 3) % 8], 0.2);
+            if draw {
+                r.curve = schachtel_core::ModCurve::Custom;
+                r.points =
+                    schachtel_core::RouteCurvePoints::from_points([(0.0, 0.0, 0.3), (0.5, 0.8, -0.2), (1.0, 1.0, 0.0)]);
+                r.aux = ModSource::ModWheel;
+                r.aux_invert = true;
+            }
+            r
+        })
+        .collect()
 }
 
 fn all_sources(s: &mut Synth, unison: f32) {
@@ -312,6 +351,26 @@ const ROWS: &[Row] = &[
                 ModRoute::new(ModSource::Env6, ModTarget::Osc3Pos, 0.3),
                 ModRoute::new(ModSource::Cc1, ModTarget::Osc1Level, 0.2),
             ]);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + LFO 1-4, env 2-3, 16 routes",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_mod_routes(&matrix_routes(false));
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, routes with DRAW curve + inverted aux",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_mod_routes(&matrix_routes(true));
         },
         notes: 16,
         mpe: false,

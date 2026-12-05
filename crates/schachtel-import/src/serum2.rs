@@ -661,6 +661,7 @@ pub fn import_serum2(
                     curve: ModCurve::Linear,
                     bipolar,
                     muted: false,
+                    ..ModRoute::default()
                 });
                 report.push(
                     format!("{key}:{src_id}->{dst_mod}.{dst_param}"),

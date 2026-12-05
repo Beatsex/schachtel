@@ -1302,7 +1302,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .mxp-count { font-weight: 600; color: var(--ink-3); letter-spacing: .04em; }
 .mxp-add:disabled { opacity: .4; cursor: default; }
 .mxp-head, .mxp-row {
-  display: grid; grid-template-columns: 28px minmax(0, 1fr) 76px minmax(0, 1.4fr) 52px minmax(0, 1.6fr) minmax(0, 1fr) 40px 20px;
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) 96px minmax(0, 1.3fr) 52px minmax(0, 1.5fr) minmax(0, 1fr) 40px minmax(0, .9fr) 40px 20px;
   gap: var(--space-2); align-items: center; padding: 0 var(--space-2);
 }
 .mxp-head { flex: none; height: 24px; border-bottom: 1px solid var(--studio-rule); font: 600 11px/14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
@@ -1318,8 +1318,24 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .mxp-amt .mx-bar { flex: 1; height: 14px; }
 .mxp-amt-val { flex: none; width: 40px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
 .mxp-tog { height: 20px; padding: 0 6px; border: 1px solid var(--studio-rule); border-radius: var(--radius-sm); background: transparent; color: var(--ink-3); font: 700 11px/1 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.mxp-tog:disabled { opacity: .4; cursor: default; }
 .mxp-tog[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--studio-surface); }
 .mxp-mute[aria-pressed="true"] { background: var(--mod); border-color: var(--mod); color: var(--accent-ink); }
+.mxp-curve { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.mxp-curve .mx-sel { flex: 1; min-width: 0; }
+.mxp-draw { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid var(--studio-rule); border-radius: var(--radius-sm); background: transparent; color: var(--ink-2); font: 600 12px/1 var(--font-sans); cursor: pointer; }
+.mxp-draw[aria-pressed="true"] { background: var(--mod); border-color: var(--mod); color: var(--accent-ink); }
+.mxp-row .mxp-out .mx-bar::before { display: none; }
+.mxp-ced { flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border-top: 1px solid var(--studio-rule); background: var(--studio-well); }
+.mxp-ced-head { display: flex; align-items: center; gap: 4px; font: 600 11px/14px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.mxp-ced-head .mseg-btn { position: static; }
+.mxp-ced-head .grow { flex: 1; }
+.mxp-ced-svg { width: 100%; height: 140px; cursor: crosshair; touch-action: none; }
+.mxp-ced-svg .rc-grid { stroke: var(--track); stroke-width: 1; }
+.mxp-ced-svg .rc-diag { stroke: var(--studio-rule); stroke-width: 1; stroke-dasharray: 4 4; }
+.mxp-ced-svg .rc-path { fill: none; stroke: var(--mod); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.mxp-ced-svg .mseg-node { fill: var(--mod); stroke: var(--studio-well); stroke-width: 1; cursor: grab; }
+.mxp-ced-svg .mseg-handle { fill: none; stroke: var(--mod); stroke-width: 1; opacity: .7; cursor: ns-resize; }
 .mxp-hint { flex: none; margin: var(--space-2) 0 0; font: 400 11px/14px var(--font-sans); color: var(--ink-3); }
 
 /* ---- Browse page: filters | preset list | details -------------------------------------------- */

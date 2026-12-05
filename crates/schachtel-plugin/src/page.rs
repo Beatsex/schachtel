@@ -213,6 +213,9 @@ pub fn routes_msg(routes: &[schachtel_core::ModRoute]) -> Value {
                 "curve": r.curve as usize,
                 "bipolar": r.bipolar,
                 "muted": r.muted,
+                "aux_inv": r.aux_invert,
+                "out": (r.output * 1000.0).round() / 1000.0,
+                "pts": r.points.points().iter().map(|p| p.map(|v| (v * 10_000.0).round() / 10_000.0)).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -221,7 +224,7 @@ pub fn routes_msg(routes: &[schachtel_core::ModRoute]) -> Value {
 
 /// Apply one `{t:"route", op:"add"|"set"|"del", ...}` message from the editor to `routes`.
 pub fn apply_route_msg(routes: &mut Vec<schachtel_core::ModRoute>, m: &Value) {
-    use schachtel_core::{ModCurve, ModRoute, ModSource, ModTarget, MAX_MOD_ROUTES};
+    use schachtel_core::{ModCurve, ModRoute, ModSource, ModTarget, RouteCurvePoints, MAX_MOD_ROUTES};
     match m.get("op").and_then(Value::as_str).unwrap_or("") {
         "add" => {
             if routes.len() < MAX_MOD_ROUTES {
@@ -262,6 +265,19 @@ pub fn apply_route_msg(routes: &mut Vec<schachtel_core::ModRoute>, m: &Value) {
                     }
                     if let Some(b) = m.get("muted").and_then(Value::as_bool) {
                         r.muted = b;
+                    }
+                    if let Some(b) = m.get("aux_inv").and_then(Value::as_bool) {
+                        r.aux_invert = b;
+                    }
+                    if let Some(o) = m.get("out").and_then(Value::as_f64) {
+                        r.output = (o as f32).clamp(0.0, 1.0);
+                    }
+                    if let Some(list) = m.get("pts").and_then(Value::as_array) {
+                        // `[x, y, tension]`; points without a numeric x and y are skipped.
+                        let num = |p: &Value, k: usize| p.get(k).and_then(Value::as_f64).map(|v| v as f32);
+                        r.points = RouteCurvePoints::from_points(
+                            list.iter().filter_map(|p| Some((num(p, 0)?, num(p, 1)?, num(p, 2).unwrap_or(0.0)))),
+                        );
                     }
                 }
             }
@@ -569,5 +585,28 @@ mod preset_op_tests {
         assert!(out[1].get("key").is_none());
         assert!(!out[1]["list"].as_array().unwrap().iter().any(|e| e["group"] == "user"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod route_msg_tests {
+    use super::*;
+    use schachtel_core::{ModCurve, ModRoute, ModSource, ModTarget};
+
+    #[test]
+    fn aux_invert_output_and_drawn_points_travel_both_ways() {
+        let mut routes = vec![ModRoute::new(ModSource::Lfo1, ModTarget::Osc1Pos, 0.5)];
+        let set = json!({"t": "route", "op": "set", "index": 0, "aux_inv": true, "out": 1.7, "curve": 5,
+            "pts": [[1.0, 0.2, 0.0], [0.0, 0.9, -0.5], ["bad"]]});
+        apply_route_msg(&mut routes, &set);
+        let r = routes[0];
+        assert!(r.aux_invert && r.output == 1.0 && r.curve == ModCurve::Custom);
+        // Sorted by x; the malformed point is skipped.
+        assert_eq!(r.points.points(), [[0.0, 0.9, -0.5], [1.0, 0.2, 0.0]]);
+        let msg = routes_msg(&routes);
+        let e = &msg["list"][0];
+        assert_eq!((e["aux_inv"].as_bool(), e["out"].as_f64()), (Some(true), Some(1.0)));
+        assert_eq!(e["pts"].as_array().map(Vec::len), Some(2));
+        assert_eq!(msg["meta"]["curves"][5]["label"], "DRAW");
     }
 }

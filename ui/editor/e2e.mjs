@@ -281,6 +281,7 @@ try {
       check(ord[0] === 'multiband' && ord[1] === 'distortion', `▼ moves Distortion to slot 2 (${ord.slice(0, 2).join(', ')})`);
       await page.focus('.fx-row[data-fx="freq_shift"] .fx-name');
       await page.keyboard.press('Alt+ArrowUp');
+      await page.waitForTimeout(50);
       ord = await lastOrder();
       check(ord[9] === 'freq_shift' && ord.length === 10 && !ord.includes('utility'), 'Alt+↑ swaps a spare module into slot 10');
       const grip = await page.locator('.fx-row[data-fx="reverb"] .fx-grip').boundingBox();
@@ -356,7 +357,7 @@ try {
         return [want, document.querySelector('[data-lfo-tab="0"]').dataset.rc, document.querySelector('.bay-macros [data-param="macro_5"]').dataset.rc];
       });
       check(String(rc[0]) === rc[1] && rc[2] === '1', `LFO 1 tab and M5 knob show their route counts (${rc.join(' / ')})`);
-      const amt = page.locator('#mxp-rows .mxp-row:last-child .mx-bar');
+      const amt = page.locator('#mxp-rows .mxp-row:last-child .mxp-amt:not(.mxp-out) .mx-bar');
       const ab = await amt.boundingBox();
       await page.mouse.move(ab.x + ab.width / 2, ab.y + ab.height / 2);
       await page.mouse.down();
@@ -366,6 +367,33 @@ try {
       await page.waitForTimeout(50);
       const amtSets = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.amt !== undefined).length);
       check(amtSets >= 6, `an amount drag keeps going while the host echoes the routes (${amtSets} sets)`);
+      // Aux invert, output level, drawn curve.
+      await page.click('#mxp-rows .mxp-row:first-child .mxp-inv');
+      await page.waitForTimeout(50);
+      const ob = await page.locator('#mxp-rows .mxp-row:last-child .mxp-out .mx-bar').boundingBox();
+      await page.mouse.move(ob.x + ob.width - 2, ob.y + ob.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(ob.x + ob.width - 40, ob.y + ob.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await page.locator('#mxp-rows .mxp-row:last-child .mxp-curve .mx-sel').selectOption({ label: 'DRAW' });
+      await page.waitForTimeout(50);
+      const cedShown = await page.evaluate(() => !document.querySelector('#mxp-ced').hidden);
+      const sb = await page.locator('#mxp-ced-svg').boundingBox();
+      await page.mouse.dblclick(sb.x + sb.width * 0.5, sb.y + sb.height * 0.2);
+      await page.waitForTimeout(50);
+      const lastIdx = await page.evaluate(() => window.SCHACHTEL_MOCK_ROUTES().length - 1);
+      const drawn = await page.evaluate((i) => window.SCHACHTEL_MOCK_ROUTES()[i], lastIdx);
+      const nNodes = await page.locator('#mxp-ced-svg .mseg-node').count();
+      await page.click('[data-rcurve="inverse"]');
+      await page.waitForTimeout(50);
+      const inv = await page.evaluate((i) => window.SCHACHTEL_MOCK_ROUTES()[i].pts, lastIdx);
+      const r0b = await page.evaluate(() => window.SCHACHTEL_MOCK_ROUTES()[0]);
+      check(r0b.aux_inv === true, 'Inv inverts the aux source');
+      check(drawn.out < 0.9 && drawn.out >= 0, `an output drag lowers the route's output (${drawn.out})`);
+      check(cedShown && drawn.curve === 5 && drawn.pts.length === 3 && nNodes === 3, `DRAW opens the curve editor and a double-click adds a point (${drawn.pts.length} points)`);
+      check(JSON.stringify(inv) === '[[0,1,0],[1,0,0]]', `the Inverse preset draws a falling line (${JSON.stringify(inv)})`);
+      await page.click('#mxp-ced-close');
+      check(await page.evaluate(() => document.querySelector('#mxp-ced').hidden), '× closes the curve editor');
 
       // Browse page: search, category filter, click loads.
       await page.click('#tabs button[data-page="browse"]');
