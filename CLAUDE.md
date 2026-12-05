@@ -322,7 +322,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 # Workflow
 Explore → Plan → Code → Commit. One engine or feature per commit series. Commit messages in imperative mood (`Add granular grain scheduler`). Commit `schachtel.maxpat` alongside `.amxd` changes so patch diffs are readable.
 
-**CI minutes are scarce** (private repo, free plan; budget notes at the top of `.github/workflows/ci.yml`). Run fmt, clippy, the workspace tests and `node ui/editor/e2e.mjs` locally before pushing; push in batches. Feature-branch pushes and draft PRs run no CI, so a PR stays draft while work continues — the user marks it ready when merging. Windows, macOS and benchmark runs are started by the user only (`workflow_dispatch` or `v*` tag).
+**CI minutes are scarce** (free plan; budget notes at the top of `.github/workflows/ci.yml`). Run fmt, clippy, the workspace tests and `node ui/editor/e2e.mjs` locally before pushing; push in batches. Feature-branch pushes and draft PRs run no CI, so a PR stays draft while work continues — the user marks it ready when merging. Windows, macOS and benchmark runs are started by the user only (`workflow_dispatch` or `v*` tag).
 
 # Status & open items
 **Order: plugin first.** M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track (Live edition) → M6.

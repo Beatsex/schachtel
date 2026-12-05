@@ -184,7 +184,7 @@ Chain of cards (chorus, delay, reverb, later more) with bypass, mix, and a mini 
   Fix every task that fails or exceeds its target, retest.
 
 ## 9. Clickable mockup
-Strip + Editor prototype (private, owner only): https://claude.ai/artifact/Hgwr1XmQQSK4FHzAMNaAZQ — use it as the visual reference for U1; it is a mockup, not production code.
+A clickable strip + editor mockup served as the visual reference for U1. It is kept outside this repository and was a mockup, not production code; the editor in `ui/editor/` supersedes it.
 
 ## 10. Open decisions (owner: user)
 1. **Editor tech:** `jweb` web UI (recommended — best visuals and dev speed, testable in a browser) vs. `v8ui`/`jsui` only (lighter, fewer moving parts, less capable). U0 measures both.
@@ -196,7 +196,7 @@ Strip + Editor prototype (private, owner only): https://claude.ai/artifact/Hgwr1
 - **Editor tech (plugin + standalone): own thin integration of `wry` (Tauri's webview library, Apache-2.0/MIT, ≥ 0.57.3 for the Windows fix for DLLs the host unloads and reloads) inside a `baseview` child window** — not the `nih-plug-webview` crates (original unmaintained since Jan 2025, fork with an old wry and a single maintainer). Code: `crates/schachtel-plugin/src/editor.rs` (~250 lines).
 - **Platforms: macOS + Windows first.** wry needs GTK to embed on Linux; there the plugin shows the host's generic parameter view for now. The Linux standalone app can get the editor in its own window later.
 
-- **Design system:** the user's "schachtel" design system (Dark + Vellum themes, liquid-glass material, knob/slider/segmented controls; private claude.ai artifact) is the visual source. Its `tokens.css`, `bundle.css` and `bundle.js` are copied unchanged into `ui/editor/`; when the design system changes, copy them again.
+- **Design system:** the user's "schachtel" design system (Dark + Vellum themes, liquid-glass material, knob/slider/segmented controls; maintained outside this repository by the owner) is the visual source. Its `tokens.css`, `bundle.css` and `bundle.js` are copied unchanged into `ui/editor/`; when the design system changes, copy them again.
 - **No build step for the editor (for now):** the design system's controls are plain JS without dependencies, so the editor is plain HTML/CSS/JS (`ui/editor/`) that the plugin inlines as one string at compile time (`crates/schachtel-plugin/src/page.rs`). This replaces the earlier plan of TypeScript + Vite + Svelte in `ui/`; revisit when the editor grows (mod matrix, LFO drawing) — the bridge messages stay the same either way.
 
 ### 10c. P3 Studio Grid editor (built, waiting for the DAW test)
