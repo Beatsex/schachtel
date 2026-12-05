@@ -49,6 +49,7 @@
       zones: zs,
     };
   }
+  var mockFxOrder = [];   // empty = default order, like PatchBlobs::fx_order
   var mockRoutes = [
     { src: 4, dst: 1, amt: 0.45, aux: 0, curve: 0, bipolar: true, muted: false },
     { src: 2, dst: 12, amt: -0.30, aux: 0, curve: 0, bipolar: true, muted: false },
@@ -66,6 +67,7 @@
           if (window.SCHACHTEL_MOCK_PRESETS) recv(window.SCHACHTEL_MOCK_PRESETS[0]);
           recv({ t: 'samples', list: samples.slice() });
           recv({ t: 'routes', list: JSON.parse(JSON.stringify(mockRoutes)), meta: window.SCHACHTEL_MOCK_MOD_META || {} });
+          recv({ t: 'fx-order', order: mockFxOrder.slice() });
           break;
         case 'set':
           p.v = p.steps ? Math.round(m.v * p.steps) / p.steps : m.v;
@@ -126,6 +128,10 @@
           recv({ t: 'samples', list: samples.slice() });
           break;
         }
+        case 'fx-order':
+          mockFxOrder = (m.order || []).slice(0, 10);
+          recv({ t: 'fx-order', order: mockFxOrder.slice() });
+          break;
         case 'route': {
           if (m.op === 'add' && mockRoutes.length < 64) {
             mockRoutes.push({ src: m.src || 4, dst: m.dst || 24, amt: m.amt !== undefined ? m.amt : 0.4, aux: 0, curve: 0, bipolar: true, muted: false });

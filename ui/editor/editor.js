@@ -1386,6 +1386,7 @@
         case 'lfo-curves':
           if (m.curves) { for (var ci = 0; ci < 8; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
           break;
+        case 'fx-order': fxSetOrder(m.order); break;
         case 'routes':
           if (m.meta) modMeta = m.meta;
           modRoutes = m.list || [];
@@ -1502,17 +1503,22 @@
     $('#aux-btn-sub').addEventListener('click', function () { setAuxView('sub'); });
     $('#aux-btn-noise').addEventListener('click', function () { setAuxView('noise'); });
 
-    // Per-Osc MAIN / MORE knob deck toggle.
-    $$('[data-more]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var slot = btn.dataset.more;
-        var open = btn.getAttribute('aria-pressed') !== 'true';
-        btn.setAttribute('aria-pressed', String(open));
-        btn.textContent = open ? 'MAIN' : 'MORE';
-        $('[data-deck-main="' + slot + '"]').hidden = open;
-        var more = $('[data-deck-more="' + slot + '"]');
-        more.hidden = !open;
-        if (open) $$('[data-seg]', more).forEach(placeThumb);
+    // Per-Osc knob deck: MAIN, MORE (secondary parameters) or FM (what modulates this osc).
+    // The pressed button shows the open view; pressing it again goes back to MAIN. Labels stay
+    // fixed so the deck bar never changes width.
+    function setDeck(slot, view) {
+      var views = { main: $('[data-deck-main="' + slot + '"]'), more: $('[data-deck-more="' + slot + '"]'), fm: $('[data-deck-fm="' + slot + '"]') };
+      Object.keys(views).forEach(function (k) { views[k].hidden = k !== view; });
+      ['more', 'fm'].forEach(function (k) {
+        $('[data-' + k + '="' + slot + '"]').setAttribute('aria-pressed', String(view === k));
+      });
+      if (view !== 'main') $$('[data-seg]', views[view]).forEach(placeThumb);
+    }
+    ['more', 'fm'].forEach(function (kind) {
+      $$('[data-' + kind + ']').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          setDeck(btn.dataset[kind], btn.getAttribute('aria-pressed') === 'true' ? 'main' : kind);
+        });
       });
     });
 
@@ -1567,8 +1573,124 @@
     });
   }
 
+  // ---- FX rack: 10 slots in signal order, top → bottom (M5d) -----------------------------------
+  // The page keeps one list of all 13 modules: the first 10 are the rack (sent to the host as
+  // `fx-order`), the rest are spare (not processed). Moving a module across the line swaps it in.
+  var FX_MODULES = [
+    ['distortion', 'Distortion', 'fx_dist_on'], ['multiband', 'Multiband', 'fx_mb_on'], ['eq', '4-Band EQ', 'fx_eq_on'],
+    ['chorus', 'Chorus', 'fx_chr_on'], ['flanger', 'Flanger', 'fx_flg_on'], ['phaser', 'Phaser', 'fx_phs_on'],
+    ['delay', 'Delay', 'fx_dly_on'], ['reverb', 'Reverb', 'fx_rev_on'], ['convolve', 'Convolve', 'fx_conv_on'],
+    ['utility', 'Utility', 'fx_util_on'], ['freq_shift', 'Freq Shifter', 'fx_fsh_on'], ['splitter', 'Splitter', 'fx_split_on'],
+    ['hyper_dim', 'Hyper / Dim', 'fx_hyp_on']
+  ];
+  var FX_SLOTS = 10;
+  var FX_IDS = FX_MODULES.map(function (m) { return m[0]; });
+  var fxList = FX_IDS.slice();   // first 10 = the core's DEFAULT_FX_ORDER
+  var fxRows = {}, fxSel = 'distortion';
+
+  function fxName(id) { return FX_MODULES[FX_IDS.indexOf(id)][1]; }
+  function fxPaint() {
+    var rack = $('#fx-list'), spare = $('#fx-spare');
+    fxList.forEach(function (id, i) {
+      var row = fxRows[id], inRack = i < FX_SLOTS, name = $('.fx-name', row);
+      (inRack ? rack : spare).appendChild(row);
+      $('.fx-num', row).textContent = inRack ? String(i + 1) : '';
+      $('.fx-up', row).disabled = i === 0;
+      $('.fx-down', row).disabled = i === fxList.length - 1;
+      name.setAttribute('aria-label', fxName(id) + (inRack ? ', slot ' + (i + 1) : ', not in rack'));
+      name.setAttribute('aria-pressed', String(id === fxSel));
+      row.classList.toggle('is-selected', id === fxSel);
+    });
+    $$('#fx-detail .fx-panel').forEach(function (panel) { panel.hidden = panel.dataset.fx !== fxSel; });
+    var note = $('#fx-slot-note'), idx = fxList.indexOf(fxSel);
+    note.classList.toggle('is-warn', idx >= FX_SLOTS);
+    note.textContent = idx < FX_SLOTS
+      ? 'Slot ' + (idx + 1) + ' of ' + FX_SLOTS + ' · the signal runs from slot 1 down to slot ' + FX_SLOTS + '.'
+      : 'Not in the rack, so not heard. Move it above the line to use it.';
+  }
+  function fxSend() { send({ t: 'fx-order', order: fxList.slice(0, FX_SLOTS) }); }
+  function fxMove(id, to) {
+    var from = fxList.indexOf(id);
+    to = Math.max(0, Math.min(fxList.length - 1, to));
+    if (from < 0 || from === to) return false;
+    fxList.splice(from, 1);
+    fxList.splice(to, 0, id);
+    fxPaint();
+    return true;
+  }
+  function fxSetOrder(order) {
+    var rack = (order || []).filter(function (id, i) { return FX_IDS.indexOf(id) >= 0 && order.indexOf(id) === i; });
+    if (rack.length !== FX_SLOTS) rack = FX_IDS.slice(0, FX_SLOTS);
+    fxList = rack.concat(FX_IDS.filter(function (id) { return rack.indexOf(id) < 0; }));
+    fxPaint();
+  }
+  function initFx() {
+    var note = document.createElement('p');
+    note.className = 'fx-slot-note';
+    note.id = 'fx-slot-note';
+    $('#fx-detail').prepend(note);
+    FX_MODULES.forEach(function (m) {
+      var row = document.createElement('li');
+      row.className = 'fx-row';
+      row.dataset.fx = m[0];
+      row.dataset.on = m[2];
+      row.innerHTML = '<span class="fx-num"></span><span class="fx-grip" title="Drag to move"></span>' +
+        '<button class="fx-name" type="button"></button><span class="fx-warn" title="On but not in the rack: not heard">▲</span>' +
+        '<span><button class="fx-mv fx-up" type="button" aria-label="Move ' + m[1] + ' up">▲</button>' +
+        '<button class="fx-mv fx-down" type="button" aria-label="Move ' + m[1] + ' down">▼</button></span>';
+      var tog = document.createElement('button');
+      tog.className = 'tog';
+      tog.dataset.param = m[2];
+      tog.setAttribute('aria-label', m[1] + ' on');
+      tog.textContent = 'On';
+      row.appendChild(tog);
+      var name = $('.fx-name', row);
+      name.textContent = m[1];
+      name.addEventListener('click', function () { fxSel = m[0]; fxPaint(); });
+      name.addEventListener('keydown', function (e) {
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        e.preventDefault();
+        if (fxMove(m[0], fxList.indexOf(m[0]) + (e.key === 'ArrowUp' ? -1 : 1))) { fxSend(); name.focus(); }
+      });
+      $('.fx-up', row).addEventListener('click', function () { if (fxMove(m[0], fxList.indexOf(m[0]) - 1)) fxSend(); });
+      $('.fx-down', row).addEventListener('click', function () { if (fxMove(m[0], fxList.indexOf(m[0]) + 1)) fxSend(); });
+      // Drag by the grip: the row follows the pointer across both lists; one message on release.
+      // Tracked on the document: moving the row in the DOM would drop a pointer capture.
+      var grip = $('.fx-grip', row), moved = false;
+      var move = function (e) {
+        var rows = $$('.fx-row', $('#fx-rack-chain')).filter(function (r) { return r !== row; });
+        var to = rows.length;
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i].getBoundingClientRect();
+          if (e.clientY < r.top + r.height / 2) { to = i; break; }
+        }
+        if (fxMove(m[0], to)) moved = true;
+      };
+      var stop = function () {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', stop);
+        document.removeEventListener('pointercancel', stop);
+        row.classList.remove('is-dragging');
+        if (moved) fxSend();
+      };
+      grip.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        moved = false;
+        row.classList.add('is-dragging');
+        fxSel = m[0];
+        fxPaint();
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', stop);
+        document.addEventListener('pointercancel', stop);
+      });
+      fxRows[m[0]] = row;
+    });
+    fxPaint();
+  }
+
   initChrome();
   initSamples();
+  initFx();
   initMixerFooter();
   setTheme('bone', false);
   send({ t: 'hello' });
