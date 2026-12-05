@@ -97,6 +97,15 @@ enum Role {
     Free,
 }
 
+/// MIDI CC resting values (0..1): Volume (7) and Expression (11) full, Pan (10) centred.
+const CC_REST: [f32; 128] = {
+    let mut v = [0.0; 128];
+    v[7] = 1.0;
+    v[10] = 0.5;
+    v[11] = 1.0;
+    v
+};
+
 /// Expression state of the whole synth.
 #[derive(Clone, Debug)]
 pub struct Expression {
@@ -133,7 +142,7 @@ impl Default for Expression {
             range: 2.0,
             slide: None,
             mod_wheel: 0.0,
-            cc: [0.0; 128],
+            cc: CC_REST,
             pressure: 0.0,
             poly: [0.0; 128],
         };
@@ -187,7 +196,7 @@ impl Expression {
         self.mod_wheel = 0.0;
         self.pressure = 0.0;
         self.poly = [0.0; 128];
-        self.cc = [0.0; 128];
+        self.cc = CC_REST;
     }
 
     fn zones(&self) -> (u8, u8) {
@@ -299,7 +308,13 @@ impl Expression {
                 self.mod_wheel = 0.0;
                 self.pressure = 0.0;
                 self.poly = [0.0; 128];
-                self.cc = [0.0; 128];
+                // RP-015: Expression back to 127; keep Bank Select, Volume, Pan, sound controllers
+                // (70–79) and effect depths (91–95); other controllers go to 0.
+                for (n, v) in self.cc.iter_mut().enumerate() {
+                    if !matches!(n, 0 | 7 | 10 | 32 | 70..=79 | 91..=95) {
+                        *v = CC_REST[n];
+                    }
+                }
             }
             _ => {}
         }
@@ -515,5 +530,24 @@ mod tests {
         assert!((e.voice(0, 60).pitch + 2.0).abs() < 1e-6);
         send(&mut e, &[[0xB0, 121, 0]]);
         assert_eq!(e.voice(0, 60).pitch, 0.0);
+    }
+
+    #[test]
+    fn cc_values_start_and_reset_at_their_midi_resting_values() {
+        let mut e = Expression::default();
+        // Volume and Expression rest at full, Pan centred, everything else at 0.
+        assert_eq!((e.cc(7), e.cc(10), e.cc(11), e.cc(1), e.cc(74)), (1.0, 0.5, 1.0, 0.0, 0.0));
+        send(&mut e, &[[0xB0, 7, 20], [0xB0, 10, 0], [0xB0, 11, 30], [0xB0, 2, 99], [0xB0, 74, 99], [0xB0, 91, 99]]);
+        // Reset All Controllers (RP-015): Expression back to 127; Volume, Pan, sound controllers
+        // (70–79) and effect depths (91–95) are kept; other controllers go to 0.
+        send(&mut e, &[[0xB0, 121, 0]]);
+        assert_eq!(e.cc(11), 1.0);
+        assert_eq!(e.cc(2), 0.0);
+        assert!((e.cc(7) - 20.0 / 127.0).abs() < 1e-6);
+        assert_eq!(e.cc(10), 0.0);
+        assert!((e.cc(74) - 99.0 / 127.0).abs() < 1e-6);
+        assert!((e.cc(91) - 99.0 / 127.0).abs() < 1e-6);
+        e.reset();
+        assert_eq!((e.cc(7), e.cc(10), e.cc(11), e.cc(74)), (1.0, 0.5, 1.0, 0.0));
     }
 }
