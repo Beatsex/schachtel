@@ -1270,6 +1270,28 @@ registry! {
         "Filter 1 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps)."),
     Flt2Spread => float("flt2_spread", "Filter 2 Spread", "F2 Sprd", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
         "Filter 2 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps)."),
+
+    // Modulation envelopes 4–6 and selectable MIDI CC sources (appended).
+    Env4Attack => float("env4_attack", "Env 4 Attack", "E4 Atk", Unit::Seconds, (0.001, 10.0, 0.005, 0.25), 0.0, "Modulation envelope 4 attack time."),
+    Env4Decay => float("env4_decay", "Env 4 Decay", "E4 Dec", Unit::Seconds, (0.001, 10.0, 0.25, 0.25), 0.0, "Modulation envelope 4 decay time."),
+    Env4Sustain => float("env4_sustain", "Env 4 Sustain", "E4 Sus", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Modulation envelope 4 sustain level."),
+    Env4Release => float("env4_release", "Env 4 Release", "E4 Rel", Unit::Seconds, (0.001, 10.0, 0.2, 0.25), 0.0, "Modulation envelope 4 release time."),
+    Env5Attack => float("env5_attack", "Env 5 Attack", "E5 Atk", Unit::Seconds, (0.001, 10.0, 0.2, 0.25), 0.0, "Modulation envelope 5 attack time."),
+    Env5Decay => float("env5_decay", "Env 5 Decay", "E5 Dec", Unit::Seconds, (0.001, 10.0, 1.0, 0.25), 0.0, "Modulation envelope 5 decay time."),
+    Env5Sustain => float("env5_sustain", "Env 5 Sustain", "E5 Sus", Unit::Percent, (0.0, 1.0, 0.6, 1.0), SMOOTH, "Modulation envelope 5 sustain level."),
+    Env5Release => float("env5_release", "Env 5 Release", "E5 Rel", Unit::Seconds, (0.001, 10.0, 1.0, 0.25), 0.0, "Modulation envelope 5 release time."),
+    Env6Attack => float("env6_attack", "Env 6 Attack", "E6 Atk", Unit::Seconds, (0.001, 10.0, 1.0, 0.25), 0.0, "Modulation envelope 6 attack time."),
+    Env6Decay => float("env6_decay", "Env 6 Decay", "E6 Dec", Unit::Seconds, (0.001, 10.0, 2.0, 0.25), 0.0, "Modulation envelope 6 decay time."),
+    Env6Sustain => float("env6_sustain", "Env 6 Sustain", "E6 Sus", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Modulation envelope 6 sustain level."),
+    Env6Release => float("env6_release", "Env 6 Release", "E6 Rel", Unit::Seconds, (0.001, 10.0, 2.0, 0.25), 0.0, "Modulation envelope 6 release time."),
+    Cc1Num => int("cc1_num", "CC A Number", "CC A", Unit::None, (0, 127, 2),
+        "MIDI controller number read by mod source CC A (last value on any channel)."),
+    Cc2Num => int("cc2_num", "CC B Number", "CC B", Unit::None, (0, 127, 4),
+        "MIDI controller number read by mod source CC B (last value on any channel)."),
+    Cc3Num => int("cc3_num", "CC C Number", "CC C", Unit::None, (0, 127, 11),
+        "MIDI controller number read by mod source CC C (last value on any channel)."),
+    Cc4Num => int("cc4_num", "CC D Number", "CC D", Unit::None, (0, 127, 71),
+        "MIDI controller number read by mod source CC D (last value on any channel)."),
 }
 
 /// Arpeggiator mode names (`arp_mode`). Order matches [`schachtel_engines::ArpMode`].
@@ -1309,11 +1331,17 @@ pub struct ModEnvPids {
     pub release: Pid,
 }
 
-/// Parameter IDs for modulation envelopes 2 & 3.
-pub const MOD_ENV_PIDS: [ModEnvPids; 2] = [
+/// Parameter IDs for modulation envelopes 2 … 6.
+pub const MOD_ENV_PIDS: [ModEnvPids; 5] = [
     ModEnvPids { attack: Pid::Env2Attack, decay: Pid::Env2Decay, sustain: Pid::Env2Sustain, release: Pid::Env2Release },
     ModEnvPids { attack: Pid::Env3Attack, decay: Pid::Env3Decay, sustain: Pid::Env3Sustain, release: Pid::Env3Release },
+    ModEnvPids { attack: Pid::Env4Attack, decay: Pid::Env4Decay, sustain: Pid::Env4Sustain, release: Pid::Env4Release },
+    ModEnvPids { attack: Pid::Env5Attack, decay: Pid::Env5Decay, sustain: Pid::Env5Sustain, release: Pid::Env5Release },
+    ModEnvPids { attack: Pid::Env6Attack, decay: Pid::Env6Decay, sustain: Pid::Env6Sustain, release: Pid::Env6Release },
 ];
+
+/// Parameter IDs of the CC numbers read by mod sources CC A … CC D.
+pub const CC_NUM_PIDS: [Pid; 4] = [Pid::Cc1Num, Pid::Cc2Num, Pid::Cc3Num, Pid::Cc4Num];
 
 /// Parameter IDs for one LFO slot (`LFO 1` .. `LFO 8`).
 #[derive(Copy, Clone, Debug)]

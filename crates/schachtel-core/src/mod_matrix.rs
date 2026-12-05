@@ -81,11 +81,32 @@ pub enum ModSource {
     SeqMod1 = 28,
     /// Step sequencer modulation lane 2 (M5e), `0..1`.
     SeqMod2 = 29,
+    /// Modulation envelope 4, `0..1`.
+    Env4 = 30,
+    /// Modulation envelope 5, `0..1`.
+    Env5 = 31,
+    /// Modulation envelope 6, `0..1`.
+    Env6 = 32,
+    /// MIDI CC chosen by `cc1_num`, `0..1` (last value on any channel).
+    Cc1 = 33,
+    /// MIDI CC chosen by `cc2_num`, `0..1`.
+    Cc2 = 34,
+    /// MIDI CC chosen by `cc3_num`, `0..1`.
+    Cc3 = 35,
+    /// MIDI CC chosen by `cc4_num`, `0..1`.
+    Cc4 = 36,
 }
+
+/// Sources of the modulation envelopes Env 2 … Env 6, in envelope order.
+pub const MOD_ENV_SOURCES: [ModSource; 5] =
+    [ModSource::Env2, ModSource::Env3, ModSource::Env4, ModSource::Env5, ModSource::Env6];
+
+/// Sources of the four selectable MIDI CC slots.
+pub const CC_SOURCES: [ModSource; 4] = [ModSource::Cc1, ModSource::Cc2, ModSource::Cc3, ModSource::Cc4];
 
 impl ModSource {
     /// Total number of source variants.
-    pub const COUNT: usize = 30;
+    pub const COUNT: usize = 37;
 
     /// All source variants in UI dropdown order.
     pub const ALL: [ModSource; Self::COUNT] = [
@@ -93,6 +114,9 @@ impl ModSource {
         Self::Env1,
         Self::Env2,
         Self::Env3,
+        Self::Env4,
+        Self::Env5,
+        Self::Env6,
         Self::Lfo1,
         Self::Lfo2,
         Self::Lfo3,
@@ -113,6 +137,10 @@ impl ModSource {
         Self::Keytrack,
         Self::Random,
         Self::ModWheel,
+        Self::Cc1,
+        Self::Cc2,
+        Self::Cc3,
+        Self::Cc4,
         Self::PitchBend,
         Self::Aftertouch,
         Self::Slide,
@@ -128,6 +156,13 @@ impl ModSource {
             Self::Env1 => "ENV 1",
             Self::Env2 => "ENV 2",
             Self::Env3 => "ENV 3",
+            Self::Env4 => "ENV 4",
+            Self::Env5 => "ENV 5",
+            Self::Env6 => "ENV 6",
+            Self::Cc1 => "CC A",
+            Self::Cc2 => "CC B",
+            Self::Cc3 => "CC C",
+            Self::Cc4 => "CC D",
             Self::Lfo1 => "LFO 1",
             Self::Lfo2 => "LFO 2",
             Self::Lfo3 => "LFO 3",
@@ -157,10 +192,11 @@ impl ModSource {
         }
     }
 
-    /// Convert from integer index (for editor messages).
+    /// Convert from the discriminant (`source as usize`, as editor messages carry it).
+    /// `ALL` is only the dropdown order, so it may differ from the discriminant order.
     #[inline]
     pub fn from_index(i: usize) -> Self {
-        Self::ALL.get(i).copied().unwrap_or(Self::None)
+        Self::ALL.iter().copied().find(|s| *s as usize == i).unwrap_or(Self::None)
     }
 
     /// True if this source is naturally bipolar (`-1..+1`).
@@ -972,10 +1008,16 @@ impl ModRoute {
 }
 
 /// Evaluated modulation source values for one voice at one control-rate instant.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct ModSourceValues {
     /// Indexed by `ModSource as usize`.
     pub v: [f32; ModSource::COUNT],
+}
+
+impl Default for ModSourceValues {
+    fn default() -> Self {
+        Self { v: [0.0; ModSource::COUNT] }
+    }
 }
 
 /// Evaluated control-rate modulation offsets for one voice, indexed by `ModTarget as usize`.
@@ -1011,7 +1053,7 @@ pub struct ModMatrix {
     active: [ModRoute; MAX_MOD_ROUTES],
     /// Number of packed active routes.
     active_len: usize,
-    /// Bitmask of secondary envelopes referenced (`bit 0 = Env2`, `bit 1 = Env3`).
+    /// Bitmask of secondary envelopes referenced (`bit 0 = Env2` … `bit 4 = Env6`).
     env_mask: u8,
     /// Bitmask of LFOs referenced (`bit 0..3 = Lfo1..4`).
     lfo_mask: u8,
@@ -1049,10 +1091,10 @@ impl ModMatrix {
         self.active_len
     }
 
-    /// True if secondary envelope `idx` (`0` = Env 2, `1` = Env 3) is used by any active route.
+    /// True if secondary envelope `idx` (`0` = Env 2 … `4` = Env 6) is used by any active route.
     #[inline]
     pub fn env_used(&self, idx: usize) -> bool {
-        idx < 2 && (self.env_mask & (1 << idx)) != 0
+        idx < MOD_ENV_SOURCES.len() && (self.env_mask & (1 << idx)) != 0
     }
 
     /// True if LFO `idx` (`0..4` = LFO 1..4) is used by any active route.
@@ -1069,6 +1111,9 @@ impl ModMatrix {
         let mark_src = |s: ModSource, env_m: &mut u8, lfo_m: &mut u8| match s {
             ModSource::Env2 => *env_m |= 1 << 0,
             ModSource::Env3 => *env_m |= 1 << 1,
+            ModSource::Env4 => *env_m |= 1 << 2,
+            ModSource::Env5 => *env_m |= 1 << 3,
+            ModSource::Env6 => *env_m |= 1 << 4,
             ModSource::Lfo1 => *lfo_m |= 1 << 0,
             ModSource::Lfo2 => *lfo_m |= 1 << 1,
             ModSource::Lfo3 => *lfo_m |= 1 << 2,

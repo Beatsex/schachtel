@@ -516,11 +516,12 @@ pub fn import_serum2(
         }
     }
 
-    // --- Envelopes Env0..2 ---
+    // --- Envelopes Env0..3 (Env3 → Env 4) ---
     for (idx, p_a, p_d, p_s, p_r) in [
         (0usize, Pid::AmpAttack, Pid::AmpDecay, Pid::AmpSustain, Pid::AmpRelease),
         (1, Pid::Env2Attack, Pid::Env2Decay, Pid::Env2Sustain, Pid::Env2Release),
         (2, Pid::Env3Attack, Pid::Env3Decay, Pid::Env3Sustain, Pid::Env3Release),
+        (3, Pid::Env4Attack, Pid::Env4Decay, Pid::Env4Sustain, Pid::Env4Release),
     ] {
         let key = format!("Env{idx}");
         if let Some(env) = root.get(&key) {

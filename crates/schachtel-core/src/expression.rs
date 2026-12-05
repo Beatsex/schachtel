@@ -113,6 +113,8 @@ pub struct Expression {
     range: f32,
     slide: Option<f32>,
     mod_wheel: f32,
+    /// Last value of every CC number on any channel, `0..1` (selectable mod sources CC A–D).
+    cc: [f32; 128],
     pressure: f32,
     poly: [f32; 128],
 }
@@ -131,6 +133,7 @@ impl Default for Expression {
             range: 2.0,
             slide: None,
             mod_wheel: 0.0,
+            cc: [0.0; 128],
             pressure: 0.0,
             poly: [0.0; 128],
         };
@@ -163,6 +166,11 @@ impl Expression {
         self.mod_wheel
     }
 
+    /// Last value of controller `n` (`0..127`) on any channel, `0..1`.
+    pub fn cc(&self, n: u8) -> f32 {
+        self.cc[n as usize & 127]
+    }
+
     /// Global normalized pitch bend, `-1..+1`.
     pub fn global_bend(&self) -> f32 {
         self.bend
@@ -179,6 +187,7 @@ impl Expression {
         self.mod_wheel = 0.0;
         self.pressure = 0.0;
         self.poly = [0.0; 128];
+        self.cc = [0.0; 128];
     }
 
     fn zones(&self) -> (u8, u8) {
@@ -253,6 +262,7 @@ impl Expression {
 
     fn control_change(&mut self, ch: usize, cc: u8, value: u8) {
         let v = value as f32 / 127.0;
+        self.cc[cc as usize & 127] = v;
         let c = &mut self.ch[ch];
         match cc {
             1 => self.mod_wheel = v,
@@ -289,6 +299,7 @@ impl Expression {
                 self.mod_wheel = 0.0;
                 self.pressure = 0.0;
                 self.poly = [0.0; 128];
+                self.cc = [0.0; 128];
             }
             _ => {}
         }

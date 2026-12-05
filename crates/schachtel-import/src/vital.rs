@@ -95,6 +95,9 @@ pub fn vital_mod_source(name: &str) -> Option<ModSource> {
         "env_1" => Some(ModSource::Env1),
         "env_2" => Some(ModSource::Env2),
         "env_3" => Some(ModSource::Env3),
+        "env_4" => Some(ModSource::Env4),
+        "env_5" => Some(ModSource::Env5),
+        "env_6" => Some(ModSource::Env6),
         "lfo_1" => Some(ModSource::Lfo1),
         "lfo_2" => Some(ModSource::Lfo2),
         "lfo_3" => Some(ModSource::Lfo3),
@@ -375,11 +378,14 @@ pub fn import_vital(
         }
     }
 
-    // --- Envelopes 1..=3 ---
+    // --- Envelopes 1..=6 ---
     for (n, p_a, p_d, p_s, p_r) in [
         ("1", Pid::AmpAttack, Pid::AmpDecay, Pid::AmpSustain, Pid::AmpRelease),
         ("2", Pid::Env2Attack, Pid::Env2Decay, Pid::Env2Sustain, Pid::Env2Release),
         ("3", Pid::Env3Attack, Pid::Env3Decay, Pid::Env3Sustain, Pid::Env3Release),
+        ("4", Pid::Env4Attack, Pid::Env4Decay, Pid::Env4Sustain, Pid::Env4Release),
+        ("5", Pid::Env5Attack, Pid::Env5Decay, Pid::Env5Sustain, Pid::Env5Release),
+        ("6", Pid::Env6Attack, Pid::Env6Decay, Pid::Env6Sustain, Pid::Env6Release),
     ] {
         if let Some(v) = get(&format!("env_{n}_attack")) {
             set_p(&format!("env_{n}_attack"), p_a, vital_env_time_to_s(v), MappingStatus::Mapped, "4th-power env time");

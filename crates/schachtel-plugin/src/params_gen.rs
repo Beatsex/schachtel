@@ -1402,6 +1402,54 @@ pub struct SchachtelParams {
     /// Filter 2 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps).
     #[id = "flt2_spread"]
     pub flt2_spread: FloatParam,
+    /// Modulation envelope 4 attack time.
+    #[id = "env4_attack"]
+    pub env4_attack: FloatParam,
+    /// Modulation envelope 4 decay time.
+    #[id = "env4_decay"]
+    pub env4_decay: FloatParam,
+    /// Modulation envelope 4 sustain level.
+    #[id = "env4_sustain"]
+    pub env4_sustain: FloatParam,
+    /// Modulation envelope 4 release time.
+    #[id = "env4_release"]
+    pub env4_release: FloatParam,
+    /// Modulation envelope 5 attack time.
+    #[id = "env5_attack"]
+    pub env5_attack: FloatParam,
+    /// Modulation envelope 5 decay time.
+    #[id = "env5_decay"]
+    pub env5_decay: FloatParam,
+    /// Modulation envelope 5 sustain level.
+    #[id = "env5_sustain"]
+    pub env5_sustain: FloatParam,
+    /// Modulation envelope 5 release time.
+    #[id = "env5_release"]
+    pub env5_release: FloatParam,
+    /// Modulation envelope 6 attack time.
+    #[id = "env6_attack"]
+    pub env6_attack: FloatParam,
+    /// Modulation envelope 6 decay time.
+    #[id = "env6_decay"]
+    pub env6_decay: FloatParam,
+    /// Modulation envelope 6 sustain level.
+    #[id = "env6_sustain"]
+    pub env6_sustain: FloatParam,
+    /// Modulation envelope 6 release time.
+    #[id = "env6_release"]
+    pub env6_release: FloatParam,
+    /// MIDI controller number read by mod source CC A (last value on any channel).
+    #[id = "cc1_num"]
+    pub cc1_num: IntParam,
+    /// MIDI controller number read by mod source CC B (last value on any channel).
+    #[id = "cc2_num"]
+    pub cc2_num: IntParam,
+    /// MIDI controller number read by mod source CC C (last value on any channel).
+    #[id = "cc3_num"]
+    pub cc3_num: IntParam,
+    /// MIDI controller number read by mod source CC D (last value on any channel).
+    #[id = "cc4_num"]
+    pub cc4_num: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -2698,6 +2746,54 @@ impl Default for SchachtelParams {
             flt2_spread: FloatParam::new("Filter 2 Spread", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(460))
                 .with_string_to_value(s2v(460)),
+            env4_attack: FloatParam::new("Env 4 Attack", 0.005_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(461))
+                .with_string_to_value(s2v(461)),
+            env4_decay: FloatParam::new("Env 4 Decay", 0.25_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(462))
+                .with_string_to_value(s2v(462)),
+            env4_sustain: FloatParam::new("Env 4 Sustain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(463))
+                .with_string_to_value(s2v(463)),
+            env4_release: FloatParam::new("Env 4 Release", 0.2_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(464))
+                .with_string_to_value(s2v(464)),
+            env5_attack: FloatParam::new("Env 5 Attack", 0.2_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(465))
+                .with_string_to_value(s2v(465)),
+            env5_decay: FloatParam::new("Env 5 Decay", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(466))
+                .with_string_to_value(s2v(466)),
+            env5_sustain: FloatParam::new("Env 5 Sustain", 0.6_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(467))
+                .with_string_to_value(s2v(467)),
+            env5_release: FloatParam::new("Env 5 Release", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(468))
+                .with_string_to_value(s2v(468)),
+            env6_attack: FloatParam::new("Env 6 Attack", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(469))
+                .with_string_to_value(s2v(469)),
+            env6_decay: FloatParam::new("Env 6 Decay", 2.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(470))
+                .with_string_to_value(s2v(470)),
+            env6_sustain: FloatParam::new("Env 6 Sustain", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(471))
+                .with_string_to_value(s2v(471)),
+            env6_release: FloatParam::new("Env 6 Release", 2.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(472))
+                .with_string_to_value(s2v(472)),
+            cc1_num: IntParam::new("CC A Number", 2, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(473))
+                .with_string_to_value(s2v_int(473)),
+            cc2_num: IntParam::new("CC B Number", 4, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(474))
+                .with_string_to_value(s2v_int(474)),
+            cc3_num: IntParam::new("CC C Number", 11, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(475))
+                .with_string_to_value(s2v_int(475)),
+            cc4_num: IntParam::new("CC D Number", 71, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(476))
+                .with_string_to_value(s2v_int(476)),
         }
     }
 }
@@ -3166,5 +3262,21 @@ impl SchachtelParams {
         out[458] = if self.flt_split.value() { 1.0 } else { 0.0 };
         out[459] = self.flt1_spread.value();
         out[460] = self.flt2_spread.value();
+        out[461] = self.env4_attack.value();
+        out[462] = self.env4_decay.value();
+        out[463] = self.env4_sustain.value();
+        out[464] = self.env4_release.value();
+        out[465] = self.env5_attack.value();
+        out[466] = self.env5_decay.value();
+        out[467] = self.env5_sustain.value();
+        out[468] = self.env5_release.value();
+        out[469] = self.env6_attack.value();
+        out[470] = self.env6_decay.value();
+        out[471] = self.env6_sustain.value();
+        out[472] = self.env6_release.value();
+        out[473] = self.cc1_num.value() as f32;
+        out[474] = self.cc2_num.value() as f32;
+        out[475] = self.cc3_num.value() as f32;
+        out[476] = self.cc4_num.value() as f32;
     }
 }

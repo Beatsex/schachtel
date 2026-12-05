@@ -59,6 +59,8 @@ fn vital_unit_conversions_and_maps() {
     assert!((vital_portamento_to_s(0.0) - 1.0).abs() < 1e-4);
     assert_eq!(vital_filter_type(5, 0).0, 10.0); // Formant
     assert_eq!(vital_mod_source("lfo_1"), Some(ModSource::Lfo1));
+    assert_eq!(vital_mod_source("env_4"), Some(ModSource::Env4));
+    assert_eq!(vital_mod_source("env_6"), Some(ModSource::Env6));
     assert_eq!(vital_mod_target("filter_1_cutoff"), Some(ModTarget::Flt1Cutoff));
 }
 
@@ -134,6 +136,7 @@ fn synthetic_vital_preset_imports_and_renders_cleanly_in_synth() {
     "filter_1_resonance": 0.35,
     "env_1_attack": 0.15,
     "env_1_sustain": 0.85,
+    "env_5_attack": 0.5,
     "polyphony": 1.0,
     "legato": 1.0,
     "portamento_time": -3.0,
@@ -172,6 +175,7 @@ fn synthetic_vital_preset_imports_and_renders_cleanly_in_synth() {
     synth.apply_patch_params(&patch);
     synth.prepare(48_000.0, 128);
     assert!((synth.param(Pid::Flt1Cutoff) - 880.0).abs() < 1.0);
+    assert!((synth.param(Pid::Env5Attack) - 0.25).abs() < 1e-4, "Vital env 5 maps to Env 5");
     synth.queue_midi(0, [0x90, 60, 110]);
     let mut l = vec![0.0f32; 128];
     let mut r = vec![0.0f32; 128];

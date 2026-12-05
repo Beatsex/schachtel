@@ -128,8 +128,7 @@ pub fn spectrum_msg(viz: &crate::viz::VizTap) -> Value {
 /// Metadata describing all modulation sources, targets, and remap curves for the editor Matrix UI.
 pub fn mod_meta_json() -> Value {
     use schachtel_core::{ModCurve, ModSource, ModTarget};
-    let sources: Vec<Value> =
-        ModSource::ALL.iter().enumerate().map(|(i, s)| json!({"i": i, "label": s.label()})).collect();
+    let sources: Vec<Value> = ModSource::ALL.iter().map(|s| json!({"i": *s as usize, "label": s.label()})).collect();
     let targets: Vec<Value> = ModTarget::ALL
         .iter()
         .enumerate()

@@ -38,10 +38,12 @@ use schachtel_engines::{
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
-use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget};
+use crate::mod_matrix::{
+    ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, CC_SOURCES, MOD_ENV_SOURCES,
+};
 use crate::params::{
-    Pid, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRC_NOISE, FM_SRC_SUB, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS,
-    OSC_PIDS, PARAMS,
+    Pid, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRC_NOISE, FM_SRC_SUB, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS,
+    NUM_PARAMS, OSC_PIDS, PARAMS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -166,7 +168,7 @@ struct VoiceDsp {
     /// Last sub and noise sample, for upsampling them as 2× modulators.
     os_ext: [f32; 2],
     /// Secondary modulation envelopes (Env 2, Env 3).
-    mod_envs: [Adsr; 2],
+    mod_envs: [Adsr; MOD_ENVS],
     /// Per-voice LFOs (used in Retrig and Env modes).
     lfos: [Lfo; 8],
     /// Per-note deterministic random modulation source (`0..1`).
@@ -206,7 +208,7 @@ impl Default for VoiceDsp {
             rendered: false,
             dec: [[Decimator2x::default(); 2]; 3],
             os_ext: [0.0; 2],
-            mod_envs: [Adsr::default(); 2],
+            mod_envs: [Adsr::default(); MOD_ENVS],
             lfos: std::array::from_fn(|i| Lfo::new(i as u32 + 1)),
             note_rand: 0.5,
             prev_mod: ModOffsets::default(),
@@ -236,6 +238,9 @@ struct SlotBlock {
     flt_dest: u32,
 }
 
+/// Number of modulation envelopes (Env 2 … Env 6; Env 1 is the amp envelope).
+const MOD_ENVS: usize = MOD_ENV_PIDS.len();
+
 /// Rate modulation targets of LFO 1..8.
 const LFO_RATE_TARGETS: [ModTarget; 8] = [
     ModTarget::Lfo1Rate,
@@ -256,8 +261,8 @@ pub struct Synth {
     adsr: AdsrCoefs,
     adsr_dirty: bool,
     /// Secondary modulation envelope coefficients (Env 2, Env 3).
-    mod_adsr: [AdsrCoefs; 2],
-    mod_adsr_dirty: [bool; 2],
+    mod_adsr: [AdsrCoefs; MOD_ENVS],
+    mod_adsr_dirty: [bool; MOD_ENVS],
     /// Global free-running LFOs (used when `LfoMode::Free`).
     global_lfos: [Lfo; 8],
     /// Pre-baked custom MSEG LFO curves for LFO 1..8 (`LfoShape::Custom`).
@@ -333,8 +338,8 @@ impl Synth {
             smooth,
             adsr: AdsrCoefs::new(0.005, 0.3, 0.8, 0.2, 48_000.0),
             adsr_dirty: true,
-            mod_adsr: [AdsrCoefs::new(0.01, 0.4, 0.0, 0.3, 48_000.0), AdsrCoefs::new(0.05, 0.8, 0.5, 0.5, 48_000.0)],
-            mod_adsr_dirty: [true; 2],
+            mod_adsr: [AdsrCoefs::new(0.01, 0.4, 0.0, 0.3, 48_000.0); MOD_ENVS],
+            mod_adsr_dirty: [true; MOD_ENVS],
             global_lfos: std::array::from_fn(|i| Lfo::new(101 + i as u32)),
             lfo_curves: [LfoCurveLut::default(); 8],
             mod_matrix: ModMatrix::default(),
@@ -492,7 +497,7 @@ impl Synth {
         self.min_gate = (MIN_GATE_S * self.sample_rate) as u32;
         self.expr_decay = (-1.0 / (EXPR_SMOOTH_S * self.sample_rate)).exp();
         self.adsr_dirty = true;
-        self.mod_adsr_dirty = [true; 2];
+        self.mod_adsr_dirty = [true; MOD_ENVS];
         self.reset();
     }
 
@@ -662,11 +667,10 @@ impl Synth {
         if matches!(Pid::ALL[index], Pid::AmpAttack | Pid::AmpDecay | Pid::AmpSustain | Pid::AmpRelease) {
             self.adsr_dirty = true;
         }
-        if matches!(Pid::ALL[index], Pid::Env2Attack | Pid::Env2Decay | Pid::Env2Sustain | Pid::Env2Release) {
-            self.mod_adsr_dirty[0] = true;
-        }
-        if matches!(Pid::ALL[index], Pid::Env3Attack | Pid::Env3Decay | Pid::Env3Sustain | Pid::Env3Release) {
-            self.mod_adsr_dirty[1] = true;
+        for (dirty, e) in self.mod_adsr_dirty.iter_mut().zip(MOD_ENV_PIDS) {
+            if [e.attack, e.decay, e.sustain, e.release].contains(&Pid::ALL[index]) {
+                *dirty = true;
+            }
         }
         let pid = Pid::ALL[index];
         if pid == Pid::VoiceMode {
@@ -1509,6 +1513,7 @@ impl Synth {
         let mut global_lfo_val = [0.0f32; 8];
         let mut macro_val = [0.0f32; 8];
         let mod_wheel = self.expr.mod_wheel();
+        let cc_val: [f32; 4] = std::array::from_fn(|i| self.expr.cc(val(CC_NUM_PIDS[i]) as u8));
         let global_bend = self.expr.global_bend();
         let bend_norm_inv =
             1.0 / if self.expr.mpe() { val(Pid::MpeBendRange).max(1.0) } else { val(Pid::BendRange).max(1.0) };
@@ -1521,6 +1526,9 @@ impl Synth {
             gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
             gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
             gsrc.v[ModSource::PitchBend as usize] = global_bend;
+            for (s, v) in CC_SOURCES.iter().zip(cc_val) {
+                gsrc.v[*s as usize] = v;
+            }
             let gmod = self.mod_matrix.evaluate(&gsrc);
             let rate_targets = LFO_RATE_TARGETS;
             for i in 0..8 {
@@ -1612,11 +1620,13 @@ impl Synth {
                 let prev = if !d.rendered {
                     let mut init_src = ModSourceValues::default();
                     init_src.v[ModSource::Env1 as usize] = e0;
-                    if self.mod_matrix.env_used(0) {
-                        init_src.v[ModSource::Env2 as usize] = d.mod_envs[0].value();
+                    for (i, src) in MOD_ENV_SOURCES.iter().enumerate() {
+                        if self.mod_matrix.env_used(i) {
+                            init_src.v[*src as usize] = d.mod_envs[i].value();
+                        }
                     }
-                    if self.mod_matrix.env_used(1) {
-                        init_src.v[ModSource::Env3 as usize] = d.mod_envs[1].value();
+                    for (src, v) in CC_SOURCES.iter().zip(cc_val) {
+                        init_src.v[*src as usize] = v;
                     }
                     for i in 0..8 {
                         if self.mod_matrix.lfo_used(i) {
@@ -1643,11 +1653,13 @@ impl Synth {
 
                 let mut src = ModSourceValues::default();
                 src.v[ModSource::Env1 as usize] = e1;
-                if self.mod_matrix.env_used(0) {
-                    src.v[ModSource::Env2 as usize] = d.mod_envs[0].advance(&self.mod_adsr[0], len);
+                for (i, s) in MOD_ENV_SOURCES.iter().enumerate() {
+                    if self.mod_matrix.env_used(i) {
+                        src.v[*s as usize] = d.mod_envs[i].advance(&self.mod_adsr[i], len);
+                    }
                 }
-                if self.mod_matrix.env_used(1) {
-                    src.v[ModSource::Env3 as usize] = d.mod_envs[1].advance(&self.mod_adsr[1], len);
+                for (s, v) in CC_SOURCES.iter().zip(cc_val) {
+                    src.v[*s as usize] = v;
                 }
                 let rate_targets = LFO_RATE_TARGETS;
                 for i in 0..8 {
@@ -2367,6 +2379,9 @@ impl Synth {
                 gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
                 gsrc.v[ModSource::Lfo1 as usize..ModSource::Lfo1 as usize + 8].copy_from_slice(&global_lfo_val);
                 gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
+                for (s, v) in CC_SOURCES.iter().zip(cc_val) {
+                    gsrc.v[*s as usize] = v;
+                }
                 let seq_m = self.arp.mod_lanes();
                 gsrc.v[ModSource::SeqMod1 as usize] = seq_m[0];
                 gsrc.v[ModSource::SeqMod2 as usize] = seq_m[1];
