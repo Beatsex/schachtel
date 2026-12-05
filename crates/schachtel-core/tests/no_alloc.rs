@@ -356,3 +356,55 @@ fn arp_seq_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible M5e arp/seq output in no_alloc test, peak={peak}");
 }
+
+#[test]
+fn osc_basics_filter_split_spread_fm_env_cc_allocate_nothing() {
+    use schachtel_core::{ModRoute, ModSource, ModTarget};
+    let mut s = Synth::new();
+    for (p, v) in [
+        (Pid::Osc2On, 1.0),
+        (Pid::Osc2Keytrack, 0.0),
+        (Pid::Osc2Phase, 0.3),
+        (Pid::Osc1KeyLo, 50.0),
+        (Pid::Flt1On, 1.0),
+        (Pid::Flt2On, 1.0),
+        (Pid::Flt2Type, 9.0),
+        (Pid::FltSplit, 1.0),
+        (Pid::Flt1Spread, 0.7),
+        (Pid::Flt2Spread, -0.4),
+        (Pid::FmFlt1To1, 0.4),
+        (Pid::FmFlt2To2, 0.3),
+        (Pid::Quality, 2.0),
+        (Pid::Cc2Num, 20.0),
+    ] {
+        s.set_param(p, v);
+    }
+    s.set_mod_routes(&[
+        ModRoute::new(ModSource::Env4, ModTarget::Flt1Cutoff, 0.5),
+        ModRoute::new(ModSource::Env6, ModTarget::Osc1Pos, 0.5),
+        ModRoute::new(ModSource::Cc2, ModTarget::Flt2Cutoff, -0.5),
+    ]);
+    s.prepare(48_000.0, 128);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        s.queue_midi(0, [0x90, 48, 110]);
+        s.queue_midi(0, [0x90, 62, 110]);
+        for b in 0..80u32 {
+            if b == 20 {
+                s.queue_midi(5, [0xB0, 20, 90]);
+                s.set_param(Pid::Flt1Spread, -1.0);
+            }
+            if b == 50 {
+                s.queue_midi(0, [0x80, 48, 0]);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}

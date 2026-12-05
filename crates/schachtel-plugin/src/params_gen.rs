@@ -1450,6 +1450,24 @@ pub struct SchachtelParams {
     /// MIDI controller number read by mod source CC D (last value on any channel).
     #[id = "cc4_num"]
     pub cc4_num: IntParam,
+    /// Filter 1 output modulates Osc 1 (PM/FM/AM per Osc 1's mode), delayed by one control block (<= 32 samples).
+    #[id = "fm_flt1_osc1"]
+    pub fm_flt1_osc1: FloatParam,
+    /// Filter 1 output modulates Osc 2 (PM/FM/AM per Osc 2's mode), delayed by one control block (<= 32 samples).
+    #[id = "fm_flt1_osc2"]
+    pub fm_flt1_osc2: FloatParam,
+    /// Filter 1 output modulates Osc 3 (PM/FM/AM per Osc 3's mode), delayed by one control block (<= 32 samples).
+    #[id = "fm_flt1_osc3"]
+    pub fm_flt1_osc3: FloatParam,
+    /// Filter 2 output modulates Osc 1 (PM/FM/AM per Osc 1's mode), delayed by one control block (<= 32 samples).
+    #[id = "fm_flt2_osc1"]
+    pub fm_flt2_osc1: FloatParam,
+    /// Filter 2 output modulates Osc 2 (PM/FM/AM per Osc 2's mode), delayed by one control block (<= 32 samples).
+    #[id = "fm_flt2_osc2"]
+    pub fm_flt2_osc2: FloatParam,
+    /// Filter 2 output modulates Osc 3 (PM/FM/AM per Osc 3's mode), delayed by one control block (<= 32 samples).
+    #[id = "fm_flt2_osc3"]
+    pub fm_flt2_osc3: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -2794,6 +2812,24 @@ impl Default for SchachtelParams {
             cc4_num: IntParam::new("CC D Number", 71, IntRange::Linear { min: 0, max: 127 })
                 .with_value_to_string(v2s_int(476))
                 .with_string_to_value(s2v_int(476)),
+            fm_flt1_osc1: FloatParam::new("FM Flt1>1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(477))
+                .with_string_to_value(s2v(477)),
+            fm_flt1_osc2: FloatParam::new("FM Flt1>2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(478))
+                .with_string_to_value(s2v(478)),
+            fm_flt1_osc3: FloatParam::new("FM Flt1>3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(479))
+                .with_string_to_value(s2v(479)),
+            fm_flt2_osc1: FloatParam::new("FM Flt2>1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(480))
+                .with_string_to_value(s2v(480)),
+            fm_flt2_osc2: FloatParam::new("FM Flt2>2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(481))
+                .with_string_to_value(s2v(481)),
+            fm_flt2_osc3: FloatParam::new("FM Flt2>3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(482))
+                .with_string_to_value(s2v(482)),
         }
     }
 }
@@ -3278,5 +3314,11 @@ impl SchachtelParams {
         out[474] = self.cc2_num.value() as f32;
         out[475] = self.cc3_num.value() as f32;
         out[476] = self.cc4_num.value() as f32;
+        out[477] = self.fm_flt1_osc1.value();
+        out[478] = self.fm_flt1_osc2.value();
+        out[479] = self.fm_flt1_osc3.value();
+        out[480] = self.fm_flt2_osc1.value();
+        out[481] = self.fm_flt2_osc2.value();
+        out[482] = self.fm_flt2_osc3.value();
     }
 }

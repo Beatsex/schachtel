@@ -42,8 +42,8 @@ use crate::mod_matrix::{
     ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, CC_SOURCES, MOD_ENV_SOURCES,
 };
 use crate::params::{
-    Pid, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRC_NOISE, FM_SRC_SUB, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS,
-    NUM_PARAMS, OSC_PIDS, PARAMS,
+    Pid, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB,
+    LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -66,6 +66,11 @@ const SOURCE_FADE_S: f32 = 0.005;
 /// Source on/off gains: osc 1–3, sub, noise.
 const SRC_SUB: usize = FM_SRC_SUB;
 const SRC_NOISE: usize = FM_SRC_NOISE;
+const SRC_FLT: [usize; 2] = [FM_SRC_FLT1, FM_SRC_FLT2];
+/// FM modulators rendered outside the osc section (sub, noise, filter 1, filter 2).
+const SRC_EXT: [usize; 4] = [SRC_SUB, SRC_NOISE, FM_SRC_FLT1, FM_SRC_FLT2];
+/// Per-voice history of each filter's mono output (power of two), read one block later as FM.
+const FLT_HIST: usize = 64;
 /// Modulation index (radians) of an FM route at amount 1.
 const FM_INDEX: f32 = 10.0;
 /// Modulation index of self-feedback at amount 1 (DX-style range: saw-like, then noise).
@@ -166,7 +171,11 @@ struct VoiceDsp {
     /// 2× decimators, left and right per oscillator slot (slot 0 used when summed).
     dec: [[Decimator2x; 2]; 3],
     /// Last sub and noise sample, for upsampling them as 2× modulators.
-    os_ext: [f32; 2],
+    os_ext: [f32; 4],
+    /// Mono output history of filter 1 / 2 (ring, `FLT_HIST`) for filter → osc FM routes.
+    flt_hist: [[f32; FLT_HIST]; 2],
+    /// Next write index into `flt_hist`.
+    flt_wp: usize,
     /// Secondary modulation envelopes (Env 2, Env 3).
     mod_envs: [Adsr; MOD_ENVS],
     /// Per-voice LFOs (used in Retrig and Env modes).
@@ -207,7 +216,9 @@ impl Default for VoiceDsp {
             os: false,
             rendered: false,
             dec: [[Decimator2x::default(); 2]; 3],
-            os_ext: [0.0; 2],
+            os_ext: [0.0; 4],
+            flt_hist: [[0.0; FLT_HIST]; 2],
+            flt_wp: 0,
             mod_envs: [Adsr::default(); MOD_ENVS],
             lfos: std::array::from_fn(|i| Lfo::new(i as u32 + 1)),
             note_rand: 0.5,
@@ -1274,7 +1285,9 @@ impl Synth {
         d.os = false;
         d.rendered = false;
         d.dec = [[Decimator2x::default(); 2]; 3];
-        d.os_ext = [0.0; 2];
+        d.os_ext = [0.0; 4];
+        d.flt_hist = [[0.0; FLT_HIST]; 2];
+        d.flt_wp = 0;
         d.gate_left = self.min_gate;
         d.release_deferred = false;
         self.filters[v][0].reset();
@@ -1461,6 +1474,10 @@ impl Synth {
         // FM / PM / AM routes: amount ramps per [modulator][carrier]; which modulators are used.
         let mut fm = FmBlock::default();
         for r in FM_ROUTES {
+            // Filter outputs only exist while a filter runs: otherwise keep the no-FM fast path.
+            if !flt_any && SRC_FLT.contains(&r.src) {
+                continue;
+            }
             let a = ramp(r.pid);
             if a[0] != 0.0 || a[1] != 0.0 {
                 fm.amt[r.src][r.dst] = a;
@@ -1991,7 +2008,20 @@ impl Synth {
                 }
 
                 // Mono signals of osc 1–3 (before level/pan), sub and noise: FM & spectral modulators.
-                let mut mods = [[0.0f32; CONTROL_BLOCK]; 5];
+                let mut mods = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
+
+                // Filter outputs of the previous `len` samples (one control block of delay) as modulators.
+                let flt_fm = flt_any && (fm.used[SRC_FLT[0]] || fm.used[SRC_FLT[1]]);
+                if flt_fm {
+                    for (f, src) in SRC_FLT.into_iter().enumerate() {
+                        if fm.used[src] {
+                            let start = d.flt_wp.wrapping_sub(len);
+                            for (i, m) in mods[src][..len].iter_mut().enumerate() {
+                                *m = d.flt_hist[f][start.wrapping_add(i) & (FLT_HIST - 1)];
+                            }
+                        }
+                    }
+                }
 
                 // Sub and noise first: they can modulate the oscillators. Mixed after them.
                 if sub_on_v || fm.used[SRC_SUB] || sp_mod_needed[SRC_SUB] {
@@ -2119,7 +2149,7 @@ impl Synth {
                     let split = oscs_split_flt.then_some(&mut osc_bus);
                     render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr, split);
                     // Sub / noise history for upsampling them should the voice enter 2×.
-                    d.os_ext = [mods[SRC_SUB][len - 1], mods[SRC_NOISE][len - 1]];
+                    d.os_ext = SRC_EXT.map(|src| mods[src][len - 1]);
                 }
                 d.os = os;
                 d.rendered = true;
@@ -2265,6 +2295,12 @@ impl Synth {
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][0].process_os(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os);
                     }
+                    if flt_fm {
+                        // F1's output (its bus when F1 is off) for filter → osc FM next block.
+                        for i in 0..len {
+                            d.flt_hist[0][(d.flt_wp + i) & (FLT_HIST - 1)] = 0.5 * (f1_l[i] + f1_r[i]);
+                        }
+                    }
                     if !flt_parallel && !flt_split {
                         // Serial topology: F1 output feeds into F2 input.
                         for i in 0..len {
@@ -2297,6 +2333,12 @@ impl Synth {
                             || (quality == 1
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][1].process_os(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os);
+                    }
+                    if flt_fm {
+                        for i in 0..len {
+                            d.flt_hist[1][(d.flt_wp + i) & (FLT_HIST - 1)] = 0.5 * (f2_l[i] + f2_r[i]);
+                        }
+                        d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
                     }
                     if flt_split {
                         for i in 0..len {
@@ -2567,9 +2609,9 @@ impl FmMode {
 #[derive(Default, Clone, Copy)]
 struct FmBlock {
     /// Amount ramp (start, end) per [modulator][carrier]; 0 when the route is off.
-    amt: [[[f32; 2]; 3]; 5],
+    amt: [[[f32; 2]; 3]; FM_SRCS],
     /// Modulator has at least one active route (it must run even when not heard).
-    used: [bool; 5],
+    used: [bool; FM_SRCS],
     /// Any route active.
     any: bool,
     /// An upward route, self-feedback or hard sync is active: voices render sample by sample.
@@ -2597,7 +2639,7 @@ impl FmBlock {
             }
         }
         let on = |a: [f32; 2]| a[0] != 0.0 || a[1] != 0.0;
-        b.used = [false; 5];
+        b.used = [false; FM_SRCS];
         let mut route_interleave = false;
         for (src, row) in b.amt.iter().enumerate() {
             for (dst, a) in row.iter().enumerate() {
@@ -2638,7 +2680,7 @@ impl FmBlock {
     }
 
     /// Σ amount · modulator into `out` (overwritten), amounts ramped per sample.
-    fn sum_input(&self, dst: usize, mods: &[[f32; CONTROL_BLOCK]; 5], out: &mut [f32]) {
+    fn sum_input(&self, dst: usize, mods: &[[f32; CONTROL_BLOCK]; FM_SRCS], out: &mut [f32]) {
         out.fill(0.0);
         for (src, a0, da) in self.routes(dst, out.len()) {
             let mut w = a0;
@@ -2651,7 +2693,7 @@ impl FmBlock {
 
     /// AM gain Π (1 − d + d·mod) over the routes into `dst` (overwritten): every factor stays in
     /// [−1, 1] by clamping modulators to [−1, 1], so stacking routes or >0 dBFS samples never boost.
-    fn am_gain(&self, dst: usize, mods: &[[f32; CONTROL_BLOCK]; 5], out: &mut [f32]) {
+    fn am_gain(&self, dst: usize, mods: &[[f32; CONTROL_BLOCK]; FM_SRCS], out: &mut [f32]) {
         out.fill(1.0);
         for (src, a0, da) in self.routes(dst, out.len()) {
             let mut w = a0;
@@ -2759,7 +2801,7 @@ fn render_oscs(
     slots: &mut [OscEngine; 3],
     v: usize,
     d: &mut VoiceDsp,
-    mods: &mut [[f32; CONTROL_BLOCK]; 5],
+    mods: &mut [[f32; CONTROL_BLOCK]; FM_SRCS],
     len: usize,
     vl: &mut [f32],
     vr: &mut [f32],
@@ -2777,7 +2819,7 @@ fn render_oscs(
 
     // Fundamental of every modulator, for the band limit of the carriers (noise: none,
     // its phase noise is not tonal aliasing).
-    let mut f_mod = [0.0f32; 5];
+    let mut f_mod = [0.0f32; FM_SRCS];
     for (f, sb) in f_mod.iter_mut().zip(slot.iter()) {
         *f = note_to_hz(c.note + c.pitch[0].max(c.pitch[1]) + sb.offset_semis[0].max(sb.offset_semis[1])) * scale;
     }
@@ -2985,17 +3027,17 @@ fn render_oscs_2x(
     slots: &mut [OscEngine; 3],
     v: usize,
     d: &mut VoiceDsp,
-    mods: &[[f32; CONTROL_BLOCK]; 5],
+    mods: &[[f32; CONTROL_BLOCK]; FM_SRCS],
     len: usize,
     vl: &mut [f32],
     vr: &mut [f32],
     enter: bool,
     split_out: Option<&mut [[[f32; CONTROL_BLOCK]; 2]; 3]>,
 ) {
-    // Sub and noise as modulators, upsampled (linear interpolation; the odd samples land on
+    // Sub, noise and filter outputs as modulators, upsampled (linear interpolation; the odd samples land on
     // the 1× samples, so they lag the direct path by half a 1× sample — harmless).
-    let mut up = [[0.0f32; 2 * CONTROL_BLOCK]; 2];
-    for (k, src) in [SRC_SUB, SRC_NOISE].into_iter().enumerate() {
+    let mut up = [[0.0f32; 2 * CONTROL_BLOCK]; 4];
+    for (k, src) in SRC_EXT.into_iter().enumerate() {
         if !c.fm.used[src] {
             d.os_ext[k] = mods[src][len - 1];
             continue;
@@ -3023,10 +3065,11 @@ fn render_oscs_2x(
                 fb_coef: c.fb_coef_2x,
                 ..*c
             };
-            let mut m = [[0.0f32; CONTROL_BLOCK]; 5];
+            let mut m = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
             let r = h * len..(h + 1) * len;
-            m[SRC_SUB][..len].copy_from_slice(&up[0][r.clone()]);
-            m[SRC_NOISE][..len].copy_from_slice(&up[1][r.clone()]);
+            for (k, src) in SRC_EXT.into_iter().enumerate() {
+                m[src][..len].copy_from_slice(&up[k][r.clone()]);
+            }
             let mut half_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
             let (mut dummy_l, mut dummy_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
             render_oscs(&hc, slots, v, d, &mut m, len, &mut dummy_l[..len], &mut dummy_r[..len], Some(&mut half_bus));
@@ -3060,10 +3103,11 @@ fn render_oscs_2x(
             fb_coef: c.fb_coef_2x,
             ..*c
         };
-        let mut m = [[0.0f32; CONTROL_BLOCK]; 5];
+        let mut m = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
         let r = h * len..(h + 1) * len;
-        m[SRC_SUB][..len].copy_from_slice(&up[0][r.clone()]);
-        m[SRC_NOISE][..len].copy_from_slice(&up[1][r.clone()]);
+        for (k, src) in SRC_EXT.into_iter().enumerate() {
+            m[src][..len].copy_from_slice(&up[k][r.clone()]);
+        }
         let [ol, or] = &mut out;
         render_oscs(&hc, slots, v, d, &mut m, len, &mut ol[r.clone()], &mut or[r], None);
     }
@@ -3099,7 +3143,7 @@ struct StepCtx<'a> {
     /// 1, or 0.5 at twice the sample rate.
     freq_scale: f32,
     /// Fundamental of every modulator (band limit estimate, already scaled).
-    f_mod: [f32; 5],
+    f_mod: [f32; FM_SRCS],
     fb_coef: f32,
     /// Hard-sync master increment (cycles per sample) at block start and end.
     master: [f64; 2],
@@ -3115,7 +3159,7 @@ fn render_interleaved(
     slots: &mut [OscEngine; 3],
     v: usize,
     d: &mut VoiceDsp,
-    mods: &[[f32; CONTROL_BLOCK]; 5],
+    mods: &[[f32; CONTROL_BLOCK]; FM_SRCS],
     len: usize,
     osc_out: &mut [[[f32; CONTROL_BLOCK]; 2]; 3],
     ran: &mut [bool; 3],
@@ -3140,7 +3184,7 @@ fn render_interleaved(
     let mut steps = [None, None, None];
     let mut mode = [None; 3];
     // Per route: slot in `vals` below to read, amount, change per sample, index.
-    let mut routes = [[(0usize, 0.0f32, 0.0f32, 0.0f32); 5]; 3];
+    let mut routes = [[(0usize, 0.0f32, 0.0f32, 0.0f32); FM_SRCS]; 3];
     let mut nroutes = [0usize; 3];
     let mut x = [0.0f64; 3];
     let mut w = [(0.0f64, 0.0f64); 3];
@@ -3236,8 +3280,9 @@ fn render_interleaved(
     let sync = [false, fm.sync[1] && steps[1].is_some(), fm.sync[2] && steps[2].is_some()];
     let dmaster = (ctx.master[1] - ctx.master[0]) / len as f64;
     for j in 0..len {
-        vals[V_EXT] = mods[SRC_SUB][j];
-        vals[V_EXT + 1] = mods[SRC_NOISE][j];
+        for (k, src) in SRC_EXT.into_iter().enumerate() {
+            vals[V_EXT + k] = mods[src][j];
+        }
         // Master wrap between this sample and the next: `t` samples after this one.
         let inc = ctx.master[0] + dmaster * j as f64;
         let next = d.sync_phase + inc;
@@ -3334,12 +3379,12 @@ fn render_interleaved(
 }
 
 /// Layout of the per-sample modulator values in [`render_interleaved`]: osc outputs of this
-/// sample, of the last sample, lowpassed feedback per osc, then sub and noise.
+/// sample, of the last sample, lowpassed feedback per osc, then sub, noise, filter 1 and 2.
 const V_CUR: usize = 0;
 const V_PREV: usize = 3;
 const V_FB: usize = 6;
 const V_EXT: usize = 9;
-const V_LEN: usize = 11;
+const V_LEN: usize = V_EXT + SRC_EXT.len();
 
 /// What a release needs to turn the note's lift (release velocity) into a release time.
 #[derive(Copy, Clone)]

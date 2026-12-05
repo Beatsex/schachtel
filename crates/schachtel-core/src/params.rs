@@ -1292,6 +1292,20 @@ registry! {
         "MIDI controller number read by mod source CC C (last value on any channel)."),
     Cc4Num => int("cc4_num", "CC D Number", "CC D", Unit::None, (0, 127, 71),
         "MIDI controller number read by mod source CC D (last value on any channel)."),
+
+    // Filter outputs as FM / PM / AM modulators (appended; one control block of delay).
+    FmFlt1To1 => float("fm_flt1_osc1", "FM Flt1>1", "F1>1", Unit::Percent, FM_AMT, SMOOTH,
+        "Filter 1 output modulates Osc 1 (PM/FM/AM per Osc 1's mode), delayed by one control block (<= 32 samples)."),
+    FmFlt1To2 => float("fm_flt1_osc2", "FM Flt1>2", "F1>2", Unit::Percent, FM_AMT, SMOOTH,
+        "Filter 1 output modulates Osc 2 (PM/FM/AM per Osc 2's mode), delayed by one control block (<= 32 samples)."),
+    FmFlt1To3 => float("fm_flt1_osc3", "FM Flt1>3", "F1>3", Unit::Percent, FM_AMT, SMOOTH,
+        "Filter 1 output modulates Osc 3 (PM/FM/AM per Osc 3's mode), delayed by one control block (<= 32 samples)."),
+    FmFlt2To1 => float("fm_flt2_osc1", "FM Flt2>1", "F2>1", Unit::Percent, FM_AMT, SMOOTH,
+        "Filter 2 output modulates Osc 1 (PM/FM/AM per Osc 1's mode), delayed by one control block (<= 32 samples)."),
+    FmFlt2To2 => float("fm_flt2_osc2", "FM Flt2>2", "F2>2", Unit::Percent, FM_AMT, SMOOTH,
+        "Filter 2 output modulates Osc 2 (PM/FM/AM per Osc 2's mode), delayed by one control block (<= 32 samples)."),
+    FmFlt2To3 => float("fm_flt2_osc3", "FM Flt2>3", "F2>3", Unit::Percent, FM_AMT, SMOOTH,
+        "Filter 2 output modulates Osc 3 (PM/FM/AM per Osc 3's mode), delayed by one control block (<= 32 samples)."),
 }
 
 /// Arpeggiator mode names (`arp_mode`). Order matches [`schachtel_engines::ArpMode`].
@@ -1515,6 +1529,12 @@ pub const FLT_PIDS: [FilterPids; 2] = [
 pub const FM_SRC_SUB: usize = 3;
 /// Noise as FM modulator (see [`FM_SRC_SUB`]).
 pub const FM_SRC_NOISE: usize = 4;
+/// Filter 1 output as FM modulator (previous control block, mono).
+pub const FM_SRC_FLT1: usize = 5;
+/// Filter 2 output as FM modulator (previous control block, mono).
+pub const FM_SRC_FLT2: usize = 6;
+/// Number of FM modulator sources (3 oscs, sub, noise, 2 filters).
+pub const FM_SRCS: usize = 7;
 
 /// One FM / PM / AM route: modulator `src` (see [`FM_SRC_SUB`]) → carrier osc `dst` (0..3).
 #[derive(Copy, Clone, Debug)]
@@ -1538,6 +1558,12 @@ pub const FM_ROUTES: &[FmRoute] = &[
     FmRoute { src: 0, dst: 1, pid: Pid::Fm1To2 },
     FmRoute { src: 0, dst: 2, pid: Pid::Fm1To3 },
     FmRoute { src: 1, dst: 2, pid: Pid::Fm2To3 },
+    FmRoute { src: FM_SRC_FLT1, dst: 0, pid: Pid::FmFlt1To1 },
+    FmRoute { src: FM_SRC_FLT1, dst: 1, pid: Pid::FmFlt1To2 },
+    FmRoute { src: FM_SRC_FLT1, dst: 2, pid: Pid::FmFlt1To3 },
+    FmRoute { src: FM_SRC_FLT2, dst: 0, pid: Pid::FmFlt2To1 },
+    FmRoute { src: FM_SRC_FLT2, dst: 1, pid: Pid::FmFlt2To2 },
+    FmRoute { src: FM_SRC_FLT2, dst: 2, pid: Pid::FmFlt2To3 },
     FmRoute { src: 0, dst: 0, pid: Pid::Fb1 },
     FmRoute { src: 1, dst: 1, pid: Pid::Fb2 },
     FmRoute { src: 2, dst: 2, pid: Pid::Fb3 },
