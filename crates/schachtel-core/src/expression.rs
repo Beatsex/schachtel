@@ -175,7 +175,8 @@ impl Expression {
         self.mod_wheel
     }
 
-    /// Last value of controller `n` (`0..127`) on any channel, `0..1`.
+    /// Last value of controller `n` (`0..127`), `0..1`: any channel, or in MPE mode masters and
+    /// channels outside the zones (member channels carry per-note expression).
     pub fn cc(&self, n: u8) -> f32 {
         self.cc[n as usize & 127]
     }
@@ -271,7 +272,10 @@ impl Expression {
 
     fn control_change(&mut self, ch: usize, cc: u8, value: u8) {
         let v = value as f32 / 127.0;
-        self.cc[cc as usize & 127] = v;
+        // CC sources are global: MPE member channels carry per-note expression instead.
+        if !self.is_per_note_channel(ch as u8) {
+            self.cc[cc as usize & 127] = v;
+        }
         let c = &mut self.ch[ch];
         match cc {
             1 => self.mod_wheel = v,
@@ -549,5 +553,19 @@ mod tests {
         assert!((e.cc(91) - 99.0 / 127.0).abs() < 1e-6);
         e.reset();
         assert_eq!((e.cc(7), e.cc(10), e.cc(11), e.cc(74)), (1.0, 0.5, 1.0, 0.0));
+    }
+
+    #[test]
+    fn cc_sources_ignore_mpe_member_channels() {
+        // Lower zone: master ch 1 (0), members 2–16. Member CC 74 is per-note Slide, not a CC source.
+        let mut e = mpe();
+        send(&mut e, &[[0xB3, 74, 127]]);
+        assert_eq!(e.cc(74), 0.0, "member channel CC must not move the global CC source");
+        send(&mut e, &[[0xB0, 74, 127]]);
+        assert_eq!(e.cc(74), 1.0, "master channel CC drives the CC source");
+        // Without MPE every channel counts.
+        let mut e = Expression::default();
+        send(&mut e, &[[0xB3, 74, 127]]);
+        assert_eq!(e.cc(74), 1.0);
     }
 }

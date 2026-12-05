@@ -71,6 +71,8 @@ const SRC_FLT: [usize; 2] = [FM_SRC_FLT1, FM_SRC_FLT2];
 const SRC_EXT: [usize; 4] = [SRC_SUB, SRC_NOISE, FM_SRC_FLT1, FM_SRC_FLT2];
 /// Per-voice history of each filter's mono output (power of two), read one block later as FM.
 const FLT_HIST: usize = 64;
+/// Time constant of the CC A–D source smoothing, seconds.
+const CC_SMOOTH_S: f32 = 0.008;
 /// Modulation index (radians) of an FM route at amount 1.
 const FM_INDEX: f32 = 10.0;
 /// Modulation index of self-feedback at amount 1 (DX-style range: saw-like, then noise).
@@ -295,6 +297,10 @@ pub struct Synth {
     events: EventQueue,
     transport: Transport,
     expr: Expression,
+    /// Smoothed CC A–D source values (one-pole per control block; 7-bit steps would zipper).
+    cc_smooth: [f32; 4],
+    /// False until the first block after creation/reset, which takes the CC values directly.
+    cc_primed: bool,
     /// Per-sample decay of the slide/pressure one-pole smoother.
     expr_decay: f32,
     sustain: bool,
@@ -365,6 +371,8 @@ impl Synth {
             events: EventQueue::new(),
             transport: Transport::default(),
             expr: Expression::default(),
+            cc_smooth: [0.0; 4],
+            cc_primed: false,
             expr_decay: 0.0,
             sustain: false,
             note_counter: 0,
@@ -538,6 +546,7 @@ impl Synth {
             s.reset(v);
         }
         self.expr.reset();
+        self.cc_primed = false;
         self.configure_expression();
         let on = self.source_on_flags();
         for (s, f) in self.src_on.iter_mut().zip(on) {
@@ -1540,7 +1549,13 @@ impl Synth {
         let mut global_lfo_val = [0.0f32; 8];
         let mut macro_val = [0.0f32; 8];
         let mod_wheel = self.expr.mod_wheel();
-        let cc_val: [f32; 4] = std::array::from_fn(|i| self.expr.cc(val(CC_NUM_PIDS[i]) as u8));
+        let cc_coef = 1.0 - (-(len as f32) / (CC_SMOOTH_S * sr)).exp();
+        for (i, y) in self.cc_smooth.iter_mut().enumerate() {
+            let target = self.expr.cc(val(CC_NUM_PIDS[i]) as u8);
+            *y = if self.cc_primed { *y + (target - *y) * cc_coef } else { target };
+        }
+        self.cc_primed = true;
+        let cc_val = self.cc_smooth;
         let global_bend = self.expr.global_bend();
         let bend_norm_inv =
             1.0 / if self.expr.mpe() { val(Pid::MpeBendRange).max(1.0) } else { val(Pid::BendRange).max(1.0) };

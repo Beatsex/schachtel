@@ -129,3 +129,29 @@ fn source_index_is_the_discriminant_for_every_source() {
     }
     assert_eq!(ModSource::from_index(9999), ModSource::None);
 }
+
+fn peak(x: &[f32]) -> f32 {
+    x.iter().fold(0.0f32, |m, &v| m.max(v.abs()))
+}
+
+#[test]
+fn cc_source_steps_are_smoothed() {
+    let mut s = synth();
+    s.set_param(Pid::Osc1Level, 0.0);
+    s.set_param(Pid::Cc1Num, 20.0);
+    let mut r = ModRoute::new(ModSource::Cc1, ModTarget::Osc1Level, 1.0);
+    r.bipolar = false;
+    s.set_mod_routes(&[r]);
+    s.queue_midi(0, [0x90, 69, 127]);
+    let _ = render(&mut s, 20);
+    s.queue_midi(0, [0xB0, 20, 127]);
+    let x = render(&mut s, 40);
+    let full = peak(&x[30 * BLOCK..]);
+    assert!(full > 0.05, "the CC must open the osc: {full}");
+    // 1 ms after the jump: still clearly below full (raw 7-bit steps would be there after 32 samples).
+    let early = peak(&x[40..96]);
+    assert!(early < 0.6 * full, "CC step not smoothed: {early} vs {full}");
+    // 40 ms later it has arrived.
+    let late = peak(&x[1920..2400]);
+    assert!(late > 0.95 * full, "smoothing too slow: {late} vs {full}");
+}
