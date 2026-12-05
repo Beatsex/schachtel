@@ -2311,8 +2311,9 @@ impl Synth {
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][0].process_os(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os);
                     }
-                    if flt_fm {
-                        // F1's output (its bus when F1 is off) for filter → osc FM next block.
+                    {
+                        // F1's output (its bus when F1 is off) for filter → osc FM next block. Kept
+                        // while any filter runs, so a route that starts mid-note reads fresh output.
                         for i in 0..len {
                             d.flt_hist[0][(d.flt_wp + i) & (FLT_HIST - 1)] = 0.5 * (f1_l[i] + f1_r[i]);
                         }
@@ -2350,7 +2351,7 @@ impl Synth {
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][1].process_os(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os);
                     }
-                    if flt_fm {
+                    {
                         for i in 0..len {
                             d.flt_hist[1][(d.flt_wp + i) & (FLT_HIST - 1)] = 0.5 * (f2_l[i] + f2_r[i]);
                         }
