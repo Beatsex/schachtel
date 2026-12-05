@@ -36,7 +36,7 @@ planned yet; the user decides).
 | Drawable route curve | We have 5 fixed curves (Lin/Exp/Log/S/Step) | GAP |
 | Aux invert and aux curve | Aux source scales the amount; no invert or curve yet | GAP |
 | Output/scale column (post-curve gain) | | GAP |
-| Route-count badge on each source (macro, LFO, env) | Cheap: count routes per source in the editor | GAP |
+| Route-count badge on each source (macro, LFO, env) | Number on the ENV / LFO tabs and beside the macro and CC labels | NEW |
 | Drag a source onto a knob to create a route | | GAP |
 
 ### Browser
@@ -51,7 +51,7 @@ planned yet; the user decides).
 ### Oscillators and sources
 | Idea | Notes | State |
 |---|---|---|
-| ‹ › step through wavetables, filter types and warp modes | Dropdowns only today | GAP |
+| ‹ › step through wavetables and filter types | Wavetables: arrows around the table name in the osc display; filter types: arrows on the Mix page. Warp modes stay dropdown-only (no room in the More page) | NEW |
 | Per-source filter assignment shown on the filter (which sources feed F1/F2) | Routing lives on each source today | GAP |
 | Noise plays a sample, with pitch | `GAPS.md` | PLANNED M5f |
 | 3D wavetable view toggle | 2D stacked frames today | GAP |

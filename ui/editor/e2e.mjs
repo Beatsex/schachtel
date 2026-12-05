@@ -229,6 +229,12 @@ try {
       await page.selectOption('select[data-param="osc2_type"]', '0');
       await page.waitForTimeout(100);
       check(await page.locator('[data-deck-main="1"] [data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows wavetable controls again');
+      await page.click('[data-wt-step="1"][data-slot="0"]');
+      await page.waitForTimeout(100);
+      const wtStep = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wavetable').at(-1), document.querySelector('[data-vbl="0"]').textContent, document.querySelector('.wt-sel[data-wt-slot="0"]').options[1].value]);
+      check(wtStep[0] && wtStep[0].slot === 0 && wtStep[0].name === wtStep[2] && wtStep[1] === wtStep[2].toUpperCase(), `› by the table name loads the next wavetable (${wtStep[1]})`);
+      await page.click('[data-wt-step="-1"][data-slot="0"]');
+      await page.waitForTimeout(100);
 
       // Host → page: automation moves the knob.
       await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'gain', v: 0.25, text: '-12.0 dB' }));
@@ -315,6 +321,11 @@ try {
       check(Math.abs(fv2 - (fv - 0.1)) < 1e-6 && Math.abs(parseFloat(footW) - fv2 * 100) < 0.1, `PageDown steps the fader and the footer follows (${footW})`);
       const mixBound = await page.evaluate(() => [...document.querySelectorAll('.page-mix [data-param]')].filter((e) => e.hidden).map((e) => e.dataset.param));
       check(mixBound.length === 0, `every Mix control is bound (${mixBound.join(', ') || 'all'})`);
+      const ft0 = await page.evaluate(() => window.schachtel.param('flt1_type').v);
+      await page.click('.page-mix .stepper:has([data-param="flt1_type"]) .step-btn:last-child');
+      await page.waitForTimeout(50);
+      const ft = await page.evaluate(() => [window.schachtel.param('flt1_type').v, window.schachtel.param('flt1_type').steps]);
+      check(Math.abs(ft[0] - (ft0 + 1 / ft[1]) % (1 + 1e-9)) < 1e-6, `› steps Filter 1 to the next type (${ft0.toFixed(3)} → ${ft[0].toFixed(3)})`);
 
       // Matrix page: same routes as the bay, every field editable.
       await page.click('#tabs button[data-page="matrix"]');
@@ -332,6 +343,11 @@ try {
       await page.waitForTimeout(50);
       const nAfter = await page.evaluate(() => document.querySelectorAll('#mxp-rows .mxp-row').length);
       check(nAfter === nRows[0] + 1, `+ Route adds a row (${nAfter})`);
+      const rc = await page.evaluate(() => {
+        const want = window.SCHACHTEL_MOCK_ROUTES().filter((r) => r.src === 4).length;
+        return [want, document.querySelector('[data-lfo-tab="0"]').dataset.rc, document.querySelector('.bay-macros [data-param="macro_5"]').dataset.rc];
+      });
+      check(String(rc[0]) === rc[1] && rc[2] === '1', `LFO 1 tab and M5 knob show their route counts (${rc.join(' / ')})`);
       const amt = page.locator('#mxp-rows .mxp-row:last-child .mx-bar');
       const ab = await amt.boundingBox();
       await page.mouse.move(ab.x + ab.width / 2, ab.y + ab.height / 2);

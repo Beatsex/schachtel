@@ -849,6 +849,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .btab.is-active { background: var(--ink); color: var(--accent-ink); cursor: pointer; }
 .btab.is-prev { color: var(--ink-3); }
 .btab .cnt { font-size: 11px; padding: 1px 3px; border: 1px solid currentColor; opacity: .85; }
+/* Route count: how many matrix routes this source feeds (set by renderSourceCounts). */
+.btab[data-rc]::after { content: attr(data-rc); margin-left: 4px; padding: 0 3px; font: 700 10px/13px var(--font-mono); color: var(--mod); border: 1px solid currentColor; }
+.btab.is-active[data-rc]::after { color: inherit; }
+.bay-macros [data-rc] .lbl::after { content: var(--rc); margin-left: 4px; padding: 0 2px; font: 700 10px/12px var(--font-mono); letter-spacing: 0; color: var(--mod); border: 1px solid currentColor; }
 .bay-hint {
   display: inline-flex;
   align-items: center;
@@ -1331,3 +1335,36 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .br-comment { color: var(--ink-2) !important; }
 .br-acts { margin-top: var(--space-4); display: flex; gap: var(--space-2); }
 .br-hint { margin: auto 0 0; font: 400 11px/14px var(--font-sans); color: var(--ink-3); }
+
+/* ---- ‹ › steppers: wavetable name in the osc display, filter type on the Mix page ----------- */
+.viz-wt { display: inline-flex; align-items: center; gap: 2px; pointer-events: auto; }
+.viz-step {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: 700 13px/14px var(--font-mono);
+  cursor: pointer;
+}
+.viz-step:hover { color: var(--ink); background: var(--ground-200); }
+.viz-step:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.viz-step:first-child { margin-left: -4px; }
+.mod:has(.wt-sel[hidden]) .viz-step { display: none; }
+.stepper { display: flex; align-items: stretch; width: 100%; min-width: 0; }
+.stepper > select { flex: 1; min-width: 0; padding: 0 3px; background-image: none; text-align-last: center; }
+.step-btn {
+  flex: none;
+  width: 18px;
+  padding: 0;
+  border: 1px solid var(--studio-rule);
+  background: var(--studio-card);
+  color: var(--ink-2);
+  font: 700 12px/1 var(--font-mono);
+  cursor: pointer;
+}
+.step-btn:hover { color: var(--ink); background: var(--ground-200); }
+.step-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.stepper > .step-btn:first-child { border-right: 0; }
+.stepper > .step-btn:last-child { border-left: 0; }

@@ -58,6 +58,7 @@
     { src: 5, dst: 24, amt: 0.35, aux: 0, curve: 0, bipolar: true, muted: false },
     { src: 16, dst: 36, amt: 0.30, aux: 0, curve: 0, bipolar: true, muted: false },
   ];
+  window.SCHACHTEL_MOCK_ROUTES = function () { return mockRoutes; };
   window.ipc = {
     postMessage: function (s) {
       var m = JSON.parse(s);

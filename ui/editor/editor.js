@@ -453,7 +453,7 @@
     var bottomPad = hasSampleBar ? 24 : 0;
 
     if (wrap) wrap.classList.remove('is-frozen');
-    if (vbl) vbl.style.bottom = hasSampleBar ? '25px' : '5px';
+    if (vbl) vbl.parentElement.style.bottom = hasSampleBar ? '25px' : '5px';
     if (vbr) vbr.style.bottom = hasSampleBar ? '25px' : '5px';
 
     if (ty === 0) {
@@ -463,7 +463,7 @@
       if (tag) tag.textContent = 'WAVETABLE';
       if (vtl) vtl.textContent = 'POS ' + Math.round(pos * 100) + ' %';
       if (vtr) vtr.textContent = (Math.round(pos * 255) + 1) + '/256';
-      if (vbl) vbl.textContent = 'BASIC SHAPES';
+      if (vbl) vbl.textContent = (wtNames[slot] || 'Basic Shapes').toUpperCase();
       if (vbr) vbr.textContent = 'UNI ' + uni;
       for (var layer = 5; layer >= 0; layer--) {
         var lp = layer / 5;
@@ -905,7 +905,37 @@
     return bar;
   }
 
-  function renderRoutes() { renderBay(); renderMatrixPage(); }
+  function renderRoutes() { renderBay(); renderMatrixPage(); renderSourceCounts(); }
+
+  // How many routes each env / LFO / macro / CC feeds: a small number on its tab or knob.
+  function renderSourceCounts() {
+    var byIndex = {};
+    (modMeta.sources || []).forEach(function (o) { byIndex[o.i] = o.label; });
+    var counts = {};
+    modRoutes.forEach(function (r) {
+      var l = byIndex[r.src];
+      if (l) counts[l] = (counts[l] || 0) + 1;
+    });
+    var mark = function (el, label) {
+      if (!el) return;
+      var n = counts[label] || 0;
+      if (n) {
+        el.dataset.rc = n;
+        el.style.setProperty('--rc', '"' + n + '"');
+        el.title = label + ' · ' + n + (n === 1 ? ' route' : ' routes');
+      } else {
+        el.removeAttribute('data-rc');
+        el.style.removeProperty('--rc');
+        el.removeAttribute('title');
+      }
+    };
+    $$('[data-env-tab]').forEach(function (b) { mark(b, 'ENV ' + (+b.dataset.envTab + 1)); });
+    $$('[data-lfo-tab]').forEach(function (b) { mark(b, 'LFO ' + (+b.dataset.lfoTab + 1)); });
+    for (var i = 1; i <= 8; i++) mark($('.bay-macros [data-param=macro_' + i + ']'), 'M' + i);
+    ['A', 'B', 'C', 'D'].forEach(function (c, i) {
+      mark($('.bay-macros [data-param=cc' + (i + 1) + '_num]'), 'CC ' + c);
+    });
+  }
 
   function renderBay() {
     var box = $('#mx-rows');
@@ -1373,9 +1403,12 @@
     if (st) st.textContent = 'Imported ' + (m.name || 'preset') + ' (' + (m.format || '') + ')';
   }
 
+  var wtNames = [];
+
   function updateWavetables(m) {
     var builtin = m.builtin || [];
     var slots = m.slots || [];
+    wtNames = slots.slice();
     $$('[data-wt-slot]').forEach(function (sel) {
       var slot = +sel.dataset.wtSlot;
       if (sel.options.length !== builtin.length) {
@@ -1726,6 +1759,42 @@
     $('#br-i-comment').textContent = cur.comment || preset.comment || '—';
   }
 
+  // ‹ › step a dropdown to the previous / next entry (wraps), as if picked in its list. Wavetables
+  // step from the arrows around the table name in the osc display (the deck bar has no room);
+  // filter types from the arrows beside the type on the Mix page.
+  function stepSelect(sel, dir) {
+    var n = sel ? sel.options.length : 0;
+    if (!n) return;
+    sel.selectedIndex = (sel.selectedIndex + dir + n) % n;
+    sel.dispatchEvent(new Event('change'));
+  }
+
+  function initSteppers() {
+    $$('[data-wt-step]').forEach(function (b) {
+      b.title = b.getAttribute('aria-label');
+      b.addEventListener('click', function () {
+        stepSelect($('.wt-sel[data-wt-slot="' + b.dataset.slot + '"]'), +b.dataset.wtStep);
+      });
+    });
+    $$('.mix-body .mix-route').forEach(function (sel) {
+      if (!/_type$/.test(sel.dataset.param || '')) return;
+      var wrap = document.createElement('span');
+      wrap.className = 'stepper';
+      sel.parentNode.insertBefore(wrap, sel);
+      var label = sel.getAttribute('aria-label') || 'entry';
+      [[-1, '‹'], [1, '›']].forEach(function (d, i) {
+        var b = document.createElement('button');
+        b.className = 'step-btn';
+        b.textContent = d[1];
+        b.setAttribute('aria-label', (d[0] < 0 ? 'Previous ' : 'Next ') + label);
+        b.title = b.getAttribute('aria-label');
+        b.addEventListener('click', function () { stepSelect(sel, d[0]); });
+        if (i === 0) wrap.appendChild(b);
+        else { wrap.appendChild(sel); wrap.appendChild(b); }
+      });
+    });
+  }
+
   function initPages() {
     var add = $('#mxp-add');
     if (add) add.addEventListener('click', function () { send({ t: 'route', op: 'add' }); });
@@ -1974,6 +2043,7 @@
   initSamples();
   initFx();
   initPages();
+  initSteppers();
   initMixerFooter();
   setTheme('bone', false);
   send({ t: 'hello' });
