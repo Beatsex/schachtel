@@ -2014,12 +2014,13 @@ impl Synth {
                 // Mono signals of osc 1–3 (before level/pan), sub and noise: FM & spectral modulators.
                 let mut mods = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
 
-                // Filter outputs of the previous `len` samples (one control block of delay) as modulators.
+                // Filter outputs as modulators, delayed by exactly CONTROL_BLOCK samples: a fixed delay,
+                // so blocks shortened by host buffers or MIDI events don't shift the modulator in time.
                 let flt_fm = flt_any && (fm.used[SRC_FLT[0]] || fm.used[SRC_FLT[1]]);
                 if flt_fm {
                     for (f, src) in SRC_FLT.into_iter().enumerate() {
                         if fm.used[src] {
-                            let start = d.flt_wp.wrapping_sub(len);
+                            let start = d.flt_wp.wrapping_sub(CONTROL_BLOCK);
                             for (i, m) in mods[src][..len].iter_mut().enumerate() {
                                 *m = d.flt_hist[f][start.wrapping_add(i) & (FLT_HIST - 1)];
                             }

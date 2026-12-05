@@ -159,3 +159,34 @@ fn switching_a_routed_filter_off_or_on_is_click_free() {
         }
     }
 }
+
+#[test]
+fn delay_stays_constant_when_host_buffers_split_control_blocks() {
+    // Osc 1 bypasses the filters: no osc → filter → osc loop, whose chaos would amplify the
+    // ~1e-4 differences any FM patch shows with uneven buffers.
+    let patch = |s: &mut Synth| {
+        s.set_param(Pid::Osc1Flt, 3.0);
+        s.set_param(Pid::FmFlt1To1, 0.8);
+        s.set_param(Pid::Osc1FmMode, 1.0); // FM: most sensitive to modulator timing
+    };
+    let mut a = synth();
+    patch(&mut a);
+    let (ref_l, _) = render(&mut a, 40);
+
+    let mut b = synth();
+    patch(&mut b);
+    let n = 40 * BLOCK;
+    let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+    b.queue_midi(0, [0x90, 57, 100]);
+    b.queue_midi(0, [0x90, 64, 100]);
+    let sizes = [37usize, 5, 86, 128, 1, 63, 17, 99];
+    let (mut i, mut k) = (0, 0);
+    while i < n {
+        let len = sizes[k % sizes.len()].min(n - i);
+        b.process(&mut l[i..i + len], &mut r[i..i + len]);
+        i += len;
+        k += 1;
+    }
+    let err = ref_l.iter().zip(&l).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
+    assert!(err < 3e-3, "uneven host buffers changed the filter-FM render: max error {err}");
+}
