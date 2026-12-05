@@ -4,6 +4,7 @@
   "meta": {
     "name": "FM Glass Bell",
     "author": "schachtel factory",
+    "category": "Bell",
     "comment": "Glocke: Osc 3 (Ratio ~3,5, nicht hoerbar) moduliert Osc 1 per PM. Lange Ausklingzeit."
   },
   "params": {

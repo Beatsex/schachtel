@@ -4,6 +4,7 @@
   "meta": {
     "name": "Inharmonic Drone",
     "author": "schachtel factory",
+    "category": "Drone",
     "comment": "PM-Kette 3 > 2 > 1 mit krummen Verhaeltnissen und Unison. Fuer Drones und Atmos."
   },
   "params": {

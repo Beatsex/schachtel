@@ -4,6 +4,7 @@
   "meta": {
     "name": "Acid Ladder",
     "author": "schachtel factory",
+    "category": "Bass",
     "comment": "Resonanter 24 dB/oct Ladder-LP mit Drive, Keytrack und Envelope-Sweep ueber Saegezahn-Unison + Sub."
   },
   "params": {

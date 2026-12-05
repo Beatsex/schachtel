@@ -4,6 +4,7 @@
   "meta": {
     "name": "Spectral Freeze",
     "author": "schachtel factory",
+    "category": "Pad",
     "comment": "Weicher diffuser Spektral-Pad auf Osc 1 (Wavetable-Quelle, Blur + Stereo-Phasen-Diffusion, leichte Hoehenanhebung) mit Sub-Fundament."
   },
   "params": {

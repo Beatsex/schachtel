@@ -4,6 +4,7 @@
   "meta": {
     "name": "Spectral Glass",
     "author": "schachtel factory",
+    "category": "Texture",
     "comment": "Zwei gegenlaeufig bin-verschobene Spektral-Layer (Osc 1 +42 Hz, Osc 2 +1 Oktave -28 Hz) fuer glaeserne, inharmonische Klangfarben. MPE Slide steuert die Position."
   },
   "params": {

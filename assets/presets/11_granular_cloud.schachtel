@@ -4,6 +4,7 @@
   "meta": {
     "name": "Granular Cloud",
     "author": "schachtel factory",
+    "category": "Pad",
     "comment": "Weiche Stereo-Grainwolke auf Osc 1 (Wavetable-Quelle, langsamer Scan, breites Panning) mit Sub-Fundament."
   },
   "params": {

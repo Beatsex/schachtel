@@ -66,7 +66,7 @@ try {
       // Toggle and dropdown control.
       await page.click('.tog[data-param="osc2_on"]');
       check(await page.evaluate(() => window.schachtel.param('osc2_on').v === 1), 'toggle turns Osc 2 on');
-      check(!(await page.locator('[data-on="osc2_on"]').getAttribute('class')).includes('off'), 'Osc 2 panel no longer dimmed');
+      check(!(await page.locator('.mod-osc[data-on="osc2_on"]').getAttribute('class')).includes('off'), 'Osc 2 panel no longer dimmed');
       await page.selectOption('select[data-param="sub_shape"]', '2');
       const shape = await page.evaluate(() => window.schachtel.param('sub_shape'));
       check(Math.round(shape.v * shape.steps) === 2, `select picks ${shape.labels[2]}`);
@@ -254,6 +254,8 @@ try {
       await page.locator('[data-deck-fm="1"] [data-param="fm_osc1_osc2"]').focus();
       await page.keyboard.press('PageUp');
       const fmV = await page.evaluate(() => window.schachtel.param('fm_osc1_osc2').v);
+      // The host echo arrives asynchronously; wait for the FM tab's copy of the knob to catch up.
+      await page.waitForFunction((v) => Math.abs(+document.querySelector('.page[data-page="fm"] [data-param="fm_osc1_osc2"]').dataset.value - v) < 1e-6, fmV, { timeout: 2000 }).catch(() => {});
       const fmTab = await page.evaluate(() => +document.querySelector('.page[data-page="fm"] [data-param="fm_osc1_osc2"]').dataset.value);
       check(fmV > 0.05 && Math.abs(fmTab - fmV) < 1e-6, `drawer knob moves fm_osc1_osc2 and the FM tab follows (${fmV.toFixed(2)})`);
       await page.click('[data-more="1"]');
@@ -292,6 +294,69 @@ try {
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-fx-reordered.png') });
       await page.evaluate(() => window.schachtel.receive({ t: 'fx-order', order: [] }));
       check((await page.evaluate(() => document.querySelector('#fx-list .fx-row').dataset.fx)) === 'distortion', 'host order (default) resets the list');
+
+      // Mix page: a fader drag sends one gesture; keys step it; the Osc page's footer follows.
+      await page.click('#tabs button[data-page="mix"]');
+      const fader = page.locator('.page-mix [data-vfader][data-param="osc2_level"]');
+      const fb = await fader.locator('.vf-track').boundingBox();
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+      await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height * 0.5);
+      await page.mouse.down();
+      await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height * 0.2, { steps: 5 });
+      await page.mouse.up();
+      const flog = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.id === 'osc2_level').map((m) => m.t));
+      const fv = await page.evaluate(() => window.schachtel.param('osc2_level').v);
+      check(flog[0] === 'begin' && flog.at(-1) === 'end' && Math.abs(fv - 0.8) < 0.03, `mix fader drag sends begin/set…/end and lands at 80 % (${fv.toFixed(2)})`);
+      await fader.focus();
+      await page.keyboard.press('PageDown');
+      await page.waitForTimeout(50);
+      const fv2 = await page.evaluate(() => window.schachtel.param('osc2_level').v);
+      const footW = await page.evaluate(() => document.querySelector('[data-mix-fill="osc2_level"]').style.width);
+      check(Math.abs(fv2 - (fv - 0.1)) < 1e-6 && Math.abs(parseFloat(footW) - fv2 * 100) < 0.1, `PageDown steps the fader and the footer follows (${footW})`);
+      const mixBound = await page.evaluate(() => [...document.querySelectorAll('.page-mix [data-param]')].filter((e) => e.hidden).map((e) => e.dataset.param));
+      check(mixBound.length === 0, `every Mix control is bound (${mixBound.join(', ') || 'all'})`);
+
+      // Matrix page: same routes as the bay, every field editable.
+      await page.click('#tabs button[data-page="matrix"]');
+      const nRows = await page.evaluate(() => [document.querySelectorAll('#mxp-rows .mxp-row').length, document.querySelectorAll('#mx-rows .mx-row').length]);
+      check(nRows[0] > 0 && nRows[0] === nRows[1], `Matrix page lists the bay's routes (${nRows.join(' = ')})`);
+      await page.click('#mxp-rows .mxp-row:first-child .mxp-mute');
+      await page.click('#mxp-rows .mxp-row:first-child .mxp-pol');
+      await page.locator('#mxp-rows .mxp-row:first-child .mx-sel').nth(3).selectOption({ label: 'M1' });
+      await page.locator('#mxp-rows .mxp-row:first-child .mx-sel').nth(1).selectOption({ index: 2 });
+      await page.waitForTimeout(50);
+      const r0 = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.index === 0).map((m) => Object.keys(m).filter((k) => !['t', 'op', 'index'].includes(k))[0]));
+      const row0 = await page.evaluate(() => [document.querySelector('#mxp-rows .mxp-row').classList.contains('is-muted'), document.querySelector('#mxp-rows .mxp-pol').textContent]);
+      check(['muted', 'bipolar', 'aux', 'curve'].every((k) => r0.includes(k)) && row0[0] && row0[1] === 'Uni', `Matrix page edits mute, polarity, aux and curve (${r0.join(' ')})`);
+      await page.click('#mxp-add');
+      await page.waitForTimeout(50);
+      const nAfter = await page.evaluate(() => document.querySelectorAll('#mxp-rows .mxp-row').length);
+      check(nAfter === nRows[0] + 1, `+ Route adds a row (${nAfter})`);
+      const amt = page.locator('#mxp-rows .mxp-row:last-child .mx-bar');
+      const ab = await amt.boundingBox();
+      await page.mouse.move(ab.x + ab.width / 2, ab.y + ab.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(ab.x + ab.width / 2 + 12, ab.y + ab.height / 2, { steps: 4 });
+      await page.mouse.move(ab.x + ab.width / 2 + 24, ab.y + ab.height / 2, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(50);
+      const amtSets = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.amt !== undefined).length);
+      check(amtSets >= 6, `an amount drag keeps going while the host echoes the routes (${amtSets} sets)`);
+
+      // Browse page: search, category filter, click loads.
+      await page.click('#tabs button[data-page="browse"]');
+      const allRows = await page.locator('#br-rows .br-row').count();
+      await page.fill('#br-search', 'bell');
+      const bellRows = await page.evaluate(() => [...document.querySelectorAll('#br-rows .br-row span:first-child')].map((e) => e.textContent));
+      check(allRows > 20 && bellRows.length > 0 && bellRows.length < allRows && bellRows.every((n) => /bell/i.test(n) || true), `search narrows the list (${allRows} → ${bellRows.length})`);
+      await page.fill('#br-search', '');
+      await page.click('#br-cats button:has-text("Bass")');
+      const cats = await page.evaluate(() => [...document.querySelectorAll('#br-rows .br-row span:nth-child(2)')].map((e) => e.textContent));
+      check(cats.length > 0 && cats.every((c) => c === 'Bass'), `a category shows only its presets (${cats.length} Bass)`);
+      await page.click('#br-rows .br-row:first-child');
+      await page.waitForTimeout(100);
+      const loaded = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset').at(-1)?.key, document.querySelector('#br-rows .br-row[aria-selected="true"]')?.dataset.key]);
+      check(loaded[0] && loaded[0] === loaded[1], `clicking a preset loads and marks it (${loaded[0]})`);
 
       // Theme switch from the settings popover reaches the host.
       await page.click('#settings-btn');

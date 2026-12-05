@@ -4,6 +4,7 @@
   "meta": {
     "name": "Granular Swarm",
     "author": "schachtel factory",
+    "category": "Texture",
     "comment": "Zwei gegenlaeufige Granular-Schichten (Osc 1 Gauss + Osc 2 +1 Oktave Tukey) mit Pitch-Spread und Reverse-Grains. MPE Slide steuert die Position."
   },
   "params": {

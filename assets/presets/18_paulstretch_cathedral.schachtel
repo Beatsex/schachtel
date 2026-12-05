@@ -4,6 +4,7 @@
   "meta": {
     "name": "PaulStretch Cathedral",
     "author": "schachtel factory",
+    "category": "Drone",
     "comment": "Extreme 40x PaulStretch drone with Harmonics, +1/-1 Octave shimmer, Spread, and gentle slow LFO filter drift."
   },
   "params": {

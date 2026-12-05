@@ -4,6 +4,7 @@
   "meta": {
     "name": "Sub Bass",
     "author": "schachtel factory",
+    "category": "Bass",
     "comment": "Kurzer, druckvoller Bass: Sinus-Sub eine Oktave tiefer plus leicht gesaettigter Grundton."
   },
   "params": {

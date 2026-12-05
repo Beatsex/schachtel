@@ -4,6 +4,7 @@
   "meta": {
     "name": "Modulated Wobble",
     "author": "schachtel factory",
+    "category": "Bass",
     "comment": "Tempo-synchronisierter LFO 1 auf Ladder-Cutoff (skaliert ueber Macro 1), Env 2 auf Wavetable-Pos und Chaos-LFO 4 auf Stereo-Pan."
   },
   "params": {

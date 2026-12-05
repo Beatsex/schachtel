@@ -72,7 +72,7 @@ pub fn preset_msg(key: &str, dir: Option<&std::path::Path>) -> Option<Value> {
     let (name, patch) = crate::presets::load(key, dir)?;
     let list: Vec<Value> = crate::presets::list(dir)
         .into_iter()
-        .map(|e| json!({"key": e.key, "name": e.name, "group": e.group}))
+        .map(|e| json!({"key": e.key, "name": e.name, "group": e.group, "author": e.author, "category": e.category, "comment": e.comment}))
         .collect();
     let values: serde_json::Map<String, Value> =
         PARAMS.iter().zip(patch_normalized(&patch)).map(|(s, v)| (s.id.to_string(), json!(v))).collect();

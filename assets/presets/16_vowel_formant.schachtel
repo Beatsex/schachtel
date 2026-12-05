@@ -4,6 +4,7 @@
   "meta": {
     "name": "Vowel Formant",
     "author": "schachtel factory",
+    "category": "Lead",
     "comment": "Paralleler Formant-Vokalfilter (F1) + metallischer Comb+ (F2) ueber breiten Saw/Square-Stack."
   },
   "params": {
