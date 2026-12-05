@@ -91,6 +91,16 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, Mix-page meters on (editor)",
+        budget_pct: 6.5,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_meters(true);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same, MPE: 15 ch bend/slide/pressure",
         budget_pct: 5.5,
         setup: |s| {

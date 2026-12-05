@@ -319,6 +319,13 @@ try {
       const fv2 = await page.evaluate(() => window.schachtel.param('osc2_level').v);
       const footW = await page.evaluate(() => document.querySelector('[data-mix-fill="osc2_level"]').style.width);
       check(Math.abs(fv2 - (fv - 0.1)) < 1e-6 && Math.abs(parseFloat(footW) - fv2 * 100) < 0.1, `PageDown steps the fader and the footer follows (${footW})`);
+      await page.waitForTimeout(150);
+      const lv = await page.evaluate(() => {
+        const ons = ['osc1_on', 'osc2_on', 'osc3_on', 'sub_on', 'noise_on', 'flt1_on', 'flt2_on'].map((id) => window.schachtel.param(id).v >= 0.5).concat([true]);
+        const h = [...document.querySelectorAll('.page-mix .vf-meter b')].map((b) => parseFloat(b.style.height) || 0);
+        return [window.SCHACHTEL_MOCK_METERS_ON(), h.length === 8 && h.every((x, i) => (x > 30) === ons[i]), h.map((x) => x.toFixed(0)).join(' ')];
+      });
+      check(lv[0] && lv[1], `Mix page asks for levels and meters exactly the channels that are on (${lv[2]})`);
       const mixBound = await page.evaluate(() => [...document.querySelectorAll('.page-mix [data-param]')].filter((e) => e.hidden).map((e) => e.dataset.param));
       check(mixBound.length === 0, `every Mix control is bound (${mixBound.join(', ') || 'all'})`);
       const ft0 = await page.evaluate(() => window.schachtel.param('flt1_type').v);
@@ -329,6 +336,7 @@ try {
 
       // Matrix page: same routes as the bay, every field editable.
       await page.click('#tabs button[data-page="matrix"]');
+      check(!(await page.evaluate(() => window.SCHACHTEL_MOCK_METERS_ON())), 'leaving the Mix page stops its meters');
       const nRows = await page.evaluate(() => [document.querySelectorAll('#mxp-rows .mxp-row').length, document.querySelectorAll('#mx-rows .mx-row').length]);
       check(nRows[0] > 0 && nRows[0] === nRows[1], `Matrix page lists the bay's routes (${nRows.join(' = ')})`);
       await page.click('#mxp-rows .mxp-row:first-child .mxp-mute');

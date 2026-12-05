@@ -364,6 +364,12 @@ pub struct Synth {
     last_note_midi: Option<f32>,
     /// 10-slot reorderable stereo FX rack (M5d).
     fx_rack: FxRack,
+    /// Per-channel level meters for the editor's Mix page (off = no work; see [`Synth::set_meters`]).
+    meter_on: bool,
+    /// Summed voice signal per meter channel in the current control block (after the amp envelope).
+    meter_acc: [[[f32; CONTROL_BLOCK]; 2]; METER_CHANNELS],
+    /// Peak per meter channel since the last [`Synth::take_meter_peaks`].
+    meter_peak: [f32; METER_CHANNELS],
     /// Remaining tail samples while FX tails (Delay/Reverb/Convolve) ring out after notes end.
     fx_tail_samples: u32,
     /// Arpeggiator & 32-step Sequencer (M5e).
@@ -429,6 +435,9 @@ impl Synth {
             grid: 0,
             last_note_midi: None,
             fx_rack: FxRack::new(48_000.0),
+            meter_on: false,
+            meter_acc: [[[0.0; CONTROL_BLOCK]; 2]; METER_CHANNELS],
+            meter_peak: [0.0; METER_CHANNELS],
             fx_tail_samples: 0,
             arp: ArpEngine::new(),
             audio_side,
@@ -642,6 +651,21 @@ impl Synth {
     /// Returns `(active_grains, grain_cap, written_points)`. Call only when editor is open.
     pub fn granular_cloud(&self, slot: usize, out: &mut [u32]) -> (usize, usize, usize) {
         self.slots[slot.min(2)].granular_ref().cloud_snapshot(out)
+    }
+
+    /// Enable or disable the per-channel level meters ([`METER_CHANNELS`]: Osc 1–3, Sub, Noise,
+    /// Filter 1, Filter 2), measured per voice after the amp envelope. `false` (editor closed or
+    /// Mix page hidden) costs nothing.
+    pub fn set_meters(&mut self, on: bool) {
+        if on != self.meter_on {
+            self.meter_on = on;
+            self.meter_peak = [0.0; METER_CHANNELS];
+        }
+    }
+
+    /// Peak level (linear, ≥ 0) per meter channel since the last call; resets them.
+    pub fn take_meter_peaks(&mut self) -> [f32; METER_CHANNELS] {
+        std::mem::replace(&mut self.meter_peak, [0.0; METER_CHANNELS])
     }
 
     /// Enable or disable spectral magnitude aggregation for the editor's live spectrum display
@@ -1635,6 +1659,12 @@ impl Synth {
         }
 
         // --- voices --------------------------------------------------------------------------
+        let meter_on = self.meter_on;
+        if meter_on {
+            for ch in self.meter_acc.iter_mut().flatten() {
+                ch[..len].fill(0.0);
+            }
+        }
         let mut vl = [0.0f32; CONTROL_BLOCK];
         let mut vr = [0.0f32; CONTROL_BLOCK];
         let mut tmp2 = [0.0f32; CONTROL_BLOCK];
@@ -2140,12 +2170,17 @@ impl Synth {
                 let want = d.os || warp_os || needs_oversampling(&fm, &slot_v, note, p0.max(p1), sub_div, sr, quality);
                 let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
                 let mut osc_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+                // Metering needs each osc on its own bus; the voice sums them below as usual. At 2× the
+                // decimator layout follows `oscs_split_flt` alone (so opening the Mix page can't click);
+                // there the summed path hands per-osc copies out for the meters instead.
+                let osc_split = oscs_split_flt || (meter_on && !os);
+                let meter_2x = meter_on && !oscs_split_flt && os;
                 if os && !d.os && d.rendered {
                     // Entering 2× mid-note: render this block both ways from the same state and
                     // crossfade, so the decimator's delay doesn't click.
                     let (saved, eng) = (*d, self.slots.each_mut().map(|e| e.save_voice_state(v)));
                     let mut m = mods;
-                    if oscs_split_flt {
+                    if osc_split {
                         let mut a_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
                         let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                         render_oscs(
@@ -2176,6 +2211,7 @@ impl Synth {
                             &mut br[..len],
                             true,
                             Some(&mut b_bus),
+                            None,
                         );
                         let step = 1.0 / len as f32;
                         for s in 0..3 {
@@ -2204,6 +2240,7 @@ impl Synth {
                             &mut br[..len],
                             true,
                             None,
+                            meter_2x.then_some(&mut osc_bus),
                         );
                         let step = 1.0 / len as f32;
                         for (i, (l, r)) in vl.iter_mut().zip(vr.iter_mut()).enumerate() {
@@ -2213,18 +2250,65 @@ impl Synth {
                         }
                     }
                 } else if os {
-                    let split = oscs_split_flt.then_some(&mut osc_bus);
-                    render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false, split);
+                    if osc_split {
+                        render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false, Some(&mut osc_bus), None);
+                    } else {
+                        let meter = meter_2x.then_some(&mut osc_bus);
+                        render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false, None, meter);
+                    }
                 } else {
-                    let split = oscs_split_flt.then_some(&mut osc_bus);
+                    let split = osc_split.then_some(&mut osc_bus);
                     render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr, split);
                     // Sub / noise history for upsampling them should the voice enter 2×.
                     d.os_ext = SRC_EXT.map(|src| mods[src][len - 1]);
                 }
                 d.os = os;
                 d.rendered = true;
+                if meter_on {
+                    for (s, [bl, br]) in osc_bus.iter().enumerate() {
+                        meter_add(&mut self.meter_acc[s], &bl[..len], &br[..len], a0, a1);
+                    }
+                    if !oscs_split_flt && !os {
+                        for [bl, br] in osc_bus.iter() {
+                            for i in 0..len {
+                                vl[i] += bl[i];
+                                vr[i] += br[i];
+                            }
+                        }
+                    }
+                }
 
-                if !flt_any {
+                if !flt_any && meter_on {
+                    // Same mix as below, through a temporary so each source can be metered.
+                    let (mut tl, mut tr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                    if sub_on_v {
+                        add_panned(
+                            &mods[SRC_SUB][..len],
+                            &mut tl[..len],
+                            &mut tr[..len],
+                            sub_level_v,
+                            sub_gl_v,
+                            sub_gr_v,
+                        );
+                        meter_add(&mut self.meter_acc[SRC_SUB], &tl[..len], &tr[..len], a0, a1);
+                        add_into(vl, vr, &tl[..len], &tr[..len]);
+                    }
+                    if noise_on_v {
+                        tl[..len].fill(0.0);
+                        tr[..len].fill(0.0);
+                        let t = &mods[SRC_NOISE][..len];
+                        if noise_stereo {
+                            let t2 = &mut tmp2[..len];
+                            d.noise[1].fill(noise_color, t2);
+                            d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
+                            add_stereo(t, t2, &mut tl[..len], &mut tr[..len], noise_level_v, noise_gl_v, noise_gr_v);
+                        } else {
+                            add_panned(t, &mut tl[..len], &mut tr[..len], noise_level_v, noise_gl_v, noise_gr_v);
+                        }
+                        meter_add(&mut self.meter_acc[SRC_NOISE], &tl[..len], &tr[..len], a0, a1);
+                        add_into(vl, vr, &tl[..len], &tr[..len]);
+                    }
+                } else if !flt_any {
                     if sub_on_v {
                         add_panned(&mods[SRC_SUB][..len], vl, vr, sub_level_v, sub_gl_v, sub_gr_v);
                     }
@@ -2304,6 +2388,9 @@ impl Synth {
                             sub_gl_v,
                             sub_gr_v,
                         );
+                        if meter_on {
+                            meter_add(&mut self.meter_acc[SRC_SUB], &sl[..len], &sr_b[..len], a0, a1);
+                        }
                         route_buf(sub_flt, &sl[..len], &sr_b[..len]);
                     }
                     if noise_on_v {
@@ -2316,6 +2403,9 @@ impl Synth {
                             add_stereo(t, t2, &mut nl[..len], &mut nr[..len], noise_level_v, noise_gl_v, noise_gr_v);
                         } else {
                             add_panned(t, &mut nl[..len], &mut nr[..len], noise_level_v, noise_gl_v, noise_gr_v);
+                        }
+                        if meter_on {
+                            meter_add(&mut self.meter_acc[SRC_NOISE], &nl[..len], &nr[..len], a0, a1);
                         }
                         route_buf(noise_flt, &nl[..len], &nr[..len]);
                     }
@@ -2365,6 +2455,11 @@ impl Synth {
                             || (quality == 1
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][0].process_os_ch(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os, f1_ch);
+                        if meter_on {
+                            // In Split mode F1 only filters (and is heard on) the left channel.
+                            let r = if flt_split { &f1_l[..len] } else { &f1_r[..len] };
+                            meter_add(&mut self.meter_acc[METER_FLT1], &f1_l[..len], r, a0, a1);
+                        }
                     }
                     // F1's output (its bus when F1 is off) for filter → osc FM next block, the heard
                     // channel in split mode. Kept while any filter runs, so a route that starts
@@ -2403,6 +2498,10 @@ impl Synth {
                             || (quality == 1
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
                         self.filters[v][1].process_os_ch(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os, f2_ch);
+                        if meter_on {
+                            let l = if flt_split { &f2_r[..len] } else { &f2_l[..len] };
+                            meter_add(&mut self.meter_acc[METER_FLT1 + 1], l, &f2_r[..len], a0, a1);
+                        }
                     }
                     write_flt_hist(&mut d.flt_hist[1], d.flt_wp, &f2_r[..len], (!flt_split).then_some(&f2_l[..len]));
                     d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
@@ -2462,6 +2561,13 @@ impl Synth {
                 for s in self.slots.iter_mut() {
                     s.stop_voice(v);
                 }
+            }
+        }
+
+        if meter_on {
+            for (peak, acc) in self.meter_peak.iter_mut().zip(self.meter_acc.iter()) {
+                let p = acc.iter().flat_map(|c| c[..len].iter()).fold(0.0f32, |a, &x| a.max(x.abs()));
+                *peak = peak.max(p);
             }
         }
 
@@ -2619,6 +2725,30 @@ impl Synth {
 impl Default for Synth {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Meter channels: Osc 1–3, Sub, Noise (the `SRC_*` indices), then Filter 1 and 2.
+pub const METER_CHANNELS: usize = 7;
+/// Meter channel of Filter 1 (Filter 2 follows).
+const METER_FLT1: usize = 5;
+
+/// `acc += sig · amp`, the voice's amp ramp `a0 → a1` over the block (as the voice is mixed).
+fn meter_add(acc: &mut [[f32; CONTROL_BLOCK]; 2], l: &[f32], r: &[f32], a0: f32, a1: f32) {
+    let da = (a1 - a0) / l.len().max(1) as f32;
+    let mut a = a0;
+    for i in 0..l.len() {
+        acc[0][i] += l[i] * a;
+        acc[1][i] += r[i] * a;
+        a += da;
+    }
+}
+
+/// `l += sl`, `r += sr`.
+fn add_into(l: &mut [f32], r: &mut [f32], sl: &[f32], sr: &[f32]) {
+    for i in 0..sl.len() {
+        l[i] += sl[i];
+        r[i] += sr[i];
     }
 }
 
@@ -3085,6 +3215,7 @@ fn render_oscs(
 /// Render osc 1–3 of voice `v` at twice the sample rate (two halves of `len` oversampled
 /// samples on the per-sample path) and decimate into `vl`/`vr` (or per-osc `split_out`).
 /// `enter`: first 2× block of a voice that was already sounding (decimators start primed).
+/// `meter` (summed path only): also receives each osc's 2× output at the 1× sample points, for the meters.
 #[allow(clippy::too_many_arguments)]
 fn render_oscs_2x(
     c: &OscCtx,
@@ -3097,6 +3228,7 @@ fn render_oscs_2x(
     vr: &mut [f32],
     enter: bool,
     split_out: Option<&mut [[[f32; CONTROL_BLOCK]; 2]; 3]>,
+    mut meter: Option<&mut [[[f32; CONTROL_BLOCK]; 2]; 3]>,
 ) {
     // Sub, noise and filter outputs as modulators, upsampled (linear interpolation; the odd samples land on
     // the 1× samples, so they lag the direct path by half a 1× sample — harmless).
@@ -3173,7 +3305,27 @@ fn render_oscs_2x(
             m[src][..len].copy_from_slice(&up[k][r.clone()]);
         }
         let [ol, or] = &mut out;
-        render_oscs(&hc, slots, v, d, &mut m, len, &mut ol[r.clone()], &mut or[r], None);
+        if let Some(buses) = meter.as_deref_mut() {
+            let mut half_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+            let (mut dummy_l, mut dummy_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+            render_oscs(&hc, slots, v, d, &mut m, len, &mut dummy_l[..len], &mut dummy_r[..len], Some(&mut half_bus));
+            for (s, [hl, hr]) in half_bus.iter().enumerate() {
+                for i in 0..len {
+                    ol[h * len + i] += hl[i];
+                    or[h * len + i] += hr[i];
+                }
+                // Odd 2× samples sit on the 1× sample points.
+                for i in 0..len {
+                    let k = h * len + i;
+                    if k % 2 == 1 {
+                        buses[s][0][k / 2] = hl[i];
+                        buses[s][1][k / 2] = hr[i];
+                    }
+                }
+            }
+        } else {
+            render_oscs(&hc, slots, v, d, &mut m, len, &mut ol[r.clone()], &mut or[r], None);
+        }
     }
     if enter {
         d.dec[0][0].prime(out[0][0]);

@@ -61,6 +61,8 @@
   window.SCHACHTEL_MOCK_ROUTES = function () { return mockRoutes; };
   // Like the plugin's preset list: keep each entry's metadata, `meta` overrides by key.
   var mockCurrent = 'init';
+  var mockMeterTimer = 0, mockMeterOn = false;
+  window.SCHACHTEL_MOCK_METERS_ON = function () { return mockMeterOn; };
   function mockRelist(meta) {
     var all = window.SCHACHTEL_MOCK_PRESETS;
     var prev = {};
@@ -139,6 +141,20 @@
           break;
         }
         case 'zoom': recv({ t: 'zoom', value: m.value, ok: true }); break;
+        case 'mix-meters':
+          // Like the plugin: levels at ~30 Hz only while the Mix page is shown. Channels that are
+          // switched on wobble around −12 dBFS, the rest are silent.
+          clearInterval(mockMeterTimer);
+          mockMeterOn = !!m.on;
+          if (m.on) {
+            mockMeterTimer = setInterval(function () {
+              var ons = ['osc1_on', 'osc2_on', 'osc3_on', 'sub_on', 'noise_on', 'flt1_on', 'flt2_on'];
+              var db = ons.map(function (id) { return byId[id] && byId[id].v >= 0.5 ? -14 + Math.random() * 6 : -70; });
+              db.push(-10 + Math.random() * 4);
+              recv({ t: 'levels', db: db });
+            }, 33);
+          }
+          break;
         case 'sample':
           // Like the plugin: the file(s) dropped last (SCHACHTEL_MOCK_DROP) go to the named slot.
           if (m.clear) samples[m.slot] = null;

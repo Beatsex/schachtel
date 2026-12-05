@@ -139,6 +139,7 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 | ON toggle | `.tog`, `.cell-tog` | Source / filter on-off | accent block | on (accent fill), off |
 | Dropdown | `.eng-sel`, `.flt-sel`, `.mx-sel` | Engine, filter type, routing, wavetable, matrix source/target | with colour dot (matrix); all use a CSS chevron (`appearance: none`), never the native arrow | open, focus |
 | Meter | `.sg-meter`, `.meter` | Level / CPU / voices | bars, readout | normal, hot (warn + ▲), CLIP pill on |
+| Fader meter | `.vf-meter` | Peak level beside a Mix fader (−60…+6 dBFS, falls 24 dB/s) | 3 px bar | normal (`--ink-2`), hot ≥ −3 dB (`--warn`), clip ≥ 0 dB (`--clip`) |
 | Well | `.sg-well` | Solid ground for live visuals | — | — |
 | Glass | `.sg-glass` | Material for panels, buttons, overlays | regular, `is-clear` (lens only), `is-strong` (overlays) | reduced-transparency fallback to ground-100 |
 

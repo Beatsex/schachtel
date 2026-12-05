@@ -18,6 +18,6 @@ pub use schachtel_dsp::fx::{FxLane, FxModuleId, FxRack, PreparedIr, CONVOLVE_LAT
 pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTRAL_LATENCY, SPECTRUM_BANDS};
 pub use schachtel_dsp::wavetable::BUILTIN_NAMES;
 pub use schachtel_engines::{pack_grain_point, unpack_grain_point, ArpMode, SeqStep, SEQ_STEPS};
-pub use synth::Synth;
+pub use synth::{Synth, METER_CHANNELS};
 pub use tables::TableLoader;
 pub use transport::{Clock, InternalClock, Transport};

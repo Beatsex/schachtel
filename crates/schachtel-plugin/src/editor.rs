@@ -235,6 +235,10 @@ impl WindowHandler for Handler {
             self.send(&page::grains_msg(&self.viz));
             self.send(&page::spectrum_msg(&self.viz));
         }
+        // Mix-page level meters at ~30 Hz, only while the page is shown.
+        if self.frame.is_multiple_of(2) && self.viz.levels_on() {
+            self.send(&page::levels_msg(&self.viz));
+        }
         // Voice and CPU readouts at ~10 Hz.
         if self.frame.is_multiple_of(6) {
             let (voices, cpu) = self.viz.meters();
@@ -455,6 +459,8 @@ impl Editor for WebEditor {
                                 outbox.borrow_mut().push_back(page::lfo_curves_msg(&b.lfo_curves));
                             }
                         }
+                        // The Mix page opened or closed: its level meters run only while shown.
+                        Some("mix-meters") => viz.set_levels_on(msg["on"].as_bool().unwrap_or(false)),
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
                                 ed.theme = match msg["name"].as_str() {

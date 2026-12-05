@@ -27,7 +27,7 @@ planned yet; the user decides).
 | Idea | Notes | State |
 |---|---|---|
 | Two FX buses with per-source sends (bus faders, own FX lists) | Core + DSP work: `GAPS.md` row "3 FX racks" | PLANNED M5f |
-| Per-channel level meters | Needs a lock-free per-source peak tap from the audio thread (decimated, ≤ 30 Hz, only while the Mix tab is open) | GAP |
+| Per-channel level meters | Peak meter beside every Mix fader (Osc 1–3, Sub, Noise, Flt 1/2, Out), lock-free tap, ≤ 30 Hz, only while the Mix tab is open | NEW |
 | Direct out (source bypasses filters and FX) | Routing "Direct" bypasses the filters today, not the FX rack | GAP |
 
 ### Matrix
@@ -76,7 +76,7 @@ planned yet; the user decides).
 ## Suggested order (smallest first)
 
 1. ~~Route-count badges, ‹ › steppers, editable metadata on save, rename/delete user presets~~ (done).
-2. Per-channel meters on the Mix tab (one lock-free tap, bench before/after).
+2. ~~Per-channel meters on the Mix tab~~ (done).
 3. Matrix: aux invert, output column, drawable curves (core + preset format).
 4. FX buses with sends (M5f), then the Mix tab grows bus strips.
 5. Wavetable editor (its own milestone).

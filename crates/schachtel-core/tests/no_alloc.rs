@@ -78,6 +78,8 @@ fn process_path_does_not_allocate() {
     s.set_param(Pid::Osc1SpTilt, 4.0);
     s.set_param(Pid::Osc1SpPhase, 0.6);
 
+    // Mix-page meters on (their accumulation must not allocate either).
+    s.set_meters(true);
     // Filter 1 & 2 active with Serial/Parallel + type switches inside assert_no_alloc.
     s.set_param(Pid::Flt1On, 1.0);
     s.set_param(Pid::Flt2On, 1.0);

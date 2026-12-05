@@ -11,6 +11,9 @@ pub const CLOUD_POINTS: usize = 32;
 /// Packed `u32` words holding 64 `u8` logarithmic spectrum bands per osc slot.
 pub const SPEC_WORDS: usize = schachtel_core::SPECTRUM_BANDS / 4;
 
+/// Mix-page level channels: Osc 1–3, Sub, Noise, Filter 1, Filter 2 (from the core), then Out.
+pub const LEVELS: usize = schachtel_core::METER_CHANNELS + 1;
+
 /// Shared between the audio thread (writer) and the editor (reader).
 pub struct VizTap {
     /// Open editor windows (a host may open a new one before dropping the old handle).
@@ -36,6 +39,11 @@ pub struct VizTap {
     spec_bands: [[AtomicU32; SPEC_WORDS]; 3],
     /// Generation counter bumped whenever the editor edits `blobs.mod_routes`.
     routes_gen: AtomicU32,
+    /// The editor shows the Mix page (its level meters want data).
+    levels_on: AtomicU32,
+    /// Peak per level channel since the editor last read it (f32 bits; a non-negative float's bits
+    /// order like the float, so `fetch_max` keeps the peak).
+    levels: [AtomicU32; LEVELS],
 }
 
 impl Default for VizTap {
@@ -53,6 +61,8 @@ impl Default for VizTap {
             spec_active: std::array::from_fn(|_| AtomicU32::new(0)),
             spec_bands: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
             routes_gen: AtomicU32::new(0),
+            levels_on: AtomicU32::new(0),
+            levels: std::array::from_fn(|_| AtomicU32::new(0)),
         }
     }
 }
@@ -73,6 +83,8 @@ impl VizTap {
     /// Editor: a window opened. Meters restart from zero.
     pub fn open(&self) {
         self.cpu.store(0, Ordering::Relaxed);
+        // A new page starts on whichever tab it opens; it says when the Mix page is shown.
+        self.levels_on.store(0, Ordering::Relaxed);
         self.open.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -185,6 +197,33 @@ impl VizTap {
         self.cpu.store((old + k * (now - old)).to_bits(), Ordering::Relaxed);
     }
 
+    /// Editor: the Mix page opened (`true`) or closed.
+    #[allow(dead_code)]
+    pub fn set_levels_on(&self, on: bool) {
+        self.levels_on.store(on as u32, Ordering::Relaxed);
+    }
+
+    /// Audio thread: whether to meter the Mix page channels (editor open and showing it).
+    #[inline]
+    pub fn levels_on(&self) -> bool {
+        self.enabled() && self.levels_on.load(Ordering::Relaxed) != 0
+    }
+
+    /// Audio thread: fold this block's peaks (linear) into the held peaks.
+    #[inline]
+    pub fn write_levels(&self, peaks: &[f32; LEVELS]) {
+        for (a, p) in self.levels.iter().zip(peaks) {
+            // Positive floats order like their bits; -0.0 and NaN would not, so they count as 0.
+            let b = if *p > 0.0 { p.to_bits() } else { 0 };
+            a.fetch_max(b, Ordering::Relaxed);
+        }
+    }
+
+    /// Editor: peaks (linear) since the last read; resets them.
+    pub fn take_levels(&self) -> [f32; LEVELS] {
+        std::array::from_fn(|i| f32::from_bits(self.levels[i].swap(0, Ordering::Relaxed)))
+    }
+
     /// Editor: `(voices, cpu %)`.
     pub fn meters(&self) -> (u32, f32) {
         (self.voices.load(Ordering::Relaxed), f32::from_bits(self.cpu.load(Ordering::Relaxed)))
@@ -194,6 +233,28 @@ impl VizTap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn levels_hold_the_peak_until_read() {
+        let tap = VizTap::default();
+        assert!(!tap.levels_on(), "closed editor meters nothing");
+        tap.set_levels_on(true);
+        assert!(!tap.levels_on(), "needs an open editor too");
+        tap.open();
+        assert!(!tap.levels_on(), "a new window starts without the Mix page");
+        tap.set_levels_on(true);
+        assert!(tap.levels_on());
+        let mut p = [0.0; LEVELS];
+        p[0] = 0.5;
+        p[7] = 0.25;
+        tap.write_levels(&p);
+        p[0] = 0.1;
+        p[7] = 0.75;
+        tap.write_levels(&p);
+        let got = tap.take_levels();
+        assert_eq!((got[0], got[7], got[3]), (0.5, 0.75, 0.0));
+        assert_eq!(tap.take_levels(), [0.0; LEVELS]);
+    }
 
     #[test]
     fn grains_write_only_when_open_and_roundtrip() {

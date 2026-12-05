@@ -1567,6 +1567,7 @@
             }
           }
           break;
+        case 'levels': if (mixShown) showLevels(m.db || []); break;
         case 'meters': {
           $('#m-voices b').textContent = m.voices;
           var cpu = $('#m-cpu');
@@ -1857,7 +1858,40 @@
     });
   }
 
+  // ---- Mix-page level meters: the host sends peak dBFS per channel (Osc 1–3, Sub, Noise, Flt 1,
+  // Flt 2, Out) at ≤ 30 Hz while the page is shown; bars fall back at 24 dB/s.
+  var METER_FLOOR = -60, METER_TOP = 6;
+  var meterDb = [], meterT = 0, meterEls = [], mixShown = false;
+  function initMeters() {
+    meterEls = $$('.page-mix .vfader').map(function (f) {
+      var m = document.createElement('span');
+      m.className = 'vf-meter';
+      m.setAttribute('aria-hidden', 'true');
+      var b = document.createElement('b');
+      m.appendChild(b);
+      f.appendChild(m);
+      return b;
+    });
+    meterDb = meterEls.map(function () { return METER_FLOOR; });
+  }
+  function showLevels(db) {
+    var now = performance.now(), dt = meterT ? Math.min(0.2, (now - meterT) / 1000) : 0;
+    meterT = now;
+    meterEls.forEach(function (b, i) {
+      var d = Math.max(METER_FLOOR, Math.max(db[i] === undefined ? METER_FLOOR : db[i], meterDb[i] - 24 * dt));
+      meterDb[i] = d;
+      b.style.height = ((d - METER_FLOOR) / (METER_TOP - METER_FLOOR) * 100).toFixed(1) + '%';
+      b.classList.toggle('hot', d > -3);
+      b.classList.toggle('clip', d >= 0);
+    });
+  }
+  function mixMeters(on) {
+    send({ t: 'mix-meters', on: on });
+    if (!on) { meterT = 0; showLevels([]); meterDb = meterDb.map(function () { return METER_FLOOR; }); showLevels([]); }
+  }
+
   function initPages() {
+    initMeters();
     var add = $('#mxp-add');
     if (add) add.addEventListener('click', function () { send({ t: 'route', op: 'add' }); });
 
@@ -1945,6 +1979,7 @@
         if (!s.hidden) $$('[data-seg]', s).forEach(placeThumb);
       });
       if (page === 'browse') renderBrowse();
+      if ((page === 'mix') !== mixShown) { mixShown = page === 'mix'; mixMeters(mixShown); }
     });
 
     // Col 1 Sub / Noise switcher.

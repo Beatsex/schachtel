@@ -132,6 +132,17 @@ pub fn preset_op(msg: &Value, dir: Option<&std::path::Path>, current: &mut Strin
     }
 }
 
+/// `{t:"levels", db:[osc1, osc2, osc3, sub, noise, flt1, flt2, out]}`: peak dBFS per Mix-page
+/// channel since the last call (−70 = silent), sent at ≤ 30 Hz while the Mix page is shown.
+pub fn levels_msg(viz: &crate::viz::VizTap) -> Value {
+    let db: Vec<f32> = viz
+        .take_levels()
+        .iter()
+        .map(|&p| if p > 3.2e-4 { ((20.0 * p.log10()).min(24.0) * 10.0).round() / 10.0 } else { -70.0 })
+        .collect();
+    json!({"t": "levels", "db": db})
+}
+
 /// Normalized value for text typed into the editor (`"-6 dB"`, `"250 ms"`, `"R20"` …).
 pub fn parse_text(i: usize, text: &str) -> Option<f32> {
     let spec = &PARAMS[i];
@@ -510,6 +521,24 @@ mod tests {
             have == want,
             "ui/editor/mock-params.js is stale: run SCHACHTEL_BLESS=1 cargo test -p schachtel-plugin"
         );
+    }
+}
+
+#[cfg(test)]
+mod levels_tests {
+    use super::*;
+
+    #[test]
+    fn levels_message_in_dbfs() {
+        let tap = crate::viz::VizTap::default();
+        let mut p = [0.0; crate::viz::LEVELS];
+        p[0] = 1.0;
+        p[1] = 0.5;
+        tap.write_levels(&p);
+        let m = levels_msg(&tap);
+        let db: Vec<f64> = m["db"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+        assert_eq!(db.len(), crate::viz::LEVELS);
+        assert_eq!((db[0], db[1], db[2]), (0.0, -6.0, -70.0));
     }
 }
 

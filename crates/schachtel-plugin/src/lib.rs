@@ -159,6 +159,8 @@ impl Plugin for Schachtel {
         let channels = buffer.as_slice();
         if let [l, r, ..] = channels {
             self.core.synth.set_viz_enabled(metering);
+            let levels = self.viz.levels_on();
+            self.core.synth.set_meters(levels);
             let events = std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event);
             self.core.process(&values, transport, events, l, r);
             let lat = self.core.synth.latency_samples();
@@ -175,6 +177,12 @@ impl Plugin for Schachtel {
                     let sp_active = self.core.synth.spectral_bands(slot, &mut bands);
                     self.viz.write_spectrum(slot, sp_active, &bands);
                 }
+            }
+            if levels {
+                let mut peaks = [0.0f32; viz::LEVELS];
+                peaks[..schachtel_core::METER_CHANNELS].copy_from_slice(&self.core.synth.take_meter_peaks());
+                peaks[viz::LEVELS - 1] = l.iter().chain(r.iter()).fold(0.0f32, |a, &x| a.max(x.abs()));
+                self.viz.write_levels(&peaks);
             }
             self.viz.write(l);
             if let Some(t0) = started {
