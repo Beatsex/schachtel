@@ -241,6 +241,18 @@ pub enum SaveError {
     Io(String),
 }
 
+impl SaveError {
+    /// Error code and text for the editor.
+    pub fn code_text(self) -> (&'static str, String) {
+        match self {
+            Self::BadName => ("name", "Use letters or digits in the name.".into()),
+            Self::Exists => ("exists", "A preset with this name exists.".into()),
+            Self::NoFolder => ("folder", "No Documents folder found.".into()),
+            Self::Io(t) => ("io", t),
+        }
+    }
+}
+
 /// Save `patch` as user preset `name` in `dir`; returns its key.
 pub fn save(dir: &Path, name: &str, mut patch: Patch, overwrite: bool) -> Result<String, SaveError> {
     let file = file_name_for(name).ok_or(SaveError::BadName)?;
@@ -258,6 +270,33 @@ pub fn save(dir: &Path, name: &str, mut patch: Patch, overwrite: bool) -> Result
     std::fs::write(&tmp, patch.to_json()).map_err(|e| SaveError::Io(e.to_string()))?;
     std::fs::rename(&tmp, &path).map_err(|e| SaveError::Io(e.to_string()))?;
     Ok(format!("{USER_PREFIX}{file}"))
+}
+
+/// The file of user preset `key` inside `dir`, if `key` names one (never a factory preset, never
+/// a path outside `dir`, only `.schachtel` files).
+fn user_file(dir: &Path, key: &str) -> Option<PathBuf> {
+    let file = key.strip_prefix(USER_PREFIX)?;
+    (is_plain_file_name(file) && Path::new(file).extension()? == EXT).then(|| dir.join(file))
+}
+
+/// Rename user preset `key` to `name` (display name and file name); returns its new key.
+pub fn rename(dir: &Path, key: &str, name: &str) -> Result<String, SaveError> {
+    let path = user_file(dir, key).ok_or(SaveError::BadName)?;
+    let text = std::fs::read_to_string(&path).map_err(|e| SaveError::Io(e.to_string()))?;
+    let patch = Patch::from_json(&text).map_err(|e| SaveError::Io(e.to_string()))?;
+    let new_file = file_name_for(name).ok_or(SaveError::BadName)?;
+    let same_file = path.file_name().and_then(|f| f.to_str()) == Some(new_file.as_str());
+    let new_key = save(dir, name, patch, same_file)?;
+    if !same_file {
+        std::fs::remove_file(&path).map_err(|e| SaveError::Io(e.to_string()))?;
+    }
+    Ok(new_key)
+}
+
+/// Delete user preset `key` from `dir`.
+pub fn delete(dir: &Path, key: &str) -> Result<(), SaveError> {
+    let path = user_file(dir, key).ok_or(SaveError::BadName)?;
+    std::fs::remove_file(&path).map_err(|e| SaveError::Io(e.to_string()))
 }
 
 #[cfg(test)]
@@ -316,6 +355,37 @@ mod tests {
         // Junk in the folder is skipped, not fatal.
         std::fs::write(dir.join("broken.schachtel"), "{").unwrap();
         assert_eq!(list(Some(&dir)).iter().filter(|e| e.group == "user").count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn user_presets_rename_and_delete() {
+        let dir = std::env::temp_dir().join(format!("schachtel-presets-rd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut p = Patch::default();
+        p.meta.category = "Pad".into();
+        let a = save(&dir, "Alpha", p.clone(), false).unwrap();
+        let b = save(&dir, "Beta", p.clone(), false).unwrap();
+        // Rename keeps the sound and metadata, moves the file.
+        let a2 = rename(&dir, &a, "Gamma").unwrap();
+        assert_eq!(a2, "user/Gamma.schachtel");
+        assert!(load(&a, Some(&dir)).is_none());
+        let (name, loaded) = load(&a2, Some(&dir)).unwrap();
+        assert_eq!((name.as_str(), loaded.meta.category.as_str()), ("Gamma", "Pad"));
+        // Only the display name changes when the file name stays.
+        assert_eq!(rename(&dir, &a2, "Gamma!").unwrap(), a2);
+        assert_eq!(load(&a2, Some(&dir)).unwrap().0, "Gamma!");
+        // No silent overwrite of another preset.
+        assert_eq!(rename(&dir, &a2, "Beta"), Err(SaveError::Exists));
+        // Delete only user files inside the folder.
+        assert_eq!(delete(&dir, "factory/01_init.schachtel"), Err(SaveError::BadName));
+        assert_eq!(delete(&dir, "user/../Beta.schachtel"), Err(SaveError::BadName));
+        assert_eq!(delete(&dir, "init"), Err(SaveError::BadName));
+        assert_eq!(rename(&dir, "user/.x.schachtel", "Y"), Err(SaveError::BadName));
+        delete(&dir, &b).unwrap();
+        assert!(matches!(delete(&dir, &b), Err(SaveError::Io(_))));
+        let users: Vec<String> = list(Some(&dir)).into_iter().filter(|e| e.group == "user").map(|e| e.name).collect();
+        assert_eq!(users, ["Gamma!"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

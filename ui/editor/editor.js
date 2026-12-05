@@ -1292,6 +1292,22 @@
     $('#save-ok').textContent = 'Save';
     setSaveMsg('', false);
     inp.value = preset.key === 'init' ? '' : preset.name;
+    // Category, author and notes start from the loaded preset; a factory author is not the user's.
+    var cur = currentEntry();
+    var lastAuthor = '';
+    try { lastAuthor = localStorage.getItem('schachtel.author') || ''; } catch (e) { /* no storage */ }
+    $('#save-cat').value = cur.category || '';
+    $('#save-author').value = cur.group === 'user' && cur.author && cur.author !== 'user' ? cur.author : lastAuthor;
+    $('#save-notes').value = cur.comment || (preset.key === 'init' ? '' : preset.comment) || '';
+    var dl = $('#save-cats'), seen = {};
+    dl.innerHTML = '';
+    preset.list.forEach(function (e) {
+      if (!e.category || seen[e.category]) return;
+      seen[e.category] = true;
+      var o = document.createElement('option');
+      o.value = e.category;
+      dl.appendChild(o);
+    });
     box.hidden = false;
     $('#preset-save').setAttribute('aria-expanded', 'true');
     inp.focus(); inp.select();
@@ -1304,7 +1320,15 @@
   function doSave() {
     var name = $('#save-name').value.trim();
     if (!name) { setSaveMsg('Name the preset.', true); return; }
-    send({ t: 'save', name: name, overwrite: saveOverwrite });
+    var author = $('#save-author').value.trim();
+    try { if (author) localStorage.setItem('schachtel.author', author); } catch (e) { /* no storage */ }
+    send({
+      t: 'save', name: name, overwrite: saveOverwrite,
+      category: $('#save-cat').value.trim(), author: author, comment: $('#save-notes').value.trim(),
+    });
+  }
+  function currentEntry() {
+    return preset.list.filter(function (e) { return e.key === preset.key; })[0] || { name: preset.name };
   }
   function openMenu() {
     buildMenu();
@@ -1469,6 +1493,16 @@
           $('#preset-name').title = preset.comment || 'Presets';
           markPreset();
           renderBrowse();
+          break;
+        case 'presets':
+          preset.list = m.list || [];
+          if (m.key) { preset.key = m.key; preset.name = m.name; }
+          markPreset();
+          renderBrowse();
+          break;
+        case 'preset-op':
+          if (m.ok) setBrMsg(m.op === 'preset-delete' ? 'Preset file deleted.' : 'Preset renamed.', false);
+          else setBrMsg(m.text || 'That did not work.', true);
           break;
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
@@ -1751,8 +1785,12 @@
     if (current && !box.closest('[hidden]')) current.scrollIntoView({ block: 'nearest' });
     $('#br-foot').textContent = rows.length + ' of ' + list.length + ' presets';
 
-    var cur = list.filter(function (e) { return e.key === preset.key; })[0] || { name: preset.name };
-    $('#br-i-name').textContent = cur.name || '—';
+    var cur = currentEntry();
+    if (!$('#br-i-name .br-rename-in')) $('#br-i-name').textContent = cur.name || '—';
+    var isUser = cur.group === 'user';
+    $('#br-rename').hidden = !isUser;
+    $('#br-delete').hidden = !isUser;
+    if (brDelArmed !== preset.key) disarmDelete();
     $('#br-i-cat').textContent = cur.category || '—';
     $('#br-i-author').textContent = cur.author || '—';
     $('#br-i-bank').textContent = cur.group === 'user' ? 'User' : 'Factory';
@@ -1817,6 +1855,59 @@
       else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); loadPreset(rows[e.key === 'Home' ? 0 : rows.length - 1].key); }
     });
     $('#br-save').addEventListener('click', function () { openSave(); });
+    $('#br-rename').addEventListener('click', startRename);
+    $('#br-delete').addEventListener('click', function () {
+      if (brDelArmed !== preset.key) {
+        // First click arms, second click deletes: the file is gone for good.
+        brDelArmed = preset.key;
+        var b = $('#br-delete');
+        b.textContent = 'Delete file?';
+        b.classList.add('is-confirm');
+        clearTimeout(brDelTimer);
+        brDelTimer = setTimeout(disarmDelete, 4000);
+        return;
+      }
+      var key = brDelArmed;
+      disarmDelete();
+      send({ t: 'preset-delete', key: key });
+    });
+  }
+
+  var brDelArmed = null, brDelTimer = 0;
+  function disarmDelete() {
+    brDelArmed = null;
+    clearTimeout(brDelTimer);
+    var b = $('#br-delete');
+    if (!b) return;
+    b.textContent = 'Delete';
+    b.classList.remove('is-confirm');
+  }
+  function setBrMsg(t, err) { var m = $('#br-msg'); m.textContent = t; m.classList.toggle('is-error', !!err); }
+  function startRename() {
+    var dd = $('#br-i-name'), key = preset.key;
+    if ($('.br-rename-in', dd)) return;
+    var inp = document.createElement('input');
+    inp.className = 'br-rename-in';
+    inp.maxLength = 64;
+    inp.spellcheck = false;
+    inp.setAttribute('aria-label', 'New preset name');
+    inp.value = currentEntry().name || '';
+    dd.textContent = '';
+    dd.appendChild(inp);
+    inp.focus(); inp.select();
+    var done = false;
+    var finish = function (commit) {
+      if (done) return;
+      done = true;
+      var name = inp.value.trim();
+      dd.textContent = currentEntry().name || '—';
+      if (commit && name && name !== currentEntry().name) send({ t: 'preset-rename', key: key, name: name });
+    };
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    inp.addEventListener('blur', function () { finish(true); });
   }
 
   // ---- page chrome & studio controls ----------------------------------------------------------

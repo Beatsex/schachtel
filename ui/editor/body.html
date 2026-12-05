@@ -23,6 +23,12 @@
 
   <div class="sg-glass is-strong save-box" id="save-box" hidden role="dialog" aria-label="Save preset">
     <label class="field"><span>Save as</span><input id="save-name" type="text" maxlength="64" spellcheck="false" autocomplete="off"></label>
+    <div class="save-meta">
+      <label class="field"><span>Category</span><input id="save-cat" type="text" maxlength="32" list="save-cats" spellcheck="false" autocomplete="off"></label>
+      <label class="field"><span>Author</span><input id="save-author" type="text" maxlength="64" spellcheck="false" autocomplete="off"></label>
+    </div>
+    <datalist id="save-cats"></datalist>
+    <label class="field"><span>Notes</span><textarea id="save-notes" maxlength="1000" rows="3" spellcheck="true"></textarea></label>
     <div class="save-row"><span class="save-msg body" id="save-msg" role="status"></span><button class="sg-btn is-sm" id="save-cancel">Cancel</button><button class="sg-btn is-sm is-filled" id="save-ok">Save</button></div>
   </div>
 
@@ -1371,7 +1377,10 @@
           </dl>
           <div class="br-acts">
             <button class="sg-btn is-sm" id="br-save" title="Save the current sound as a user preset">Save as…</button>
+            <button class="sg-btn is-sm" id="br-rename" title="Rename this user preset" hidden>Rename</button>
+            <button class="sg-btn is-sm" id="br-delete" title="Delete this user preset file" hidden>Delete</button>
           </div>
+          <p class="br-msg body" id="br-msg" role="status"></p>
           <p class="br-hint">Import: drop a Vital or Serum 2 preset anywhere on the window.</p>
         </aside>
       </div>

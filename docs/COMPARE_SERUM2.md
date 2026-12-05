@@ -45,7 +45,7 @@ planned yet; the user decides).
 | Tags (several per preset) | Category is single-valued today (`meta.category`, added now) | GAP |
 | Favourites / rating | Stored per user, not in the preset file | GAP |
 | Audition (play a preview note on select) | | GAP |
-| Edit author / category / notes when saving; rename and delete user presets | Rename/delete is already an open UI item (CLAUDE.md UI track) | GAP |
+| Edit author / category / notes when saving; rename and delete user presets | Save box has Category (suggests existing ones), Author (remembered), Notes; Browse details offer Rename and a two-click Delete for user presets only | NEW |
 | Macro strip in the browser | | GAP |
 
 ### Oscillators and sources
@@ -75,7 +75,7 @@ planned yet; the user decides).
 
 ## Suggested order (smallest first)
 
-1. Route-count badges, ‹ › steppers, editable metadata on save, rename/delete user presets (editor only).
+1. ~~Route-count badges, ‹ › steppers, editable metadata on save, rename/delete user presets~~ (done).
 2. Per-channel meters on the Mix tab (one lock-free tap, bench before/after).
 3. Matrix: aux invert, output column, drawable curves (core + preset format).
 4. FX buses with sends (M5f), then the Mix tab grows bus strips.

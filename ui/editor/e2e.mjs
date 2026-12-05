@@ -373,6 +373,32 @@ try {
       await page.waitForTimeout(100);
       const loaded = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset').at(-1)?.key, document.querySelector('#br-rows .br-row[aria-selected="true"]')?.dataset.key]);
       check(loaded[0] && loaded[0] === loaded[1], `clicking a preset loads and marks it (${loaded[0]})`);
+      check(await page.locator('#br-rename').isHidden(), 'factory presets offer no Rename / Delete');
+
+      // Save with metadata, then rename and delete the user preset.
+      await page.click('#br-cats button:has-text("All categories")');
+      await page.click('#br-save');
+      await page.fill('#save-name', 'E2E Keys');
+      await page.fill('#save-cat', 'Keys');
+      await page.fill('#save-author', 'Tester');
+      await page.fill('#save-notes', 'Made by the e2e check.');
+      await page.click('#save-ok');
+      await page.waitForTimeout(100);
+      const sv = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'save').at(-1), ['cat', 'author', 'comment'].map((k) => document.querySelector('#br-i-' + k).textContent)]);
+      check(sv[0].category === 'Keys' && sv[0].author === 'Tester' && sv[0].comment === 'Made by the e2e check.' && sv[1].join('|') === 'Keys|Tester|Made by the e2e check.', `save sends category, author and notes (${sv[1].join(' | ')})`);
+      await page.click('#br-rename');
+      await page.fill('#br-i-name .br-rename-in', 'E2E Organ');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(100);
+      const rn = await page.evaluate(() => [document.querySelector('#br-i-name').textContent, document.querySelector('#preset-name').textContent, document.querySelector('#br-rows .br-row[aria-selected="true"]')?.dataset.key]);
+      check(rn[0] === 'E2E Organ' && rn[1].startsWith('E2E Organ') && rn[2] === 'user/E2E Organ.schachtel', `Rename renames the loaded user preset (${rn.join(' · ')})`);
+      await page.click('#br-delete');
+      const armed = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.some((m) => m.t === 'preset-delete'), document.querySelector('#br-delete').textContent]);
+      check(!armed[0] && armed[1] === 'Delete file?', 'first Delete click only asks');
+      await page.click('#br-delete');
+      await page.waitForTimeout(100);
+      const del = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset-delete').at(-1)?.key, [...document.querySelectorAll('#br-rows .br-row')].some((r) => r.dataset.key === 'user/E2E Organ.schachtel'), document.querySelector('#br-msg').textContent]);
+      check(del[0] === 'user/E2E Organ.schachtel' && !del[1] && (await page.locator('#br-delete').isHidden()), `second click deletes the file (${del[2]})`);
 
       // Theme switch from the settings popover reaches the host.
       await page.click('#settings-btn');

@@ -59,6 +59,17 @@
     { src: 16, dst: 36, amt: 0.30, aux: 0, curve: 0, bipolar: true, muted: false },
   ];
   window.SCHACHTEL_MOCK_ROUTES = function () { return mockRoutes; };
+  // Like the plugin's preset list: keep each entry's metadata, `meta` overrides by key.
+  var mockCurrent = 'init';
+  function mockRelist(meta) {
+    var all = window.SCHACHTEL_MOCK_PRESETS;
+    var prev = {};
+    (all[0].list || []).forEach(function (e) { prev[e.key] = e; });
+    var l = all.map(function (x) {
+      return meta[x.key] || prev[x.key] || { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory', author: '', category: '', comment: x.comment || '' };
+    });
+    all.forEach(function (x) { x.list = l; });
+  }
   window.ipc = {
     postMessage: function (s) {
       var m = JSON.parse(s);
@@ -84,6 +95,7 @@
             var q = byId[id];
             if (q && Math.abs(q.v - pm.values[id]) > 1e-6) { q.v = pm.values[id]; recv({ t: 'param', id: id, v: q.v, text: text(q) }); }
           });
+          mockCurrent = pm.key;
           recv(pm);
           break;
         }
@@ -94,16 +106,36 @@
           if (exists && !m.overwrite) { recv({ t: 'saved', ok: false, error: 'exists', text: 'A preset with this name exists.' }); break; }
           var values = {};
           list.forEach(function (q) { values[q.id] = q.v; });
-          var entry = { t: 'preset', key: key, name: m.name, comment: '', values: values };
+          var entry = { t: 'preset', key: key, name: m.name, comment: m.comment || '', values: values };
           if (!exists) all.push(entry); else all[all.findIndex(function (x) { return x.key === key; })] = entry;
-          var prev = {};
-          (all[0].list || []).forEach(function (e) { prev[e.key] = e; });
-          var l = all.map(function (x) {
-            return prev[x.key] || { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory', author: '', category: '', comment: x.comment || '' };
-          });
-          all.forEach(function (x) { x.list = l; });
+          var meta = {};
+          meta[key] = { key: key, name: m.name, group: 'user', author: m.author || 'user', category: m.category || '', comment: m.comment || '' };
+          mockRelist(meta);
+          mockCurrent = key;
           recv({ t: 'saved', ok: true, key: key });
           recv(entry);
+          break;
+        }
+        case 'preset-rename':
+        case 'preset-delete': {
+          var ps = window.SCHACHTEL_MOCK_PRESETS;
+          var at = ps.findIndex(function (x) { return x.key === m.key; });
+          if (at < 0 || m.key.indexOf('user/') !== 0) { recv({ t: 'preset-op', ok: false, op: m.t, error: 'name', text: 'Use letters or digits in the name.' }); break; }
+          var reply = { t: 'presets' }, upd = {};
+          if (m.t === 'preset-delete') {
+            ps.splice(at, 1);
+          } else {
+            var nk = 'user/' + m.name + '.schachtel';
+            if (nk !== m.key && ps.some(function (x) { return x.key === nk; })) { recv({ t: 'preset-op', ok: false, op: m.t, error: 'exists', text: 'A preset with this name exists.' }); break; }
+            var old = (ps[0].list || []).filter(function (e) { return e.key === m.key; })[0] || {};
+            upd[nk] = Object.assign({}, old, { key: nk, name: m.name });
+            ps[at].key = nk; ps[at].name = m.name;
+            if (mockCurrent === m.key) { mockCurrent = nk; reply.key = nk; reply.name = m.name; }
+          }
+          mockRelist(upd);
+          reply.list = ps[0].list;
+          recv({ t: 'preset-op', ok: true, op: m.t, key: m.t === 'preset-rename' ? ps[at].key : null });
+          recv(reply);
           break;
         }
         case 'zoom': recv({ t: 'zoom', value: m.value, ok: true }); break;

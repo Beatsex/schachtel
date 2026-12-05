@@ -70,16 +70,66 @@ pub fn patch_normalized(patch: &schachtel_core::Patch) -> Vec<f32> {
 /// from them). `None`: no such preset.
 pub fn preset_msg(key: &str, dir: Option<&std::path::Path>) -> Option<Value> {
     let (name, patch) = crate::presets::load(key, dir)?;
-    let list: Vec<Value> = crate::presets::list(dir)
-        .into_iter()
-        .map(|e| json!({"key": e.key, "name": e.name, "group": e.group, "author": e.author, "category": e.category, "comment": e.comment}))
-        .collect();
+    let list = preset_list(dir);
     let values: serde_json::Map<String, Value> =
         PARAMS.iter().zip(patch_normalized(&patch)).map(|(s, v)| (s.id.to_string(), json!(v))).collect();
     let key = crate::presets::canonical_key(key);
     Some(
         json!({"t": "preset", "key": key, "name": name, "list": list, "comment": patch.meta.comment, "values": values}),
     )
+}
+
+/// The preset list entries the editor shows (menu and Browse page).
+fn preset_list(dir: Option<&std::path::Path>) -> Vec<Value> {
+    crate::presets::list(dir)
+        .into_iter()
+        .map(|e| json!({"key": e.key, "name": e.name, "group": e.group, "author": e.author, "category": e.category, "comment": e.comment}))
+        .collect()
+}
+
+/// `{t:"presets", list}` after a rename or delete; `current` = the loaded preset's key and name
+/// when the rename touched it.
+pub fn presets_msg(dir: Option<&std::path::Path>, current: Option<(&str, &str)>) -> Value {
+    let mut m = json!({"t": "presets", "list": preset_list(dir)});
+    if let Some((key, name)) = current {
+        m["key"] = json!(key);
+        m["name"] = json!(name);
+    }
+    m
+}
+
+/// Handle `{t:"preset-rename", key, name}` / `{t:"preset-delete", key}` from the editor: change
+/// the user folder `dir`, keep `current` (the loaded preset's key) pointing at a renamed preset,
+/// and return the replies (`preset-op` result, then the new list).
+pub fn preset_op(msg: &Value, dir: Option<&std::path::Path>, current: &mut String) -> Vec<Value> {
+    use crate::presets::{self, SaveError};
+    let op = msg["t"].as_str().unwrap_or("");
+    let key = msg["key"].as_str().unwrap_or("");
+    let result = match (dir, op) {
+        (None, _) => Err(SaveError::NoFolder),
+        (Some(d), "preset-rename") => presets::rename(d, key, msg["name"].as_str().unwrap_or("")).map(Some),
+        (Some(d), "preset-delete") => presets::delete(d, key).map(|()| None),
+        _ => Err(SaveError::BadName),
+    };
+    match result {
+        Ok(new_key) => {
+            let mut renamed = None;
+            if let Some(nk) = &new_key {
+                if *current == key {
+                    *current = nk.clone();
+                    renamed = presets::load(nk, dir).map(|(name, _)| (nk.clone(), name));
+                }
+            }
+            vec![
+                json!({"t": "preset-op", "ok": true, "op": op, "key": new_key}),
+                presets_msg(dir, renamed.as_ref().map(|(k, n)| (k.as_str(), n.as_str()))),
+            ]
+        }
+        Err(e) => {
+            let (code, text) = e.code_text();
+            vec![json!({"t": "preset-op", "ok": false, "op": op, "error": code, "text": text})]
+        }
+    }
 }
 
 /// Normalized value for text typed into the editor (`"-6 dB"`, `"250 ms"`, `"R20"` …).
@@ -460,5 +510,35 @@ mod tests {
             have == want,
             "ui/editor/mock-params.js is stale: run SCHACHTEL_BLESS=1 cargo test -p schachtel-plugin"
         );
+    }
+}
+
+#[cfg(test)]
+mod preset_op_tests {
+    use super::*;
+
+    /// Rename keeps the loaded preset's key in step; delete refuses factory presets.
+    #[test]
+    fn preset_rename_and_delete_messages() {
+        let dir = std::env::temp_dir().join(format!("schachtel-preset-op-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let key = crate::presets::save(&dir, "Old", schachtel_core::Patch::default(), false).unwrap();
+        let mut current = key.clone();
+        let out = preset_op(&json!({"t": "preset-rename", "key": key, "name": "New"}), Some(&dir), &mut current);
+        assert_eq!(out[0]["ok"], true);
+        assert_eq!(current, "user/New.schachtel");
+        assert_eq!(
+            (out[1]["t"].as_str(), out[1]["key"].as_str(), out[1]["name"].as_str()),
+            (Some("presets"), Some("user/New.schachtel"), Some("New"))
+        );
+        assert!(out[1]["list"].as_array().unwrap().iter().any(|e| e["name"] == "New"));
+        let out =
+            preset_op(&json!({"t": "preset-delete", "key": "factory/01_init.schachtel"}), Some(&dir), &mut current);
+        assert_eq!((out.len(), out[0]["ok"].as_bool(), out[0]["error"].as_str()), (1, Some(false), Some("name")));
+        let out = preset_op(&json!({"t": "preset-delete", "key": current.clone()}), Some(&dir), &mut current);
+        assert_eq!(out[0]["ok"], true);
+        assert!(out[1].get("key").is_none());
+        assert!(!out[1]["list"].as_array().unwrap().iter().any(|e| e["group"] == "user"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

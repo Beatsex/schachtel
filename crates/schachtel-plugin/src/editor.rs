@@ -573,7 +573,13 @@ impl Editor for WebEditor {
                         Some("save") => {
                             let name = msg["name"].as_str().unwrap_or("");
                             let overwrite = msg["overwrite"].as_bool().unwrap_or(false);
-                            let patch = crate::adapter::patch_from_state(&context.get_state());
+                            let mut patch = crate::adapter::patch_from_state(&context.get_state());
+                            let text = |k: &str, max: usize| -> String {
+                                msg[k].as_str().unwrap_or("").trim().chars().take(max).collect()
+                            };
+                            patch.meta.author = text("author", 64);
+                            patch.meta.category = text("category", 32);
+                            patch.meta.comment = text("comment", 1000);
                             let dir = presets::user_dir();
                             let result = match &dir {
                                 Some(d) => presets::save(d, name, patch, overwrite),
@@ -591,20 +597,16 @@ impl Editor for WebEditor {
                                     }
                                 }
                                 Err(e) => {
-                                    let (code, text) = match e {
-                                        presets::SaveError::BadName => {
-                                            ("name", "Use letters or digits in the name.".to_string())
-                                        }
-                                        presets::SaveError::Exists => {
-                                            ("exists", "A preset with this name exists.".to_string())
-                                        }
-                                        presets::SaveError::NoFolder => {
-                                            ("folder", "No Documents folder found.".to_string())
-                                        }
-                                        presets::SaveError::Io(t) => ("io", t),
-                                    };
+                                    let (code, text) = e.code_text();
                                     out.push_back(json!({"t": "saved", "ok": false, "error": code, "text": text}));
                                 }
+                            }
+                        }
+                        // Rename or delete a user preset (GUI thread file I/O; factory presets are refused).
+                        Some("preset-rename" | "preset-delete") => {
+                            let dir = presets::user_dir();
+                            if let Ok(mut ed) = params.editor.write() {
+                                outbox.borrow_mut().extend(page::preset_op(&msg, dir.as_deref(), &mut ed.preset));
                             }
                         }
                         // A typed value: parsed by the registry, applied as one host gesture.
