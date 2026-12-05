@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
-use schachtel_dsp::filter::{FilterParams, FilterType, StereoFilter};
+use schachtel_dsp::filter::{Channels, FilterParams, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
     ChorusParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FlangerParams,
     FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams, IrPreset, MultibandParams, PhaserParams,
@@ -1459,6 +1459,9 @@ impl Synth {
         // Split overrides Serial/Parallel; its bus feeding follows Serial (a "Both" source enters once).
         let flt_split = val(Pid::FltSplit) >= 0.5;
         let flt_parallel = !flt_split && val(Pid::FltRouting) >= 0.5;
+        // Split: only F1's left and F2's right are heard, so each filter runs one channel.
+        let (f1_ch, f2_ch) =
+            if flt_split { (Channels::Left, Channels::Right) } else { (Channels::Both, Channels::Both) };
         let flt_cfg = [0, 1].map(|f| {
             let p = FLT_PIDS[f];
             (
@@ -2309,13 +2312,14 @@ impl Synth {
                         let flt_os = quality >= 2
                             || (quality == 1
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
-                        self.filters[v][0].process_os(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os);
+                        self.filters[v][0].process_os_ch(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os, f1_ch);
                     }
                     {
                         // F1's output (its bus when F1 is off) for filter → osc FM next block. Kept
                         // while any filter runs, so a route that starts mid-note reads fresh output.
                         for i in 0..len {
-                            d.flt_hist[0][(d.flt_wp + i) & (FLT_HIST - 1)] = 0.5 * (f1_l[i] + f1_r[i]);
+                            d.flt_hist[0][(d.flt_wp + i) & (FLT_HIST - 1)] =
+                                if flt_split { f1_l[i] } else { 0.5 * (f1_l[i] + f1_r[i]) };
                         }
                     }
                     if !flt_parallel && !flt_split {
@@ -2349,11 +2353,12 @@ impl Synth {
                         let flt_os = quality >= 2
                             || (quality == 1
                                 && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
-                        self.filters[v][1].process_os(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os);
+                        self.filters[v][1].process_os_ch(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os, f2_ch);
                     }
                     {
                         for i in 0..len {
-                            d.flt_hist[1][(d.flt_wp + i) & (FLT_HIST - 1)] = 0.5 * (f2_l[i] + f2_r[i]);
+                            d.flt_hist[1][(d.flt_wp + i) & (FLT_HIST - 1)] =
+                                if flt_split { f2_r[i] } else { 0.5 * (f2_l[i] + f2_r[i]) };
                         }
                         d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
                     }

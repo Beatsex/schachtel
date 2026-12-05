@@ -180,6 +180,14 @@ fn comb_damp_coef(sr: f32) -> f32 {
     1.0 - (-2.0 * PI * fc / sr.max(8_000.0)).exp()
 }
 
+/// Which channels of a stereo filter to process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channels {
+    Both,
+    Left,
+    Right,
+}
+
 /// Stereo voice filter holding all per-channel states for all 12 filter models.
 /// Allocated once per voice slot (comb delay lives on the heap so the struct stays small).
 pub struct StereoFilter {
@@ -289,6 +297,26 @@ impl StereoFilter {
     /// Process one stereo control block in place, optionally running nonlinear TPT filter models
     /// at 2× oversampling (zero heap allocation, stack-chunked by 32 samples).
     pub fn process_os(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams, oversample_2x: bool) {
+        self.process_os_ch(l, r, p, oversample_2x, Channels::Both);
+    }
+
+    /// Like `process_os`, but only for `ch`: a channel left out keeps its input untouched and its
+    /// filter state paused (half the cost for a filter whose other channel is not heard).
+    pub fn process_os_ch(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams, oversample_2x: bool, ch: Channels) {
+        match ch {
+            Channels::Both => self.run_os::<true, true>(l, r, p, oversample_2x),
+            Channels::Left => self.run_os::<true, false>(l, r, p, oversample_2x),
+            Channels::Right => self.run_os::<false, true>(l, r, p, oversample_2x),
+        }
+    }
+
+    fn run_os<const L: bool, const R: bool>(
+        &mut self,
+        l: &mut [f32],
+        r: &mut [f32],
+        p: &FilterParams,
+        oversample_2x: bool,
+    ) {
         let supports_os = !matches!(p.kind, FilterType::CombPos | FilterType::CombNeg | FilterType::Phaser);
         let use_os = oversample_2x && supports_os;
         if !use_os {
@@ -297,7 +325,7 @@ impl StereoFilter {
                 self.up = [Upsampler2x::default(); 2];
                 self.down = [Decimator2x::default(); 2];
             }
-            self.process(l, r, p);
+            self.run::<L, R>(l, r, p);
             return;
         }
         let n = l.len().min(r.len());
@@ -306,10 +334,14 @@ impl StereoFilter {
         }
         if !self.os_active {
             self.os_active = true;
-            self.up[0].prime(l[0]);
-            self.up[1].prime(r[0]);
-            self.down[0].prime(l[0]);
-            self.down[1].prime(r[0]);
+            if L {
+                self.up[0].prime(l[0]);
+                self.down[0].prime(l[0]);
+            }
+            if R {
+                self.up[1].prime(r[0]);
+                self.down[1].prime(r[0]);
+            }
         }
         let base_sr = self.sr;
         let mut os_l = [0.0f32; 64];
@@ -329,19 +361,27 @@ impl StereoFilter {
                 mix: [lerp(p.mix, t0), lerp(p.mix, t1)],
             };
             for i in 0..chunk {
-                let [el, ol] = self.up[0].process_sample(l[pos + i]);
-                let [er, or] = self.up[1].process_sample(r[pos + i]);
-                os_l[2 * i] = el;
-                os_l[2 * i + 1] = ol;
-                os_r[2 * i] = er;
-                os_r[2 * i + 1] = or;
+                if L {
+                    let [el, ol] = self.up[0].process_sample(l[pos + i]);
+                    os_l[2 * i] = el;
+                    os_l[2 * i + 1] = ol;
+                }
+                if R {
+                    let [er, or] = self.up[1].process_sample(r[pos + i]);
+                    os_r[2 * i] = er;
+                    os_r[2 * i + 1] = or;
+                }
             }
             self.sr = base_sr * 2.0;
-            self.process(&mut os_l[..2 * chunk], &mut os_r[..2 * chunk], &sub_p);
+            self.run::<L, R>(&mut os_l[..2 * chunk], &mut os_r[..2 * chunk], &sub_p);
             self.sr = base_sr;
             for i in 0..chunk {
-                l[pos + i] = self.down[0].process_sample(os_l[2 * i], os_l[2 * i + 1]);
-                r[pos + i] = self.down[1].process_sample(os_r[2 * i], os_r[2 * i + 1]);
+                if L {
+                    l[pos + i] = self.down[0].process_sample(os_l[2 * i], os_l[2 * i + 1]);
+                }
+                if R {
+                    r[pos + i] = self.down[1].process_sample(os_r[2 * i], os_r[2 * i + 1]);
+                }
             }
             pos += chunk;
         }
@@ -353,6 +393,11 @@ impl StereoFilter {
 
     /// Process one stereo control block in place (`l` and `r` must have equal length).
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams) {
+        self.run::<true, true>(l, r, p);
+    }
+
+    /// Kernel for the channels `L` / `R`; a channel left out keeps its input and its state.
+    fn run<const L: bool, const R: bool>(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams) {
         let n = l.len().min(r.len());
         if n == 0 {
             return;
@@ -383,8 +428,9 @@ impl StereoFilter {
         let dmix = (mix1 - mix0) * inv_n;
 
         let sr = self.sr;
-        // Stereo spread: the right channel gets its own coefficients only when its cutoff differs.
-        let stereo = p.cutoff_r_hz != p.cutoff_hz;
+        // Stereo spread: the right channel gets its own coefficients only when its cutoff differs
+        // (and only when it is processed at all).
+        let stereo = R && p.cutoff_r_hz != p.cutoff_hz;
         let res0 = p.res[0].clamp(0.0, 0.995);
         let res1 = p.res[1].clamp(0.0, 0.995);
         let dres = (res1 - res0) * inv_n;
@@ -409,6 +455,9 @@ impl StereoFilter {
                     for (ch, sample, (gp, one_m_gp, gp2, gp3, inv_denom)) in
                         [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)]
                     {
+                        if (sample == 0 && !L) || (sample == 1 && !R) {
+                            continue;
+                        }
                         let dry = *ch;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let s = &mut self.ladder[sample];
@@ -455,6 +504,9 @@ impl StereoFilter {
                     // Smoothly crossfade soft saturation in over res 0.75..0.90 (click-free).
                     let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
                     for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                            continue;
+                        }
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let (lp, bp, hp) = self.svf[ch][0].tick(x, c);
@@ -496,6 +548,9 @@ impl StereoFilter {
                     let cl = (SvfCoefs::new(g, k1), SvfCoefs::new(g, k2));
                     let cr = if stereo { (SvfCoefs::new(gr, k1), SvfCoefs::new(gr, k2)) } else { cl };
                     for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                            continue;
+                        }
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let (lp1, _, hp1) = self.svf[ch][0].tick(x, c1);
@@ -548,6 +603,9 @@ impl StereoFilter {
                     let tl = taps(del);
                     let tr = if stereo { taps(delr) } else { tl };
                     for (sample_ref, ch, (i0, i1, i2, i3, frac)) in [(&mut l[i], 0usize, tl), (&mut r[i], 1usize, tr)] {
+                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                            continue;
+                        }
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let buf = &mut self.comb_buf[ch];
@@ -606,6 +664,9 @@ impl StereoFilter {
                     let csl = band(gs[0]);
                     let csr = if stereo { band(gs[1]) } else { csl };
                     for (sample_ref, ch, cs) in [(&mut l[i], 0usize, csl), (&mut r[i], 1usize, csr)] {
+                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                            continue;
+                        }
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let mut sum = 0.0f32;
@@ -642,6 +703,9 @@ impl StereoFilter {
                     let gpr = if stereo { gr / (1.0 + gr) } else { gpl };
                     let fb = res * 0.88;
                     for (sample_ref, ch, gp) in [(&mut l[i], 0usize, gpl), (&mut r[i], 1usize, gpr)] {
+                        if (ch == 0 && !L) || (ch == 1 && !R) {
+                            continue;
+                        }
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let mut y = fast_tanh(x - fb * self.ap_fb[ch]);
@@ -792,6 +856,40 @@ mod tests {
                 }
             }
             assert!(max_abs < 20.0, "{kind:?} blew up under extreme modulation: max={max_abs}");
+        }
+    }
+
+    #[test]
+    fn single_channel_matches_the_stereo_run_bit_for_bit() {
+        for kind in 0..12 {
+            for os in [false, true] {
+                for spread in [false, true] {
+                    let p = FilterParams {
+                        kind: FilterType::from_index(kind),
+                        cutoff_hz: [700.0, 1400.0],
+                        cutoff_r_hz: if spread { [1100.0, 2600.0] } else { [700.0, 1400.0] },
+                        res: [0.6, 0.8],
+                        drive_db: [6.0, 9.0],
+                        mix: [0.9, 1.0],
+                    };
+                    let input = |i: usize, c: f32| (TAU * (110.0 + c) * i as f32 / SR).sin() * 0.8;
+                    let (mut both, mut left, mut right) =
+                        (StereoFilter::new(SR), StereoFilter::new(SR), StereoFilter::new(SR));
+                    for b in 0..24 {
+                        let blk = |c: f32| -> Vec<f32> { (0..32).map(|i| input(b * 32 + i, c)).collect() };
+                        let (mut bl, mut br) = (blk(0.0), blk(37.0));
+                        both.process_os(&mut bl, &mut br, &p, os);
+                        let (mut ll, mut lr) = (blk(0.0), blk(37.0));
+                        left.process_os_ch(&mut ll, &mut lr, &p, os, Channels::Left);
+                        let (mut rl, mut rr) = (blk(0.0), blk(37.0));
+                        right.process_os_ch(&mut rl, &mut rr, &p, os, Channels::Right);
+                        let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
+                        assert!(same(&ll, &bl), "{kind} os={os} spread={spread}: left differs");
+                        assert!(same(&rr, &br), "{kind} os={os} spread={spread}: right differs");
+                        assert!(same(&lr, &blk(37.0)) && same(&rl, &blk(0.0)), "{kind}: skipped channel touched");
+                    }
+                }
+            }
         }
     }
 }
