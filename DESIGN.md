@@ -44,7 +44,7 @@ All colour comes from CSS custom properties. Components reference the role token
 | `--track` | `#2a2825` | ink 15 % | ink 18 % | ink 16 % | Unfilled knob arcs, slider rails, meter bars (decorative; the fill carries the value) |
 | `--ink` | `#ebe5d8` | `#111111` | `#171614` | `#f1efe9` | Primary text and values; the only ink allowed on glass |
 | `--ink-2` | `#a39c8e` | `#333333` | `#3f3d38` | `#c6c3ba` | Secondary text, meters, icon buttons at rest |
-| `--ink-3` | `#8a8478` | `#4a4a4a` | `#646159` | `#8c8980` | Tertiary text: knob/slider labels, unselected segments |
+| `--ink-3` | `#8a8478` | `#4a4a4a` | `#5a574f` | `#8c8980` | Tertiary text: knob/slider labels, unselected segments |
 | `--ink-disabled` | `#716c64` | `#6e6e6e` | `#8f8b81` | `#5d5b56` | Disabled text; always paired with a dashed outline + strike-through |
 | `--accent-ink` | `#0a0a0a` | `#f2f1ed` | `#f7f4ee` | `#0c0c0f` | Text on ink, accent and status fills |
 
@@ -58,7 +58,7 @@ Each accent marks everything that belongs to its source: heading, ON pill, knob 
 |---|---|---|---|---|---|
 | `--osc-1` | `#5a82ff` blue | `#2448c8` | `#2845c6` | `#4e73ff` | Oscillator 1 |
 | `--osc-2` | `#c8f031` lime | `#4f6b00` olive | `#4d6b00` | `#8ab414` | Oscillator 2 |
-| `--osc-3` | `#2fc39a` teal | `#00775a` | `#00765c` | `#14b08e` | Oscillator 3 |
+| `--osc-3` | `#2fc39a` teal | `#00775a` | `#006b54` | `#14b08e` | Oscillator 3 |
 | `--sub` | `#d9c8ff` lilac | `#6a4bc4` | `#6741c8` | `#8a6be6` | Sub osc (noise uses ink-2) |
 | `--flt-1` | `#ff9f43` orange | `#a85200` | `#c84b11` | `#e56527` | Filter 1 |
 | `--flt-2` | `#ff6b9a` pink | `#a3124d` | `#a3124d` | `#ff6b9a` | Filter 2 |
@@ -209,6 +209,8 @@ Vellum replaces drop shadows with a 1.5 px ink outline. Glass blur: clear 3 px Â
 - Put text on glass in `--ink` only (`.sg-glass` remaps ink-2/ink-3 for you); use `is-strong` glass for anything over a busy visual.
 - Test every change in all four themes, including the ruled themes' square, motionless, mono variant.
 - Keep live displays decimated (â‰¤ 256 points), â‰¤ 30 Hz, and stopped when hidden.
+- Show a switched-off section in grey, not see-through: its accent becomes `--ink-3` and only graphics (displays, dials, faders) fade to 45 %; labels and values stay at full contrast because they stay editable. Muted routes and off footer cells work the same way.
+- Keep all text at WCAG AA (4.5 : 1) in every theme, including off sections; check with the contrast audit before committing.
 
 ### Don't
 - Don't write raw hex in `editor.css` component rules; add or reuse a role token.
@@ -218,6 +220,7 @@ Vellum replaces drop shadows with a 1.5 px ink outline. Glass blur: clear 3 px Â
 - Don't put text on clear glass, or rely on `--line` / `--track` as a control's only visible edge (both are under 1.5:1).
 - Don't set interface text below 11 px (10 px only for `--text-section`).
 - Don't animate anything while the synth is idle.
+- Don't fade text with `opacity`; use a grey ink token instead.
 
 ---
 
