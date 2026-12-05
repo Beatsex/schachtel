@@ -330,6 +330,8 @@ What each milestone built, its test/bench numbers and fixed review findings: `do
 
 Done (all Linux-container verified; DAW listening test by the user still open for each): M0 core + CLAP skeleton · M1 wavetable · M1c MPE · M1b FM/PM/AM · M2 sampler · M3 granular · M4 spectral · M4c stretch · M4d spectral modulation · M5a modulation · M5b filters · M5c warp/unison/voicing · M5d FX rack · M5e arp/seq · M5g blueprint gaps · Import I1/I2/I3/I5.
 
+**1.0 release:** wayfinder map issue #14; which open items are must-fix / nice-to-have / after 1.0 is decided in ticket #20.
+
 Open, by milestone:
 - **M1:** no output limiter; FTZ/DAZ only inside nih-plug's wrapper; one mipmap per octave; macOS/Windows bundles.
 - **M1c:** bend ramp cut short when a MIDI event splits the control block; CC 120/123 act on all voices, not per member channel; lift lost for a note released while waiting for a steal fade; CLAP note expressions → P4; Live 12 tuning → L1.
