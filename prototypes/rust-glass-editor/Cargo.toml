@@ -1,0 +1,14 @@
+# PROTOTYPE — throwaway. Not part of the schachtel workspace or any build.
+# Question: can the schachtel editor be built on rust-glass (Liquid Glass UI, wgpu)?
+[package]
+name = "rust-glass-editor-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Own workspace root, so the main workspace never builds this.
+[workspace]
+
+[dependencies]
+rust-glass = "0.4"
+png = "0.17"

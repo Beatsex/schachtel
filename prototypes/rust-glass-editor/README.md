@@ -1,0 +1,53 @@
+# PROTOTYPE: schachtel editor on rust-glass
+
+Throwaway. Answers one question: does [rust-glass](https://github.com/MasterKPG/rust-glass)
+(MIT OR Apache-2.0, Liquid Glass UI on wgpu) fit the schachtel editor, and can it live in a
+plugin window? Verdict and findings: see the bottom of this file.
+
+Run (desktop with a GPU):
+
+```bash
+cargo run --release --manifest-path prototypes/rust-glass-editor/Cargo.toml
+```
+
+Render offscreen to PNG (needs a GPU or a software Vulkan driver such as Mesa lavapipe),
+with a scripted knob drag; prints the panel state and frame timings:
+
+```bash
+cargo run --release --manifest-path prototypes/rust-glass-editor/Cargo.toml -- --png out
+```
+
+## Findings (Dec 2026, rust-glass 0.4.0, rendered offscreen on Mesa lavapipe in the Linux container)
+
+**Look & widgets: fits.** Segmented control, sliders, combo box, toggle and glass panels come
+built in; the schachtel Dark/Vellum colours apply through `ctx.theme` plus our own background.
+There is **no knob**: `Knob` in `src/main.rs` (~60 lines, vertical drag, double-click reset,
+stepped values, cap lifts into a clear lens while dragged) shows custom widgets are easy. A
+scripted drag of 60 pt moved Level 0.80 → 0.40. UI code costs ~0.15 ms per frame; GPU time on
+the software rasterizer (~160–290 ms for 1840×1120 px) says nothing about real GPUs (the
+project quotes 3–6 ms on Intel UHD), and it redraws only changed regions, idle = no CPU.
+
+Rough edges seen: some widgets keep iOS styling we'd have to override (the green toggle);
+`horizontal_right` clipped a right-aligned segmented control in the header; text uses the
+platform font unless we register one (`ctx.text.add_font`).
+
+**Plugin embedding: not possible with the crate as published.** rust-glass only offers
+`run()` (opens its own `winit` window and owns the event loop — a plugin can't; the host owns
+the loop and gives us a child view) and `Headless` (offscreen). The renderer (`gpu::Gpu`,
+`gpu::Renderer`) and the frame driver (`run_ui`) are `pub(crate)`. What a plugin needs:
+
+1. A public "surface host" — `Headless` with a `wgpu::Surface` instead of a texture.
+   `Gpu::new` already takes `Option<&wgpu::Surface>`, so this is ~100 lines in a fork or an
+   upstream PR (upstream says contributions are not open).
+2. Our side: create the surface from baseview's window handle (baseview gives
+   raw-window-handle 0.5, wgpu 30 wants 0.6 → manual conversion), translate baseview
+   mouse/keyboard events to `rust_glass::input::Event` (a plain enum — easy), drive frames
+   from baseview's `on_frame`, handle resize/DPI.
+3. Risks: wgpu in plugin child windows (Metal layer inside a host NSView, DX12 swapchain in
+   a host HWND, Vulkan on Linux) is a known weak spot; 0.3 s to first frame; the project is
+   early (0.x, API churn).
+
+**Cost of switching** (beyond the embedding work): rewrite every editor control, display
+(grain cloud, spectrum, zone list, LFO/curve editors) and the mock/Playwright test setup in
+Rust; the claude.ai design-system copy workflow ends. Gain: real refraction everywhere and a
+Linux editor.
