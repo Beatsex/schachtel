@@ -486,3 +486,91 @@ fn sub_osc_shapes_pitch_and_phase_modes_allocate_nothing() {
     });
     assert!(peak > 0.01, "expected audible sub output, peak={peak}");
 }
+
+#[test]
+fn granular_serum_features_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    let dir = std::env::temp_dir().join(format!("schachtel-noalloc-gr-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("g.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..44_100 {
+        let v = ((i as f32 * 0.031).sin() * 15_000.0) as i16;
+        w.write_sample(v).unwrap();
+        w.write_sample(-v).unwrap();
+    }
+    w.finalize().unwrap();
+    s.table_loader().load_sample_blocking(0, Some(path.into())).unwrap();
+    for (p, v) in [
+        (Pid::Quality, 2.0),
+        (Pid::Osc1Type, 2.0),
+        (Pid::Osc1GrSrc, 0.0),
+        (Pid::Osc1Unison, 6.0),
+        (Pid::Osc1Detune, 30.0),
+        (Pid::Osc1GrUniSpawn, 3.0), // Random
+        (Pid::Osc1GrUniStart, 0.4),
+        (Pid::Osc1GrUniSpan, 0.3),
+        (Pid::Osc1GrJump, 1.0),
+        (Pid::Osc1GrShape, 3.0), // Sinc
+        (Pid::Osc1GrWinAmt, 0.7),
+        (Pid::Osc1GrWinAmtRand, 0.3),
+        (Pid::Osc1GrWinSkew, 0.4),
+        (Pid::Osc1GrWinSkewRand, 0.5),
+        (Pid::Osc1GrLenRand, 0.6),
+        (Pid::Osc1GrLevelRand, 0.5),
+        (Pid::Osc1GrDensMode, 2.0), // Grains
+        (Pid::Osc1GrGrains, 24.0),
+        (Pid::Osc1GrScan, 0.8),
+        (Pid::Osc1GrScanKt, 1.0),
+        (Pid::Osc1GrLoop, 2.0), // Ping-Pong
+        (Pid::Osc1LoopStart, 0.2),
+        (Pid::Osc1LoopEnd, 0.6),
+        (Pid::Osc1Xfade, 0.3),
+        (Pid::Osc1GrLoopGrains, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..120u32 {
+            match block {
+                0 => {
+                    for k in 0..6u8 {
+                        s.queue_midi(0, [0x90, 48 + 5 * k, 100]);
+                    }
+                }
+                30 => {
+                    s.set_param(Pid::Osc1GrDensMode, 1.0); // Sync
+                    s.set_param(Pid::Osc1GrLenMode, 2.0); // Percent
+                    s.set_param(Pid::Osc1GrScanMode, 2.0); // Bars
+                    s.set_param(Pid::Osc1GrRevAll, 1.0);
+                    s.set_param(Pid::Osc1GrMax, 9.0);
+                    s.set_transport(schachtel_core::Transport { tempo_bpm: 174.0, ..Default::default() });
+                }
+                60 => {
+                    s.set_param(Pid::Osc1GrSrc, 1.0);
+                    s.set_param(Pid::Osc1GrLenMode, 1.0); // Sync
+                    s.set_param(Pid::Osc1GrUniSpawn, 2.0); // Exp
+                    s.queue_midi(0, [0x90, 72, 90]);
+                }
+                90 => s.queue_midi(0, [0x80, 48, 0]),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible granular output, peak={peak}");
+}

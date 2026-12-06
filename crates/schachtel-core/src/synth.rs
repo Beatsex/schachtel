@@ -32,19 +32,19 @@ use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    ArpEngine, ArpEvent, ArpMode, ArpParams, Engine, GranularSettings, GranularSource, LoopMode, ModFrame,
-    NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SeqStep,
-    SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod, SpectralWarpMode,
-    StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack, VoiceAllocator,
-    VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
+    ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
+    LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpMode, PhaseWarpSlot,
+    SampleMap, SampleSettings, ScanMode, SeqStep, SpawnPattern, SpectralModMode, SpectralModSource, SpectralSettings,
+    SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve,
+    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
 use crate::params::{
-    Pid, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1,
-    FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_LEVEL_PIDS, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS,
-    NUM_PARAMS, OSC_PIDS, PARAMS,
+    GrExt, Pid, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS,
+    FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_LEVEL_PIDS, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS,
+    MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -545,9 +545,13 @@ impl Synth {
             loop_end: v(ids.loop_end),
             crossfade: v(ids.xfade),
         };
+        let gx = |e: GrExt| v(ids.gr_ext[e as usize]);
         let gr_settings = GranularSettings {
             source: GranularSource::from_index(v(ids.gr_src) as u32),
-            window: WindowShape::from_index(v(ids.gr_win) as u32),
+            window: WindowShape::from_shape_index(
+                gx(GrExt::Shape) as u32,
+                WindowShape::from_index(v(ids.gr_win) as u32),
+            ),
             spray: v(ids.gr_spray),
             size_s: v(ids.gr_size),
             density: v(ids.gr_density),
@@ -557,6 +561,37 @@ impl Synth {
             reverse: v(ids.gr_reverse),
             root: v(ids.root),
             quality: v(Pid::Quality) as u32,
+            win_amt: gx(GrExt::WinAmt),
+            win_amt_rand: gx(GrExt::WinAmtRand),
+            win_skew: gx(GrExt::WinSkew),
+            win_skew_rand: gx(GrExt::WinSkewRand),
+            len_rand: gx(GrExt::LenRand),
+            level_rand: gx(GrExt::LevelRand),
+            reverse_all: gx(GrExt::RevAll) >= 0.5,
+            density_mode: DensityMode::from_index(gx(GrExt::DensMode) as u32),
+            density_div: gx(GrExt::DensDiv) as usize,
+            grains: gx(GrExt::Grains),
+            jump_start: gx(GrExt::Jump) >= 0.5,
+            max_grains: gx(GrExt::Max) as u32,
+            length_mode: LengthMode::from_index(gx(GrExt::LenMode) as u32),
+            length_div: gx(GrExt::LenDiv) as usize,
+            length_pct: gx(GrExt::LenPct),
+            scan_range: [1.0, 2.0, 4.0][(gx(GrExt::ScanRange) as usize).min(2)],
+            scan_reverse: gx(GrExt::ScanRev) >= 0.5,
+            scan_keytrack: gx(GrExt::ScanKt) >= 0.5,
+            scan_mode: ScanMode::from_index(gx(GrExt::ScanMode) as u32),
+            scan_div: gx(GrExt::ScanDiv) as usize,
+            loop_mode: GrainLoop::from_index(gx(GrExt::Loop) as u32),
+            loop_start: v(ids.loop_start),
+            loop_end: v(ids.loop_end),
+            crossfade: v(ids.xfade),
+            loop_grains: gx(GrExt::LoopGrains) >= 0.5,
+            uni_stack: UnisonStack::from_index(v(ids.uni_stack) as u32),
+            uni_curve: UnisonCurve::from_index(v(ids.uni_curve) as u32),
+            uni_blend: v(ids.uni_blend),
+            uni_start: gx(GrExt::UniStart),
+            uni_span: gx(GrExt::UniSpan),
+            spawn: SpawnPattern::from_index(gx(GrExt::UniSpawn) as u32),
         };
         let sp_settings = SpectralSettings {
             source: SpectralSource::from_index(v(ids.sp_src) as u32),
@@ -927,6 +962,7 @@ impl Synth {
                 o.phase,
             ]
             .contains(&pid)
+                || o.gr_ext.contains(&pid)
         }) {
             self.apply_slot_settings(i);
         }
@@ -1612,6 +1648,7 @@ impl Synth {
                 },
             ];
             self.slots[i].wavetable_mut().set_phase_warps(phase_warps);
+            self.slots[i].granular_mut().set_tempo(self.transport.tempo_bpm as f32);
         }
         let osc_key: [OscKey; 3] = std::array::from_fn(|i| {
             let ids = &OSC_PIDS[i];

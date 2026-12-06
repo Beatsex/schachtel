@@ -54,6 +54,7 @@ planned yet; the user decides).
 | ‹ › step through wavetables and filter types | Wavetables: arrows around the table name in the osc display; filter types: arrows on the Mix page. Warp modes stay dropdown-only (no room in the More page) | NEW |
 | Per-source filter assignment shown on the filter (which sources feed F1/F2) | Routing lives on each source today | GAP |
 | Drop audio on a wavetable osc with import zones (pitch average / follow / zero snap, FFT, single cycles, switch to sample engine); AIFF/FLAC/MP3/Ogg | Drop zones over the osc display; `TableRef::Import` / `Cycles`; no PNG import, no stereo split (L → A/C, R → B), no embedding in presets yet | NEW |
+| Granular: 10 window shapes with amount / skew (+ random), random offset / direction / pitch / length / pan / level, reverse grains, density Free / Sync / Grains, length Free / Sync / Percent, jump start, max grains, scan range / reverse / key track / tempo lock / bars, loop region + loop grains with crossfade, unison with start / span / spawn pattern, 256-grain pool | Granular More page; osc unison now applies to granular; no X/Y pad, no manual mode, no slicing, no granular mod-matrix targets beyond position yet | NEW |
 | Noise plays a sample, with pitch | `GAPS.md` | PLANNED M5f |
 | 3D wavetable view toggle | 2D stacked frames today | GAP |
 | Wavetable editor: draw, harmonics view, frame strip, formula, import/export | Big; audio → wavetable is in `docs/INNOVATIONS.md` (NEXT) | GAP |

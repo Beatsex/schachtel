@@ -61,7 +61,7 @@ try {
       check(v > 0.2, `drag moved osc1_pos to ${v.toFixed(2)}`);
 
       // Keyboard: arrow up steps 1 %.
-      await page.locator('[data-param="osc2_detune"]').focus();
+      await page.locator('[data-param="osc2_detune"]').first().focus();
       const before = await page.evaluate(() => window.schachtel.param('osc2_detune').v);
       await page.keyboard.press('ArrowUp');
       const after = await page.evaluate(() => window.schachtel.param('osc2_detune').v);
@@ -131,7 +131,7 @@ try {
       await page.waitForTimeout(100);
       const a0 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
       await page.click('#ab button[data-slot="B"]');
-      await page.locator('[data-param="osc1_detune"]').focus();
+      await page.locator('[data-param="osc1_detune"]').first().focus();
       for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
       const b1 = await page.evaluate(() => window.schachtel.param('osc1_detune').v);
       await page.click('#ab button[data-slot="A"]');

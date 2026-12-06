@@ -17,6 +17,19 @@ marked **(sound)**.
   Single cycles (one frame per file), FFT 512 / 2048 (spectral import), or load it as a sample and
   switch the oscillator to Sampler, Granular or Spectral.
 - Samples and wavetables load from AIFF, FLAC, MP3 and Ogg Vorbis as well as WAV.
+- Granular oscillator: seven more grain windows (Welch, Blackman-Harris, Sinc, Triangle, Trapezoid,
+  Exp Dec, Exp Dec Rev) with window amount and skew, random length, level, window amount and skew
+  per grain, Reverse Grains, density modes Free / Sync / Grains, length modes Free / Sync / Percent,
+  Jump Start, Max Grains, scan range up to ±800 %, scan reverse, key tracking, tempo lock and
+  bar-synced scan, a scan loop region (Forward / Ping-Pong) with Loop Grains and crossfade, and grain
+  unison with start offset, span and spawn patterns. The pool grows to 256 grains for unison at High
+  quality. All new controls are on the Granular engine's More page.
+
+### Changed
+
+- **(sound)** The oscillator's Unison, Detune, Width, Stack, Curve and Blend now also apply to the
+  Granular engine (one grain per unison voice). Presets that left Unison above 1 on a granular
+  oscillator get thicker; set Unison to 1 for the old sound.
 
 ### Fixed
 

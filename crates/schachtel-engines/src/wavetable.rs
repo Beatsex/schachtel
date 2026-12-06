@@ -49,7 +49,7 @@ impl UnisonStack {
     }
 
     #[inline]
-    fn semitones(self, lane: usize, count: usize) -> f32 {
+    pub(crate) fn semitones(self, lane: usize, count: usize) -> f32 {
         if count <= 1 || lane == 0 {
             return 0.0;
         }

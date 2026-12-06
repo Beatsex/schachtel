@@ -280,6 +280,62 @@
                   <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
                 </div>
+                <!-- Window, randomization, density, length, scan, loop, unison (Serum 2 parity) -->
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc1_gr_shape" aria-label="Osc 1 grain window shape"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_gr_win_amt" data-label="Window"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_win_amt_rand" data-label="Win ±"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_win_skew" data-label="Skew"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_win_skew_rand" data-label="Skew ±"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_len_rand" data-label="Len ±"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_level_rand" data-label="Lvl ±"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_rev_all" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_jump" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">JUMP</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_dens_mode" aria-label="Osc 1 density mode"></div>
+                  <select class="st-win-sel" data-select data-param="osc1_gr_dens_div" aria-label="Osc 1 density division"></select>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_len_mode" aria-label="Osc 1 length mode"></div>
+                  <select class="st-win-sel" data-select data-param="osc1_gr_len_div" aria-label="Osc 1 length division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_gr_grains" data-label="Grains"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_max" data-label="Max"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_len_pct" data-label="Len %"></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_scan_mode" aria-label="Osc 1 scan mode"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_scan_range" aria-label="Osc 1 scan range"></div>
+                  <select class="st-win-sel" data-select data-param="osc1_gr_scan_div" aria-label="Osc 1 scan division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_loop" aria-label="Osc 1 granular loop"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_loop_grains" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">LP GR</span></div>
+                  <div data-knob tabindex="0" data-param="osc1_loop_start" data-label="Loop In"></div>
+                  <div data-knob tabindex="0" data-param="osc1_loop_end" data-label="Loop Out"></div>
+                  <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_gr_uni_spawn" aria-label="Osc 1 grain spawn pattern"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_unison" data-label="Unison"></div>
+                  <div data-knob tabindex="0" data-param="osc1_detune" data-label="Detune"></div>
+                  <div data-knob tabindex="0" data-param="osc1_width" data-label="Width"></div>
+                  <div data-knob tabindex="0" data-param="osc1_uni_blend" data-label="Blend"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_uni_start" data-label="Start"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_uni_span" data-label="Span"></div>
+                </div>
               </div>
               <div data-engine="osc1_type" data-when="3" hidden>
                 <div class="more-seg">
@@ -458,6 +514,62 @@
                   <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
                 </div>
+                <!-- Window, randomization, density, length, scan, loop, unison (Serum 2 parity) -->
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc2_gr_shape" aria-label="Osc 2 grain window shape"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_gr_win_amt" data-label="Window"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_win_amt_rand" data-label="Win ±"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_win_skew" data-label="Skew"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_win_skew_rand" data-label="Skew ±"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_len_rand" data-label="Len ±"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_level_rand" data-label="Lvl ±"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_rev_all" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_jump" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">JUMP</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_dens_mode" aria-label="Osc 2 density mode"></div>
+                  <select class="st-win-sel" data-select data-param="osc2_gr_dens_div" aria-label="Osc 2 density division"></select>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_len_mode" aria-label="Osc 2 length mode"></div>
+                  <select class="st-win-sel" data-select data-param="osc2_gr_len_div" aria-label="Osc 2 length division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_gr_grains" data-label="Grains"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_max" data-label="Max"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_len_pct" data-label="Len %"></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_scan_mode" aria-label="Osc 2 scan mode"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_scan_range" aria-label="Osc 2 scan range"></div>
+                  <select class="st-win-sel" data-select data-param="osc2_gr_scan_div" aria-label="Osc 2 scan division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_loop" aria-label="Osc 2 granular loop"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_loop_grains" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">LP GR</span></div>
+                  <div data-knob tabindex="0" data-param="osc2_loop_start" data-label="Loop In"></div>
+                  <div data-knob tabindex="0" data-param="osc2_loop_end" data-label="Loop Out"></div>
+                  <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_gr_uni_spawn" aria-label="Osc 2 grain spawn pattern"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_unison" data-label="Unison"></div>
+                  <div data-knob tabindex="0" data-param="osc2_detune" data-label="Detune"></div>
+                  <div data-knob tabindex="0" data-param="osc2_width" data-label="Width"></div>
+                  <div data-knob tabindex="0" data-param="osc2_uni_blend" data-label="Blend"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_uni_start" data-label="Start"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_uni_span" data-label="Span"></div>
+                </div>
               </div>
               <div data-engine="osc2_type" data-when="3" hidden>
                 <div class="more-seg">
@@ -635,6 +747,62 @@
                   <div data-knob tabindex="0" data-param="osc3_oct" data-label="Oct"></div>
                   <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+                </div>
+                <!-- Window, randomization, density, length, scan, loop, unison (Serum 2 parity) -->
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc3_gr_shape" aria-label="Osc 3 grain window shape"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_gr_win_amt" data-label="Window"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_win_amt_rand" data-label="Win ±"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_win_skew" data-label="Skew"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_win_skew_rand" data-label="Skew ±"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_len_rand" data-label="Len ±"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_level_rand" data-label="Lvl ±"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_rev_all" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_jump" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">JUMP</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_dens_mode" aria-label="Osc 3 density mode"></div>
+                  <select class="st-win-sel" data-select data-param="osc3_gr_dens_div" aria-label="Osc 3 density division"></select>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_len_mode" aria-label="Osc 3 length mode"></div>
+                  <select class="st-win-sel" data-select data-param="osc3_gr_len_div" aria-label="Osc 3 length division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_gr_grains" data-label="Grains"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_max" data-label="Max"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_len_pct" data-label="Len %"></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_scan_mode" aria-label="Osc 3 scan mode"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_scan_range" aria-label="Osc 3 scan range"></div>
+                  <select class="st-win-sel" data-select data-param="osc3_gr_scan_div" aria-label="Osc 3 scan division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_loop" aria-label="Osc 3 granular loop"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_loop_grains" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">LP GR</span></div>
+                  <div data-knob tabindex="0" data-param="osc3_loop_start" data-label="Loop In"></div>
+                  <div data-knob tabindex="0" data-param="osc3_loop_end" data-label="Loop Out"></div>
+                  <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_gr_uni_spawn" aria-label="Osc 3 grain spawn pattern"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_unison" data-label="Unison"></div>
+                  <div data-knob tabindex="0" data-param="osc3_detune" data-label="Detune"></div>
+                  <div data-knob tabindex="0" data-param="osc3_width" data-label="Width"></div>
+                  <div data-knob tabindex="0" data-param="osc3_uni_blend" data-label="Blend"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_uni_start" data-label="Start"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_uni_span" data-label="Span"></div>
                 </div>
               </div>
               <div data-engine="osc3_type" data-when="3" hidden>
