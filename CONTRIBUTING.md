@@ -59,7 +59,8 @@ npx -y -p typescript@5 tsc -p ui/editor   # only after editor JS changes
 
 Keep `cargo test` a debug build: the allocation checks only work there. Audio changes also need
 before/after numbers from `cargo bench -p schachtel-core --bench budgets`. If you changed a
-dependency, regenerate the installer notices with `cargo run -p gen-notices`.
+dependency, regenerate the installer notices with `cargo run -p gen-notices` and run
+`cargo deny check licenses bans` (install it with `cargo install --locked cargo-deny`).
 
 Build instructions are in the [README](README.md). Keep a pull request to one fix or topic.
 

@@ -190,6 +190,7 @@ Users can open presets from other synths and get the closest schachtel patch plu
 # Commands
 - Test: `cargo test --workspace` — keep it a debug build: `assert_no_alloc` is off in release, so the allocation tests prove nothing there. DSP only: `cargo test -p schachtel-dsp -p schachtel-engines`
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check`
+- Licenses: `cargo deny check licenses bans` (config `deny.toml`; install once with `cargo install --locked cargo-deny`). Fails on a license not compatible with GPL-3.0-or-later or on nih-plug's GPL `vst3-sys`
 - Bench: `cargo bench -p schachtel-core --bench budgets [-- "<row filter>"]` (budget rows; prints a CPU-% summary table at the end). Container speed drifts between sessions and restarts, so before/after numbers come from alternating base/HEAD runs in one session, never from numbers recorded earlier.
 - Regenerate plugin params and the user reference `docs/PARAMETERS.md` after changing the registry: `cargo run -p gen-params` (a test fails if either generated file is stale)
 - Regenerate the Windows installer's third-party notices after any dependency change: `cargo run -p gen-notices` (a test fails if `installer/windows/THIRD_PARTY_NOTICES.txt` is stale; see `docs/LICENSES.md`)

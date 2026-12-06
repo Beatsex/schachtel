@@ -12,7 +12,7 @@
 - [ ] `node ui/editor/e2e.mjs` passes (plus `npx -y -p typescript@5 tsc -p ui/editor` after editor JS changes)
 - [ ] No frozen parameter field or plugin ID changed; the freeze snapshot was re-blessed only for a new parameter
 - [ ] Audio changes: before/after bench numbers below, no allocation in the audio path
-- [ ] Dependency changes: `cargo run -p gen-notices` run and the notices committed
+- [ ] Dependency changes: `cargo deny check licenses bans` passes, and `cargo run -p gen-notices` was run with the notices committed
 
 ## How it was tested
 

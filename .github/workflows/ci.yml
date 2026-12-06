@@ -77,6 +77,13 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # Every dependency's license must be compatible with GPL-3.0-or-later, and nih-plug's GPL
+      # VST3 bindings (vst3-sys) must never enter the build. Config: deny.toml.
+      - name: Licenses (cargo-deny)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses bans
+
       - name: Tests
         run: cargo test --workspace
 
