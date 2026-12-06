@@ -11,8 +11,8 @@ use schachtel_dsp::filter::{Channels, FilterParams, FilterSlope, FilterType, Ste
 use schachtel_dsp::fx::{
     ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistFilterPos, DistMode, DistParams, DistShape,
     EqParams, FilterFxParams, FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams,
-    IrPreset, MultibandParams, PhaserParams, PreparedIr, ReverbParams, SplitMode, SplitterParams, UtilityParams,
-    DEFAULT_FX_ORDER, FX_SLOTS,
+    IrPreset, MultibandParams, PhaserParams, PreparedIr, ReverbParams, ReverbType, SplitMode, SplitterParams,
+    UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
 use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoMode, LfoParams, LfoShape};
@@ -3281,6 +3281,12 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             damp_hz: v(Pid::FxRevDamp),
             predelay_s: v(Pid::FxRevPre),
             mix: (v(Pid::FxRevMix) + m.get(ModTarget::FxRevMix)).clamp(0.0, 1.0),
+            kind: ReverbType::from_index(v(Pid::FxRevType) as u32),
+            spin: v(Pid::FxRevSpin),
+            diffusion: v(Pid::FxRevDiff),
+            lo_cut_hz: v(Pid::FxRevLoCut),
+            hi_cut_hz: v(Pid::FxRevHiCut),
+            width: v(Pid::FxRevWidth),
         },
         convolve: ConvolveParams {
             preset: IrPreset::from_index(v(Pid::FxConvIr) as u32),

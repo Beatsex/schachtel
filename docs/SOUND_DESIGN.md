@@ -28,7 +28,7 @@ Target depth comparable to flagship soft synths like Serum 2. **Feature ideas on
 - Types: LP/HP/BP/Notch 12 & 24 dB, **ladder** (nonlinear, 4-pole), SVF, **comb** (+/−), **formant/vowel** morph, **phaser-style** allpass filter, plus drive and keytrack. Coefficients at control rate; zero-delay-feedback (TPT) structures for modulation stability.
 
 ## FX rack
-- **10 slots, reorderable**, each on/off and with a mix control; all parameters modulatable. Modules: Distortion (tube, soft/hard clip, diode, fold, bitcrush), **Multiband compressor** (3-band, upward + downward), EQ (4-band parametric), Chorus, Flanger, Phaser, Delay (stereo / ping-pong / tape, tempo-synced), Reverb (algorithmic), **Convolve** (IR from a `buffer~`, partitioned FFT convolution, IR ≤ 4 s), **Frequency shifter**, Utility (gain, width, mono-bass).
+- **10 slots, reorderable**, each on/off and with a mix control; all parameters modulatable. Modules: Distortion (tube, soft/hard clip, diode, fold, bitcrush), **Multiband compressor** (3-band, upward + downward), EQ (4-band parametric), Chorus, Flanger, Phaser, Delay (stereo / ping-pong / tape, tempo-synced), Reverb (algorithmic FDN: Classic, Plate, Hall, Vintage, Swirl, Cavern; spin, diffusion, low/high cut, width), **Convolve** (IR from a `buffer~`, partitioned FFT convolution, IR ≤ 4 s), **Frequency shifter**, Utility (gain, width, mono-bass).
 - **Splitter** slot: split the chain into two parallel lanes (low/high band, L/R or mid/side) and sum back.
 - Disabled slots cost nothing; reordering swaps preallocated modules (no allocation).
 

@@ -346,6 +346,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                         ("kUIParamMixOrGain".into(), CborValue::Float(35.0)),
                         ("kParamSize".into(), CborValue::Float(0.75)),
                         ("kParamDecay".into(), CborValue::Float(3.5)),
+                        ("kParamType".into(), CborValue::Text("kHall".into())),
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(0)), // Distortion second!
@@ -411,6 +412,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(patch.blobs.mod_routes[0].dst, ModTarget::Flt1Cutoff);
     assert_eq!(patch.blobs.lfo_curves[1].len(), 3);
     assert_eq!(patch.blobs.fx_order[0], "reverb");
+    assert_eq!(patch.params.get("fx_rev_type"), Some(&2.0), "kHall maps to our Hall model");
     assert_eq!(patch.blobs.fx_order[1], "distortion");
     assert_eq!(patch.blobs.fx_order[2], "multiband");
     assert_eq!(patch.blobs.fx_order[3], "filter");

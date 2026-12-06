@@ -16,6 +16,10 @@ marked **(sound)**.
   main rack as before, into the Main FX rack, or into the other bus).
 - Direct Out (Mix page, OUT strip): sources routed to Direct skip the FX rack as well as the
   filters.
+- Reverb: model types Plate, Hall, Vintage, Swirl and Cavern next to Classic, plus Spin (tail
+  modulation), Diffusion, Low Cut, High Cut and Width. Switching the type fades the wet signal out
+  and back in (the old tail is cleared). Classic at its defaults sounds exactly as before. Serum 2
+  reverb types are imported.
 
 ## [0.2.0] - unreleased
 

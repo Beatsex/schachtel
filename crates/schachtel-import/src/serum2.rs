@@ -66,6 +66,20 @@ pub fn serum2_dist_mode(mode: &str) -> (f32, f32, MappingStatus) {
     }
 }
 
+/// Map a Serum 2 reverb `kParamType` string (`kHall`, …) to (`fx_rev_type` index, status).
+/// Only `kHall` is seen in saved presets; the other strings follow the same pattern.
+pub fn serum2_reverb_type(t: &str) -> (f32, MappingStatus) {
+    use MappingStatus::{Approximated as A, Mapped as M};
+    match t.to_ascii_lowercase().trim_start_matches('k') {
+        "plate" => (1.0, A),
+        "hall" => (2.0, M),
+        "vintage" => (3.0, A),
+        "nitrous" => (4.0, A),
+        "basin" => (5.0, A),
+        _ => (1.0, A),
+    }
+}
+
 /// Serum's Multi dual-SVF codes (LH … NN), in `flt*_pair` option order.
 const DUAL_CODES: [&str; 12] = ["LH", "LB", "LP", "LN", "HB", "HP", "HN", "BP", "BN", "PP", "PN", "NN"];
 
@@ -933,9 +947,36 @@ pub fn import_serum2(
                             let sec = if dc <= 1.0 { 0.2 + dc * 12.0 } else { dc };
                             set_p!("FXReverb.decay", Pid::FxRevDecay, sec, MappingStatus::Mapped, "decay");
                         }
-                        if let Some(hc) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamDamp")) {
-                            let hz = if hc <= 1.0 { 1000.0 + (1.0 - hc) * 15000.0 } else { hc };
+                        if let Some(dm) = fx_f32(fx, "kParamDamp") {
+                            let hz = if dm <= 1.0 { 1000.0 + (1.0 - dm) * 15000.0 } else { dm };
                             set_p!("FXReverb.damp", Pid::FxRevDamp, hz, MappingStatus::Mapped, "damp");
+                        }
+                        if let Some(t) = fx_str(fx, "kParamType") {
+                            let (ty, st) = serum2_reverb_type(t);
+                            set_p!("FXReverb.type", Pid::FxRevType, ty, st, t);
+                        }
+                        // Cut keys and units are unverified (no saved preset sets them yet).
+                        let cut_hz = |v: f32| if v > 1.0 { v } else { 20.0 * 1000.0f32.powf(v.clamp(0.0, 1.0)) };
+                        if let Some(lc) = fx_f32(fx, "kParamLowCut") {
+                            set_p!(
+                                "FXReverb.locut",
+                                Pid::FxRevLoCut,
+                                cut_hz(lc),
+                                MappingStatus::Approximated,
+                                "low cut"
+                            );
+                        }
+                        if let Some(hc) = fx_f32(fx, "kParamHighCut") {
+                            set_p!(
+                                "FXReverb.hicut",
+                                Pid::FxRevHiCut,
+                                cut_hz(hc),
+                                MappingStatus::Approximated,
+                                "high cut"
+                            );
+                        }
+                        if let Some(w) = fx_f32(fx, "kParamWidth") {
+                            set_p!("FXReverb.width", Pid::FxRevWidth, norm01(w), MappingStatus::Approximated, "width");
                         }
                         if let Some(pre) = fx_f32(fx, "kParamPreDelay") {
                             let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
@@ -1405,6 +1446,21 @@ pub fn md5_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod filter_type_tests {
     use super::*;
+
+    #[test]
+    fn serum2_reverb_types_map_to_our_models() {
+        use MappingStatus::{Approximated as A, Mapped as M};
+        for (code, want) in [
+            ("kPlate", (1.0, A)),
+            ("kHall", (2.0, M)),
+            ("kVintage", (3.0, A)),
+            ("kNitrous", (4.0, A)),
+            ("kBasin", (5.0, A)),
+            ("kSomethingNew", (1.0, A)),
+        ] {
+            assert_eq!(serum2_reverb_type(code), want, "{code}");
+        }
+    }
 
     #[test]
     fn serum2_distortion_modes_map_to_mode_and_shape() {

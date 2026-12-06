@@ -1265,6 +1265,12 @@ registry! {
     FxChrDelay2 => float("fx_chr_delay2", "FX Chorus Delay 2", "Chr D2", Unit::Seconds, (0.0, 0.030, 0.0, 1.0), SMOOTH, "Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay."),
     FxChrLpf => float("fx_chr_lpf", "FX Chorus LPF", "Chr LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz."),
     FxChrHpf => float("fx_chr_hpf", "FX Chorus HPF", "Chr HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz."),
+    FxRevType => choice("fx_rev_type", "FX Reverb Type", "Rev Typ", REVERB_TYPE_OPTIONS, 0, "Reverb model: Classic (the original), Plate, Hall, Vintage, Swirl, Cavern."),
+    FxRevSpin => float("fx_rev_spin", "FX Reverb Spin", "Rev Spn", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Reverb tail modulation (50 % = the model's own, 0 = none)."),
+    FxRevDiff => float("fx_rev_diff", "FX Reverb Diffusion", "Rev Dif", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Reverb input diffusion (50 % = the model's own)."),
+    FxRevLoCut => float("fx_rev_locut", "FX Reverb Low Cut", "Rev LC", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz."),
+    FxRevHiCut => float("fx_rev_hicut", "FX Reverb High Cut", "Rev HC", Unit::FreqHz, (1_000.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz."),
+    FxRevWidth => float("fx_rev_width", "FX Reverb Width", "Rev Wid", Unit::Percent, (0.0, 2.0, 1.0, 1.0), SMOOTH, "Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide)."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1546,6 +1552,12 @@ registry! {
     Bus1ChrDelay2 => float("bus1_chr_delay2", "Bus 1 Chorus Delay 2", "1Chr D2", Unit::Seconds, (0.0, 0.030, 0.0, 1.0), SMOOTH, "FX bus 1: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay."),
     Bus1ChrLpf => float("bus1_chr_lpf", "Bus 1 Chorus LPF", "1Chr LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 1: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz."),
     Bus1ChrHpf => float("bus1_chr_hpf", "Bus 1 Chorus HPF", "1Chr HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 1: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz."),
+    Bus1RevType => choice("bus1_rev_type", "Bus 1 Reverb Type", "1Rev Typ", REVERB_TYPE_OPTIONS, 0, "FX bus 1: Reverb model: Classic (the original), Plate, Hall, Vintage, Swirl, Cavern."),
+    Bus1RevSpin => float("bus1_rev_spin", "Bus 1 Reverb Spin", "1Rev Spn", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 1: Reverb tail modulation (50 % = the model's own, 0 = none)."),
+    Bus1RevDiff => float("bus1_rev_diff", "Bus 1 Reverb Diffusion", "1Rev Dif", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 1: Reverb input diffusion (50 % = the model's own)."),
+    Bus1RevLoCut => float("bus1_rev_locut", "Bus 1 Reverb Low Cut", "1Rev LC", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 1: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz."),
+    Bus1RevHiCut => float("bus1_rev_hicut", "Bus 1 Reverb High Cut", "1Rev HC", Unit::FreqHz, (1_000.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 1: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz."),
+    Bus1RevWidth => float("bus1_rev_width", "Bus 1 Reverb Width", "1Rev Wid", Unit::Percent, (0.0, 2.0, 1.0, 1.0), SMOOTH, "FX bus 1: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide)."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1710,6 +1722,12 @@ registry! {
     Bus2ChrDelay2 => float("bus2_chr_delay2", "Bus 2 Chorus Delay 2", "2Chr D2", Unit::Seconds, (0.0, 0.030, 0.0, 1.0), SMOOTH, "FX bus 2: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay."),
     Bus2ChrLpf => float("bus2_chr_lpf", "Bus 2 Chorus LPF", "2Chr LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 2: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz."),
     Bus2ChrHpf => float("bus2_chr_hpf", "Bus 2 Chorus HPF", "2Chr HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 2: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz."),
+    Bus2RevType => choice("bus2_rev_type", "Bus 2 Reverb Type", "2Rev Typ", REVERB_TYPE_OPTIONS, 0, "FX bus 2: Reverb model: Classic (the original), Plate, Hall, Vintage, Swirl, Cavern."),
+    Bus2RevSpin => float("bus2_rev_spin", "Bus 2 Reverb Spin", "2Rev Spn", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 2: Reverb tail modulation (50 % = the model's own, 0 = none)."),
+    Bus2RevDiff => float("bus2_rev_diff", "Bus 2 Reverb Diffusion", "2Rev Dif", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 2: Reverb input diffusion (50 % = the model's own)."),
+    Bus2RevLoCut => float("bus2_rev_locut", "Bus 2 Reverb Low Cut", "2Rev LC", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 2: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz."),
+    Bus2RevHiCut => float("bus2_rev_hicut", "Bus 2 Reverb High Cut", "2Rev HC", Unit::FreqHz, (1_000.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 2: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz."),
+    Bus2RevWidth => float("bus2_rev_width", "Bus 2 Reverb Width", "2Rev Wid", Unit::Percent, (0.0, 2.0, 1.0, 1.0), SMOOTH, "FX bus 2: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide)."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1783,8 +1801,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_chr_hpf`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxChrHpf as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_rev_width`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxRevWidth as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1800,6 +1818,8 @@ pub const BUS_FLT_SENDS: [[Pid; 2]; 2] =
     [[Pid::Bus1SendFlt1, Pid::Bus1SendFlt2], [Pid::Bus2SendFlt1, Pid::Bus2SendFlt2]];
 /// Output routing of each FX bus (`BUS_OUT_OPTIONS`).
 pub const BUS_OUTS: [Pid; 2] = [Pid::Bus1Out, Pid::Bus2Out];
+/// Reverb models (`*_rev_type`), in [`schachtel_dsp::fx::ReverbType`] order.
+pub const REVERB_TYPE_OPTIONS: &[&str] = &["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"];
 /// FX bus output targets (`bus{1,2}_out`).
 pub const BUS_OUT_OPTIONS: &[&str] = &["Out", "Main FX", "Other Bus"];
 

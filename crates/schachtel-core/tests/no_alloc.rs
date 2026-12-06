@@ -487,6 +487,45 @@ fn sub_osc_shapes_pitch_and_phase_modes_allocate_nothing() {
     assert!(peak > 0.01, "expected audible sub output, peak={peak}");
 }
 
+/// Reverb models, spin, diffusion, cuts and width (#69), incl. model switches mid-tail.
+#[test]
+fn reverb_models_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::FxRevOn, 1.0),
+        (Pid::FxRevMix, 0.6),
+        (Pid::FxRevSpin, 1.0),
+        (Pid::FxRevDiff, 0.9),
+        (Pid::FxRevLoCut, 300.0),
+        (Pid::FxRevHiCut, 6_000.0),
+        (Pid::FxRevWidth, 1.6),
+        (Pid::Bus1SendOsc1, 1.0),
+        (Pid::Bus1RevOn, 1.0),
+        (Pid::Bus1RevLoCut, 200.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..72 {
+            if block % 12 == 0 {
+                s.set_param(Pid::FxRevType, (block / 12) as f32);
+                s.set_param(Pid::Bus1RevType, (5 - block / 12) as f32);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
 /// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
 #[test]
 fn bus_routing_and_direct_out_allocate_nothing() {

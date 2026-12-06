@@ -467,6 +467,26 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Reverb model path (#69): modulated, interpolated lines + both cuts + width.
+        name: "16v x 3 wt osc + FX: reverb Swirl, spin, cuts, width",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxRevOn, 1.0),
+                (Pid::FxRevType, 4.0),
+                (Pid::FxRevSpin, 1.0),
+                (Pid::FxRevLoCut, 300.0),
+                (Pid::FxRevHiCut, 6_000.0),
+                (Pid::FxRevWidth, 1.6),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,

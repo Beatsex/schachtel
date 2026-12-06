@@ -30,7 +30,7 @@ pub use freq_shift::{FreqShiftParams, FreqShifter};
 pub use hyper_dim::{HyperDimParams, HyperDimension};
 pub use modulation::{Chorus, ChorusParams, Flanger, FlangerParams, Phaser, PhaserParams};
 pub use multiband::{MultibandComp, MultibandParams};
-pub use reverb::{Reverb, ReverbParams};
+pub use reverb::{Reverb, ReverbParams, ReverbType};
 pub use splitter::{SplitMode, Splitter, SplitterParams};
 pub use utility::{Utility, UtilityParams};
 
