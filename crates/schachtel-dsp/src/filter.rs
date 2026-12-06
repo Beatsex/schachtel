@@ -51,6 +51,57 @@ pub enum FilterType {
     Formant,
     /// 6-stage TPT allpass phaser filter with resonant feedback.
     Phaser,
+    // ---- Slope variants (picked by `flt*_slope`, not part of the `flt*_type` list) ----
+    /// Ladder lowpass taken after pole 1 (6 dB/oct); resonance still comes from pole 4.
+    LadderLp6,
+    /// Ladder lowpass taken after pole 2 (12 dB/oct).
+    LadderLp12,
+    /// Ladder lowpass taken after pole 3 (18 dB/oct).
+    LadderLp18,
+    /// 1-pole TPT lowpass (6 dB/oct, no resonance).
+    SvfLp6,
+    /// 1-pole lowpass into a resonant 2-pole SVF lowpass (18 dB/oct).
+    SvfLp18,
+    /// 1-pole TPT highpass (6 dB/oct, no resonance).
+    SvfHp6,
+    /// 1-pole highpass into a resonant 2-pole SVF highpass (18 dB/oct).
+    SvfHp18,
+    /// Two cascaded SVF bandpass stages (steeper skirts).
+    SvfBp24,
+    /// Two cascaded SVF notch stages (wider, deeper notch).
+    SvfNotch24,
+    /// Two cascaded SVF peak stages.
+    SvfPeak24,
+}
+
+/// Filter slope selector (`flt*_slope`): `Native` keeps the type as it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FilterSlope {
+    /// The type's own slope (bit-identical to before slopes existed).
+    #[default]
+    Native,
+    /// 6 dB/oct.
+    Db6,
+    /// 12 dB/oct.
+    Db12,
+    /// 18 dB/oct.
+    Db18,
+    /// 24 dB/oct.
+    Db24,
+}
+
+impl FilterSlope {
+    /// From the parameter registry's option index (`0..5`).
+    #[inline]
+    pub fn from_index(i: u32) -> Self {
+        match i {
+            1 => FilterSlope::Db6,
+            2 => FilterSlope::Db12,
+            3 => FilterSlope::Db18,
+            4 => FilterSlope::Db24,
+            _ => FilterSlope::Native,
+        }
+    }
 }
 
 impl FilterType {
@@ -72,6 +123,47 @@ impl FilterType {
             11 => FilterType::Phaser,
             _ => FilterType::LadderLp,
         }
+    }
+
+    /// The variant of this type with `slope`. Types without slope variants (comb, formant,
+    /// phaser) ignore it; band-pass, notch and peak only have a steeper 24 dB form.
+    #[inline]
+    pub fn with_slope(self, slope: FilterSlope) -> Self {
+        use FilterSlope as S;
+        use FilterType as T;
+        match (self, slope) {
+            (_, S::Native) => self,
+            (T::LadderLp, S::Db6) => T::LadderLp6,
+            (T::LadderLp, S::Db12) => T::LadderLp12,
+            (T::LadderLp, S::Db18) => T::LadderLp18,
+            (T::LadderLp, S::Db24) => T::LadderLp,
+            (T::SvfLp12 | T::SvfLp24, S::Db6) => T::SvfLp6,
+            (T::SvfLp12 | T::SvfLp24, S::Db12) => T::SvfLp12,
+            (T::SvfLp12 | T::SvfLp24, S::Db18) => T::SvfLp18,
+            (T::SvfLp12 | T::SvfLp24, S::Db24) => T::SvfLp24,
+            (T::SvfHp12 | T::SvfHp24, S::Db6) => T::SvfHp6,
+            (T::SvfHp12 | T::SvfHp24, S::Db12) => T::SvfHp12,
+            (T::SvfHp12 | T::SvfHp24, S::Db18) => T::SvfHp18,
+            (T::SvfHp12 | T::SvfHp24, S::Db24) => T::SvfHp24,
+            (T::SvfBp12, S::Db24) => T::SvfBp24,
+            (T::SvfNotch, S::Db24) => T::SvfNotch24,
+            (T::SvfPeak, S::Db24) => T::SvfPeak24,
+            _ => self,
+        }
+    }
+
+    /// Slope switches that reuse the filter memory instead of clearing it (no cut-off tail):
+    /// the ladder taps share one ladder, and 12 <-> 18 dB LP/HP share the SVF stage.
+    #[inline]
+    fn shares_state_with(self, other: Self) -> bool {
+        use FilterType as T;
+        let fam = |t: T| match t {
+            T::LadderLp | T::LadderLp6 | T::LadderLp12 | T::LadderLp18 => 1,
+            T::SvfLp12 | T::SvfLp18 => 2,
+            T::SvfHp12 | T::SvfHp18 => 3,
+            _ => 0,
+        };
+        fam(self) != 0 && fam(self) == fam(other)
     }
 }
 
@@ -119,6 +211,9 @@ struct SvfCoefs {
 }
 
 impl SvfCoefs {
+    /// Placeholder for paths that skip the SVF stage.
+    const UNUSED: Self = SvfCoefs { a1: 0.0, a2: 0.0, a3: 0.0, k: 0.0 };
+
     #[inline(always)]
     fn new(g: f32, k: f32) -> Self {
         let a1 = 1.0 / (1.0 + g * (g + k));
@@ -206,6 +301,8 @@ pub struct StereoFilter {
     /// 6-stage allpass state + 1-sample feedback per channel (Phaser).
     ap: [[f32; 6]; 2],
     ap_fb: [f32; 2],
+    /// 1-pole TPT state per channel (6 and 18 dB slopes).
+    one_pole: [f32; 2],
     /// Heap-allocated comb delay ring buffers (`[L, R][COMB_BUF_LEN]`).
     comb_buf: Box<[[f32; COMB_BUF_LEN]; 2]>,
     comb_pos: usize,
@@ -230,6 +327,7 @@ impl StereoFilter {
             svf: [[SvfStage::default(); 3]; 2],
             ap: [[0.0; 6]; 2],
             ap_fb: [0.0; 2],
+            one_pole: [0.0; 2],
             comb_buf: Box::new([[0.0; COMB_BUF_LEN]; 2]),
             comb_pos: 0,
             comb_lp: [0.0; 2],
@@ -260,6 +358,7 @@ impl StereoFilter {
         }
         self.ap = [[0.0; 6]; 2];
         self.ap_fb = [0.0; 2];
+        self.one_pole = [0.0; 2];
         self.comb_buf[0].fill(0.0);
         self.comb_buf[1].fill(0.0);
         self.comb_pos = 0;
@@ -269,7 +368,22 @@ impl StereoFilter {
     /// Clear only the memory of the newly selected filter family when switching `FilterType` mid-note.
     fn clear_for_kind(&mut self, kind: FilterType) {
         match kind {
-            FilterType::LadderLp => self.ladder = [[0.0; 4]; 2],
+            FilterType::LadderLp | FilterType::LadderLp6 | FilterType::LadderLp12 | FilterType::LadderLp18 => {
+                self.ladder = [[0.0; 4]; 2]
+            }
+            FilterType::SvfLp6 | FilterType::SvfHp6 => self.one_pole = [0.0; 2],
+            FilterType::SvfLp18 | FilterType::SvfHp18 => {
+                self.one_pole = [0.0; 2];
+                for ch in &mut self.svf {
+                    ch[0].reset();
+                }
+            }
+            FilterType::SvfBp24 | FilterType::SvfNotch24 | FilterType::SvfPeak24 => {
+                for ch in &mut self.svf {
+                    ch[0].reset();
+                    ch[1].reset();
+                }
+            }
             FilterType::SvfLp12
             | FilterType::SvfLp24
             | FilterType::SvfHp12
@@ -422,7 +536,12 @@ impl StereoFilter {
         }
         let (l, r) = (&mut l[..n], &mut r[..n]);
         if p.kind != self.last_kind {
-            self.clear_for_kind(p.kind);
+            if !self.last_kind.shares_state_with(p.kind) {
+                self.clear_for_kind(p.kind);
+            } else if matches!(p.kind, FilterType::SvfLp18 | FilterType::SvfHp18) {
+                // 12 -> 18: the SVF stage keeps ringing, only the new 1-pole starts fresh.
+                self.one_pole = [0.0; 2];
+            }
             self.last_kind = p.kind;
         }
         // Early-out if completely dry; clear state once so re-enabling doesn't replay stale tails.
@@ -452,7 +571,18 @@ impl StereoFilter {
         let dres = (res1 - res0) * inv_n;
 
         match p.kind {
-            FilterType::LadderLp => {
+            FilterType::LadderLp | FilterType::LadderLp6 | FilterType::LadderLp12 | FilterType::LadderLp18 => {
+                // Output tap: pole 1..4 (6..24 dB/oct); feedback always from pole 4.
+                let tap = match p.kind {
+                    FilterType::LadderLp6 => 0,
+                    FilterType::LadderLp12 => 1,
+                    FilterType::LadderLp18 => 2,
+                    _ => 3,
+                };
+                // Feedback comes from pole 4, and each pole is ~-3 dB at the resonant peak, so the
+                // earlier taps would ring up to ~9 dB louder: pull them down as resonance rises.
+                // Tap 3 gets exactly 1.0 (bit-identical).
+                let tap_att = std::f32::consts::FRAC_1_SQRT_2.powi(3 - tap as i32) - 1.0;
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
                 let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
@@ -483,12 +613,14 @@ impl StereoFilter {
                         // while self-oscillation stays bounded and warm.
                         let u_sat = 2.0 * fast_tanh(u * 0.5);
                         let mut y = u_sat;
-                        for st in s.iter_mut() {
+                        let mut ys = [0.0f32; 4];
+                        for (st, out) in s.iter_mut().zip(ys.iter_mut()) {
                             let v = (y - *st) * gp;
                             y = v + *st;
                             *st = y + v;
+                            *out = y;
                         }
-                        *ch = dry + (y - dry) * mix;
+                        *ch = dry + (ys[tap] * (1.0 + res * tap_att) - dry) * mix;
                     }
                     g += dg;
                     gr += dgr;
@@ -573,6 +705,99 @@ impl StereoFilter {
                         let mid = 2.0 * fast_tanh(0.5 * if is_hp { hp1 } else { lp1 });
                         let (lp2, _, hp2) = self.svf[ch][1].tick(mid, c2);
                         let wet = if is_hp { hp2 } else { lp2 };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in 0..2 {
+                    self.svf[ch][0].flush();
+                    self.svf[ch][1].flush();
+                }
+            }
+
+            FilterType::SvfLp6 | FilterType::SvfHp6 | FilterType::SvfLp18 | FilterType::SvfHp18 => {
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
+                let is_hp = matches!(p.kind, FilterType::SvfHp6 | FilterType::SvfHp18);
+                let resonant = matches!(p.kind, FilterType::SvfLp18 | FilterType::SvfHp18);
+                for i in 0..n {
+                    // Butterworth k = sqrt 2 at res 0: SVF -3 dB + 1-pole -3 dB = -6 dB at the cutoff,
+                    // like the 12/24 dB types.
+                    let k = (std::f32::consts::SQRT_2 * (1.0 - res)).max(0.04);
+                    let coefs = |g: f32| if resonant { SvfCoefs::new(g, k) } else { SvfCoefs::UNUSED };
+                    let cl = (g / (1.0 + g), coefs(g));
+                    let cr = if stereo { (gr / (1.0 + gr), coefs(gr)) } else { cl };
+                    let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
+                    for (sample_ref, ch, (gp, c)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        // 1-pole TPT stage.
+                        let s = &mut self.one_pole[ch];
+                        let v = (x - *s) * gp;
+                        let lp1 = v + *s;
+                        *s = lp1 + v;
+                        let one = if is_hp { x - lp1 } else { lp1 };
+                        let wet = if resonant {
+                            let (lp, _, hp) = self.svf[ch][0].tick(one, c);
+                            let w = if is_hp { hp } else { lp };
+                            if sat_mix > 0.0 {
+                                w + (fast_tanh(w * 0.5) * 2.0 - w) * sat_mix
+                            } else {
+                                w
+                            }
+                        } else {
+                            one
+                        };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                self.one_pole = self.one_pole.map(flush_tiny);
+                self.svf[0][0].flush();
+                self.svf[1][0].flush();
+            }
+
+            FilterType::SvfBp24 | FilterType::SvfNotch24 | FilterType::SvfPeak24 => {
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
+                let kind = p.kind;
+                // Stage 1 fixed and moderate (band-pass scaled to unity at the centre), stage 2
+                // carries the resonance.
+                const K1: f32 = 1.4;
+                for i in 0..n {
+                    let k2 = (2.0 * (1.0 - res)).max(0.04);
+                    let cl = (SvfCoefs::new(g, K1), SvfCoefs::new(g, k2));
+                    let cr = if stereo { (SvfCoefs::new(gr, K1), SvfCoefs::new(gr, k2)) } else { cl };
+                    let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
+                    for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        // `scale` normalizes stage 1 to unity at the centre: bp peaks at 1/k and
+                        // lp - hp at 2/k. Stage 2 passes scale 1 and keeps its resonant gain.
+                        let pick = |(lp, bp, hp): (f32, f32, f32), bp_scale: f32, peak_scale: f32| match kind {
+                            FilterType::SvfBp24 => bp * bp_scale,
+                            FilterType::SvfNotch24 => lp + hp,
+                            _ => (lp - hp) * peak_scale,
+                        };
+                        let mid = pick(self.svf[ch][0].tick(x, c1), K1, K1 * 0.5);
+                        let w = pick(self.svf[ch][1].tick(mid, c2), 1.0, 1.0);
+                        let wet = if sat_mix > 0.0 { w + (fast_tanh(w * 0.5) * 2.0 - w) * sat_mix } else { w };
                         *sample_ref = dry + (wet - dry) * mix;
                     }
                     g += dg;
@@ -849,8 +1074,7 @@ mod tests {
 
     #[test]
     fn all_filter_types_stay_bounded_under_extreme_cutoff_modulation() {
-        for idx in 0..12u32 {
-            let kind = FilterType::from_index(idx);
+        for kind in all_kinds() {
             let mut f = StereoFilter::new(SR);
             let mut l = [0.0f32; 32];
             let mut r = [0.0f32; 32];
@@ -883,11 +1107,11 @@ mod tests {
 
     #[test]
     fn single_channel_matches_the_stereo_run_bit_for_bit() {
-        for kind in 0..12 {
+        for kind in all_kinds() {
             for os in [false, true] {
                 for spread in [false, true] {
                     let p = FilterParams {
-                        kind: FilterType::from_index(kind),
+                        kind,
                         cutoff_hz: [700.0, 1400.0],
                         cutoff_r_hz: if spread { [1100.0, 2600.0] } else { [700.0, 1400.0] },
                         res: [0.6, 0.8],
@@ -906,12 +1130,91 @@ mod tests {
                         let (mut rl, mut rr) = (blk(0.0), blk(37.0));
                         right.process_os_ch(&mut rl, &mut rr, &p, os, Channels::Right);
                         let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
-                        assert!(same(&ll, &bl), "{kind} os={os} spread={spread}: left differs");
-                        assert!(same(&rr, &br), "{kind} os={os} spread={spread}: right differs");
-                        assert!(same(&lr, &blk(37.0)) && same(&rl, &blk(0.0)), "{kind}: skipped channel touched");
+                        assert!(same(&ll, &bl), "{kind:?} os={os} spread={spread}: left differs");
+                        assert!(same(&rr, &br), "{kind:?} os={os} spread={spread}: right differs");
+                        assert!(same(&lr, &blk(37.0)) && same(&rl, &blk(0.0)), "{kind:?}: skipped channel touched");
                     }
                 }
             }
         }
+    }
+
+    /// Every registry type plus every slope variant.
+    fn all_kinds() -> Vec<FilterType> {
+        let mut v = Vec::new();
+        for idx in 0..12u32 {
+            for slope in 0..5u32 {
+                let k = FilterType::from_index(idx).with_slope(FilterSlope::from_index(slope));
+                if !v.contains(&k) {
+                    v.push(k);
+                }
+            }
+        }
+        assert_eq!(v.len(), 22);
+        v
+    }
+
+    #[test]
+    fn slopes_fall_off_at_their_rate() {
+        // Gain two and three octaves above (LP) or below (HP) the cutoff, resonance 0.
+        let db = |g: f32| 20.0 * g.max(1e-9).log10();
+        for (base, above) in [(FilterType::LadderLp, true), (FilterType::SvfLp12, true), (FilterType::SvfHp12, false)] {
+            for (slope, want) in [(1u32, 6.0f32), (2, 12.0), (3, 18.0), (4, 24.0)] {
+                let kind = base.with_slope(FilterSlope::from_index(slope));
+                let (f2, f3) = if above { (4000.0, 8000.0) } else { (250.0, 125.0) };
+                let per_oct = db(sine_gain(kind, 1000.0, 0.0, f2)) - db(sine_gain(kind, 1000.0, 0.0, f3));
+                assert!((per_oct - want).abs() < 3.0, "{kind:?}: {per_oct:.1} dB/oct, want {want}");
+                // Passband stays near unity.
+                let pass = db(sine_gain(kind, 1000.0, 0.0, if above { 60.0 } else { 16_000.0 }));
+                assert!(pass.abs() < 1.5, "{kind:?}: passband {pass:.1} dB");
+            }
+        }
+        // Native is the type itself.
+        assert_eq!(FilterType::SvfLp24.with_slope(FilterSlope::Native), FilterType::SvfLp24);
+        assert_eq!(FilterType::CombPos.with_slope(FilterSlope::Db6), FilterType::CombPos);
+        // 24 dB band-pass has steeper skirts than 12 dB.
+        let bp12 = sine_gain(FilterType::SvfBp12, 1000.0, 0.3, 4000.0);
+        let bp24 = sine_gain(FilterType::SvfBp24, 1000.0, 0.3, 4000.0);
+        assert!(bp24 < bp12 * 0.5, "bp12 {bp12} bp24 {bp24}");
+    }
+
+    #[test]
+    fn slope_variants_keep_their_level_at_the_cutoff() {
+        let db = |g: f32| 20.0 * g.max(1e-9).log10();
+        // Resonant ladder taps ring about as loud as the full 4-pole ladder.
+        let full = db(sine_gain(FilterType::LadderLp, 1000.0, 0.85, 1000.0));
+        for kind in [FilterType::LadderLp6, FilterType::LadderLp12, FilterType::LadderLp18] {
+            let d = db(sine_gain(kind, 1000.0, 0.85, 1000.0)) - full;
+            assert!(d.abs() < 3.0, "{kind:?}: {d:.1} dB vs LadderLp at resonance");
+        }
+        // 18 dB LP/HP sit near -6 dB at the cutoff with no resonance, like 12/24.
+        for kind in [FilterType::SvfLp18, FilterType::SvfHp18] {
+            let d = db(sine_gain(kind, 1000.0, 0.0, 1000.0));
+            assert!((-8.0..-4.0).contains(&d), "{kind:?}: {d:.1} dB at the cutoff");
+        }
+        // Peak 24 is flat at the centre with no resonance, like Peak 12.
+        let d = db(sine_gain(FilterType::SvfPeak24, 1000.0, 0.0, 1000.0));
+        assert!(d.abs() < 1.5, "SvfPeak24: {d:.1} dB at the centre");
+    }
+
+    #[test]
+    fn slope_switch_within_a_ladder_keeps_the_tail() {
+        let mut f = StereoFilter::new(SR);
+        let mut p = FilterParams {
+            kind: FilterType::LadderLp,
+            cutoff_hz: [800.0; 2],
+            cutoff_r_hz: [800.0; 2],
+            res: [0.9; 2],
+            drive_db: [0.0; 2],
+            mix: [1.0; 2],
+        };
+        let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
+        l[0] = 1.0;
+        r[0] = 1.0;
+        f.process(&mut l, &mut r, &p);
+        p.kind = FilterType::LadderLp12;
+        let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
+        f.process(&mut l, &mut r, &p);
+        assert!(l.iter().any(|x| x.abs() > 1e-4), "ladder tail was cleared on a slope switch");
     }
 }

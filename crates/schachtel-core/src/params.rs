@@ -1496,6 +1496,12 @@ registry! {
     Bus2SendSub => float("bus2_send_sub", "Bus 2 Send Sub", "Sub>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Sub send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendNoise => float("bus2_send_noise", "Bus 2 Send Noise", "Nse>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Noise send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2Level => float("bus2_level", "Bus 2 Level", "B2 Lvl", Unit::Gain, (0.0, 2.0, 1.0, 1.0 / 3.0), SMOOTH, "FX bus 2 return level into the output, after the main rack."),
+
+    // Filter slopes (appended).
+    Flt1Slope => choice("flt1_slope", "Filter 1 Slope", "F1 Slp", FILTER_SLOPE_OPTIONS, 0,
+        "Filter 1 slope: Native keeps the type's own; 6/12/18/24 dB re-voice the ladder and SVF low/high-pass (band, notch and peak only have 24)."),
+    Flt2Slope => choice("flt2_slope", "Filter 2 Slope", "F2 Slp", FILTER_SLOPE_OPTIONS, 0,
+        "Filter 2 slope: Native keeps the type's own; 6/12/18/24 dB re-voice the ladder and SVF low/high-pass (band, notch and peak only have 24)."),
 }
 
 /// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_dim_mix`).
@@ -1682,6 +1688,9 @@ pub const FILTER_TYPE_OPTIONS: &[&str] = &[
     "Phaser",
 ];
 
+/// Filter slope options (`flt*_slope`); order matches `FilterSlope::from_index`.
+pub const FILTER_SLOPE_OPTIONS: &[&str] = &["Native", "6 dB", "12 dB", "18 dB", "24 dB"];
+
 /// Filter topology options (`flt_routing`).
 pub const FILTER_ROUTING_OPTIONS: &[&str] = &["Serial", "Parallel"];
 
@@ -1700,6 +1709,7 @@ pub struct FilterPids {
     pub keytrk: Pid,
     pub mix: Pid,
     pub spread: Pid,
+    pub slope: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -1714,6 +1724,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         keytrk: Pid::Flt1Keytrk,
         mix: Pid::Flt1Mix,
         spread: Pid::Flt1Spread,
+        slope: Pid::Flt1Slope,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -1725,6 +1736,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         keytrk: Pid::Flt2Keytrk,
         mix: Pid::Flt2Mix,
         spread: Pid::Flt2Spread,
+        slope: Pid::Flt2Slope,
     },
 ];
 

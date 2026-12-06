@@ -2020,6 +2020,12 @@ pub struct SchachtelParams {
     /// FX bus 2 return level into the output, after the main rack.
     #[id = "bus2_level"]
     pub bus2_level: FloatParam,
+    /// Filter 1 slope: Native keeps the type's own; 6/12/18/24 dB re-voice the ladder and SVF low/high-pass (band, notch and peak only have 24).
+    #[id = "flt1_slope"]
+    pub flt1_slope: IntParam,
+    /// Filter 2 slope: Native keeps the type's own; 6/12/18/24 dB re-voice the ladder and SVF low/high-pass (band, notch and peak only have 24).
+    #[id = "flt2_slope"]
+    pub flt2_slope: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -3878,6 +3884,12 @@ impl Default for SchachtelParams {
             bus2_level: FloatParam::new("Bus 2 Level", 1.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 2.0_f32, factor: 0.33333334_f32 })
                 .with_value_to_string(v2s(666))
                 .with_string_to_value(s2v(666)),
+            flt1_slope: IntParam::new("Filter 1 Slope", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(667))
+                .with_string_to_value(s2v_int(667)),
+            flt2_slope: IntParam::new("Filter 2 Slope", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(668))
+                .with_string_to_value(s2v_int(668)),
         }
     }
 }
@@ -4552,5 +4564,7 @@ impl SchachtelParams {
         out[664] = self.bus2_send_sub.value();
         out[665] = self.bus2_send_noise.value();
         out[666] = self.bus2_level.value();
+        out[667] = self.flt1_slope.value() as f32;
+        out[668] = self.flt2_slope.value() as f32;
     }
 }

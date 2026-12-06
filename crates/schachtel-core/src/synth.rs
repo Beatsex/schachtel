@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
-use schachtel_dsp::filter::{Channels, FilterParams, FilterType, StereoFilter};
+use schachtel_dsp::filter::{Channels, FilterParams, FilterSlope, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
     ChorusParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FlangerParams,
     FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams, IrPreset, MultibandParams, PhaserParams,
@@ -1569,7 +1569,8 @@ impl Synth {
         let flt_cfg = [0, 1].map(|f| {
             let p = FLT_PIDS[f];
             FltCfg {
-                kind: FilterType::from_index(val(p.kind) as u32),
+                kind: FilterType::from_index(val(p.kind) as u32)
+                    .with_slope(FilterSlope::from_index(val(p.slope) as u32)),
                 cutoff: ramp(p.cutoff),
                 res: ramp(p.res),
                 drive: ramp(p.drive),

@@ -43,40 +43,62 @@ pub fn serum2_warp_mode(menu: &str) -> (f32, MappingStatus) {
     }
 }
 
-/// Map Serum 2 filter `kParamType` string to schachtel `FilterType` index (`0..=11`).
-pub fn serum2_filter_type(code: &str) -> (f32, MappingStatus) {
+/// Map a Serum 2 filter `kParamType` string to schachtel's `flt*_type` and `flt*_slope` indices.
+pub fn serum2_filter_type(code: &str) -> (f32, f32, MappingStatus) {
     use MappingStatus::{Approximated as A, Mapped as M};
     // Codes seen in presets: N12, H12, B24, MgL6, MgL12, CombN. The rest follow the same
-    // "category + slope" scheme (docs/formats/serum-filters.md §4). Slopes we don't have map to
-    // the nearest one and are reported as approximated.
+    // "category + slope" scheme (docs/formats/serum-filters.md §4). Returns
+    // (`flt*_type` index, `flt*_slope` index: 0 Native, 1 = 6 dB … 4 = 24 dB, status).
+    fn family<'a>(c: &'a str, prefix: &str) -> Option<&'a str> {
+        c.strip_prefix(prefix).filter(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
+    }
+    if let Some(n) = family(code, "MgL") {
+        return match n {
+            "6" => (0.0, 1.0, M),
+            "12" => (0.0, 2.0, M),
+            "18" => (0.0, 3.0, M),
+            "24" => (0.0, 0.0, M),
+            _ => (0.0, 0.0, A),
+        };
+    }
+    // SVF low/high-pass: the 12 and 24 dB types exist, 6 and 18 come from the slope.
+    for (prefix, t12, t24) in [("L", 1.0, 2.0), ("LP", 1.0, 2.0), ("H", 3.0, 4.0), ("HP", 3.0, 4.0)] {
+        if let Some(n) = family(code, prefix) {
+            return match n {
+                "6" => (t12, 1.0, M),
+                "12" => (t12, 0.0, M),
+                "18" => (t12, 3.0, M),
+                "24" => (t24, 0.0, M),
+                _ => (t24, 0.0, A),
+            };
+        }
+    }
+    // Band / notch / peak: 12 dB native, 24 dB via the slope.
+    for (prefix, t) in [("B", 5.0), ("BP", 5.0), ("N", 6.0), ("P", 7.0)] {
+        if let Some(n) = family(code, prefix) {
+            return match n {
+                "12" => (t, 0.0, M),
+                "24" => (t, 4.0, M),
+                n if n.parse::<u32>().is_ok_and(|v| v > 24) => (t, 4.0, A),
+                _ => (t, 0.0, A),
+            };
+        }
+    }
     match code {
-        "MgL24" => (0.0, M),
-        "LP12" | "L12" => (1.0, M),
-        "LP24" | "L24" => (2.0, M),
-        "HP12" | "H12" => (3.0, M),
-        "HP24" | "H24" => (4.0, M),
-        "BP12" | "B12" => (5.0, M),
-        "N12" => (6.0, M),
-        "Peak" | "P12" => (7.0, M),
-        "Comb" | "CombP" => (8.0, M),
-        "CombN" => (9.0, M),
-        "Formant" => (10.0, M),
-        "Phaser" => (11.0, M),
-        c if c.starts_with("MgL") => (0.0, A),
-        "L6" => (1.0, A),
-        c if c.starts_with('L') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (2.0, A),
-        "H6" => (3.0, A),
-        c if c.starts_with('H') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (4.0, A),
-        c if c.starts_with('B') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (5.0, A),
-        c if c.starts_with('N') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (6.0, A),
-        c if c.starts_with('P') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (7.0, A),
+        "Peak" => (7.0, 0.0, M),
+        "Comb" | "CombP" => (8.0, 0.0, M),
+        "CombN" => (9.0, 0.0, M),
+        "Formant" => (10.0, 0.0, M),
+        "Phaser" => (11.0, 0.0, M),
         // Comb / flanger variants with a feedback filter: polarity from a trailing N (negative).
-        c if (c.starts_with("Cmb") || c.starts_with("Comb") || c.starts_with("Flg")) && c.ends_with('N') => (9.0, A),
-        c if c.starts_with("Cmb") || c.starts_with("Comb") => (8.0, A),
-        c if c.starts_with("Flg") => (9.0, A),
-        c if c.starts_with("Phs") || c.starts_with("FPhs") => (11.0, A),
-        c if c.starts_with("Form") => (10.0, A),
-        _ => (0.0, A),
+        c if (c.starts_with("Cmb") || c.starts_with("Comb") || c.starts_with("Flg")) && c.ends_with('N') => {
+            (9.0, 0.0, A)
+        }
+        c if c.starts_with("Cmb") || c.starts_with("Comb") => (8.0, 0.0, A),
+        c if c.starts_with("Flg") => (9.0, 0.0, A),
+        c if c.starts_with("Phs") || c.starts_with("FPhs") => (11.0, 0.0, A),
+        c if c.starts_with("Form") => (10.0, 0.0, A),
+        _ => (0.0, 0.0, A),
     }
 }
 
@@ -510,9 +532,9 @@ pub fn import_serum2(
     }
 
     // --- VoiceFilter0..1 ---
-    for (idx, p_on, p_ty, p_cut, p_res, p_drv) in [
-        (0usize, Pid::Flt1On, Pid::Flt1Type, Pid::Flt1Cutoff, Pid::Flt1Res, Pid::Flt1Drive),
-        (1, Pid::Flt2On, Pid::Flt2Type, Pid::Flt2Cutoff, Pid::Flt2Res, Pid::Flt2Drive),
+    for (idx, p_on, p_ty, p_slope, p_cut, p_res, p_drv) in [
+        (0usize, Pid::Flt1On, Pid::Flt1Type, Pid::Flt1Slope, Pid::Flt1Cutoff, Pid::Flt1Res, Pid::Flt1Drive),
+        (1, Pid::Flt2On, Pid::Flt2Type, Pid::Flt2Slope, Pid::Flt2Cutoff, Pid::Flt2Res, Pid::Flt2Drive),
     ] {
         let key = format!("VoiceFilter{idx}");
         if let Some(flt) = root.get(&key) {
@@ -527,8 +549,11 @@ pub fn import_serum2(
                     );
                 }
                 if let Some(code) = pp.get("kParamType").and_then(CborValue::as_str) {
-                    let (ft, st) = serum2_filter_type(code);
+                    let (ft, slope, st) = serum2_filter_type(code);
                     set_p!(&format!("{key}.kParamType"), p_ty, ft, st, code);
+                    if slope > 0.0 {
+                        set_p!(&format!("{key}.kParamType (slope)"), p_slope, slope, st, "filter slope");
+                    }
                 }
                 if let Some(f) = pp.get("kParamFreq").and_then(CborValue::as_f32) {
                     let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
@@ -1287,23 +1312,26 @@ mod filter_type_tests {
 
     #[test]
     fn serum2_filter_codes_map_to_the_nearest_type() {
-        let t = |c| serum2_filter_type(c);
-        assert_eq!(t("MgL24"), (0.0, MappingStatus::Mapped));
-        assert_eq!(t("MgL6"), (0.0, MappingStatus::Approximated));
-        assert_eq!(t("MgL12"), (0.0, MappingStatus::Approximated));
-        assert_eq!(t("H12"), (3.0, MappingStatus::Mapped));
+        use MappingStatus::{Approximated as A, Mapped as M};
+        let t = serum2_filter_type;
+        assert_eq!(t("MgL24"), (0.0, 0.0, M));
+        assert_eq!(t("MgL6"), (0.0, 1.0, M));
+        assert_eq!(t("MgL12"), (0.0, 2.0, M));
+        assert_eq!(t("H12"), (3.0, 0.0, M));
         // High-pass codes must never come out as a low-pass.
-        assert_eq!(t("H6"), (3.0, MappingStatus::Approximated));
-        assert_eq!(t("H18"), (4.0, MappingStatus::Approximated));
-        assert_eq!(t("L6"), (1.0, MappingStatus::Approximated));
-        assert_eq!(t("L18"), (2.0, MappingStatus::Approximated));
-        assert_eq!(t("B24"), (5.0, MappingStatus::Approximated));
-        assert_eq!(t("N12"), (6.0, MappingStatus::Mapped));
-        assert_eq!(t("N24"), (6.0, MappingStatus::Approximated));
-        assert_eq!(t("P24"), (7.0, MappingStatus::Approximated));
-        assert_eq!(t("CombN"), (9.0, MappingStatus::Mapped));
-        assert_eq!(t("Phs48"), (11.0, MappingStatus::Approximated));
-        assert_eq!(t("Hxyz"), (0.0, MappingStatus::Approximated));
-        assert_eq!(t("???"), (0.0, MappingStatus::Approximated));
+        assert_eq!(t("H6"), (3.0, 1.0, M));
+        assert_eq!(t("H18"), (3.0, 3.0, M));
+        assert_eq!(t("H24"), (4.0, 0.0, M));
+        assert_eq!(t("L6"), (1.0, 1.0, M));
+        assert_eq!(t("L18"), (1.0, 3.0, M));
+        assert_eq!(t("B24"), (5.0, 4.0, M));
+        assert_eq!(t("N12"), (6.0, 0.0, M));
+        assert_eq!(t("N24"), (6.0, 4.0, M));
+        assert_eq!(t("P24"), (7.0, 4.0, M));
+        assert_eq!(t("B6"), (5.0, 0.0, A));
+        assert_eq!(t("CombN"), (9.0, 0.0, M));
+        assert_eq!(t("Phs48"), (11.0, 0.0, A));
+        assert_eq!(t("Hxyz"), (0.0, 0.0, A));
+        assert_eq!(t("???"), (0.0, 0.0, A));
     }
 }

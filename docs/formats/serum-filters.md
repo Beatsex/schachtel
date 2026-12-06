@@ -186,17 +186,17 @@ Effort: **S** = a few hours to a day, reusing existing TPT/ladder/comb/allpass c
 | Serum type | schachtel | Nearest today | Effort | Prio |
 |---|---|---|---|---|
 | MG Low 24 | HAVE | Ladder LP | — | — |
-| **MG Low 6 / 12 / 18** (MG Low 6 = Init) | APPROX | Ladder LP 24 | S (tap ladder stage 1/2/3 outputs) | 1 |
+| MG Low 6 / 12 / 18 (MG Low 6 = Init) | HAVE (Dec 2026) | Ladder LP + `flt_slope` (tap after pole 1/2/3, feedback from pole 4) | — | — |
 | Low 12 / 24 | HAVE | SVF LP 12 / 24 | — | — |
-| **Low 6 / 18** | MISSING | SVF LP 12 / 24 | S (one-pole; one-pole + SVF) | 2 |
+| Low 6 / 18 | HAVE (Dec 2026) | SVF LP + `flt_slope` (1-pole; 1-pole + SVF) | — | — |
 | High 12 / 24 | HAVE | SVF HP 12 / 24 | — | — |
-| **High 6 / 18** | MISSING | SVF HP 12 / 24 | S | 2 |
+| High 6 / 18 | HAVE (Dec 2026) | SVF HP + `flt_slope` | — | — |
 | Band 12 | HAVE | SVF BP 12 | — | — |
-| **Band 24** (`B24`, seen) | APPROX | SVF BP 12 | S (two BP stages) | 3 |
+| Band 24 (`B24`, seen) | HAVE (Dec 2026, response not compared) | SVF BP 12 + slope 24 (two BP stages) | — | — |
 | Notch 12 | HAVE | SVF Notch | — | — |
-| Notch 24 | APPROX | SVF Notch | S | 6 |
+| Notch 24 | HAVE (Dec 2026, response not compared) | SVF Notch + slope 24 | — | — |
 | Peak 12 | HAVE (response not compared) | SVF Peak | — | — |
-| Peak 24 | APPROX | SVF Peak | S | 9 |
+| Peak 24 | HAVE (Dec 2026, response not compared) | SVF Peak + slope 24 | — | — |
 | **FAT (Var on all Normal types)** | MISSING | drive (pre-filter only) | M (saturator in the resonance path of SVF and ladder) | 4 |
 | **Dual SVF (LH … NN, 12 combos)** | MISSING | — | M (two SVFs, 2nd cutoff = Var; serial vs. parallel UNVERIFIED) | 7 |
 | **Morph SVF (LBH, LPH, LNH, BPN)** | MISSING | — | S (SVF already gives LP/BP/HP; mix them on a morph value) | 5 |
@@ -235,7 +235,7 @@ Effort: **S** = a few hours to a day, reusing existing TPT/ladder/comb/allpass c
 `flt{1,2}_type` is a 12-entry choice. Choice lists never grow (frozen from the public beta v0.2.0 on, CLAUDE.md /
 ticket #21; even appending would shift the normalized values hosts store). Proposal, all new parameters appended:
 
-1. **`flt{1,2}_slope`** — choice `Native / 6 / 12 / 18 / 24`. `Native` = today's behaviour (bit-identical). Applies to
+1. **`flt{1,2}_slope`** (**done Dec 2026**) — choice `Native / 6 dB / 12 dB / 18 dB / 24 dB`. `Native` = today's behaviour (bit-identical). Applies to
    Ladder LP and the SVF LP / HP / BP / Notch / Peak families (12 vs. 24 in today's names becomes a default the slope
    overrides). Covers priorities 1–3 and the 24 dB band/notch/peak with no new type entries.
 2. **`flt{1,2}_var`** — float 0–1, meaning depends on the active model (Fat, 2nd cutoff, morph, feedback-filter cutoff,
@@ -259,3 +259,5 @@ decide it.
   as Approximated. Flanges-menu names (`Cmb…`, `Flg…`, `Phs…`, `FPhs…`) go to Comb ± / Phaser as Approximated; a
   trailing `N` means negative polarity, which fits the menu's `Cmb −` for the seen `CombN` (**UNVERIFIED**). Unknown
   codes still fall back to Ladder LP, reported Approximated.
+- Slopes, **done Dec 2026**: the importer now sets `flt_slope` too — `MgL6/12/18` → Ladder + 6/12/18 dB, `L6`/`L18`/
+  `H6`/`H18` → SVF 12 + 6/18 dB, `B24`/`N24`/`P24` → slope 24, all Mapped (response shapes not compared with Serum).
