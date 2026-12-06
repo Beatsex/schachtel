@@ -74,7 +74,7 @@ CPU is a feature. Every change to audio code keeps or improves the bench numbers
 
 # Workflow
 - **Explore → Plan → Code → Commit.** One engine or feature per commit series. Done means the checks in `docs/TESTING.md` pass, and the user's DAW test is the final check (Windows: Ableton Live + FL Studio).
-- **Before committing audio code**, run the DSP reviewer subagent (`beatsexuell-dev:dsp-reviewer`) on the diff and fix its findings.
+- **Before committing audio code**, run the `dsp-reviewer` subagent on the diff and fix its findings.
 - **Commits:** imperative mood (`Add granular grain scheduler`), English, body explains why, `Refs #N` / `Closes #N` for tickets, signed off (`git commit -s`, DCO).
 - **Branches and PRs:** work and push only on the branch the user named for the current work; several sessions may push there, so `git fetch` + rebase before each push. No PRs unless the user asks; existing PRs stay draft until the user marks them ready.
 - **CI minutes are scarce** (free plan; notes at the top of `.github/workflows/ci.yml`). Run fmt, clippy, workspace tests, the editor e2e and (after editor JS changes) `tsc` locally before pushing; push in batches. Never start Windows, macOS or benchmark CI runs; the user starts them (`workflow_dispatch` or `v*` tag).
@@ -86,10 +86,13 @@ CPU is a feature. Every change to audio code keeps or improves the bench numbers
 - Code, comments, docs, commit messages, issues and PRs in **English**.
 
 ## Model choice
-Pick the model per task, also for subagents:
-- **Opus:** planning, reviews, hard decisions (advisor).
-- **Sonnet:** writing code (main coder).
-- **Haiku:** search and lookup subagents.
+Opus advises, Sonnet codes, Haiku searches. `.claude/settings.json` sets the session model to `opusplan` (Opus in plan mode, Sonnet otherwise); the subagents in `.claude/agents/` pin their own model:
+- **`advisor`** (Opus): plans a ticket, decides trade-offs, reviews non-audio diffs. Read-only.
+- **`dsp-reviewer`** (Opus): reviews audio diffs before each commit. Read-only.
+- **`coder`** (Sonnet): implements a plan or a review fix when the session runs on Opus. No commits.
+- **`searcher`** (Haiku): lookups in code, docs and issues. Read-only.
+
+Per ticket: `advisor` plans, the session (or `coder`) writes the code, `dsp-reviewer` or `advisor` reviews, the fixes go in, then the session runs the checks, measures and commits.
 
 # Status
 Plugin first: M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track → M6. M0–M5e, M5g and import I1/I2/I3/I5 are done (container-verified; the user's DAW test is still open for each). Open items per milestone and the full milestone log: `docs/STATUS.md`.
