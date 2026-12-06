@@ -287,3 +287,40 @@ fn sample_swap_during_granular_playback_is_click_free() {
     );
     assert!(rms(&post[4_000..]) > 0.02, "granular playback continues on new sample");
 }
+
+/// The appended granular parameters reach the engine, and synced density follows the host tempo.
+#[test]
+fn serum_level_params_and_tempo_reach_the_engine() {
+    let busy_fraction = |tempo: f64| -> f32 {
+        let mut s = synth();
+        s.set_param(Pid::Osc1Type, 2.0);
+        s.set_param(Pid::Osc1GrSpray, 0.0);
+        s.set_param(Pid::Osc1GrSize, 0.05);
+        s.set_param(Pid::Osc1GrDensMode, 1.0); // Sync
+        s.set_param(Pid::Osc1GrDensDiv, 8.0); // 1/4
+        s.set_transport(schachtel_core::Transport { tempo_bpm: tempo, ..Default::default() });
+        s.queue_midi(0, [0x90, 60, 100]);
+        let mut pts = [0u32; 8];
+        let (mut busy, mut total) = (0, 0);
+        for _ in 0..(2 * SR as usize / BLOCK) {
+            render_stereo(&mut s, BLOCK);
+            busy += (s.granular_cloud(0, &mut pts).0 > 0) as usize;
+            total += 1;
+        }
+        busy as f32 / total as f32
+    };
+    let slow = busy_fraction(120.0);
+    let fast = busy_fraction(240.0);
+    assert!((0.07..0.14).contains(&slow), "2 grains/s × 50 ms ≈ 10 % busy: {slow}");
+    assert!((fast / slow - 2.0).abs() < 0.3, "double tempo, double spawns: {slow} vs {fast}");
+
+    let mut s = synth();
+    s.set_param(Pid::Osc1Type, 2.0);
+    s.set_param(Pid::Osc1GrDensity, 100.0);
+    s.set_param(Pid::Osc1GrSize, 0.2);
+    s.set_param(Pid::Osc1GrJump, 1.0);
+    s.queue_midi(0, [0x90, 60, 100]);
+    render_stereo(&mut s, BLOCK);
+    let mut pts = [0u32; 8];
+    assert!(s.granular_cloud(0, &mut pts).0 >= 15, "jump start fills the cloud at note start");
+}

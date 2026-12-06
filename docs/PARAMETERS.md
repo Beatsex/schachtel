@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1455 parameters.
+1533 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1465,3 +1465,81 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Freq Shift 2 Delay Div | `bus2_fsh2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: second instance: Tempo-synced frequency shifter delay (up to 1 s). |
 | Bus 2 Freq Shift 2 Blur | `bus2_fsh2_blur` | 0 % to 100 % | 0 % | FX bus 2: second instance: Frequency shifter wow on the feedback delay (up to 8 ms). |
 | Bus 2 Freq Shift 2 Retrig | `bus2_fsh2_retrig` | Off, On | Off | FX bus 2: second instance: Restart the frequency shifter oscillator on each note. |
+| Osc 1 Grain Shape | `osc1_gr_shape` | Classic, Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec, Exp Dec Rev | Classic | Osc 1 grain window shape: Classic uses the Grain Window choice (Hann, Tukey, Gauss); the others pick Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec or Exp Dec Rev. |
+| Osc 1 Grain Window Amt | `osc1_gr_win_amt` | 0 % to 100 % | 100 % | Osc 1 grain window amount: 100 % = the full window shape, 0 % = rectangular (hard edges). |
+| Osc 1 Grain Window Amt Rand | `osc1_gr_win_amt_rand` | 0 % to 100 % | 0 % | Osc 1 per-grain random window amount (plus or minus around the amount). |
+| Osc 1 Grain Window Skew | `osc1_gr_win_skew` | -1.00 to +1.00 | +0.00 | Osc 1 grain window skew: moves the window peak toward the grain start (negative) or end (positive). |
+| Osc 1 Grain Window Skew Rand | `osc1_gr_win_skew_rand` | 0 % to 100 % | 0 % | Osc 1 per-grain random window skew (plus or minus around the skew). |
+| Osc 1 Grain Length Rand | `osc1_gr_len_rand` | 0 % to 100 % | 0 % | Osc 1 per-grain random length: at 100 % each grain is between half and twice the set length. |
+| Osc 1 Grain Level Rand | `osc1_gr_level_rand` | 0 % to 100 % | 0 % | Osc 1 per-grain random level: at 100 % each grain plays anywhere between silent and full level. |
+| Osc 1 Reverse Grains | `osc1_gr_rev_all` | Off, On | Off | Osc 1 reverse grains: flips the direction of every grain (on top of the random direction). |
+| Osc 1 Grain Density Mode | `osc1_gr_dens_mode` | Free, Sync, Grains | Free | Osc 1 density mode: Free = grains per second, Sync = one spawn per tempo division, Grains = keep a set number of grains playing. |
+| Osc 1 Grain Density Div | `osc1_gr_dens_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Osc 1 spawn interval in Sync density mode. |
+| Osc 1 Grain Count | `osc1_gr_grains` | 1.00 to 64.00 | 8.00 | Osc 1 grains playing at once in Grains density mode (the spawn rate follows the grain length). |
+| Osc 1 Grain Jump Start | `osc1_gr_jump` | Off, On | Off | Osc 1 jump start: spawns the full grain cloud at note start instead of building it up. |
+| Osc 1 Max Grains | `osc1_gr_max` | 1 to 256 | 256 | Osc 1 most grains one voice plays at once, unison grains included; further spawns are skipped. |
+| Osc 1 Grain Length Mode | `osc1_gr_len_mode` | Free, Sync, Percent | Free | Osc 1 length mode: Free = seconds, Sync = a tempo division, Percent = a share of the spawn period (not in Grains density mode). |
+| Osc 1 Grain Length Div | `osc1_gr_len_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/32 | Osc 1 grain length in Sync length mode (2 s at most). |
+| Osc 1 Grain Length Pct | `osc1_gr_len_pct` | 1 % to 1000 % | 200 % | Osc 1 grain length in Percent length mode, as a share of the spawn period (200 % = two grains overlap). |
+| Osc 1 Grain Scan Range | `osc1_gr_scan_range` | 200%, 400%, 800% | 200% | Osc 1 range of the Scan knob (plus or minus 200, 400 or 800 %). |
+| Osc 1 Grain Scan Reverse | `osc1_gr_scan_rev` | Off, On | Off | Osc 1 reverses the scan direction. |
+| Osc 1 Grain Scan Key Track | `osc1_gr_scan_kt` | Off, On | Off | Osc 1 scan key tracking: the scan speed doubles per octave above C4 and halves per octave below. |
+| Osc 1 Grain Scan Mode | `osc1_gr_scan_mode` | Free, Lock, Bars | Free | Osc 1 scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass per Scan Div). |
+| Osc 1 Grain Scan Div | `osc1_gr_scan_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1 Bar | Osc 1 time for one pass through the sample (or loop region) in Bars scan mode. |
+| Osc 1 Grain Loop | `osc1_gr_loop` | Off, Forward, Ping-Pong | Off | Osc 1 granular loop: the scan wraps (Forward) or bounces (Ping-Pong) between Loop Start and Loop End; Off scans the whole sample. |
+| Osc 1 Loop Grains | `osc1_gr_loop_grains` | Off, On | Off | Osc 1 loop grains: sample grains wrap between Loop Start and Loop End, crossfaded by Loop Fade. |
+| Osc 1 Grain Unison Start | `osc1_gr_uni_start` | 0 % to 100 % | 0 % | Osc 1 random position offset of each unison voice, drawn at note start. |
+| Osc 1 Grain Unison Span | `osc1_gr_uni_span` | 0 % to 100 % | 0 % | Osc 1 fixed position spread across the unison voices. |
+| Osc 1 Grain Spawn Pattern | `osc1_gr_uni_spawn` | Together, Even, Exp, Random | Together | Osc 1 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random. |
+| Osc 2 Grain Shape | `osc2_gr_shape` | Classic, Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec, Exp Dec Rev | Classic | Osc 2 grain window shape: Classic uses the Grain Window choice (Hann, Tukey, Gauss); the others pick Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec or Exp Dec Rev. |
+| Osc 2 Grain Window Amt | `osc2_gr_win_amt` | 0 % to 100 % | 100 % | Osc 2 grain window amount: 100 % = the full window shape, 0 % = rectangular (hard edges). |
+| Osc 2 Grain Window Amt Rand | `osc2_gr_win_amt_rand` | 0 % to 100 % | 0 % | Osc 2 per-grain random window amount (plus or minus around the amount). |
+| Osc 2 Grain Window Skew | `osc2_gr_win_skew` | -1.00 to +1.00 | +0.00 | Osc 2 grain window skew: moves the window peak toward the grain start (negative) or end (positive). |
+| Osc 2 Grain Window Skew Rand | `osc2_gr_win_skew_rand` | 0 % to 100 % | 0 % | Osc 2 per-grain random window skew (plus or minus around the skew). |
+| Osc 2 Grain Length Rand | `osc2_gr_len_rand` | 0 % to 100 % | 0 % | Osc 2 per-grain random length: at 100 % each grain is between half and twice the set length. |
+| Osc 2 Grain Level Rand | `osc2_gr_level_rand` | 0 % to 100 % | 0 % | Osc 2 per-grain random level: at 100 % each grain plays anywhere between silent and full level. |
+| Osc 2 Reverse Grains | `osc2_gr_rev_all` | Off, On | Off | Osc 2 reverse grains: flips the direction of every grain (on top of the random direction). |
+| Osc 2 Grain Density Mode | `osc2_gr_dens_mode` | Free, Sync, Grains | Free | Osc 2 density mode: Free = grains per second, Sync = one spawn per tempo division, Grains = keep a set number of grains playing. |
+| Osc 2 Grain Density Div | `osc2_gr_dens_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Osc 2 spawn interval in Sync density mode. |
+| Osc 2 Grain Count | `osc2_gr_grains` | 1.00 to 64.00 | 8.00 | Osc 2 grains playing at once in Grains density mode (the spawn rate follows the grain length). |
+| Osc 2 Grain Jump Start | `osc2_gr_jump` | Off, On | Off | Osc 2 jump start: spawns the full grain cloud at note start instead of building it up. |
+| Osc 2 Max Grains | `osc2_gr_max` | 1 to 256 | 256 | Osc 2 most grains one voice plays at once, unison grains included; further spawns are skipped. |
+| Osc 2 Grain Length Mode | `osc2_gr_len_mode` | Free, Sync, Percent | Free | Osc 2 length mode: Free = seconds, Sync = a tempo division, Percent = a share of the spawn period (not in Grains density mode). |
+| Osc 2 Grain Length Div | `osc2_gr_len_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/32 | Osc 2 grain length in Sync length mode (2 s at most). |
+| Osc 2 Grain Length Pct | `osc2_gr_len_pct` | 1 % to 1000 % | 200 % | Osc 2 grain length in Percent length mode, as a share of the spawn period (200 % = two grains overlap). |
+| Osc 2 Grain Scan Range | `osc2_gr_scan_range` | 200%, 400%, 800% | 200% | Osc 2 range of the Scan knob (plus or minus 200, 400 or 800 %). |
+| Osc 2 Grain Scan Reverse | `osc2_gr_scan_rev` | Off, On | Off | Osc 2 reverses the scan direction. |
+| Osc 2 Grain Scan Key Track | `osc2_gr_scan_kt` | Off, On | Off | Osc 2 scan key tracking: the scan speed doubles per octave above C4 and halves per octave below. |
+| Osc 2 Grain Scan Mode | `osc2_gr_scan_mode` | Free, Lock, Bars | Free | Osc 2 scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass per Scan Div). |
+| Osc 2 Grain Scan Div | `osc2_gr_scan_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1 Bar | Osc 2 time for one pass through the sample (or loop region) in Bars scan mode. |
+| Osc 2 Grain Loop | `osc2_gr_loop` | Off, Forward, Ping-Pong | Off | Osc 2 granular loop: the scan wraps (Forward) or bounces (Ping-Pong) between Loop Start and Loop End; Off scans the whole sample. |
+| Osc 2 Loop Grains | `osc2_gr_loop_grains` | Off, On | Off | Osc 2 loop grains: sample grains wrap between Loop Start and Loop End, crossfaded by Loop Fade. |
+| Osc 2 Grain Unison Start | `osc2_gr_uni_start` | 0 % to 100 % | 0 % | Osc 2 random position offset of each unison voice, drawn at note start. |
+| Osc 2 Grain Unison Span | `osc2_gr_uni_span` | 0 % to 100 % | 0 % | Osc 2 fixed position spread across the unison voices. |
+| Osc 2 Grain Spawn Pattern | `osc2_gr_uni_spawn` | Together, Even, Exp, Random | Together | Osc 2 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random. |
+| Osc 3 Grain Shape | `osc3_gr_shape` | Classic, Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec, Exp Dec Rev | Classic | Osc 3 grain window shape: Classic uses the Grain Window choice (Hann, Tukey, Gauss); the others pick Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec or Exp Dec Rev. |
+| Osc 3 Grain Window Amt | `osc3_gr_win_amt` | 0 % to 100 % | 100 % | Osc 3 grain window amount: 100 % = the full window shape, 0 % = rectangular (hard edges). |
+| Osc 3 Grain Window Amt Rand | `osc3_gr_win_amt_rand` | 0 % to 100 % | 0 % | Osc 3 per-grain random window amount (plus or minus around the amount). |
+| Osc 3 Grain Window Skew | `osc3_gr_win_skew` | -1.00 to +1.00 | +0.00 | Osc 3 grain window skew: moves the window peak toward the grain start (negative) or end (positive). |
+| Osc 3 Grain Window Skew Rand | `osc3_gr_win_skew_rand` | 0 % to 100 % | 0 % | Osc 3 per-grain random window skew (plus or minus around the skew). |
+| Osc 3 Grain Length Rand | `osc3_gr_len_rand` | 0 % to 100 % | 0 % | Osc 3 per-grain random length: at 100 % each grain is between half and twice the set length. |
+| Osc 3 Grain Level Rand | `osc3_gr_level_rand` | 0 % to 100 % | 0 % | Osc 3 per-grain random level: at 100 % each grain plays anywhere between silent and full level. |
+| Osc 3 Reverse Grains | `osc3_gr_rev_all` | Off, On | Off | Osc 3 reverse grains: flips the direction of every grain (on top of the random direction). |
+| Osc 3 Grain Density Mode | `osc3_gr_dens_mode` | Free, Sync, Grains | Free | Osc 3 density mode: Free = grains per second, Sync = one spawn per tempo division, Grains = keep a set number of grains playing. |
+| Osc 3 Grain Density Div | `osc3_gr_dens_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Osc 3 spawn interval in Sync density mode. |
+| Osc 3 Grain Count | `osc3_gr_grains` | 1.00 to 64.00 | 8.00 | Osc 3 grains playing at once in Grains density mode (the spawn rate follows the grain length). |
+| Osc 3 Grain Jump Start | `osc3_gr_jump` | Off, On | Off | Osc 3 jump start: spawns the full grain cloud at note start instead of building it up. |
+| Osc 3 Max Grains | `osc3_gr_max` | 1 to 256 | 256 | Osc 3 most grains one voice plays at once, unison grains included; further spawns are skipped. |
+| Osc 3 Grain Length Mode | `osc3_gr_len_mode` | Free, Sync, Percent | Free | Osc 3 length mode: Free = seconds, Sync = a tempo division, Percent = a share of the spawn period (not in Grains density mode). |
+| Osc 3 Grain Length Div | `osc3_gr_len_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/32 | Osc 3 grain length in Sync length mode (2 s at most). |
+| Osc 3 Grain Length Pct | `osc3_gr_len_pct` | 1 % to 1000 % | 200 % | Osc 3 grain length in Percent length mode, as a share of the spawn period (200 % = two grains overlap). |
+| Osc 3 Grain Scan Range | `osc3_gr_scan_range` | 200%, 400%, 800% | 200% | Osc 3 range of the Scan knob (plus or minus 200, 400 or 800 %). |
+| Osc 3 Grain Scan Reverse | `osc3_gr_scan_rev` | Off, On | Off | Osc 3 reverses the scan direction. |
+| Osc 3 Grain Scan Key Track | `osc3_gr_scan_kt` | Off, On | Off | Osc 3 scan key tracking: the scan speed doubles per octave above C4 and halves per octave below. |
+| Osc 3 Grain Scan Mode | `osc3_gr_scan_mode` | Free, Lock, Bars | Free | Osc 3 scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass per Scan Div). |
+| Osc 3 Grain Scan Div | `osc3_gr_scan_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1 Bar | Osc 3 time for one pass through the sample (or loop region) in Bars scan mode. |
+| Osc 3 Grain Loop | `osc3_gr_loop` | Off, Forward, Ping-Pong | Off | Osc 3 granular loop: the scan wraps (Forward) or bounces (Ping-Pong) between Loop Start and Loop End; Off scans the whole sample. |
+| Osc 3 Loop Grains | `osc3_gr_loop_grains` | Off, On | Off | Osc 3 loop grains: sample grains wrap between Loop Start and Loop End, crossfaded by Loop Fade. |
+| Osc 3 Grain Unison Start | `osc3_gr_uni_start` | 0 % to 100 % | 0 % | Osc 3 random position offset of each unison voice, drawn at note start. |
+| Osc 3 Grain Unison Span | `osc3_gr_uni_span` | 0 % to 100 % | 0 % | Osc 3 fixed position spread across the unison voices. |
+| Osc 3 Grain Spawn Pattern | `osc3_gr_uni_spawn` | Together, Even, Exp, Random | Together | Osc 3 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random. |

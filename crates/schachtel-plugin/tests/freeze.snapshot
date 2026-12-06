@@ -1458,3 +1458,81 @@ param bus2_fsh2_sync = bool default=false
 param bus2_fsh2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
 param bus2_fsh2_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_fsh2_retrig = bool default=false
+param osc1_gr_shape = enum options=["Classic", "Welch", "Blackman-Harris", "Sinc", "Triangle", "Trapezoid", "Exp Dec", "Exp Dec Rev"] default=0
+param osc1_gr_win_amt = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc1_gr_win_amt_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_gr_win_skew = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_gr_win_skew_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_gr_len_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_gr_level_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_gr_rev_all = bool default=false
+param osc1_gr_dens_mode = enum options=["Free", "Sync", "Grains"] default=0
+param osc1_gr_dens_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
+param osc1_gr_grains = float min=1.0 max=64.0 step=none skew=0.5 default=8.0
+param osc1_gr_jump = bool default=false
+param osc1_gr_max = int min=1 max=256 step=1 default=256
+param osc1_gr_len_mode = enum options=["Free", "Sync", "Percent"] default=0
+param osc1_gr_len_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=0
+param osc1_gr_len_pct = float min=0.01 max=10.0 step=none skew=0.4 default=2.0
+param osc1_gr_scan_range = enum options=["200%", "400%", "800%"] default=0
+param osc1_gr_scan_rev = bool default=false
+param osc1_gr_scan_kt = bool default=false
+param osc1_gr_scan_mode = enum options=["Free", "Lock", "Bars"] default=0
+param osc1_gr_scan_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=11
+param osc1_gr_loop = enum options=["Off", "Forward", "Ping-Pong"] default=0
+param osc1_gr_loop_grains = bool default=false
+param osc1_gr_uni_start = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_gr_uni_span = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_gr_uni_spawn = enum options=["Together", "Even", "Exp", "Random"] default=0
+param osc2_gr_shape = enum options=["Classic", "Welch", "Blackman-Harris", "Sinc", "Triangle", "Trapezoid", "Exp Dec", "Exp Dec Rev"] default=0
+param osc2_gr_win_amt = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc2_gr_win_amt_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_gr_win_skew = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_gr_win_skew_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_gr_len_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_gr_level_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_gr_rev_all = bool default=false
+param osc2_gr_dens_mode = enum options=["Free", "Sync", "Grains"] default=0
+param osc2_gr_dens_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
+param osc2_gr_grains = float min=1.0 max=64.0 step=none skew=0.5 default=8.0
+param osc2_gr_jump = bool default=false
+param osc2_gr_max = int min=1 max=256 step=1 default=256
+param osc2_gr_len_mode = enum options=["Free", "Sync", "Percent"] default=0
+param osc2_gr_len_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=0
+param osc2_gr_len_pct = float min=0.01 max=10.0 step=none skew=0.4 default=2.0
+param osc2_gr_scan_range = enum options=["200%", "400%", "800%"] default=0
+param osc2_gr_scan_rev = bool default=false
+param osc2_gr_scan_kt = bool default=false
+param osc2_gr_scan_mode = enum options=["Free", "Lock", "Bars"] default=0
+param osc2_gr_scan_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=11
+param osc2_gr_loop = enum options=["Off", "Forward", "Ping-Pong"] default=0
+param osc2_gr_loop_grains = bool default=false
+param osc2_gr_uni_start = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_gr_uni_span = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_gr_uni_spawn = enum options=["Together", "Even", "Exp", "Random"] default=0
+param osc3_gr_shape = enum options=["Classic", "Welch", "Blackman-Harris", "Sinc", "Triangle", "Trapezoid", "Exp Dec", "Exp Dec Rev"] default=0
+param osc3_gr_win_amt = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc3_gr_win_amt_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_gr_win_skew = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_gr_win_skew_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_gr_len_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_gr_level_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_gr_rev_all = bool default=false
+param osc3_gr_dens_mode = enum options=["Free", "Sync", "Grains"] default=0
+param osc3_gr_dens_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
+param osc3_gr_grains = float min=1.0 max=64.0 step=none skew=0.5 default=8.0
+param osc3_gr_jump = bool default=false
+param osc3_gr_max = int min=1 max=256 step=1 default=256
+param osc3_gr_len_mode = enum options=["Free", "Sync", "Percent"] default=0
+param osc3_gr_len_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=0
+param osc3_gr_len_pct = float min=0.01 max=10.0 step=none skew=0.4 default=2.0
+param osc3_gr_scan_range = enum options=["200%", "400%", "800%"] default=0
+param osc3_gr_scan_rev = bool default=false
+param osc3_gr_scan_kt = bool default=false
+param osc3_gr_scan_mode = enum options=["Free", "Lock", "Bars"] default=0
+param osc3_gr_scan_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=11
+param osc3_gr_loop = enum options=["Off", "Forward", "Ping-Pong"] default=0
+param osc3_gr_loop_grains = bool default=false
+param osc3_gr_uni_start = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_gr_uni_span = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_gr_uni_spawn = enum options=["Together", "Even", "Exp", "Random"] default=0

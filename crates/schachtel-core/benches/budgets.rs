@@ -250,6 +250,26 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "16v x 1 granular osc (Sample, High, unison 4, 16 grains each)",
+        budget_pct: 20.0,
+        setup: |s| {
+            samplers(s);
+            s.set_param(Pid::Quality, 2.0);
+            s.set_param(Pid::Osc1Type, 2.0);
+            s.set_param(Pid::Osc1GrSrc, 0.0);
+            s.set_param(Pid::Osc1GrDensMode, 2.0);
+            s.set_param(Pid::Osc1GrGrains, 16.0);
+            s.set_param(Pid::Osc1GrSize, 0.14);
+            s.set_param(Pid::Osc1Unison, 4.0);
+            s.set_param(Pid::Osc1GrUniSpawn, 1.0);
+            s.set_param(Pid::Osc1GrWinSkew, 0.3);
+            s.set_param(Pid::Osc1GrPanSpread, 0.7);
+            s.set_param(Pid::Osc1GrPitchSpread, 0.5);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 granular osc (Wavetable, 96 grains)",
         budget_pct: 12.0,
         setup: |s| {

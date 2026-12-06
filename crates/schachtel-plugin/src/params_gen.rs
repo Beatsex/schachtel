@@ -4384,6 +4384,240 @@ pub struct SchachtelParams {
     /// FX bus 2: second instance: Restart the frequency shifter oscillator on each note.
     #[id = "bus2_fsh2_retrig"]
     pub bus2_fsh2_retrig: BoolParam,
+    /// Osc 1 grain window shape: Classic uses the Grain Window choice (Hann, Tukey, Gauss); the others pick Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec or Exp Dec Rev.
+    #[id = "osc1_gr_shape"]
+    pub osc1_gr_shape: IntParam,
+    /// Osc 1 grain window amount: 100 % = the full window shape, 0 % = rectangular (hard edges).
+    #[id = "osc1_gr_win_amt"]
+    pub osc1_gr_win_amt: FloatParam,
+    /// Osc 1 per-grain random window amount (plus or minus around the amount).
+    #[id = "osc1_gr_win_amt_rand"]
+    pub osc1_gr_win_amt_rand: FloatParam,
+    /// Osc 1 grain window skew: moves the window peak toward the grain start (negative) or end (positive).
+    #[id = "osc1_gr_win_skew"]
+    pub osc1_gr_win_skew: FloatParam,
+    /// Osc 1 per-grain random window skew (plus or minus around the skew).
+    #[id = "osc1_gr_win_skew_rand"]
+    pub osc1_gr_win_skew_rand: FloatParam,
+    /// Osc 1 per-grain random length: at 100 % each grain is between half and twice the set length.
+    #[id = "osc1_gr_len_rand"]
+    pub osc1_gr_len_rand: FloatParam,
+    /// Osc 1 per-grain random level: at 100 % each grain plays anywhere between silent and full level.
+    #[id = "osc1_gr_level_rand"]
+    pub osc1_gr_level_rand: FloatParam,
+    /// Osc 1 reverse grains: flips the direction of every grain (on top of the random direction).
+    #[id = "osc1_gr_rev_all"]
+    pub osc1_gr_rev_all: BoolParam,
+    /// Osc 1 density mode: Free = grains per second, Sync = one spawn per tempo division, Grains = keep a set number of grains playing.
+    #[id = "osc1_gr_dens_mode"]
+    pub osc1_gr_dens_mode: IntParam,
+    /// Osc 1 spawn interval in Sync density mode.
+    #[id = "osc1_gr_dens_div"]
+    pub osc1_gr_dens_div: IntParam,
+    /// Osc 1 grains playing at once in Grains density mode (the spawn rate follows the grain length).
+    #[id = "osc1_gr_grains"]
+    pub osc1_gr_grains: FloatParam,
+    /// Osc 1 jump start: spawns the full grain cloud at note start instead of building it up.
+    #[id = "osc1_gr_jump"]
+    pub osc1_gr_jump: BoolParam,
+    /// Osc 1 most grains one voice plays at once, unison grains included; further spawns are skipped.
+    #[id = "osc1_gr_max"]
+    pub osc1_gr_max: IntParam,
+    /// Osc 1 length mode: Free = seconds, Sync = a tempo division, Percent = a share of the spawn period (not in Grains density mode).
+    #[id = "osc1_gr_len_mode"]
+    pub osc1_gr_len_mode: IntParam,
+    /// Osc 1 grain length in Sync length mode (2 s at most).
+    #[id = "osc1_gr_len_div"]
+    pub osc1_gr_len_div: IntParam,
+    /// Osc 1 grain length in Percent length mode, as a share of the spawn period (200 % = two grains overlap).
+    #[id = "osc1_gr_len_pct"]
+    pub osc1_gr_len_pct: FloatParam,
+    /// Osc 1 range of the Scan knob (plus or minus 200, 400 or 800 %).
+    #[id = "osc1_gr_scan_range"]
+    pub osc1_gr_scan_range: IntParam,
+    /// Osc 1 reverses the scan direction.
+    #[id = "osc1_gr_scan_rev"]
+    pub osc1_gr_scan_rev: BoolParam,
+    /// Osc 1 scan key tracking: the scan speed doubles per octave above C4 and halves per octave below.
+    #[id = "osc1_gr_scan_kt"]
+    pub osc1_gr_scan_kt: BoolParam,
+    /// Osc 1 scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass per Scan Div).
+    #[id = "osc1_gr_scan_mode"]
+    pub osc1_gr_scan_mode: IntParam,
+    /// Osc 1 time for one pass through the sample (or loop region) in Bars scan mode.
+    #[id = "osc1_gr_scan_div"]
+    pub osc1_gr_scan_div: IntParam,
+    /// Osc 1 granular loop: the scan wraps (Forward) or bounces (Ping-Pong) between Loop Start and Loop End; Off scans the whole sample.
+    #[id = "osc1_gr_loop"]
+    pub osc1_gr_loop: IntParam,
+    /// Osc 1 loop grains: sample grains wrap between Loop Start and Loop End, crossfaded by Loop Fade.
+    #[id = "osc1_gr_loop_grains"]
+    pub osc1_gr_loop_grains: BoolParam,
+    /// Osc 1 random position offset of each unison voice, drawn at note start.
+    #[id = "osc1_gr_uni_start"]
+    pub osc1_gr_uni_start: FloatParam,
+    /// Osc 1 fixed position spread across the unison voices.
+    #[id = "osc1_gr_uni_span"]
+    pub osc1_gr_uni_span: FloatParam,
+    /// Osc 1 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random.
+    #[id = "osc1_gr_uni_spawn"]
+    pub osc1_gr_uni_spawn: IntParam,
+    /// Osc 2 grain window shape: Classic uses the Grain Window choice (Hann, Tukey, Gauss); the others pick Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec or Exp Dec Rev.
+    #[id = "osc2_gr_shape"]
+    pub osc2_gr_shape: IntParam,
+    /// Osc 2 grain window amount: 100 % = the full window shape, 0 % = rectangular (hard edges).
+    #[id = "osc2_gr_win_amt"]
+    pub osc2_gr_win_amt: FloatParam,
+    /// Osc 2 per-grain random window amount (plus or minus around the amount).
+    #[id = "osc2_gr_win_amt_rand"]
+    pub osc2_gr_win_amt_rand: FloatParam,
+    /// Osc 2 grain window skew: moves the window peak toward the grain start (negative) or end (positive).
+    #[id = "osc2_gr_win_skew"]
+    pub osc2_gr_win_skew: FloatParam,
+    /// Osc 2 per-grain random window skew (plus or minus around the skew).
+    #[id = "osc2_gr_win_skew_rand"]
+    pub osc2_gr_win_skew_rand: FloatParam,
+    /// Osc 2 per-grain random length: at 100 % each grain is between half and twice the set length.
+    #[id = "osc2_gr_len_rand"]
+    pub osc2_gr_len_rand: FloatParam,
+    /// Osc 2 per-grain random level: at 100 % each grain plays anywhere between silent and full level.
+    #[id = "osc2_gr_level_rand"]
+    pub osc2_gr_level_rand: FloatParam,
+    /// Osc 2 reverse grains: flips the direction of every grain (on top of the random direction).
+    #[id = "osc2_gr_rev_all"]
+    pub osc2_gr_rev_all: BoolParam,
+    /// Osc 2 density mode: Free = grains per second, Sync = one spawn per tempo division, Grains = keep a set number of grains playing.
+    #[id = "osc2_gr_dens_mode"]
+    pub osc2_gr_dens_mode: IntParam,
+    /// Osc 2 spawn interval in Sync density mode.
+    #[id = "osc2_gr_dens_div"]
+    pub osc2_gr_dens_div: IntParam,
+    /// Osc 2 grains playing at once in Grains density mode (the spawn rate follows the grain length).
+    #[id = "osc2_gr_grains"]
+    pub osc2_gr_grains: FloatParam,
+    /// Osc 2 jump start: spawns the full grain cloud at note start instead of building it up.
+    #[id = "osc2_gr_jump"]
+    pub osc2_gr_jump: BoolParam,
+    /// Osc 2 most grains one voice plays at once, unison grains included; further spawns are skipped.
+    #[id = "osc2_gr_max"]
+    pub osc2_gr_max: IntParam,
+    /// Osc 2 length mode: Free = seconds, Sync = a tempo division, Percent = a share of the spawn period (not in Grains density mode).
+    #[id = "osc2_gr_len_mode"]
+    pub osc2_gr_len_mode: IntParam,
+    /// Osc 2 grain length in Sync length mode (2 s at most).
+    #[id = "osc2_gr_len_div"]
+    pub osc2_gr_len_div: IntParam,
+    /// Osc 2 grain length in Percent length mode, as a share of the spawn period (200 % = two grains overlap).
+    #[id = "osc2_gr_len_pct"]
+    pub osc2_gr_len_pct: FloatParam,
+    /// Osc 2 range of the Scan knob (plus or minus 200, 400 or 800 %).
+    #[id = "osc2_gr_scan_range"]
+    pub osc2_gr_scan_range: IntParam,
+    /// Osc 2 reverses the scan direction.
+    #[id = "osc2_gr_scan_rev"]
+    pub osc2_gr_scan_rev: BoolParam,
+    /// Osc 2 scan key tracking: the scan speed doubles per octave above C4 and halves per octave below.
+    #[id = "osc2_gr_scan_kt"]
+    pub osc2_gr_scan_kt: BoolParam,
+    /// Osc 2 scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass per Scan Div).
+    #[id = "osc2_gr_scan_mode"]
+    pub osc2_gr_scan_mode: IntParam,
+    /// Osc 2 time for one pass through the sample (or loop region) in Bars scan mode.
+    #[id = "osc2_gr_scan_div"]
+    pub osc2_gr_scan_div: IntParam,
+    /// Osc 2 granular loop: the scan wraps (Forward) or bounces (Ping-Pong) between Loop Start and Loop End; Off scans the whole sample.
+    #[id = "osc2_gr_loop"]
+    pub osc2_gr_loop: IntParam,
+    /// Osc 2 loop grains: sample grains wrap between Loop Start and Loop End, crossfaded by Loop Fade.
+    #[id = "osc2_gr_loop_grains"]
+    pub osc2_gr_loop_grains: BoolParam,
+    /// Osc 2 random position offset of each unison voice, drawn at note start.
+    #[id = "osc2_gr_uni_start"]
+    pub osc2_gr_uni_start: FloatParam,
+    /// Osc 2 fixed position spread across the unison voices.
+    #[id = "osc2_gr_uni_span"]
+    pub osc2_gr_uni_span: FloatParam,
+    /// Osc 2 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random.
+    #[id = "osc2_gr_uni_spawn"]
+    pub osc2_gr_uni_spawn: IntParam,
+    /// Osc 3 grain window shape: Classic uses the Grain Window choice (Hann, Tukey, Gauss); the others pick Welch, Blackman-Harris, Sinc, Triangle, Trapezoid, Exp Dec or Exp Dec Rev.
+    #[id = "osc3_gr_shape"]
+    pub osc3_gr_shape: IntParam,
+    /// Osc 3 grain window amount: 100 % = the full window shape, 0 % = rectangular (hard edges).
+    #[id = "osc3_gr_win_amt"]
+    pub osc3_gr_win_amt: FloatParam,
+    /// Osc 3 per-grain random window amount (plus or minus around the amount).
+    #[id = "osc3_gr_win_amt_rand"]
+    pub osc3_gr_win_amt_rand: FloatParam,
+    /// Osc 3 grain window skew: moves the window peak toward the grain start (negative) or end (positive).
+    #[id = "osc3_gr_win_skew"]
+    pub osc3_gr_win_skew: FloatParam,
+    /// Osc 3 per-grain random window skew (plus or minus around the skew).
+    #[id = "osc3_gr_win_skew_rand"]
+    pub osc3_gr_win_skew_rand: FloatParam,
+    /// Osc 3 per-grain random length: at 100 % each grain is between half and twice the set length.
+    #[id = "osc3_gr_len_rand"]
+    pub osc3_gr_len_rand: FloatParam,
+    /// Osc 3 per-grain random level: at 100 % each grain plays anywhere between silent and full level.
+    #[id = "osc3_gr_level_rand"]
+    pub osc3_gr_level_rand: FloatParam,
+    /// Osc 3 reverse grains: flips the direction of every grain (on top of the random direction).
+    #[id = "osc3_gr_rev_all"]
+    pub osc3_gr_rev_all: BoolParam,
+    /// Osc 3 density mode: Free = grains per second, Sync = one spawn per tempo division, Grains = keep a set number of grains playing.
+    #[id = "osc3_gr_dens_mode"]
+    pub osc3_gr_dens_mode: IntParam,
+    /// Osc 3 spawn interval in Sync density mode.
+    #[id = "osc3_gr_dens_div"]
+    pub osc3_gr_dens_div: IntParam,
+    /// Osc 3 grains playing at once in Grains density mode (the spawn rate follows the grain length).
+    #[id = "osc3_gr_grains"]
+    pub osc3_gr_grains: FloatParam,
+    /// Osc 3 jump start: spawns the full grain cloud at note start instead of building it up.
+    #[id = "osc3_gr_jump"]
+    pub osc3_gr_jump: BoolParam,
+    /// Osc 3 most grains one voice plays at once, unison grains included; further spawns are skipped.
+    #[id = "osc3_gr_max"]
+    pub osc3_gr_max: IntParam,
+    /// Osc 3 length mode: Free = seconds, Sync = a tempo division, Percent = a share of the spawn period (not in Grains density mode).
+    #[id = "osc3_gr_len_mode"]
+    pub osc3_gr_len_mode: IntParam,
+    /// Osc 3 grain length in Sync length mode (2 s at most).
+    #[id = "osc3_gr_len_div"]
+    pub osc3_gr_len_div: IntParam,
+    /// Osc 3 grain length in Percent length mode, as a share of the spawn period (200 % = two grains overlap).
+    #[id = "osc3_gr_len_pct"]
+    pub osc3_gr_len_pct: FloatParam,
+    /// Osc 3 range of the Scan knob (plus or minus 200, 400 or 800 %).
+    #[id = "osc3_gr_scan_range"]
+    pub osc3_gr_scan_range: IntParam,
+    /// Osc 3 reverses the scan direction.
+    #[id = "osc3_gr_scan_rev"]
+    pub osc3_gr_scan_rev: BoolParam,
+    /// Osc 3 scan key tracking: the scan speed doubles per octave above C4 and halves per octave below.
+    #[id = "osc3_gr_scan_kt"]
+    pub osc3_gr_scan_kt: BoolParam,
+    /// Osc 3 scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass per Scan Div).
+    #[id = "osc3_gr_scan_mode"]
+    pub osc3_gr_scan_mode: IntParam,
+    /// Osc 3 time for one pass through the sample (or loop region) in Bars scan mode.
+    #[id = "osc3_gr_scan_div"]
+    pub osc3_gr_scan_div: IntParam,
+    /// Osc 3 granular loop: the scan wraps (Forward) or bounces (Ping-Pong) between Loop Start and Loop End; Off scans the whole sample.
+    #[id = "osc3_gr_loop"]
+    pub osc3_gr_loop: IntParam,
+    /// Osc 3 loop grains: sample grains wrap between Loop Start and Loop End, crossfaded by Loop Fade.
+    #[id = "osc3_gr_loop_grains"]
+    pub osc3_gr_loop_grains: BoolParam,
+    /// Osc 3 random position offset of each unison voice, drawn at note start.
+    #[id = "osc3_gr_uni_start"]
+    pub osc3_gr_uni_start: FloatParam,
+    /// Osc 3 fixed position spread across the unison voices.
+    #[id = "osc3_gr_uni_span"]
+    pub osc3_gr_uni_span: FloatParam,
+    /// Osc 3 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random.
+    #[id = "osc3_gr_uni_spawn"]
+    pub osc3_gr_uni_spawn: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -8394,6 +8628,210 @@ impl Default for SchachtelParams {
                 .with_value_to_string(v2s(1453))
                 .with_string_to_value(s2v(1453)),
             bus2_fsh2_retrig: BoolParam::new("Bus 2 Freq Shift 2 Retrig", false),
+            osc1_gr_shape: IntParam::new("Osc 1 Grain Shape", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1455))
+                .with_string_to_value(s2v_int(1455)),
+            osc1_gr_win_amt: FloatParam::new("Osc 1 Grain Window Amt", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1456))
+                .with_string_to_value(s2v(1456)),
+            osc1_gr_win_amt_rand: FloatParam::new("Osc 1 Grain Window Amt Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1457))
+                .with_string_to_value(s2v(1457)),
+            osc1_gr_win_skew: FloatParam::new("Osc 1 Grain Window Skew", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1458))
+                .with_string_to_value(s2v(1458)),
+            osc1_gr_win_skew_rand: FloatParam::new("Osc 1 Grain Window Skew Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1459))
+                .with_string_to_value(s2v(1459)),
+            osc1_gr_len_rand: FloatParam::new("Osc 1 Grain Length Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1460))
+                .with_string_to_value(s2v(1460)),
+            osc1_gr_level_rand: FloatParam::new("Osc 1 Grain Level Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1461))
+                .with_string_to_value(s2v(1461)),
+            osc1_gr_rev_all: BoolParam::new("Osc 1 Reverse Grains", false),
+            osc1_gr_dens_mode: IntParam::new("Osc 1 Grain Density Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1463))
+                .with_string_to_value(s2v_int(1463)),
+            osc1_gr_dens_div: IntParam::new("Osc 1 Grain Density Div", 2, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1464))
+                .with_string_to_value(s2v_int(1464)),
+            osc1_gr_grains: FloatParam::new("Osc 1 Grain Count", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 64.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(1465))
+                .with_string_to_value(s2v(1465)),
+            osc1_gr_jump: BoolParam::new("Osc 1 Grain Jump Start", false),
+            osc1_gr_max: IntParam::new("Osc 1 Max Grains", 256, IntRange::Linear { min: 1, max: 256 })
+                .with_value_to_string(v2s_int(1467))
+                .with_string_to_value(s2v_int(1467)),
+            osc1_gr_len_mode: IntParam::new("Osc 1 Grain Length Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1468))
+                .with_string_to_value(s2v_int(1468)),
+            osc1_gr_len_div: IntParam::new("Osc 1 Grain Length Div", 0, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1469))
+                .with_string_to_value(s2v_int(1469)),
+            osc1_gr_len_pct: FloatParam::new("Osc 1 Grain Length Pct", 2.0_f32, FloatRange::Skewed { min: 0.01_f32, max: 10.0_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(1470))
+                .with_string_to_value(s2v(1470)),
+            osc1_gr_scan_range: IntParam::new("Osc 1 Grain Scan Range", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1471))
+                .with_string_to_value(s2v_int(1471)),
+            osc1_gr_scan_rev: BoolParam::new("Osc 1 Grain Scan Reverse", false),
+            osc1_gr_scan_kt: BoolParam::new("Osc 1 Grain Scan Key Track", false),
+            osc1_gr_scan_mode: IntParam::new("Osc 1 Grain Scan Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1474))
+                .with_string_to_value(s2v_int(1474)),
+            osc1_gr_scan_div: IntParam::new("Osc 1 Grain Scan Div", 11, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1475))
+                .with_string_to_value(s2v_int(1475)),
+            osc1_gr_loop: IntParam::new("Osc 1 Grain Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1476))
+                .with_string_to_value(s2v_int(1476)),
+            osc1_gr_loop_grains: BoolParam::new("Osc 1 Loop Grains", false),
+            osc1_gr_uni_start: FloatParam::new("Osc 1 Grain Unison Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1478))
+                .with_string_to_value(s2v(1478)),
+            osc1_gr_uni_span: FloatParam::new("Osc 1 Grain Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1479))
+                .with_string_to_value(s2v(1479)),
+            osc1_gr_uni_spawn: IntParam::new("Osc 1 Grain Spawn Pattern", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(1480))
+                .with_string_to_value(s2v_int(1480)),
+            osc2_gr_shape: IntParam::new("Osc 2 Grain Shape", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1481))
+                .with_string_to_value(s2v_int(1481)),
+            osc2_gr_win_amt: FloatParam::new("Osc 2 Grain Window Amt", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1482))
+                .with_string_to_value(s2v(1482)),
+            osc2_gr_win_amt_rand: FloatParam::new("Osc 2 Grain Window Amt Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1483))
+                .with_string_to_value(s2v(1483)),
+            osc2_gr_win_skew: FloatParam::new("Osc 2 Grain Window Skew", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1484))
+                .with_string_to_value(s2v(1484)),
+            osc2_gr_win_skew_rand: FloatParam::new("Osc 2 Grain Window Skew Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1485))
+                .with_string_to_value(s2v(1485)),
+            osc2_gr_len_rand: FloatParam::new("Osc 2 Grain Length Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1486))
+                .with_string_to_value(s2v(1486)),
+            osc2_gr_level_rand: FloatParam::new("Osc 2 Grain Level Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1487))
+                .with_string_to_value(s2v(1487)),
+            osc2_gr_rev_all: BoolParam::new("Osc 2 Reverse Grains", false),
+            osc2_gr_dens_mode: IntParam::new("Osc 2 Grain Density Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1489))
+                .with_string_to_value(s2v_int(1489)),
+            osc2_gr_dens_div: IntParam::new("Osc 2 Grain Density Div", 2, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1490))
+                .with_string_to_value(s2v_int(1490)),
+            osc2_gr_grains: FloatParam::new("Osc 2 Grain Count", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 64.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(1491))
+                .with_string_to_value(s2v(1491)),
+            osc2_gr_jump: BoolParam::new("Osc 2 Grain Jump Start", false),
+            osc2_gr_max: IntParam::new("Osc 2 Max Grains", 256, IntRange::Linear { min: 1, max: 256 })
+                .with_value_to_string(v2s_int(1493))
+                .with_string_to_value(s2v_int(1493)),
+            osc2_gr_len_mode: IntParam::new("Osc 2 Grain Length Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1494))
+                .with_string_to_value(s2v_int(1494)),
+            osc2_gr_len_div: IntParam::new("Osc 2 Grain Length Div", 0, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1495))
+                .with_string_to_value(s2v_int(1495)),
+            osc2_gr_len_pct: FloatParam::new("Osc 2 Grain Length Pct", 2.0_f32, FloatRange::Skewed { min: 0.01_f32, max: 10.0_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(1496))
+                .with_string_to_value(s2v(1496)),
+            osc2_gr_scan_range: IntParam::new("Osc 2 Grain Scan Range", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1497))
+                .with_string_to_value(s2v_int(1497)),
+            osc2_gr_scan_rev: BoolParam::new("Osc 2 Grain Scan Reverse", false),
+            osc2_gr_scan_kt: BoolParam::new("Osc 2 Grain Scan Key Track", false),
+            osc2_gr_scan_mode: IntParam::new("Osc 2 Grain Scan Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1500))
+                .with_string_to_value(s2v_int(1500)),
+            osc2_gr_scan_div: IntParam::new("Osc 2 Grain Scan Div", 11, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1501))
+                .with_string_to_value(s2v_int(1501)),
+            osc2_gr_loop: IntParam::new("Osc 2 Grain Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1502))
+                .with_string_to_value(s2v_int(1502)),
+            osc2_gr_loop_grains: BoolParam::new("Osc 2 Loop Grains", false),
+            osc2_gr_uni_start: FloatParam::new("Osc 2 Grain Unison Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1504))
+                .with_string_to_value(s2v(1504)),
+            osc2_gr_uni_span: FloatParam::new("Osc 2 Grain Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1505))
+                .with_string_to_value(s2v(1505)),
+            osc2_gr_uni_spawn: IntParam::new("Osc 2 Grain Spawn Pattern", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(1506))
+                .with_string_to_value(s2v_int(1506)),
+            osc3_gr_shape: IntParam::new("Osc 3 Grain Shape", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1507))
+                .with_string_to_value(s2v_int(1507)),
+            osc3_gr_win_amt: FloatParam::new("Osc 3 Grain Window Amt", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1508))
+                .with_string_to_value(s2v(1508)),
+            osc3_gr_win_amt_rand: FloatParam::new("Osc 3 Grain Window Amt Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1509))
+                .with_string_to_value(s2v(1509)),
+            osc3_gr_win_skew: FloatParam::new("Osc 3 Grain Window Skew", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1510))
+                .with_string_to_value(s2v(1510)),
+            osc3_gr_win_skew_rand: FloatParam::new("Osc 3 Grain Window Skew Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1511))
+                .with_string_to_value(s2v(1511)),
+            osc3_gr_len_rand: FloatParam::new("Osc 3 Grain Length Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1512))
+                .with_string_to_value(s2v(1512)),
+            osc3_gr_level_rand: FloatParam::new("Osc 3 Grain Level Rand", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1513))
+                .with_string_to_value(s2v(1513)),
+            osc3_gr_rev_all: BoolParam::new("Osc 3 Reverse Grains", false),
+            osc3_gr_dens_mode: IntParam::new("Osc 3 Grain Density Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1515))
+                .with_string_to_value(s2v_int(1515)),
+            osc3_gr_dens_div: IntParam::new("Osc 3 Grain Density Div", 2, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1516))
+                .with_string_to_value(s2v_int(1516)),
+            osc3_gr_grains: FloatParam::new("Osc 3 Grain Count", 8.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 64.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(1517))
+                .with_string_to_value(s2v(1517)),
+            osc3_gr_jump: BoolParam::new("Osc 3 Grain Jump Start", false),
+            osc3_gr_max: IntParam::new("Osc 3 Max Grains", 256, IntRange::Linear { min: 1, max: 256 })
+                .with_value_to_string(v2s_int(1519))
+                .with_string_to_value(s2v_int(1519)),
+            osc3_gr_len_mode: IntParam::new("Osc 3 Grain Length Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1520))
+                .with_string_to_value(s2v_int(1520)),
+            osc3_gr_len_div: IntParam::new("Osc 3 Grain Length Div", 0, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1521))
+                .with_string_to_value(s2v_int(1521)),
+            osc3_gr_len_pct: FloatParam::new("Osc 3 Grain Length Pct", 2.0_f32, FloatRange::Skewed { min: 0.01_f32, max: 10.0_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(1522))
+                .with_string_to_value(s2v(1522)),
+            osc3_gr_scan_range: IntParam::new("Osc 3 Grain Scan Range", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1523))
+                .with_string_to_value(s2v_int(1523)),
+            osc3_gr_scan_rev: BoolParam::new("Osc 3 Grain Scan Reverse", false),
+            osc3_gr_scan_kt: BoolParam::new("Osc 3 Grain Scan Key Track", false),
+            osc3_gr_scan_mode: IntParam::new("Osc 3 Grain Scan Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1526))
+                .with_string_to_value(s2v_int(1526)),
+            osc3_gr_scan_div: IntParam::new("Osc 3 Grain Scan Div", 11, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1527))
+                .with_string_to_value(s2v_int(1527)),
+            osc3_gr_loop: IntParam::new("Osc 3 Grain Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1528))
+                .with_string_to_value(s2v_int(1528)),
+            osc3_gr_loop_grains: BoolParam::new("Osc 3 Loop Grains", false),
+            osc3_gr_uni_start: FloatParam::new("Osc 3 Grain Unison Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1530))
+                .with_string_to_value(s2v(1530)),
+            osc3_gr_uni_span: FloatParam::new("Osc 3 Grain Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1531))
+                .with_string_to_value(s2v(1531)),
+            osc3_gr_uni_spawn: IntParam::new("Osc 3 Grain Spawn Pattern", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(1532))
+                .with_string_to_value(s2v_int(1532)),
         }
     }
 }
@@ -9856,5 +10294,83 @@ impl SchachtelParams {
         out[1452] = self.bus2_fsh2_div.value() as f32;
         out[1453] = self.bus2_fsh2_blur.value();
         out[1454] = if self.bus2_fsh2_retrig.value() { 1.0 } else { 0.0 };
+        out[1455] = self.osc1_gr_shape.value() as f32;
+        out[1456] = self.osc1_gr_win_amt.value();
+        out[1457] = self.osc1_gr_win_amt_rand.value();
+        out[1458] = self.osc1_gr_win_skew.value();
+        out[1459] = self.osc1_gr_win_skew_rand.value();
+        out[1460] = self.osc1_gr_len_rand.value();
+        out[1461] = self.osc1_gr_level_rand.value();
+        out[1462] = if self.osc1_gr_rev_all.value() { 1.0 } else { 0.0 };
+        out[1463] = self.osc1_gr_dens_mode.value() as f32;
+        out[1464] = self.osc1_gr_dens_div.value() as f32;
+        out[1465] = self.osc1_gr_grains.value();
+        out[1466] = if self.osc1_gr_jump.value() { 1.0 } else { 0.0 };
+        out[1467] = self.osc1_gr_max.value() as f32;
+        out[1468] = self.osc1_gr_len_mode.value() as f32;
+        out[1469] = self.osc1_gr_len_div.value() as f32;
+        out[1470] = self.osc1_gr_len_pct.value();
+        out[1471] = self.osc1_gr_scan_range.value() as f32;
+        out[1472] = if self.osc1_gr_scan_rev.value() { 1.0 } else { 0.0 };
+        out[1473] = if self.osc1_gr_scan_kt.value() { 1.0 } else { 0.0 };
+        out[1474] = self.osc1_gr_scan_mode.value() as f32;
+        out[1475] = self.osc1_gr_scan_div.value() as f32;
+        out[1476] = self.osc1_gr_loop.value() as f32;
+        out[1477] = if self.osc1_gr_loop_grains.value() { 1.0 } else { 0.0 };
+        out[1478] = self.osc1_gr_uni_start.value();
+        out[1479] = self.osc1_gr_uni_span.value();
+        out[1480] = self.osc1_gr_uni_spawn.value() as f32;
+        out[1481] = self.osc2_gr_shape.value() as f32;
+        out[1482] = self.osc2_gr_win_amt.value();
+        out[1483] = self.osc2_gr_win_amt_rand.value();
+        out[1484] = self.osc2_gr_win_skew.value();
+        out[1485] = self.osc2_gr_win_skew_rand.value();
+        out[1486] = self.osc2_gr_len_rand.value();
+        out[1487] = self.osc2_gr_level_rand.value();
+        out[1488] = if self.osc2_gr_rev_all.value() { 1.0 } else { 0.0 };
+        out[1489] = self.osc2_gr_dens_mode.value() as f32;
+        out[1490] = self.osc2_gr_dens_div.value() as f32;
+        out[1491] = self.osc2_gr_grains.value();
+        out[1492] = if self.osc2_gr_jump.value() { 1.0 } else { 0.0 };
+        out[1493] = self.osc2_gr_max.value() as f32;
+        out[1494] = self.osc2_gr_len_mode.value() as f32;
+        out[1495] = self.osc2_gr_len_div.value() as f32;
+        out[1496] = self.osc2_gr_len_pct.value();
+        out[1497] = self.osc2_gr_scan_range.value() as f32;
+        out[1498] = if self.osc2_gr_scan_rev.value() { 1.0 } else { 0.0 };
+        out[1499] = if self.osc2_gr_scan_kt.value() { 1.0 } else { 0.0 };
+        out[1500] = self.osc2_gr_scan_mode.value() as f32;
+        out[1501] = self.osc2_gr_scan_div.value() as f32;
+        out[1502] = self.osc2_gr_loop.value() as f32;
+        out[1503] = if self.osc2_gr_loop_grains.value() { 1.0 } else { 0.0 };
+        out[1504] = self.osc2_gr_uni_start.value();
+        out[1505] = self.osc2_gr_uni_span.value();
+        out[1506] = self.osc2_gr_uni_spawn.value() as f32;
+        out[1507] = self.osc3_gr_shape.value() as f32;
+        out[1508] = self.osc3_gr_win_amt.value();
+        out[1509] = self.osc3_gr_win_amt_rand.value();
+        out[1510] = self.osc3_gr_win_skew.value();
+        out[1511] = self.osc3_gr_win_skew_rand.value();
+        out[1512] = self.osc3_gr_len_rand.value();
+        out[1513] = self.osc3_gr_level_rand.value();
+        out[1514] = if self.osc3_gr_rev_all.value() { 1.0 } else { 0.0 };
+        out[1515] = self.osc3_gr_dens_mode.value() as f32;
+        out[1516] = self.osc3_gr_dens_div.value() as f32;
+        out[1517] = self.osc3_gr_grains.value();
+        out[1518] = if self.osc3_gr_jump.value() { 1.0 } else { 0.0 };
+        out[1519] = self.osc3_gr_max.value() as f32;
+        out[1520] = self.osc3_gr_len_mode.value() as f32;
+        out[1521] = self.osc3_gr_len_div.value() as f32;
+        out[1522] = self.osc3_gr_len_pct.value();
+        out[1523] = self.osc3_gr_scan_range.value() as f32;
+        out[1524] = if self.osc3_gr_scan_rev.value() { 1.0 } else { 0.0 };
+        out[1525] = if self.osc3_gr_scan_kt.value() { 1.0 } else { 0.0 };
+        out[1526] = self.osc3_gr_scan_mode.value() as f32;
+        out[1527] = self.osc3_gr_scan_div.value() as f32;
+        out[1528] = self.osc3_gr_loop.value() as f32;
+        out[1529] = if self.osc3_gr_loop_grains.value() { 1.0 } else { 0.0 };
+        out[1530] = self.osc3_gr_uni_start.value();
+        out[1531] = self.osc3_gr_uni_span.value();
+        out[1532] = self.osc3_gr_uni_spawn.value() as f32;
     }
 }
