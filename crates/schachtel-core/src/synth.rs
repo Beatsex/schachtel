@@ -116,7 +116,7 @@ fn write_flt_hist(hist: &mut [f32; FLT_HIST], wp: usize, a: &[f32], b: Option<&[
     }
 }
 
-/// Time constant of the CC A–D source smoothing, seconds.
+/// Time constant of the CC A–D and mod wheel source smoothing, seconds.
 const CC_SMOOTH_S: f32 = 0.008;
 /// Modulation index (radians) of an FM route at amount 1.
 const FM_INDEX: f32 = 10.0;
@@ -350,6 +350,8 @@ pub struct Synth {
     expr: Expression,
     /// Smoothed CC A–D source values (one-pole per control block; 7-bit steps would zipper).
     cc_smooth: [f32; 4],
+    /// Smoothed mod wheel source value (same one-pole as the CC sources).
+    mod_wheel_smooth: f32,
     /// False until the first block after creation/reset, which takes the CC values directly.
     cc_primed: bool,
     /// Per-sample decay of the slide/pressure one-pole smoother.
@@ -440,6 +442,7 @@ impl Synth {
             transport: Transport::default(),
             expr: Expression::default(),
             cc_smooth: [0.0; 4],
+            mod_wheel_smooth: 0.0,
             cc_primed: false,
             expr_decay: 0.0,
             sustain: false,
@@ -1657,13 +1660,15 @@ impl Synth {
         let mut global_lfo_start = [0.0f32; 8];
         let mut global_lfo_val = [0.0f32; 8];
         let mut macro_val = [0.0f32; 8];
-        let mod_wheel = self.expr.mod_wheel();
         let cc_coef = 1.0 - (-(len as f32) / (CC_SMOOTH_S * sr)).exp();
+        let primed = self.cc_primed;
+        let smooth = |y: &mut f32, target: f32| *y = if primed { *y + (target - *y) * cc_coef } else { target };
         for (i, y) in self.cc_smooth.iter_mut().enumerate() {
-            let target = self.expr.cc(val(CC_NUM_PIDS[i]) as u8);
-            *y = if self.cc_primed { *y + (target - *y) * cc_coef } else { target };
+            smooth(y, self.expr.cc(val(CC_NUM_PIDS[i]) as u8));
         }
+        smooth(&mut self.mod_wheel_smooth, self.expr.mod_wheel());
         self.cc_primed = true;
+        let mod_wheel = self.mod_wheel_smooth;
         let cc_val = self.cc_smooth;
         let global_bend = self.expr.global_bend();
         let bend_norm_inv =

@@ -155,3 +155,30 @@ fn cc_source_steps_are_smoothed() {
     let late = peak(&x[1920..2400]);
     assert!(late > 0.95 * full, "smoothing too slow: {late} vs {full}");
 }
+
+#[test]
+fn mod_wheel_steps_are_smoothed() {
+    let mut s = synth();
+    s.set_param(Pid::Osc1Level, 0.0);
+    let mut r = ModRoute::new(ModSource::ModWheel, ModTarget::Osc1Level, 1.0);
+    r.bipolar = false;
+    s.set_mod_routes(&[r]);
+    s.queue_midi(0, [0x90, 69, 127]);
+    let _ = render(&mut s, 20);
+    s.queue_midi(0, [0xB0, 1, 127]);
+    let x = render(&mut s, 40);
+    let full = peak(&x[30 * BLOCK..]);
+    assert!(full > 0.05, "the mod wheel must open the osc: {full}");
+    // 1 ms after the jump: still clearly below full (an unsmoothed wheel is there after 32 samples).
+    let early = peak(&x[40..96]);
+    assert!(early < 0.6 * full, "mod wheel step not smoothed: {early} vs {full}");
+    // The level rises without a step: the envelope (peak over one 128-sample window, longer than
+    // a period) grows by less than a fifth of full scale per 32-sample control block.
+    for b in 1..60 {
+        let (prev, cur) = (peak(&x[(b - 1) * 32..(b - 1) * 32 + 128]), peak(&x[b * 32..b * 32 + 128]));
+        assert!(cur - prev < 0.2 * full, "mod wheel jumps at control block {b}: {prev} -> {cur}");
+    }
+    // 40 ms later it has arrived.
+    let late = peak(&x[1920..2400]);
+    assert!(late > 0.95 * full, "smoothing too slow: {late} vs {full}");
+}
