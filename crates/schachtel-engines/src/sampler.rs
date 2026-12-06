@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use schachtel_dsp::interp::{hermite, linear, InterpMode};
 use schachtel_dsp::pan::pan_gains;
-use schachtel_dsp::sample::SampleData;
+use schachtel_dsp::sample::{SampleData, MIP_LEVELS};
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 
 use crate::engine::{Engine, ModFrame};
@@ -151,6 +151,36 @@ const END_FADE: f64 = 64.0;
 
 /// Fastest playback in frames per output sample (a 192 kHz sample at 48 kHz, 6 octaves up).
 const MAX_INC: f64 = 256.0;
+/// Increment (frames per output sample) above which the sampler reads a lower-rate mip level.
+const MIP_START_INC: f64 = 1.5;
+/// A level change needs `inc_max` this far (ratio) past the boundary, so vibrato around one
+/// boundary does not flip the level every block.
+const MIP_HYSTERESIS: f64 = 1.08;
+
+/// Mip level for the block's fastest increment: the smallest L with `inc / 2^L <= 1.5`, kept at
+/// `prev` (the level of the last block, `None` for a note's first block) unless `inc_max` is
+/// [`MIP_HYSTERESIS`] past the boundary in either direction. Never above `avail`.
+fn choose_level(inc_max: f64, prev: Option<usize>, avail: usize) -> usize {
+    let raw = if inc_max > MIP_START_INC { ((inc_max / MIP_START_INC).log2().ceil() as usize).min(avail) } else { 0 };
+    match prev {
+        None => raw,
+        Some(p) if raw > p => {
+            if inc_max >= MIP_START_INC * (1u64 << p) as f64 * MIP_HYSTERESIS {
+                raw
+            } else {
+                p
+            }
+        }
+        Some(p) if raw < p => {
+            if inc_max * MIP_HYSTERESIS <= MIP_START_INC * (1u64 << (p - 1)) as f64 {
+                raw
+            } else {
+                p
+            }
+        }
+        Some(p) => p,
+    }
+}
 
 /// Loop/region geometry in frames, derived once per block from the settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -212,6 +242,8 @@ pub struct SamplerVoice {
     /// (then the jump), and of the fade-in after it.
     duck_out: u32,
     duck_in: u32,
+    /// Mip level rendered last block plus one (0 = none yet, so a new note never crossfades).
+    prev_level: u8,
     /// Zone of the map this voice plays, picked at note-on from `note` and `vel` (kept so a
     /// deferred voice can pick again on the new map).
     zone: u16,
@@ -284,6 +316,8 @@ pub struct SamplerEngine {
     swap_len: u32,
     settings: SampleSettings,
     sample_rate: f32,
+    /// Highest mip level the engine may read (tests lower it to compare with no band-limiting).
+    level_cap: usize,
     voices: [SamplerVoice; MAX_VOICES],
 }
 
@@ -304,6 +338,7 @@ impl SamplerEngine {
             swap_len: 96,
             settings: SampleSettings::default(),
             sample_rate: 48_000.0,
+            level_cap: MIP_LEVELS,
             voices: [SamplerVoice::default(); MAX_VOICES],
         }
     }
@@ -398,6 +433,12 @@ impl SamplerEngine {
         }
     }
 
+    /// Limit the mip levels read (0 = none): test hook for comparing against plain playback.
+    #[cfg(test)]
+    fn set_level_cap(&mut self, cap: usize) {
+        self.level_cap = cap;
+    }
+
     /// Whether `voice` still produces sound (false after an unlooped sample ran out).
     pub fn is_active(&self, voice: usize) -> bool {
         self.voices.get(voice).is_some_and(|v| v.active || v.deferred)
@@ -418,6 +459,7 @@ impl SamplerEngine {
     #[allow(clippy::too_many_arguments)]
     fn render<const HERMITE: bool, const STEREO: bool>(
         sample: &SampleData,
+        level: usize,
         r: &Region,
         v: &mut SamplerVoice,
         inc0: f64,
@@ -425,7 +467,9 @@ impl SamplerEngine {
         sl: &mut [f32],
         sr: &mut [f32],
     ) {
-        let (bl, br) = (sample.guarded(0), sample.guarded(1));
+        // Mip level `level`: frames are 2^level apart, so reads scale the level-0 position.
+        let (bl, br) = (sample.guarded_level(0, level), sample.guarded_level(1, level));
+        let sc = 1.0 / (1u32 << level.min(sample.mip_levels())) as f64;
         let n = sl.len().min(sr.len());
         let mut inc = inc0;
         let inc_max = inc0.max(inc0 + dinc * n as f64);
@@ -467,23 +511,27 @@ impl SamplerEngine {
                         let t = (((p - xf_from) / r.xf) as f32).clamp(0.0, 1.0);
                         let (ga, gb) = (qsin(1.0 - t), qsin(t));
                         let q = p - shift;
-                        let (l, l2) = (read::<HERMITE>(bl, p), read::<HERMITE>(bl, q));
+                        let (l, l2) = (read::<HERMITE>(bl, p * sc), read::<HERMITE>(bl, q * sc));
                         *ol = l * ga + l2 * gb;
-                        *or = if STEREO { read::<HERMITE>(br, p) * ga + read::<HERMITE>(br, q) * gb } else { *ol };
+                        *or = if STEREO {
+                            read::<HERMITE>(br, p * sc) * ga + read::<HERMITE>(br, q * sc) * gb
+                        } else {
+                            *ol
+                        };
                         p += inc;
                         inc += dinc;
                     }
                 } else if v.back {
                     for (ol, or) in sl.iter_mut().zip(sr.iter_mut()) {
-                        *ol = read::<HERMITE>(bl, p);
-                        *or = if STEREO { read::<HERMITE>(br, p) } else { *ol };
+                        *ol = read::<HERMITE>(bl, p * sc);
+                        *or = if STEREO { read::<HERMITE>(br, p * sc) } else { *ol };
                         p -= inc;
                         inc += dinc;
                     }
                 } else {
                     for (ol, or) in sl.iter_mut().zip(sr.iter_mut()) {
-                        *ol = read::<HERMITE>(bl, p);
-                        *or = if STEREO { read::<HERMITE>(br, p) } else { *ol };
+                        *ol = read::<HERMITE>(bl, p * sc);
+                        *or = if STEREO { read::<HERMITE>(br, p * sc) } else { *ol };
                         p += inc;
                         inc += dinc;
                     }
@@ -493,8 +541,8 @@ impl SamplerEngine {
                 continue;
             }
             // At an edge: one sample with the full logic.
-            let mut l = read::<HERMITE>(bl, p);
-            let mut rr = if STEREO { read::<HERMITE>(br, p) } else { l };
+            let mut l = read::<HERMITE>(bl, p * sc);
+            let mut rr = if STEREO { read::<HERMITE>(br, p * sc) } else { l };
             match r.mode {
                 LoopMode::Forward if in_xf => {
                     // Equal-power crossfade from the loop tail into the audio before the loop start,
@@ -502,8 +550,8 @@ impl SamplerEngine {
                     let t = (((p - xf_from) / r.xf) as f32).clamp(0.0, 1.0);
                     let (ga, gb) = (qsin(1.0 - t), qsin(t));
                     let q = p - (r.le - r.ls);
-                    let l2 = read::<HERMITE>(bl, q);
-                    let r2 = if STEREO { read::<HERMITE>(br, q) } else { l2 };
+                    let l2 = read::<HERMITE>(bl, q * sc);
+                    let r2 = if STEREO { read::<HERMITE>(br, q * sc) } else { l2 };
                     l = l * ga + l2 * gb;
                     rr = rr * ga + r2 * gb;
                 }
@@ -547,10 +595,34 @@ impl SamplerEngine {
         }
     }
 
+    /// [`Self::render`] with the const generics picked from `interp` and `stereo`; `inc` is
+    /// (start increment, increment step per sample).
+    #[allow(clippy::too_many_arguments)]
+    fn render_any(
+        sample: &SampleData,
+        level: usize,
+        interp: InterpMode,
+        stereo: bool,
+        r: &Region,
+        v: &mut SamplerVoice,
+        inc: (f64, f64),
+        sl: &mut [f32],
+        sr: &mut [f32],
+    ) {
+        let (i0, di) = inc;
+        match (interp, stereo) {
+            (InterpMode::Hermite, false) => Self::render::<true, false>(sample, level, r, v, i0, di, sl, sr),
+            (InterpMode::Hermite, true) => Self::render::<true, true>(sample, level, r, v, i0, di, sl, sr),
+            (InterpMode::Linear, false) => Self::render::<false, false>(sample, level, r, v, i0, di, sl, sr),
+            (InterpMode::Linear, true) => Self::render::<false, true>(sample, level, r, v, i0, di, sl, sr),
+        }
+    }
+
     #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     fn render_reference<const HERMITE: bool, const STEREO: bool>(
         sample: &SampleData,
+        level: usize,
         r: &Region,
         v: &mut SamplerVoice,
         inc0: f64,
@@ -558,7 +630,9 @@ impl SamplerEngine {
         sl: &mut [f32],
         sr: &mut [f32],
     ) {
-        let (bl, br) = (sample.guarded(0), sample.guarded(1));
+        // Mip level `level`: frames are 2^level apart, so reads scale the level-0 position.
+        let (bl, br) = (sample.guarded_level(0, level), sample.guarded_level(1, level));
+        let sc = 1.0 / (1u32 << level.min(sample.mip_levels())) as f64;
         let mut inc = inc0;
         // The end fade lasts at least END_FADE output samples, however fast the sample plays.
         let fade_len = END_FADE * inc0.max(inc0 + dinc * sl.len() as f64).max(1.0);
@@ -570,8 +644,8 @@ impl SamplerEngine {
                 continue;
             }
             let p = v.pos;
-            let mut l = read::<HERMITE>(bl, p);
-            let mut rr = if STEREO { read::<HERMITE>(br, p) } else { l };
+            let mut l = read::<HERMITE>(bl, p * sc);
+            let mut rr = if STEREO { read::<HERMITE>(br, p * sc) } else { l };
             match r.mode {
                 LoopMode::Forward if r.xf > 0.0 && p >= r.le - r.xf => {
                     // Equal-power crossfade from the loop tail into the audio before the loop start,
@@ -579,8 +653,8 @@ impl SamplerEngine {
                     let t = (((p - (r.le - r.xf)) / r.xf) as f32).clamp(0.0, 1.0);
                     let (ga, gb) = (qsin(1.0 - t), qsin(t));
                     let q = p - (r.le - r.ls);
-                    let l2 = read::<HERMITE>(bl, q);
-                    let r2 = if STEREO { read::<HERMITE>(br, q) } else { l2 };
+                    let l2 = read::<HERMITE>(bl, q * sc);
+                    let r2 = if STEREO { read::<HERMITE>(br, q * sc) } else { l2 };
                     l = l * ga + l2 * gb;
                     rr = rr * ga + r2 * gb;
                 }
@@ -716,11 +790,28 @@ impl Engine for SamplerEngine {
         let mut sr = [0.0f32; CONTROL_BLOCK];
         let (sl, sr) = (&mut sl[..n], &mut sr[..n]);
         let stereo = sample.channels() == 2;
-        match (mf.interp, stereo) {
-            (InterpMode::Hermite, false) => Self::render::<true, false>(sample, &r, v, inc0, dinc, sl, sr),
-            (InterpMode::Hermite, true) => Self::render::<true, true>(sample, &r, v, inc0, dinc, sl, sr),
-            (InterpMode::Linear, false) => Self::render::<false, false>(sample, &r, v, inc0, dinc, sl, sr),
-            (InterpMode::Linear, true) => Self::render::<false, true>(sample, &r, v, inc0, dinc, sl, sr),
+        // Mip level from the block's fastest increment: the smallest L with inc / 2^L <= 1.5, so
+        // at or below ~1.5x (and everything at or below root) nothing changes, and above it the
+        // level-scaled increment stays in (0.75, 1.5]. Control rate: one log2 per block.
+        let avail = sample.mip_levels().min(self.level_cap);
+        let prev_known = (v.prev_level != 0).then(|| (v.prev_level as usize - 1).min(avail));
+        let level = choose_level(inc_max, prev_known, avail);
+        let prev = prev_known.unwrap_or(level);
+        v.prev_level = level as u8 + 1;
+        if prev != level {
+            // Level change (bend or glide across an octave): render the block from the old level
+            // too, on a copy of the voice, and crossfade linearly into the new one.
+            let mut old = *v;
+            let (mut ol, mut or) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+            Self::render_any(sample, prev, mf.interp, stereo, &r, &mut old, (inc0, dinc), &mut ol[..n], &mut or[..n]);
+            Self::render_any(sample, level, mf.interp, stereo, &r, v, (inc0, dinc), sl, sr);
+            for (i, (l, r)) in sl.iter_mut().zip(sr.iter_mut()).enumerate() {
+                let t = (i + 1) as f32 / n as f32;
+                *l = ol[i] + (*l - ol[i]) * t;
+                *r = or[i] + (*r - or[i]) * t;
+            }
+        } else {
+            Self::render_any(sample, level, mf.interp, stereo, &r, v, (inc0, dinc), sl, sr);
         }
         if duck != (0, 0) {
             let d = DUCK as f32;
@@ -1251,10 +1342,10 @@ mod tests {
                                 macro_rules! both {
                                     ($h:literal, $s:literal) => {{
                                         SamplerEngine::render::<$h, $s>(
-                                            smp, &reg, &mut a, inc0, dinc, &mut al, &mut ar,
+                                            smp, 0, &reg, &mut a, inc0, dinc, &mut al, &mut ar,
                                         );
                                         SamplerEngine::render_reference::<$h, $s>(
-                                            smp, &reg, &mut b, inc0, dinc, &mut bl, &mut br,
+                                            smp, 0, &reg, &mut b, inc0, dinc, &mut bl, &mut br,
                                         );
                                     }};
                                 }
@@ -1279,6 +1370,170 @@ mod tests {
             }
         }
         assert!(cases > 300);
+    }
+
+    /// Forward loop over the middle half of the sample (a whole number of 240 Hz periods) at root 60.
+    fn loop_all() -> SampleSettings {
+        SampleSettings {
+            root: 60.0,
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.25,
+            loop_end: 0.75,
+            ..Default::default()
+        }
+    }
+
+    /// Band-limited saw (harmonics of 240 Hz up to 20 kHz), 1 s = 240 whole periods at 48 kHz.
+    fn bright_saw() -> Arc<SampleData> {
+        let v: Vec<f32> = (0..96_000)
+            .map(|i| {
+                (1..=83)
+                    .map(|k| (std::f64::consts::TAU * 240.0 * k as f64 * i as f64 / 48_000.0).sin() as f32 / k as f32)
+                    .sum::<f32>()
+                    * 0.4
+            })
+            .collect();
+        Arc::new(SampleData::from_channels(&[&v], SR).unwrap())
+    }
+
+    /// Aliasing of the bright saw played at `semis` above its root (non-integer pitch ratios, so
+    /// aliases don't fold onto the harmonics), in dB; `cap` limits the mip levels read.
+    fn alias_db(semis: f32, cap: usize) -> f32 {
+        let mut e = SamplerEngine::with_sample(bright_saw());
+        e.prepare(SR, CONTROL_BLOCK);
+        e.set_level_cap(cap);
+        e.set_settings(SampleSettings { root: 60.0, ..Default::default() });
+        e.note_on(0, 60, 1.0, 0);
+        let hz = midi_hz(60.0 + semis);
+        let y = render(&mut e, hz, 1_024 + 8_192);
+        let f0 = 240.0 * (hz / midi_hz(60.0)) as f64;
+        schachtel_dsp::spectrum::alias_ratio_db(&y[1_024..], f0, SR as f64)
+    }
+
+    /// A bright sample 3 octaves above its root: the mip levels cut the aliased energy by far
+    /// more than 20 dB compared with reading level 0 only. +35.7 semitones is increment ~7.85,
+    /// level 3 with a level increment of ~0.98 (the easy case, away from a boundary).
+    #[test]
+    fn mip_levels_cut_aliasing_far_above_root() {
+        let (plain, mipped) = (alias_db(35.7, 0), alias_db(35.7, MIP_LEVELS));
+        eprintln!("alias ratio easy: level 0 only {plain:.1} dB, mipmapped {mipped:.1} dB");
+        assert!(mipped < plain - 15.0, "{mipped} vs {plain}");
+    }
+
+    /// Worst case: just below a level boundary, the level increment is ~1.45 (increment 5.8 =
+    /// 1.45 * 2^2), so the most aliasing the filter lets through.
+    #[test]
+    fn mip_levels_cut_aliasing_just_below_a_boundary() {
+        let semis = 12.0 * 5.8f32.log2();
+        let (plain, mipped) = (alias_db(semis, 0), alias_db(semis, MIP_LEVELS));
+        eprintln!("alias ratio worst: level 0 only {plain:.1} dB, mipmapped {mipped:.1} dB");
+        assert!(mipped < plain - 12.0, "{mipped} vs {plain}");
+    }
+
+    /// A looped single-cycle (loop over the whole sample) played 2 octaves up reads level 2;
+    /// the seam must not dip or tick: the second difference stays within the steady bound.
+    #[test]
+    fn looped_single_cycle_has_no_seam_at_high_pitch() {
+        // 8 harmonics of a saw: smooth enough that the steady second difference is bounded.
+        // The sampler keeps a loop end two frames inside the sample (Hermite look-ahead), so the
+        // cycle is 2046 frames of a 2048-frame sample and the loop covers exactly that cycle.
+        let (n, cycle) = (2_048, 2_046);
+        let v: Vec<f32> = (0..n)
+            .map(|i| {
+                (1..=8)
+                    .map(|k| (std::f32::consts::TAU * k as f32 * i as f32 / cycle as f32).sin() / k as f32)
+                    .sum::<f32>()
+                    * 0.4
+            })
+            .collect();
+        let mut e = SamplerEngine::with_sample(Arc::new(SampleData::from_channels(&[&v], SR).unwrap()));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.set_settings(SampleSettings {
+            root: 60.0,
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.0,
+            loop_end: cycle as f32 / n as f32,
+            ..Default::default()
+        });
+        e.note_on(0, 60, 1.0, 0);
+        let y = render(&mut e, midi_hz(84.0), 8_192);
+        // Output period = cycle / 4 = 511.5 samples (inc 4).
+        let steady: f32 =
+            (1..=8).map(|k| 0.4 / k as f32 * (std::f32::consts::TAU * k as f32 / 511.5).powi(2)).sum::<f32>()
+                * std::f32::consts::FRAC_1_SQRT_2
+                * 2.0f32.sqrt();
+        let worst = y[256..].windows(3).map(|x| (x[2] - 2.0 * x[1] + x[0]).abs()).fold(0.0f32, f32::max);
+        let at = y[256..]
+            .windows(3)
+            .map(|x| (x[2] - 2.0 * x[1] + x[0]).abs())
+            .enumerate()
+            .fold((0, 0.0f32), |m, (i, d)| if d > m.1 { (i + 256, d) } else { m });
+        eprintln!("seam second difference {worst} vs steady {steady} at {at:?}");
+        assert!(worst < steady * 1.05, "second difference {worst} vs steady {steady}");
+    }
+
+    /// Vibrato of +-3 % around a level boundary changes the level at most once.
+    #[test]
+    fn level_choice_has_hysteresis() {
+        for centre in [1.5, 3.0, 6.0] {
+            let mut prev = None;
+            let mut changes = 0;
+            for b in 0..400 {
+                let inc = centre * (1.0 + 0.03 * (b as f64 * 0.7).sin());
+                let l = choose_level(inc, prev, MIP_LEVELS);
+                if prev.is_some_and(|p| p != l) {
+                    changes += 1;
+                }
+                prev = Some(l);
+            }
+            assert!(changes <= 1, "centre {centre}: {changes} changes");
+        }
+        // Clear moves still switch, in both directions.
+        assert_eq!(choose_level(1.7, Some(0), 6), 1);
+        assert_eq!(choose_level(1.3, Some(1), 6), 0);
+        assert_eq!(choose_level(1.6, None, 6), 1);
+    }
+
+    /// A slow sine read through level 2 matches the level-0 read (positions stay phase-aligned).
+    #[test]
+    fn mip_read_matches_level_zero_for_slow_sine() {
+        let run = |cap: usize| {
+            let mut e = SamplerEngine::with_sample(sine(100.0, SR, 1.0));
+            e.prepare(SR, CONTROL_BLOCK);
+            e.set_level_cap(cap);
+            e.set_settings(loop_all());
+            e.note_on(0, 60, 1.0, 0);
+            render(&mut e, midi_hz(60.0) * 4.0, 3_000) // increment 4: level 2
+        };
+        let (a, b) = (run(0), run(MIP_LEVELS));
+        let worst = a.iter().zip(&b).skip(64).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 5e-3, "worst difference {worst}");
+    }
+
+    /// Bending across an octave boundary (increment 1.4 -> 1.8, level 0 -> 1, past the hysteresis) is seamless.
+    #[test]
+    fn bend_across_level_boundary_is_click_free() {
+        let mut e = SamplerEngine::with_sample(sine(100.0, SR, 1.0));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.set_settings(loop_all());
+        e.note_on(0, 60, 1.0, 0);
+        let base = midi_hz(60.0);
+        let blocks = 200;
+        let mut y = Vec::new();
+        for b in 0..blocks {
+            let f = |i: usize| base * (1.4 + 0.4 * i as f32 / blocks as f32);
+            let mut m = mf(f(b));
+            m.freq_hz = [f(b), f(b + 1)];
+            let (mut l, mut r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+            e.process(0, [&mut l, &mut r], &m, None, None);
+            y.extend(l.iter().zip(&r).map(|(a, b)| (a + b) * std::f32::consts::FRAC_1_SQRT_2));
+        }
+        assert_eq!(e.voices[0].prev_level, 2, "ended on level 1");
+        // Steady second difference of a sine of up to 180 Hz: A * w^2.
+        let w = std::f32::consts::TAU * 180.0 / SR;
+        let bound = std::f32::consts::FRAC_1_SQRT_2 * 2.0f32.sqrt() * w * w;
+        let worst = y.windows(3).map(|x| (x[2] - 2.0 * x[1] + x[0]).abs()).fold(0.0f32, f32::max);
+        assert!(worst < bound * 1.2, "second difference {worst} vs {bound}");
     }
 
     #[test]

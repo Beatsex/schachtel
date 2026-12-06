@@ -340,7 +340,7 @@ Open, by milestone:
 - **M1:** FTZ/DAZ only inside nih-plug's wrapper; one mipmap per octave; macOS/Windows bundles.
 - **M1c:** bend ramp cut short when a MIDI event splits the control block; CC 120/123 act on all voices, not per member channel; lift lost for a note released while waiting for a steal fade; CLAP note expressions → P4; Live 12 tuning → L1.
 - **M1b:** one feedback/upward route makes the whole voice per-sample (render only the involved oscs); sync could split block renders instead of stepping; sync master ignores Osc 1's unison/FM; no DC blocker; sub osc as carrier; 2× OS stays on until note end; at 2× oscs lag sub/noise ~1.8 samples; at 44.1 kHz the 2× passband ends at 18.5 kHz.
-- **M2:** failed load not retried on state restore; no band-limiting far above root; AIFF/FLAC (symphonia); M4L `buffer~` (L1).
+- **M2:** AIFF/FLAC (symphonia); M4L `buffer~` (L1).
 - **M4:** streaming cross-osc vocode/morph latency (`SPECTRAL_LATENCY`).
 - **M5g:** filter FM one control block late; Serum 2 Env 4 source ID unknown (needs a diff preset); split on/off switches hard; filter modulators don't trigger 2× OS; mod wheel unsmoothed. Decided (wayfinder ticket #19): split keeps summing both filter buses, start phase stays wavetable-only (editor hides the knob elsewhere — not done yet; also mark per-source F1/F2 inactive in split), pitch bend still moves keytrack-off oscs.
 - **P-track:** P1 VST3/AU builds via `wrapper/` + `scripts/wrap_clap.*` (Linux pluginval 5 passes; vendor "beatsexuell", AU `aumu Scht Btsx`, licenses in `docs/LICENSES.md`); open: single-file VST3 with embedded CLAP (P5), user test in Live/Cubase/Logic. Then P2 standalone polish → P4 host extras (CLAP note expressions/poly-mod, Scala/MTS-ESP, latency) → P5 signing + host matrix.
