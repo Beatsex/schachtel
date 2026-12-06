@@ -440,6 +440,22 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
+        name: "16v x 3 wt osc + FX: compressor (Limit)",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            let mut order = schachtel_core::DEFAULT_FX_ORDER;
+            order[0] = schachtel_core::FxModuleId::Comp;
+            s.set_fx_order(order);
+            s.set_param(Pid::FxCompOn, 1.0);
+            s.set_param(Pid::FxCompMode, 1.0);
+            s.set_param(Pid::FxCompGain, 12.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same + both FX buses (same 5 FX, sends from 3 oscs)",
         budget_pct: 17.0,
         setup: |s| {

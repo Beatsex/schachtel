@@ -37,7 +37,7 @@ pub struct Schachtel {
     /// Output snapshot and meters for the editor (written only while it is open).
     viz: Arc<viz::VizTap>,
     sample_rate: f32,
-    /// Last latency reported to the host (`2048` while Spectral is active, `0` otherwise).
+    /// Last latency reported to the host (the FX Compressor's lookahead while it sits in the main rack, else `0`).
     last_latency: u32,
     /// Last `VizTap::routes_gen` synced into `core.synth`.
     last_routes_gen: u32,

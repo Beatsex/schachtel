@@ -270,11 +270,11 @@ try {
       await page.click('[data-more="1"]');
       check(await page.evaluate(() => !document.querySelector('[data-deck-main="1"]').hidden), 'pressing MORE again goes back to the main deck');
 
-      // FX rack: 10 slots top → bottom plus 3 spare; moves reach the host as one fx-order each.
+      // FX rack: 10 slots top → bottom plus 4 spare; moves reach the host as one fx-order each.
       await page.click('#tabs button[data-page="fx"]');
       await page.waitForTimeout(150);
       const rows = await page.evaluate(() => [document.querySelectorAll('#fx-list .fx-row').length, document.querySelectorAll('#fx-spare .fx-row').length]);
-      check(rows[0] === 10 && rows[1] === 3, `FX rack shows 10 slots + 3 spare (${rows.join(' + ')})`);
+      check(rows[0] === 10 && rows[1] === 4, `FX rack shows 10 slots + 4 spare (${rows.join(' + ')})`);
       const lastOrder = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'fx-order' && !m.rack).at(-1)?.order || []);
       await page.click('#fx-rack-chain .fx-row[data-fx="distortion"] .fx-down');
       let ord = await lastOrder();

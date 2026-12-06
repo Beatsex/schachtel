@@ -40,6 +40,7 @@ Rows from the first sample:
 | **3 FX racks** (main + 2) | **HAVE:** 2 FX buses (`bus{1,2}_*`), each a full 10-slot rack with its own order, sends from Osc 1–3 / Sub / Noise (pre-filter) and a return level. Importer: Serum 2 `FXRack1/2` not mapped yet (send parameter names need diff presets) | M5f |
 | FX `HyperD` (hyper/dimension widener) | **PLANNED:** "Hyper/Dimension" module | M5f |
 | Other FX types (distortion, chorus, comp, reverb, delay, filter, …) | HAVE / APPROX per type | M5d |
+| FX `FXComp` Single mode + Limit | **HAVE:** "Compressor" module (`fx_comp_*`, Compress / Limit, true-peak limiter with 1.5 ms lookahead reported as latency, #62). Importer still maps every `FXComp` to the OTT multiband: the key that tells Single from Multiband (and how Limit is stored) needs a diff preset | M5f |
 | **Per-point LFO modulation** (`LFOPointModBus`) | **PLANNED:** mod-matrix targets on LFO shape points | M5f |
 | **Pitch quantizer** | **PLANNED:** scale/key quantize of pitch modulation (per osc) | M5f |
 | Global note / velocity response curves (`scalars`) | **PLANNED:** drawable keytrack + velocity curves | M5f |

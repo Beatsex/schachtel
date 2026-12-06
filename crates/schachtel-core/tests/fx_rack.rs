@@ -192,3 +192,51 @@ fn reverb_tail_rings_out_after_note_off_and_mod_matrix_drives_fx() {
     let back = Patch::from_json(&json).unwrap();
     assert_eq!(back.blobs.fx_order, patch.blobs.fx_order);
 }
+
+#[test]
+fn compressor_in_the_rack_limits_and_reports_its_latency() {
+    let mut s = Synth::new();
+    s.prepare(SR, 128);
+    s.set_param(Pid::Osc1Pos, 0.5);
+    s.set_param(Pid::FxCompOn, 1.0);
+    s.set_param(Pid::FxCompMode, 1.0);
+    s.set_param(Pid::FxCompThresh, -6.0);
+    s.set_param(Pid::FxCompGain, 24.0);
+    // Not in the rack: not heard, no latency.
+    assert_eq!(s.latency_samples(), 0);
+    let mut order = DEFAULT_FX_ORDER;
+    order[FX_SLOTS - 1] = FxModuleId::Comp;
+    s.set_fx_order(order);
+    for _ in 0..8 {
+        s.process(&mut [0.0; 32], &mut [0.0; 32]);
+    }
+    assert_eq!(s.latency_samples(), 72);
+    s.queue_midi(0, [0x90, 48, 127]);
+    s.queue_midi(0, [0x90, 55, 127]);
+    s.queue_midi(0, [0x90, 64, 127]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    for _ in 0..200 {
+        s.process(&mut l, &mut r);
+        for &x in l.iter().chain(r.iter()) {
+            assert!(x.is_finite());
+            peak = peak.max(x.abs());
+        }
+    }
+    // The master gain follows the rack, so the ceiling is -6 dBFS times the output gain.
+    let gain = s.param(Pid::Gain);
+    let ceil = 10f32.powf(-6.0 / 20.0) * gain;
+    assert!(peak > 0.5 * ceil && peak <= ceil * 1.0001, "peak {peak}, ceiling {ceil}");
+    // Compress mode and off keep the latency (the delay always runs while in the rack); taking
+    // it out of the rack removes it.
+    s.set_param(Pid::FxCompMode, 0.0);
+    assert_eq!(s.latency_samples(), 72);
+    s.set_param(Pid::FxCompOn, 0.0);
+    assert_eq!(s.latency_samples(), 72);
+    s.set_fx_order(DEFAULT_FX_ORDER);
+    for _ in 0..4 {
+        s.process(&mut l, &mut r);
+    }
+    assert_eq!(s.latency_samples(), 0);
+}

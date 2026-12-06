@@ -315,11 +315,16 @@ fn fx_rack_process_allocates_nothing() {
     s.set_param(Pid::FxRevOn, 1.0);
     s.set_param(Pid::FxConvOn, 1.0);
     s.set_param(Pid::FxUtilOn, 1.0);
+    s.set_param(Pid::FxCompOn, 1.0);
+    s.set_param(Pid::FxCompMode, 1.0);
 
     let mut l = vec![0.0f32; 128];
     let mut r = vec![0.0f32; 128];
     s.queue_midi(0, [0x90, 60, 110]);
-    let mut rev_order = schachtel_core::DEFAULT_FX_ORDER;
+    let mut comp_order = schachtel_core::DEFAULT_FX_ORDER;
+    comp_order[2] = schachtel_core::FxModuleId::Comp;
+    s.set_fx_order(comp_order);
+    let mut rev_order = comp_order;
     rev_order.reverse();
 
     let mut peak = 0.0f32;
@@ -328,7 +333,9 @@ fn fx_rack_process_allocates_nothing() {
             if block == 15 {
                 s.set_fx_order(rev_order);
             } else if block == 30 {
-                s.set_fx_order(schachtel_core::DEFAULT_FX_ORDER);
+                s.set_fx_order(comp_order);
+            } else if block == 35 {
+                s.set_param(Pid::FxCompMode, 0.0);
             }
             s.process(&mut l, &mut r);
             for &x in l.iter().chain(r.iter()) {

@@ -1,6 +1,7 @@
 //! 10-slot reorderable stereo FX rack with preallocated modules, click-free reorder crossfade,
 //! parallel Splitter lanes, and uniform-partitioned FFT Convolution.
 
+pub mod comp;
 pub mod convolve;
 pub mod delay;
 pub mod distortion;
@@ -17,6 +18,7 @@ use std::sync::Arc;
 
 use crate::CONTROL_BLOCK;
 
+pub use comp::{CompParams, Compressor, LIMIT_LOOKAHEAD_S};
 pub use convolve::{Convolve, ConvolveParams, IrPreset, PreparedIr, PART_SIZE as CONVOLVE_LATENCY};
 pub use delay::{Delay, DelayMode, DelayParams};
 pub use distortion::{DistMode, DistParams, Distortion};
@@ -49,11 +51,12 @@ pub enum FxModuleId {
     Utility = 10,
     Splitter = 11,
     HyperDim = 12,
+    Comp = 13,
 }
 
 impl FxModuleId {
     /// Total number of distinct module types.
-    pub const COUNT: usize = 13;
+    pub const COUNT: usize = 14;
 
     /// Stable string identifier for patch serialization (`fx_order`).
     pub const fn id(self) -> &'static str {
@@ -71,6 +74,7 @@ impl FxModuleId {
             Self::Utility => "utility",
             Self::Splitter => "splitter",
             Self::HyperDim => "hyper_dim",
+            Self::Comp => "comp",
         }
     }
 
@@ -90,6 +94,7 @@ impl FxModuleId {
             "utility" => Some(Self::Utility),
             "splitter" => Some(Self::Splitter),
             "hyper_dim" => Some(Self::HyperDim),
+            "comp" => Some(Self::Comp),
             _ => None,
         }
     }
@@ -139,13 +144,16 @@ pub struct FxRackParams {
     pub utility: UtilityParams,
     pub splitter: SplitterParams,
     pub hyper_dim: HyperDimParams,
+    pub comp: CompParams,
 }
 
 impl FxRackParams {
-    /// Returns `true` if at least one module in `order` (or Hyper/Dimension) is enabled.
+    /// Returns `true` if at least one module in `order` (or Hyper/Dimension) is enabled, or the
+    /// Compressor sits in `order` (it delays its signal even while off).
     #[inline]
     pub fn any_enabled(&self, order: &[FxModuleId; FX_SLOTS]) -> bool {
-        order.iter().any(|&m| self.enabled[m as usize]) || self.enabled[FxModuleId::HyperDim as usize]
+        order.iter().any(|&m| self.enabled[m as usize] || m == FxModuleId::Comp)
+            || self.enabled[FxModuleId::HyperDim as usize]
     }
 }
 
@@ -182,6 +190,7 @@ pub struct FxRack {
     utility: Utility,
     splitter: Splitter,
     hyper_dim: HyperDimension,
+    comp: Compressor,
 }
 
 impl Default for FxRack {
@@ -215,6 +224,19 @@ impl FxRack {
             utility: Utility::new(sr),
             splitter: Splitter::new(sr),
             hyper_dim: HyperDimension::new(sr),
+            comp: Compressor::new(sr),
+        }
+    }
+
+    /// Latency this rack adds in samples: the Compressor's lookahead while it sits in the 10
+    /// slots (in every state, so the host's latency only changes with the rack order).
+    /// During a reorder this already follows the new order (an idle synth may not process the
+    /// crossfade until the next note).
+    pub fn latency(&self) -> usize {
+        if self.pending_order.contains(&FxModuleId::Comp) {
+            self.comp.latency()
+        } else {
+            0
         }
     }
 
@@ -235,6 +257,7 @@ impl FxRack {
         self.utility.prepare(self.sr);
         self.splitter.prepare(self.sr);
         self.hyper_dim.prepare(self.sr);
+        self.comp.prepare(self.sr);
         self.reset();
     }
 
@@ -253,6 +276,7 @@ impl FxRack {
         self.utility.reset();
         self.splitter.reset();
         self.hyper_dim.reset();
+        self.comp.reset();
         self.reorder_state = ReorderState::Idle;
         self.reorder_gain = 1.0;
     }
@@ -277,6 +301,9 @@ impl FxRack {
 
     /// Set the immediate order without crossfade (used during offline init / patch load after reset).
     pub fn set_order_immediate(&mut self, new_order: [FxModuleId; FX_SLOTS]) {
+        if !self.order.contains(&FxModuleId::Comp) {
+            self.comp.reset();
+        }
         self.order = new_order;
         self.pending_order = new_order;
         self.reorder_state = ReorderState::Idle;
@@ -320,7 +347,10 @@ impl FxRack {
             self.hyper_dim.process(l, r, p.hyper_dim);
         }
         for (slot_idx, &mod_id) in order.iter().enumerate() {
-            if !p.enabled[mod_id as usize] {
+            // The Compressor runs even while off (its delay keeps the reported latency) and
+            // always on the main lane, so a split's lanes and dry copy stay aligned.
+            let comp = mod_id == FxModuleId::Comp;
+            if !p.enabled[mod_id as usize] && !comp {
                 continue;
             }
             if mod_id == FxModuleId::Splitter {
@@ -345,7 +375,7 @@ impl FxRack {
                 continue;
             }
 
-            let lane = if split_active { self.lanes[slot_idx] } else { FxLane::Main };
+            let lane = if split_active && !comp { self.lanes[slot_idx] } else { FxLane::Main };
             match lane {
                 FxLane::Main => {
                     if split_active {
@@ -384,6 +414,10 @@ impl FxRack {
                         *sl *= self.reorder_gain;
                         *sr_s *= self.reorder_gain;
                         if self.reorder_gain <= 0.0 {
+                            // A Compressor entering the rack starts with an empty delay line.
+                            if !self.order.contains(&FxModuleId::Comp) {
+                                self.comp.reset();
+                            }
                             self.order = self.pending_order;
                             self.reorder_state = ReorderState::FadeIn;
                         }
@@ -418,6 +452,7 @@ impl FxRack {
             FxModuleId::Utility => self.utility.process(l, r, p.utility),
             FxModuleId::Splitter => {}
             FxModuleId::HyperDim => self.hyper_dim.process(l, r, p.hyper_dim),
+            FxModuleId::Comp => self.comp.process(l, r, p.comp, p.enabled[FxModuleId::Comp as usize]),
         }
     }
 }

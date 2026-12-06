@@ -1187,6 +1187,14 @@ registry! {
     FxHypMix => float("fx_hyp_mix", "FX Hyper Mix", "Hyp Mix", Unit::Percent, (0.0, 1.0, 0.45, 1.0), SMOOTH, "Hyper unison dry/wet mix."),
     FxDimSize => float("fx_dim_size", "FX Dimension Size", "Dim Sz", Unit::Percent, (0.0, 1.0, 0.45, 1.0), SMOOTH, "Dimension 4-tap expander room size."),
     FxDimMix => float("fx_dim_mix", "FX Dimension Mix", "Dim Mix", Unit::Percent, (0.0, 1.0, 0.35, 1.0), SMOOTH, "Dimension mono-compatible stereo width mix."),
+    FxCompOn => boolean("fx_comp_on", "FX Compressor On", "Cmp On", false, "Enable the single-band compressor / true-peak limiter."),
+    FxCompMode => choice("fx_comp_mode", "FX Compressor Mode", "Cmp Mod", FX_COMP_MODE_OPTIONS, 0, "Compress (ratio, attack) or Limit (brickwall true-peak limiter at the threshold, 1.5 ms lookahead latency)."),
+    FxCompThresh => float("fx_comp_thresh", "FX Compressor Threshold", "Cmp Thr", Unit::Db, (-60.0, 0.0, -18.0, 1.0), SMOOTH, "Threshold in dBFS; the output ceiling in Limit mode."),
+    FxCompRatio => float("fx_comp_ratio", "FX Compressor Ratio", "Cmp Rat", Unit::None, (1.0, 20.0, 4.0, 0.4), SMOOTH, "Compression ratio (Compress mode)."),
+    FxCompAttack => float("fx_comp_attack", "FX Compressor Attack", "Cmp Att", Unit::Seconds, (0.0001, 0.1, 0.005, 0.35), SMOOTH, "Attack time (Compress mode; the limiter's lookahead is fixed)."),
+    FxCompRelease => float("fx_comp_release", "FX Compressor Release", "Cmp Rel", Unit::Seconds, (0.01, 1.0, 0.15, 0.35), SMOOTH, "Release time."),
+    FxCompGain => float("fx_comp_gain", "FX Compressor Gain", "Cmp Gn", Unit::Db, (0.0, 36.0, 0.0, 1.0), SMOOTH, "Make-up gain in dB (after the compressor; drives into the limiter)."),
+    FxCompMix => float("fx_comp_mix", "FX Compressor Mix", "Cmp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Dry/wet mix."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1397,6 +1405,14 @@ registry! {
     Bus1HypMix => float("bus1_hyp_mix", "Bus 1 Hyper Mix", "1Hyp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: hyper unison dry/wet mix. Wet by default, as on a return."),
     Bus1DimSize => float("bus1_dim_size", "Bus 1 Dimension Size", "1Dim Sz", Unit::Percent, (0.0, 1.0, 0.45, 1.0), SMOOTH, "FX bus 1: dimension 4-tap expander room size."),
     Bus1DimMix => float("bus1_dim_mix", "Bus 1 Dimension Mix", "1Dim Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: dimension mono-compatible stereo width mix. Wet by default, as on a return."),
+    Bus1CompOn => boolean("bus1_comp_on", "Bus 1 Compressor On", "1Cmp On", false, "FX bus 1: enable the single-band compressor / true-peak limiter."),
+    Bus1CompMode => choice("bus1_comp_mode", "Bus 1 Compressor Mode", "1Cmp Mod", FX_COMP_MODE_OPTIONS, 0, "FX bus 1: Compress (ratio, attack) or Limit (brickwall true-peak limiter at the threshold, 1.5 ms lookahead latency)."),
+    Bus1CompThresh => float("bus1_comp_thresh", "Bus 1 Compressor Threshold", "1Cmp Thr", Unit::Db, (-60.0, 0.0, -18.0, 1.0), SMOOTH, "FX bus 1: threshold in dBFS; the output ceiling in Limit mode."),
+    Bus1CompRatio => float("bus1_comp_ratio", "Bus 1 Compressor Ratio", "1Cmp Rat", Unit::None, (1.0, 20.0, 4.0, 0.4), SMOOTH, "FX bus 1: compression ratio (Compress mode)."),
+    Bus1CompAttack => float("bus1_comp_attack", "Bus 1 Compressor Attack", "1Cmp Att", Unit::Seconds, (0.0001, 0.1, 0.005, 0.35), SMOOTH, "FX bus 1: attack time (Compress mode; the limiter's lookahead is fixed)."),
+    Bus1CompRelease => float("bus1_comp_release", "Bus 1 Compressor Release", "1Cmp Rel", Unit::Seconds, (0.01, 1.0, 0.15, 0.35), SMOOTH, "FX bus 1: release time."),
+    Bus1CompGain => float("bus1_comp_gain", "Bus 1 Compressor Gain", "1Cmp Gn", Unit::Db, (0.0, 36.0, 0.0, 1.0), SMOOTH, "FX bus 1: make-up gain in dB (after the compressor; drives into the limiter)."),
+    Bus1CompMix => float("bus1_comp_mix", "Bus 1 Compressor Mix", "1Cmp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: dry/wet mix, wet by default, as on a return."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1490,6 +1506,14 @@ registry! {
     Bus2HypMix => float("bus2_hyp_mix", "Bus 2 Hyper Mix", "2Hyp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: hyper unison dry/wet mix. Wet by default, as on a return."),
     Bus2DimSize => float("bus2_dim_size", "Bus 2 Dimension Size", "2Dim Sz", Unit::Percent, (0.0, 1.0, 0.45, 1.0), SMOOTH, "FX bus 2: dimension 4-tap expander room size."),
     Bus2DimMix => float("bus2_dim_mix", "Bus 2 Dimension Mix", "2Dim Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: dimension mono-compatible stereo width mix. Wet by default, as on a return."),
+    Bus2CompOn => boolean("bus2_comp_on", "Bus 2 Compressor On", "2Cmp On", false, "FX bus 2: enable the single-band compressor / true-peak limiter."),
+    Bus2CompMode => choice("bus2_comp_mode", "Bus 2 Compressor Mode", "2Cmp Mod", FX_COMP_MODE_OPTIONS, 0, "FX bus 2: Compress (ratio, attack) or Limit (brickwall true-peak limiter at the threshold, 1.5 ms lookahead latency)."),
+    Bus2CompThresh => float("bus2_comp_thresh", "Bus 2 Compressor Threshold", "2Cmp Thr", Unit::Db, (-60.0, 0.0, -18.0, 1.0), SMOOTH, "FX bus 2: threshold in dBFS; the output ceiling in Limit mode."),
+    Bus2CompRatio => float("bus2_comp_ratio", "Bus 2 Compressor Ratio", "2Cmp Rat", Unit::None, (1.0, 20.0, 4.0, 0.4), SMOOTH, "FX bus 2: compression ratio (Compress mode)."),
+    Bus2CompAttack => float("bus2_comp_attack", "Bus 2 Compressor Attack", "2Cmp Att", Unit::Seconds, (0.0001, 0.1, 0.005, 0.35), SMOOTH, "FX bus 2: attack time (Compress mode; the limiter's lookahead is fixed)."),
+    Bus2CompRelease => float("bus2_comp_release", "Bus 2 Compressor Release", "2Cmp Rel", Unit::Seconds, (0.01, 1.0, 0.15, 0.35), SMOOTH, "FX bus 2: release time."),
+    Bus2CompGain => float("bus2_comp_gain", "Bus 2 Compressor Gain", "2Cmp Gn", Unit::Db, (0.0, 36.0, 0.0, 1.0), SMOOTH, "FX bus 2: make-up gain in dB (after the compressor; drives into the limiter)."),
+    Bus2CompMix => float("bus2_comp_mix", "Bus 2 Compressor Mix", "2Cmp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: dry/wet mix, wet by default, as on a return."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1509,8 +1533,8 @@ registry! {
         "Filter 2 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics."),
 }
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_dim_mix`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxDimMix as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_comp_mix`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxCompMix as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1524,6 +1548,9 @@ pub const BUS_LEVELS: [Pid; 2] = [Pid::Bus1Level, Pid::Bus2Level];
 
 /// Arpeggiator mode names (`arp_mode`). Order matches [`schachtel_engines::ArpMode`].
 pub const ARP_MODE_OPTIONS: &[&str] = &["Up", "Down", "Up-Down", "As Played", "Random", "Chord"];
+
+/// Compressor modes (`fx_comp_mode`).
+pub const FX_COMP_MODE_OPTIONS: &[&str] = &["Compress", "Limit"];
 
 /// Distortion mode names (`fx_dist_mode`).
 pub const FX_DIST_OPTIONS: &[&str] = &["Tube", "Soft", "Hard", "Diode", "Fold", "Crush"];

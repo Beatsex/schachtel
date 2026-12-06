@@ -9,7 +9,7 @@ use std::sync::Arc;
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::filter::{Channels, FilterParams, FilterSlope, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
-    ChorusParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FlangerParams,
+    ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FlangerParams,
     FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams, IrPreset, MultibandParams, PhaserParams,
     PreparedIr, ReverbParams, SplitMode, SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
 };
@@ -383,6 +383,11 @@ pub struct Synth {
     bus_racks: [FxRack; 2],
     /// This control block's send sums per bus.
     bus_acc: [[[f32; CONTROL_BLOCK]; 2]; 2],
+    /// Delay for the bus returns, matching the main rack's Compressor lookahead (L, R).
+    bus_delay: Box<[[f32; BUS_DELAY_LEN]; 2]>,
+    bus_dpos: usize,
+    /// `bus_delay` holds audio (cleared once the buses and the main delay are idle).
+    bus_delay_dirty: bool,
     /// Samples each bus keeps running after its sends stop (tails).
     bus_tail: [u32; 2],
     /// Arpeggiator & 32-step Sequencer (M5e).
@@ -454,6 +459,9 @@ impl Synth {
             fx_tail_samples: 0,
             bus_racks: [FxRack::new(48_000.0), FxRack::new(48_000.0)],
             bus_acc: [[[0.0; CONTROL_BLOCK]; 2]; 2],
+            bus_delay: Box::new([[0.0; BUS_DELAY_LEN]; 2]),
+            bus_dpos: 0,
+            bus_delay_dirty: false,
             bus_tail: [0; 2],
             arp: ArpEngine::new(),
             audio_side,
@@ -714,8 +722,10 @@ impl Synth {
     /// Random-access oscillators (`Wavetable`, `Sampler`, `Granular`, `Spectral`) start outputting
     /// from sample 0 with no streaming pre-delay, so host PDC stays `0` (keeping all oscillators
     /// aligned in time; streaming STFT processors in later milestones will report `SPECTRAL_LATENCY`).
+    /// A Compressor in the main FX rack's 10 slots adds its 1.5 ms lookahead (in every state);
+    /// the bus returns are delayed to match. A bus's own Compressor delays only its return.
     pub fn latency_samples(&self) -> u32 {
-        0
+        self.fx_rack.latency() as u32
     }
 
     /// Install tables finished by the worker. Called at the start of every [`process`](Self::process);
@@ -2642,7 +2652,7 @@ impl Synth {
         // --- FX rack (M5d) ---------------------------------------------------------------------
         let val_i = |i: usize| ramps[i].1;
         let fx_enabled = rack_enabled(&val_i, 0);
-        let main_fx = fx_enabled.iter().any(|&on| on);
+        let main_fx = fx_enabled.iter().any(|&on| on) || self.fx_rack.latency() > 0;
         if main_fx {
             let fx_mod = if mod_active {
                 let mut gsrc = ModSourceValues::default();
@@ -2666,6 +2676,8 @@ impl Synth {
         let mut bus_ran = false;
         let mut bus_wet = 0.0f32;
         let voices_on = self.voices.any_active();
+        let mut ret_l = [0.0f32; CONTROL_BLOCK];
+        let mut ret_r = [0.0f32; CONTROL_BLOCK];
         for b in 0..2 {
             if !(bus_send_on[b] || self.bus_tail[b] > 0) {
                 continue;
@@ -2683,8 +2695,8 @@ impl Synth {
             for i in 0..len {
                 wet = wet.max(bl[i].abs()).max(br[i].abs());
                 let (x, y) = (bl[i] * g, br[i] * g);
-                out_l[i] += x;
-                out_r[i] += y;
+                ret_l[i] += x;
+                ret_r[i] += y;
                 peak = peak.max(x.abs()).max(y.abs());
                 g += dg;
             }
@@ -2698,6 +2710,37 @@ impl Synth {
                 self.bus_tail[b] = (0.5 * sr) as u32;
             } else {
                 self.bus_tail[b] = self.bus_tail[b].saturating_sub(n);
+            }
+        }
+        // Bus returns join the main output delayed by the main rack's latency (its Compressor).
+        let lat = self.fx_rack.latency();
+        if lat > 0 && (bus_ran || self.bus_delay_dirty) {
+            let lat = lat.min(BUS_DELAY_LEN - 1);
+            for i in 0..len {
+                let rd = (self.bus_dpos + BUS_DELAY_LEN - lat) % BUS_DELAY_LEN;
+                out_l[i] += self.bus_delay[0][rd];
+                out_r[i] += self.bus_delay[1][rd];
+                self.bus_delay[0][self.bus_dpos] = ret_l[i];
+                self.bus_delay[1][self.bus_dpos] = ret_r[i];
+                self.bus_dpos = (self.bus_dpos + 1) % BUS_DELAY_LEN;
+            }
+            self.bus_delay_dirty = bus_ran || self.bus_tail.iter().any(|&t| t > 0);
+            if !self.bus_delay_dirty {
+                // One more pass of zeros flushed the line; start clean next time.
+                self.bus_delay[0].fill(0.0);
+                self.bus_delay[1].fill(0.0);
+            }
+        } else {
+            if self.bus_delay_dirty {
+                self.bus_delay[0].fill(0.0);
+                self.bus_delay[1].fill(0.0);
+                self.bus_delay_dirty = false;
+            }
+            if bus_ran {
+                for i in 0..len {
+                    out_l[i] += ret_l[i];
+                    out_r[i] += ret_r[i];
+                }
             }
         }
         if main_fx || bus_ran {
@@ -2747,6 +2790,7 @@ fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize) -> [bool; FxModuleId::C
         on(Pid::FxUtilOn),
         on(Pid::FxSplitOn),
         on(Pid::FxHypOn),
+        on(Pid::FxCompOn),
     ]
 }
 
@@ -2854,8 +2898,20 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             dim_size: v(Pid::FxDimSize),
             dim_mix: v(Pid::FxDimMix),
         },
+        comp: CompParams {
+            limit: v(Pid::FxCompMode) >= 0.5,
+            thresh_db: v(Pid::FxCompThresh),
+            ratio: v(Pid::FxCompRatio),
+            attack_s: v(Pid::FxCompAttack),
+            release_s: v(Pid::FxCompRelease),
+            gain_db: v(Pid::FxCompGain),
+            mix: v(Pid::FxCompMix),
+        },
     }
 }
+
+/// Length of the bus-return delay line (covers the Compressor's lookahead up to 192 kHz).
+const BUS_DELAY_LEN: usize = 512;
 
 /// Meter channels: Osc 1–3, Sub, Noise (the `SRC_*` indices), Filter 1 and 2, then FX bus 1 and 2.
 pub const METER_CHANNELS: usize = 9;

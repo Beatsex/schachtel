@@ -189,3 +189,23 @@ fn a_closed_return_does_not_freeze_the_bus_tail() {
     let held_peak = held.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     assert!(peak < 0.5 * held_peak, "a closed return froze the tail ({peak} vs {held_peak} while held)");
 }
+
+#[test]
+fn bus_returns_are_delayed_with_the_main_rack_compressor() {
+    // Osc 1 heard directly and through a dry bus. A Compressor (off) in the main rack delays the
+    // main path by its lookahead; the bus return must follow, so the whole output is just shifted.
+    let setup = |s: &mut Synth| {
+        s.set_param(Pid::Bus1SendOsc1, 1.0);
+    };
+    let plain = run(&mut synth(setup), 20, 5);
+    let mut s = synth(setup);
+    let mut order = DEFAULT_FX_ORDER;
+    order[0] = FxModuleId::Comp;
+    s.set_fx_order(order);
+    let lat = s.latency_samples() as usize;
+    assert_eq!(lat, 72);
+    let delayed = run(&mut s, 20, 5);
+    // Skip the 4 ms reorder crossfade at the start.
+    let err = (2000..plain.len()).map(|i| (delayed[i] - plain[i - lat]).abs()).fold(0.0f32, f32::max);
+    assert!(err < 1e-4, "output is not the plain output delayed: max error {err}");
+}
