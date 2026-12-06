@@ -105,4 +105,4 @@ Copyright (c) 2026 beatsexuell and contributors.
 - **Factory presets** (`assets/presets/`), including any wavetable data embedded in them: [CC0 1.0](assets/presets/LICENSE), no rights reserved. The code that generates the built-in wavetables is part of the program (GPL).
 - **Documentation** (`docs/`): [CC BY 4.0](docs/LICENSE.md).
 - **Third-party components** and their licenses: [docs/LICENSES.md](docs/LICENSES.md).
-- **Contributions** are accepted under the project license with a [DCO](https://developercertificate.org/) sign-off (`git commit -s`).
+- **Contributions** are accepted under the project license with a [DCO](https://developercertificate.org/) sign-off (`git commit -s`); see [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and the [versioning policy](docs/VERSIONING.md).
