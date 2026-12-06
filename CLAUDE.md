@@ -356,3 +356,17 @@ Open, by milestone:
 - Paulstretch algorithm (public domain reference): https://github.com/paulnasca/paulstretch_python
 - PaulXStretch (GPL-3.0 — features only, don't copy code): https://sourceforge.net/projects/paulxstretch/
 - Max for Live production guidelines: https://github.com/Ableton/maxdevtools/tree/main/m4l-production-guidelines
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `beatsex/schachtel`, reached with `gh api`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
