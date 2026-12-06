@@ -259,3 +259,59 @@ fn split_with_both_routing_feeds_each_source_once() {
     assert!((ratio - 1.0).abs() < 0.02, "Both + split doubled the source: {ratio}");
     assert!((rms(&r[2048..]) / rms(&dr[2048..]) - 1.0).abs() < 0.02);
 }
+
+/// Largest sample-to-sample step: a click shows up as a step far above the signal's slope.
+fn max_step(x: &[f32]) -> f32 {
+    x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()))
+}
+
+#[test]
+fn toggling_split_mid_note_is_click_free_and_settles_on_the_steady_render() {
+    const BLOCKS: usize = 120;
+    const AT: usize = 40; // toggle at block 40
+    let setup = |s: &mut Synth, split: bool| {
+        s.set_param(Pid::Osc1Pos, 0.0); // sine: a smooth source, so any step is the switch
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1Type, 1.0); // SVF LP 12
+        s.set_param(Pid::Flt1Cutoff, 300.0);
+        s.set_param(Pid::Flt2On, 1.0);
+        s.set_param(Pid::Flt2Type, 3.0); // SVF HP 12
+        s.set_param(Pid::Flt2Cutoff, 2_000.0);
+        s.set_param(Pid::FltSplit, if split { 1.0 } else { 0.0 });
+        s.queue_midi(0, [0x90, 57, 100]);
+    };
+    let run = |s: &mut Synth, toggle: Option<bool>| {
+        let (mut l, mut r) = (vec![0.0f32; BLOCKS * BLOCK], vec![0.0f32; BLOCKS * BLOCK]);
+        for b in 0..BLOCKS {
+            if b == AT {
+                if let Some(t) = toggle {
+                    s.set_param(Pid::FltSplit, if t { 1.0 } else { 0.0 });
+                }
+            }
+            let i = b * BLOCK;
+            s.process(&mut l[i..i + BLOCK], &mut r[i..i + BLOCK]);
+        }
+        (l, r)
+    };
+    for to_split in [true, false] {
+        let mut s = synth();
+        setup(&mut s, !to_split);
+        let (l, r) = run(&mut s, Some(to_split));
+        let mut steady = synth();
+        setup(&mut steady, to_split);
+        let (sl, sr) = run(&mut steady, None);
+        for (name, x, st) in [("L", &l, &sl), ("R", &r, &sr)] {
+            let before = max_step(&x[20 * BLOCK..AT * BLOCK]);
+            let after = max_step(&st[60 * BLOCK..BLOCKS * BLOCK]);
+            let around = max_step(&x[AT * BLOCK - 1..(AT + 20) * BLOCK]);
+            assert!(
+                around <= 1.5 * before.max(after) + 1e-4,
+                "split -> {to_split}, {name}: step {around} vs steady {before} / {after}"
+            );
+            // 50 ms after the toggle the output is the steady-state render of the new topology.
+            let tail = (AT + 20) * BLOCK..BLOCKS * BLOCK;
+            let err = x[tail.clone()].iter().zip(&st[tail]).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+            assert!(err < 1e-3, "split -> {to_split}, {name}: differs from the steady render by {err}");
+        }
+    }
+}

@@ -362,6 +362,8 @@ pub struct StereoFilter {
     /// Heap-allocated comb delay ring buffers (`[L, R][COMB_BUF_LEN]`).
     comb_buf: Box<[[f32; COMB_BUF_LEN]; 2]>,
     comb_pos: usize,
+    /// The comb delay lines hold signal (skips clearing 2 × 4096 zeros on every reset).
+    comb_dirty: bool,
     /// One-pole lowpass damping inside comb feedback loop (prevents harsh Nyquist ringing).
     comb_lp: [f32; 2],
     /// 2× polyphase halfband upsampler/decimator for alias-free driven TPT filter saturation.
@@ -388,6 +390,7 @@ impl StereoFilter {
             diode: [[0.0; 4]; 2],
             comb_buf: Box::new([[0.0; COMB_BUF_LEN]; 2]),
             comb_pos: 0,
+            comb_dirty: false,
             comb_lp: [0.0; 2],
             up: [Upsampler2x::default(); 2],
             down: [Decimator2x::default(); 2],
@@ -419,8 +422,15 @@ impl StereoFilter {
         self.one_pole = [0.0; 2];
         self.moog = [MoogLadder::default(); 2];
         self.diode = [[0.0; 4]; 2];
-        self.comb_buf[0].fill(0.0);
-        self.comb_buf[1].fill(0.0);
+        self.clear_comb();
+    }
+
+    fn clear_comb(&mut self) {
+        if self.comb_dirty {
+            self.comb_buf[0].fill(0.0);
+            self.comb_buf[1].fill(0.0);
+            self.comb_dirty = false;
+        }
         self.comb_pos = 0;
         self.comb_lp = [0.0; 2];
     }
@@ -458,12 +468,7 @@ impl StereoFilter {
                     }
                 }
             }
-            FilterType::CombPos | FilterType::CombNeg => {
-                self.comb_buf[0].fill(0.0);
-                self.comb_buf[1].fill(0.0);
-                self.comb_pos = 0;
-                self.comb_lp = [0.0; 2];
-            }
+            FilterType::CombPos | FilterType::CombNeg => self.clear_comb(),
             FilterType::Phaser => {
                 self.ap = [[0.0; 6]; 2];
                 self.ap_fb = [0.0; 2];
@@ -936,6 +941,7 @@ impl StereoFilter {
                     (del0, ddel)
                 };
                 let damp = self.comb_damp;
+                self.comb_dirty = true;
                 let (mut del, mut delr, mut res, mut drv, mut mix) = (del0, delr0, res0, d0, mix0);
                 for i in 0..n {
                     let fb = sign * (res * 0.94);

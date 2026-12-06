@@ -116,6 +116,16 @@ fn write_flt_hist(hist: &mut [f32; FLT_HIST], wp: usize, a: &[f32], b: Option<&[
     }
 }
 
+/// Scale the `len` history samples just written at `wp` by a linear ramp `g[0] → g[1]`.
+fn dip_flt_hist(hist: &mut [f32; FLT_HIST], wp: usize, len: usize, g: [f32; 2]) {
+    let dg = (g[1] - g[0]) / len as f32;
+    let mut gi = g[0];
+    for i in 0..len {
+        hist[(wp + i) & (FLT_HIST - 1)] *= gi;
+        gi += dg;
+    }
+}
+
 /// Time constant of the CC A–D and mod wheel source smoothing, seconds.
 const CC_SMOOTH_S: f32 = 0.008;
 /// Modulation index (radians) of an FM route at amount 1.
@@ -368,6 +378,12 @@ pub struct Synth {
     src_on: [LinearSmoother; 5],
     /// Smoothed on/off gain per filter (F1, F2) so toggling a filter mid-note never clicks.
     flt_on: [LinearSmoother; 2],
+    /// Filter topology in use: Split, or Serial/Parallel. Follows `flt_split` through a dip.
+    flt_split: bool,
+    /// Gain of the filtered signal while Split switches: down to 0, switch, back up (click-free).
+    split_dip: LinearSmoother,
+    /// No voice sounded since the last reset or idle block: parameter switches need no fade.
+    was_idle: bool,
     /// Position inside the global 32-sample control grid (independent of host buffer size).
     grid: usize,
     /// Last played MIDI note number (for portamento / glide starting pitch).
@@ -454,6 +470,9 @@ impl Synth {
             min_gate: (MIN_GATE_S * 48_000.0) as u32,
             src_on: [LinearSmoother::new(0.0); 5],
             flt_on: [LinearSmoother::new(0.0); 2],
+            flt_split: false,
+            split_dip: LinearSmoother::new(1.0),
+            was_idle: true,
             grid: 0,
             last_note_midi: None,
             fx_rack: FxRack::new(48_000.0),
@@ -643,6 +662,9 @@ impl Synth {
         for (s, f) in self.flt_on.iter_mut().zip(fon) {
             s.reset(f);
         }
+        self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
+        self.split_dip.reset(1.0);
+        self.was_idle = true;
         self.events.len = 0;
         self.sustain = false;
         self.note_counter = 0;
@@ -1082,6 +1104,11 @@ impl Synth {
             for (s, f) in self.flt_on.iter_mut().zip(fon) {
                 s.reset(f);
             }
+            self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
+            self.split_dip.reset(1.0);
+            self.was_idle = true;
+            // Controllers moved while nothing sounds apply at once to the next note.
+            self.cc_primed = false;
             self.grid = (self.grid + n) % CONTROL_BLOCK;
             self.advance_sample_swaps(n);
             return;
@@ -1576,7 +1603,40 @@ impl Synth {
         ];
         let flt_any = flt_active[0] || flt_active[1];
         // Split overrides Serial/Parallel; its bus feeding follows Serial (a "Both" source enters once).
-        let flt_split = val(Pid::FltSplit) >= 0.5;
+        // Switching it while a filter runs dips the filtered signal to 0 over half the source fade,
+        // switches topology with cleared filter memories (the other topology's states don't fit),
+        // and fades back in. No cost while not switching.
+        let split_target = val(Pid::FltSplit) >= 0.5;
+        if self.was_idle {
+            self.flt_split = split_target;
+            self.split_dip.reset(1.0);
+        } else if !flt_any {
+            // No filter runs: switch at once; a dip cut short by the filters fading off ramps back.
+            self.flt_split = split_target;
+            if self.split_dip.target() < 1.0 {
+                self.split_dip.set_target(1.0, flt_fade / 2);
+            }
+        } else if split_target != self.flt_split {
+            if self.split_dip.value() <= 0.0 {
+                self.flt_split = split_target;
+                for v in 0..MAX_VOICES {
+                    if self.voices.voice(v).state != VoiceState::Free {
+                        for f in self.filters[v].iter_mut() {
+                            f.reset();
+                        }
+                    }
+                }
+                self.split_dip.set_target(1.0, flt_fade / 2);
+            } else {
+                self.split_dip.set_target(0.0, flt_fade / 2);
+            }
+        } else if self.split_dip.target() < 1.0 {
+            self.split_dip.set_target(1.0, flt_fade / 2);
+        }
+        let (dip0, dip1) = self.split_dip.advance(len as u32);
+        let split_dip = (dip0 < 1.0 || dip1 < 1.0).then_some([dip0, dip1]);
+        let flt_split = self.flt_split;
+        self.was_idle = false;
         let flt_parallel = !flt_split && val(Pid::FltRouting) >= 0.5;
         // Split: only F1's left and F2's right are heard, so each filter runs one channel.
         let (f1_ch, f2_ch) =
@@ -1662,7 +1722,8 @@ impl Synth {
         let mut macro_val = [0.0f32; 8];
         let cc_coef = 1.0 - (-(len as f32) / (CC_SMOOTH_S * sr)).exp();
         let primed = self.cc_primed;
-        let smooth = |y: &mut f32, target: f32| *y = if primed { *y + (target - *y) * cc_coef } else { target };
+        let smooth =
+            |y: &mut f32, target: f32| *y = if primed { flush_tiny(*y + (target - *y) * cc_coef) } else { target };
         for (i, y) in self.cc_smooth.iter_mut().enumerate() {
             smooth(y, self.expr.cc(val(CC_NUM_PIDS[i]) as u8));
         }
@@ -2546,6 +2607,10 @@ impl Synth {
                     // channel in split mode. Kept while any filter runs, so a route that starts
                     // mid-note reads fresh output.
                     write_flt_hist(&mut d.flt_hist[0], d.flt_wp, &f1_l[..len], (!flt_split).then_some(&f1_r[..len]));
+                    if let Some(g) = split_dip {
+                        // The filter → osc FM modulator follows the dip, so the switch can't step it.
+                        dip_flt_hist(&mut d.flt_hist[0], d.flt_wp, len, g);
+                    }
                     if !flt_parallel && !flt_split {
                         // Serial topology: F1 output feeds into F2 input.
                         for i in 0..len {
@@ -2588,8 +2653,31 @@ impl Synth {
                         }
                     }
                     write_flt_hist(&mut d.flt_hist[1], d.flt_wp, &f2_r[..len], (!flt_split).then_some(&f2_l[..len]));
+                    if let Some(g) = split_dip {
+                        dip_flt_hist(&mut d.flt_hist[1], d.flt_wp, len, g);
+                    }
                     d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
-                    if flt_split {
+                    if let Some([g0, g1]) = split_dip {
+                        // Split is switching: scale the filtered signal by the dip ramp.
+                        let dg = (g1 - g0) / len as f32;
+                        let (fl, fr) = if flt_split {
+                            (&f1_l[..len], &f2_r[..len])
+                        } else if flt_parallel {
+                            for i in 0..len {
+                                f1_l[i] += f2_l[i];
+                                f1_r[i] += f2_r[i];
+                            }
+                            (&f1_l[..len], &f1_r[..len])
+                        } else {
+                            (&f2_l[..len], &f2_r[..len])
+                        };
+                        let mut g = g0;
+                        for i in 0..len {
+                            vl[i] = dir_l[i] + fl[i] * g;
+                            vr[i] = dir_r[i] + fr[i] * g;
+                            g += dg;
+                        }
+                    } else if flt_split {
                         for i in 0..len {
                             vl[i] = dir_l[i] + f1_l[i];
                             vr[i] = dir_r[i] + f2_r[i];
