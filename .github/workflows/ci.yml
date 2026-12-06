@@ -333,6 +333,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
+      # Only the release notes drafts are needed from the repository.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/release-notes
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -360,6 +364,9 @@ jobs:
           # A tag with a hyphen (v0.2.0-rc.1) is a prerelease.
           prerelease=false
           case "$TAG" in *-*) prerelease=true ;; esac
+          # Notes from docs/release-notes/<version>.md (v0.2.0-rc.1 uses v0.2.0.md); else GitHub's.
+          notes_file="docs/release-notes/${TAG%%-*}.md"
+          if [ -f "$notes_file" ]; then notes=(--notes-file "$notes_file"); else notes=(--generate-notes); fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
             if [ "$draft" != "true" ]; then
@@ -370,5 +377,5 @@ jobs:
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease="$prerelease"
           else
             gh release create "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-              --title "schachtel $TAG" --generate-notes --prerelease="$prerelease"
+              --title "schachtel $TAG" "${notes[@]}" --prerelease="$prerelease"
           fi

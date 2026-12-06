@@ -15,6 +15,7 @@ What the freeze covers is listed under "Compatibility freeze" in
 ## Before 1.0
 
 - **0.2.0** is the public beta. The freeze applies from this version on.
+  Changes are listed in [CHANGELOG.md](../CHANGELOG.md).
 - **0.2.x** releases carry the fixes made during the beta.
 - **1.0.0** is tagged after at least 14 days of public beta, 7 of them without a new blocker,
   with every automated check green and the maintainer's DAW tests passed (details in issue #29).

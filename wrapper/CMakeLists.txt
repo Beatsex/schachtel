@@ -2,7 +2,7 @@
 # The wrappers load `schachtel.clap` from the standard CLAP folders at runtime, so install both.
 # Driven by scripts/wrap_clap.sh / scripts/wrap_clap.ps1.
 cmake_minimum_required(VERSION 3.21)
-project(schachtel-wrappers LANGUAGES C CXX VERSION 0.1.0)
+project(schachtel-wrappers LANGUAGES C CXX VERSION 0.2.0)
 # clap-wrapper enables OBJC/OBJCXX only inside its own directory, but its macOS sources (.mm) are added
 # to our targets here → "Missing variable CMAKE_OBJCXX_COMPILE_OBJECT" unless the top level enables them.
 if (APPLE)

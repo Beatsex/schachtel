@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to schachtel are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow the
+[versioning policy](docs/VERSIONING.md). Fixes that change the sound of an existing preset are
+marked **(sound)**.
+
+## [Unreleased]
+
+## [0.2.0] - unreleased
+
+First public beta. From this version on, parameter IDs, ranges, options and defaults are frozen
+(see [docs/VERSIONING.md](docs/VERSIONING.md)), so projects and presets made with 0.2.0 keep
+working in later versions.
+
+### Added
+
+- Polyphonic synthesizer with 16 voices; each voice has three oscillators, a sub oscillator and
+  noise.
+- Five oscillator engines, selectable per oscillator: wavetable (frame morph, unison up to 16 with
+  stack, two warp slots, spectral warps), sampler (key/velocity zones, loops), granular, spectral
+  (STFT resynthesis with freeze, shift and tilt) and stretch (extreme time-stretch with freeze and a
+  spectral chain).
+- FM / PM / AM between the oscillators, self-feedback, hard sync, and 2x oversampling for FM
+  voices; Eco / Normal / High quality setting.
+- Two filters (ladder, Moog, acid, SVF, comb, formant, phaser, shelf, bell, dual and more) in serial,
+  parallel or split routing, with drive, slope, keytrack and stereo spread.
+- Modulation: 8 LFOs (drawable shapes, chaos, sample-and-hold, tempo sync), 6 envelopes, 8 macros,
+  a 64-slot mod matrix with aux sources and drawable curves, and full MPE (pitch, slide, pressure,
+  strike, lift) with a non-MPE fallback.
+- FX rack with 10 reorderable slots (distortion, multiband compressor, compressor/limiter, EQ,
+  filter, chorus, flanger, phaser, delay, reverb, convolution, frequency shifter, Hyper/Dimension,
+  utility, splitter) and two FX buses with sends.
+- Arpeggiator and 32-step sequencer with two modulation lanes.
+- Preset import for Vital (`.vital`) and Serum 2 (`.SerumPreset`) presets and WAV wavetables, with
+  a report of what was mapped, approximated or dropped.
+- Editor window on macOS and Windows with four themes (Bone, Obsidian, Dark, Vellum).
+- 46 factory presets in six genre banks.
+- Output safety limiter at -0.3 dBFS that also removes NaN/Inf samples.
+- Formats: CLAP, VST3 and Audio Unit plugins and a standalone app. Windows installer, macOS beta
+  zip with an install script, and an unofficial Linux CLAP zip without editor.

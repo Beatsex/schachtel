@@ -1162,14 +1162,14 @@ dependencies = [
 
 [[package]]
 name = "gen-notices"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "gen-params"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "schachtel-core",
 ]
@@ -2602,7 +2602,7 @@ dependencies = [
 
 [[package]]
 name = "schachtel-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "approx",
  "assert_no_alloc 1.1.2 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -2618,7 +2618,7 @@ dependencies = [
 
 [[package]]
 name = "schachtel-dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "approx",
  "realfft",
@@ -2626,7 +2626,7 @@ dependencies = [
 
 [[package]]
 name = "schachtel-engines"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "approx",
  "rtrb 0.3.6",
@@ -2636,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "schachtel-import"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hound",
  "schachtel-core",
@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "schachtel-plugin"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "baseview",
  "nih_plug",
@@ -2663,7 +2663,7 @@ dependencies = [
 
 [[package]]
 name = "schachtel-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hound",
  "schachtel-core",
@@ -3914,7 +3914,7 @@ checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nih_plug_xtask",
 ]
