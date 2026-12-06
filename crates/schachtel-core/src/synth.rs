@@ -18,6 +18,7 @@ use schachtel_dsp::interp::InterpMode;
 use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoMode, LfoParams, LfoShape};
 use schachtel_dsp::math::{fast_exp2, flush_tiny, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
+use schachtel_dsp::output::OutputLimiter;
 use schachtel_dsp::oversample::Decimator2x;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::paulstretch::StretchWindow;
@@ -383,6 +384,8 @@ pub struct Synth {
     flt_split: bool,
     /// Gain of the filtered signal while Split switches: down to 0, switch, back up (click-free).
     split_dip: LinearSmoother,
+    /// Safety peak limiter on the final output (after master gain and FX).
+    out_limiter: OutputLimiter,
     /// No voice sounded since the last reset or idle block: parameter switches need no fade.
     was_idle: bool,
     /// Position inside the global 32-sample control grid (independent of host buffer size).
@@ -473,6 +476,7 @@ impl Synth {
             flt_on: [LinearSmoother::new(0.0); 2],
             flt_split: false,
             split_dip: LinearSmoother::new(1.0),
+            out_limiter: OutputLimiter::default(),
             was_idle: true,
             grid: 0,
             last_note_midi: None,
@@ -619,6 +623,7 @@ impl Synth {
         self.fb_coef = 1.0 - (-TAU * FB_LOWPASS_HZ / self.sample_rate).exp();
         self.fb_coef_2x = 1.0 - (-TAU * FB_LOWPASS_HZ / (2.0 * self.sample_rate)).exp();
         self.fade_step = 1.0 / (STEAL_FADE_S * self.sample_rate).max(1.0);
+        self.out_limiter = OutputLimiter::new(self.sample_rate);
         self.min_gate = (MIN_GATE_S * self.sample_rate) as u32;
         self.expr_decay = (-1.0 / (EXPR_SMOOTH_S * self.sample_rate)).exp();
         self.adsr_dirty = true;
@@ -665,6 +670,7 @@ impl Synth {
         }
         self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
         self.split_dip.reset(1.0);
+        self.out_limiter.reset();
         self.was_idle = true;
         self.events.len = 0;
         self.sustain = false;
@@ -1107,6 +1113,7 @@ impl Synth {
             }
             self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
             self.split_dip.reset(1.0);
+            self.out_limiter.reset();
             self.was_idle = true;
             // Controllers moved while nothing sounds apply at once to the next note.
             self.cc_primed = false;
@@ -1175,6 +1182,7 @@ impl Synth {
             self.grid = (self.grid + end - pos) % CONTROL_BLOCK;
             pos = end;
         }
+        self.out_limiter.process(&mut out_l[..n], &mut out_r[..n]);
         // Events past the end of the buffer apply at its end.
         while ev < self.events.len {
             let e = self.events.events[ev];

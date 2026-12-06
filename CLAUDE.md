@@ -337,7 +337,7 @@ Done (all Linux-container verified; DAW listening test by the user still open fo
 **1.0 release:** wayfinder map issue #14; which open items are must-fix / nice-to-have / after 1.0 is decided in ticket #20.
 
 Open, by milestone:
-- **M1:** no output limiter; FTZ/DAZ only inside nih-plug's wrapper; one mipmap per octave; macOS/Windows bundles.
+- **M1:** no DC blocker on the output (#53; the safety limiter is in); FTZ/DAZ only inside nih-plug's wrapper; one mipmap per octave; macOS/Windows bundles.
 - **M1c:** bend ramp cut short when a MIDI event splits the control block; CC 120/123 act on all voices, not per member channel; lift lost for a note released while waiting for a steal fade; CLAP note expressions → P4; Live 12 tuning → L1.
 - **M1b:** one feedback/upward route makes the whole voice per-sample (render only the involved oscs); sync could split block renders instead of stepping; sync master ignores Osc 1's unison/FM; Osc 1 AM mode switch can tick; no DC blocker; sub osc as carrier; 2× OS stays on until note end; at 2× oscs lag sub/noise ~1.8 samples; at 44.1 kHz the 2× passband ends at 18.5 kHz.
 - **M2:** failed load not retried on state restore; no band-limiting far above root; AIFF/FLAC (symphonia); M4L `buffer~` (L1).

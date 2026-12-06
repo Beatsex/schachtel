@@ -8,6 +8,7 @@ pub mod interp;
 pub mod lfo;
 pub mod math;
 pub mod noise;
+pub mod output;
 pub mod oversample;
 pub mod pan;
 pub mod paulstretch;
