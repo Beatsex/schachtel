@@ -677,13 +677,13 @@
     var cx = cutNormToX(cutNorm, W);
     out += '<line class="vp-cut" x1="' + cx.toFixed(1) + '" y1="0" x2="' + cx.toFixed(1) + '" y2="' + H + '"/>';
 
-    // Moog: FAT and the slope have no effect, so dim them.
-    var moog = ty === 12;
+    // Moog and Acid: FAT and the slope have no effect, so dim them.
+    var moog = ty === 12 || ty === 13;
     var fatK = $('[data-param=flt' + n + '_fat]');
     var slopeL = $('[data-param=flt' + n + '_slope]');
     if (fatK) fatK.classList.toggle('is-inert', moog);
     if (slopeL && slopeL.parentElement) slopeL.parentElement.classList.toggle('is-inert', moog);
-    if (moog) ty = 0; // drawn like the 24 dB ladder
+    if (moog) ty = 0; // both drawn like the 24 dB ladder
 
     var q = 0.707 + res * 7.5;
     // Slope (Native / 6 / 12 / 18 / 24 dB) as in the DSP's FilterType::with_slope: LP/HP families

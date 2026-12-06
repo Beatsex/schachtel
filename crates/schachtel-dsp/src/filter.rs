@@ -1,6 +1,6 @@
 //! Zero-delay-feedback (TPT) stereo voice filters for schachtel (M5b).
 //!
-//! Twelve filter models share one preallocated [`StereoFilter`] struct per voice filter slot:
+//! Fourteen filter models share one preallocated [`StereoFilter`] struct per voice filter slot:
 //! - `LadderLp`: 4-pole nonlinear TPT transistor ladder (24 dB/oct, self-oscillating)
 //! - `SvfLp12`, `SvfLp24`, `SvfHp12`, `SvfHp24`, `SvfBp12`, `SvfNotch`, `SvfPeak`: TPT Cytomic
 //!   state-variable filters (single or 2× cascaded)
@@ -9,6 +9,8 @@
 //! - `Phaser`: 6-stage TPT allpass network with feedback
 //! - `Moog`: 4-pole Moog ladder after fundsp's `Moog` node (unit-delay feedback, saturating last
 //!   pole); classic behaviour: the passband drops as resonance rises
+//! - `AcidDiode`: 4-pole TPT diode ladder (coupled RC stages, 303-style): softer knee than
+//!   `LadderLp`, resonance peak above the stage cutoff, rings long but doesn't self-oscillate
 //!
 //! Real-time rules: all state (including the comb delay ring buffer) is allocated once in `new()`,
 //! coefficients are computed at control rate with per-sample `g` ramping across each block, and
@@ -55,6 +57,10 @@ pub enum FilterType {
     Phaser,
     /// 4-pole Moog ladder lowpass (after fundsp) (24 dB/oct; passband drops with resonance, self-oscillates).
     Moog,
+    /// 4-pole TPT diode ladder lowpass (303-style coupled stages; rings, no self-oscillation).
+    /// The cutoff is where the resonance peaks; at res 0 it is much darker than `LadderLp`
+    /// (about -25 dB at the cutoff, -3 dB near 0.1x the cutoff).
+    AcidDiode,
     // ---- Slope variants (picked by `flt*_slope`, not part of the `flt*_type` list) ----
     /// Ladder lowpass taken after pole 1 (6 dB/oct); resonance still comes from pole 4.
     LadderLp6,
@@ -109,7 +115,7 @@ impl FilterSlope {
 }
 
 impl FilterType {
-    /// From the parameter registry's option index (`0..13`).
+    /// From the parameter registry's option index (`0..14`).
     #[inline]
     pub fn from_index(i: u32) -> Self {
         match i {
@@ -126,12 +132,13 @@ impl FilterType {
             10 => FilterType::Formant,
             11 => FilterType::Phaser,
             12 => FilterType::Moog,
+            13 => FilterType::AcidDiode,
             _ => FilterType::LadderLp,
         }
     }
 
     /// The variant of this type with `slope`. Types without slope variants (comb, formant,
-    /// phaser) ignore it; band-pass, notch and peak only have a steeper 24 dB form.
+    /// phaser, Moog, Acid) ignore it; band-pass, notch and peak only have a steeper 24 dB form.
     #[inline]
     pub fn with_slope(self, slope: FilterSlope) -> Self {
         use FilterSlope as S;
@@ -331,7 +338,7 @@ pub enum Channels {
     Right,
 }
 
-/// Stereo voice filter holding all per-channel states for all 12 filter models.
+/// Stereo voice filter holding all per-channel states for all 14 filter models.
 /// Allocated once per voice slot (comb delay lives on the heap so the struct stays small).
 pub struct StereoFilter {
     sr: f32,
@@ -350,6 +357,8 @@ pub struct StereoFilter {
     one_pole: [f32; 2],
     /// Moog ladder state per channel.
     moog: [MoogLadder; 2],
+    /// Diode ladder trapezoidal integrator states per channel.
+    diode: [[f32; 4]; 2],
     /// Heap-allocated comb delay ring buffers (`[L, R][COMB_BUF_LEN]`).
     comb_buf: Box<[[f32; COMB_BUF_LEN]; 2]>,
     comb_pos: usize,
@@ -376,6 +385,7 @@ impl StereoFilter {
             ap_fb: [0.0; 2],
             one_pole: [0.0; 2],
             moog: [MoogLadder::default(); 2],
+            diode: [[0.0; 4]; 2],
             comb_buf: Box::new([[0.0; COMB_BUF_LEN]; 2]),
             comb_pos: 0,
             comb_lp: [0.0; 2],
@@ -408,6 +418,7 @@ impl StereoFilter {
         self.ap_fb = [0.0; 2];
         self.one_pole = [0.0; 2];
         self.moog = [MoogLadder::default(); 2];
+        self.diode = [[0.0; 4]; 2];
         self.comb_buf[0].fill(0.0);
         self.comb_buf[1].fill(0.0);
         self.comb_pos = 0;
@@ -460,6 +471,7 @@ impl StereoFilter {
             FilterType::Moog => {
                 self.moog = [MoogLadder::default(); 2];
             }
+            FilterType::AcidDiode => self.diode = [[0.0; 4]; 2],
         }
     }
 
@@ -1070,6 +1082,64 @@ impl StereoFilter {
                 }
             }
 
+            FilterType::AcidDiode => {
+                // Linear model: y' = wc·(A·y + e1·u), A = coupled RC chain (-2 1 / 1 -2 1 / 1 -2 1 /
+                // 1 -1), u = x - k·y4. Trapezoidal (TPT) step: (I - g·A)·y = s + g·e1·u, solved
+                // per sample with the Thomas algorithm for two right-hand sides (states, input),
+                // then u from the y4 feedback, saturated, and y = v + w·u.
+                // The loop reaches -180° at 1.1954·wc (|H| = 1/18.39 there): divide g by that so
+                // the resonance sits on the cutoff.
+                // sqrt(10/7): where det(jw·I - A) turns real negative.
+                let peak = 1.0 / (10.0f32 / 7.0).sqrt();
+                const DIODE_FB_SAT: f32 = 12.0;
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix) = (g0 * peak, gr0 * peak, res0, d0, mix0);
+                let (dg, dgr) = (dg * peak, dgr * peak);
+                for i in 0..n {
+                    // k up to 17.9 (97 % of the 18.39 threshold): long squelchy ringing, no
+                    // self-oscillation, like the 303. Bass compensation as in LadderLp.
+                    let k = res * 18.0;
+                    let comp = 1.0 + 0.35 * k;
+                    let cl = DiodeCoefs::new(g);
+                    let cr = if stereo { DiodeCoefs::new(gr) } else { cl };
+                    for (ch, sample, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(sample) {
+                            continue;
+                        }
+                        let dry = *ch;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let s = &mut self.diode[sample];
+                        let v = c.solve(*s);
+                        // Linear estimate of the feedback, then saturate it (the resonance
+                        // squelches and compresses on loud input instead of the input clipping:
+                        // u would have to be ~18x the output at the peak).
+                        // Bass compensation lives in the feedback, k·(y4 - 0.35·x), so the
+                        // saturated term stays small in the passband.
+                        let u_lin = (x * comp - k * v[3]) / (1.0 + k * c.w[3]);
+                        let fb = k * (v[3] + c.w[3] * u_lin) - (comp - 1.0) * x;
+                        let u = x - DIODE_FB_SAT * fast_tanh(fb * (1.0 / DIODE_FB_SAT));
+                        for j in 0..4 {
+                            let y = v[j] + c.w[j] * u;
+                            s[j] = 2.0 * y - s[j];
+                        }
+                        let y4 = v[3] + c.w[3] * u;
+                        *ch = dry + (y4 - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in &mut self.diode {
+                    for st in ch.iter_mut() {
+                        // An Inf input turns the feedback into NaN; don't keep it past this block.
+                        *st = if st.is_finite() { flush_tiny(*st) } else { 0.0 };
+                    }
+                }
+            }
+
             FilterType::Phaser => {
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
@@ -1110,6 +1180,54 @@ impl StereoFilter {
                 }
             }
         }
+    }
+}
+
+/// Per-sample factorization of the diode ladder's `I - g·A` (tridiagonal, sub/super = -g):
+/// reciprocal pivots, forward multipliers and the response `w` to a unit input on stage 1.
+#[derive(Clone, Copy, Debug)]
+struct DiodeCoefs {
+    g: f32,
+    /// `1 / pivot` per row.
+    inv_m: [f32; 4],
+    /// Super-diagonal after elimination (`c'_i`), rows 0..3.
+    cp: [f32; 3],
+    /// Solution for right-hand side `g·e1` (how `y` moves per unit of `u`).
+    w: [f32; 4],
+}
+
+impl DiodeCoefs {
+    #[inline(always)]
+    fn new(g: f32) -> Self {
+        let b = 1.0 + 2.0 * g;
+        let mut inv_m = [0.0f32; 4];
+        let mut cp = [0.0f32; 3];
+        inv_m[0] = 1.0 / b;
+        cp[0] = -g * inv_m[0];
+        inv_m[1] = 1.0 / (b + g * cp[0]);
+        cp[1] = -g * inv_m[1];
+        inv_m[2] = 1.0 / (b + g * cp[1]);
+        cp[2] = -g * inv_m[2];
+        inv_m[3] = 1.0 / (1.0 + g + g * cp[2]);
+        let mut c = Self { g, inv_m, cp, w: [0.0; 4] };
+        c.w = c.solve([g, 0.0, 0.0, 0.0]);
+        c
+    }
+
+    /// Solve `(I - g·A)·y = d` (Thomas algorithm with the stored factorization).
+    #[inline(always)]
+    fn solve(&self, d: [f32; 4]) -> [f32; 4] {
+        let g = self.g;
+        let mut dp = [0.0f32; 4];
+        dp[0] = d[0] * self.inv_m[0];
+        dp[1] = (d[1] + g * dp[0]) * self.inv_m[1];
+        dp[2] = (d[2] + g * dp[1]) * self.inv_m[2];
+        dp[3] = (d[3] + g * dp[2]) * self.inv_m[3];
+        let y3 = dp[3];
+        let y2 = dp[2] - self.cp[2] * y3;
+        let y1 = dp[1] - self.cp[1] * y2;
+        let y0 = dp[0] - self.cp[0] * y1;
+        [y0, y1, y2, y3]
     }
 }
 
@@ -1207,9 +1325,14 @@ mod tests {
     const SR: f32 = 48_000.0;
 
     fn sine_gain(kind: FilterType, cutoff: f32, res: f32, test_hz: f32) -> f32 {
+        sine_gain_amp(kind, cutoff, res, test_hz, 1.0)
+    }
+
+    /// Like `sine_gain` for a sine of peak `amp` (gain relative to `amp`).
+    fn sine_gain_amp(kind: FilterType, cutoff: f32, res: f32, test_hz: f32, amp: f32) -> f32 {
         let mut f = StereoFilter::new(SR);
         let n = 4096;
-        let mut l: Vec<f32> = (0..n).map(|i| (TAU * test_hz * i as f32 / SR).sin()).collect();
+        let mut l: Vec<f32> = (0..n).map(|i| amp * (TAU * test_hz * i as f32 / SR).sin()).collect();
         let mut r = l.clone();
         let params = FilterParams {
             kind,
@@ -1228,7 +1351,7 @@ mod tests {
         }
         let tail = &l[2048..];
         let rms = (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt();
-        rms * std::f32::consts::SQRT_2
+        rms * std::f32::consts::SQRT_2 / amp
     }
 
     #[test]
@@ -1352,7 +1475,7 @@ mod tests {
     /// Every registry type plus every slope variant.
     fn all_kinds() -> Vec<FilterType> {
         let mut v = Vec::new();
-        for idx in 0..13u32 {
+        for idx in 0..14u32 {
             for slope in 0..5u32 {
                 let k = FilterType::from_index(idx).with_slope(FilterSlope::from_index(slope));
                 if !v.contains(&k) {
@@ -1360,7 +1483,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(v.len(), 23);
+        assert_eq!(v.len(), 24);
         v
     }
 
@@ -1501,6 +1624,66 @@ mod tests {
         let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
         f.process(&mut l, &mut r, &p);
         assert!(l.iter().any(|x| x.abs() > 1e-4), "ladder tail was cleared on a slope switch");
+    }
+
+    #[test]
+    fn acid_diode_peaks_on_its_cutoff_rings_without_self_oscillating_and_differs_from_the_ladder() {
+        let db = |g: f32| 20.0 * g.max(1e-9).log10();
+        assert_eq!(FilterType::from_index(13), FilterType::AcidDiode);
+        let gain = |res: f32, hz: f32| db(sine_gain(FilterType::AcidDiode, 1000.0, res, hz));
+        let small = |kind: FilterType, res: f32, hz: f32| db(sine_gain_amp(kind, 1000.0, res, hz, 0.05));
+        // Passband at res 0: unity at DC, but the chain's lowest pole sits at ~0.12x the stage
+        // cutoff, so 50 Hz is already ~1 dB down; 4 poles far above the cutoff.
+        let pass = gain(0.0, 50.0);
+        assert!((-2.0..0.5).contains(&pass), "passband {pass:.1} dB");
+        let per_oct = gain(0.0, 4000.0) - gain(0.0, 8000.0);
+        assert!((per_oct - 24.0).abs() < 4.0, "{per_oct:.1} dB/oct");
+        // At high resonance the (small-signal) peak sits on the cutoff within a semitone (without
+        // the sqrt(10/7) tuning it would be ~3 semitones sharp); loud input squashes it through
+        // the saturated feedback.
+        let acid = |hz: f32| small(FilterType::AcidDiode, 0.95, hz);
+        let peak_hz =
+            (0..=30).map(|i| 800.0 * 2f32.powf(i as f32 / 96.0)).max_by(|a, b| acid(*a).total_cmp(&acid(*b))).unwrap();
+        assert!((peak_hz / 1000.0).log2().abs() < 1.0 / 12.0, "peak at {peak_hz:.0} Hz");
+        // Measures different from the transistor ladder: at res 0 the coupled stages roll off
+        // well below the cutoff (darker, 303-like), and the small-signal peak is lower.
+        let ladder = |res: f32, hz: f32| db(sine_gain(FilterType::LadderLp, 1000.0, res, hz));
+        let knee = ladder(0.0, 1000.0) - gain(0.0, 1000.0);
+        let peak = small(FilterType::LadderLp, 0.9, 1000.0) - small(FilterType::AcidDiode, 0.9, 1000.0);
+        eprintln!("acid vs ladder: {knee:.1} dB darker at the cutoff, peak {peak:.1} dB lower");
+        assert!(knee > 6.0, "acid not darker than the ladder at res 0 ({knee:.1} dB)");
+        assert!(peak > 1.0, "acid peaks like the ladder ({peak:.1} dB)");
+        // A kick at max resonance rings and then dies away (no self-oscillation).
+        let mut f = StereoFilter::new(SR);
+        let p = FilterParams {
+            kind: FilterType::AcidDiode,
+            cutoff_hz: [440.0; 2],
+            cutoff_r_hz: [440.0; 2],
+            res: [1.0; 2],
+            drive_db: [0.0; 2],
+            mix: [1.0; 2],
+            fat: [0.0; 2],
+        };
+        let mut early = 0.0f32;
+        let mut late = 0.0f32;
+        for blk in 0..3000 {
+            let mut l = [0.0f32; 32];
+            if blk == 0 {
+                l[0] = 1.0;
+            }
+            let mut r = l;
+            f.process(&mut l, &mut r, &p);
+            let pk = l.iter().fold(0.0f32, |a, v| a.max(v.abs()));
+            if (10..40).contains(&blk) {
+                early = early.max(pk);
+            }
+            if blk >= 2900 {
+                late = late.max(pk);
+            }
+        }
+        eprintln!("acid ring: early {early:.4}, late {late:.2e}");
+        assert!(early > 0.01, "no ringing ({early})");
+        assert!(late < early * 1e-3, "keeps oscillating: early {early}, late {late}");
     }
 
     #[test]

@@ -354,6 +354,19 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Diode ladder (#59): per-sample tridiagonal solve (4 divisions per channel).
+        name: "16v x 3 wt osc, filter 1 Acid",
+        budget_pct: 15.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, 13.0);
+            s.set_param(Pid::Flt1Res, 0.6);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // FAT > 0 turns on the filter's 2x oversampling at Normal quality (like drive > 3 dB).
         name: "16v x 3 wt osc, filter 1 SVF 24 + FAT",
         budget_pct: 18.0,

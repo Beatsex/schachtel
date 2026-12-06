@@ -81,6 +81,7 @@ const FACTORY: &[(&str, &str)] = &[
     ),
     ("45_bt_garden_tape_keys.schachtel", include_str!("../../../assets/presets/45_bt_garden_tape_keys.schachtel")),
     ("46_bt_sunlit_chime_arp.schachtel", include_str!("../../../assets/presets/46_bt_sunlit_chime_arp.schachtel")),
+    ("47_acid_diode_squelch.schachtel", include_str!("../../../assets/presets/47_acid_diode_squelch.schachtel")),
 ];
 
 /// Name shown for the all-defaults patch.

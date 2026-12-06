@@ -760,7 +760,7 @@ pub struct SchachtelParams {
     /// Enable Filter 1.
     #[id = "flt1_on"]
     pub flt1_on: BoolParam,
-    /// Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog).
+    /// Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog, Acid).
     #[id = "flt1_type"]
     pub flt1_type: IntParam,
     /// Filter 1 cutoff frequency (or vowel morph in Formant mode).
@@ -784,7 +784,7 @@ pub struct SchachtelParams {
     /// Enable Filter 2.
     #[id = "flt2_on"]
     pub flt2_on: BoolParam,
-    /// Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog).
+    /// Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog, Acid).
     #[id = "flt2_type"]
     pub flt2_type: IntParam,
     /// Filter 2 cutoff frequency (or vowel morph in Formant mode).
@@ -2748,7 +2748,7 @@ impl Default for SchachtelParams {
                 .with_value_to_string(v2s(245))
                 .with_string_to_value(s2v(245)),
             flt1_on: BoolParam::new("Filter 1 On", false),
-            flt1_type: IntParam::new("Filter 1 Type", 0, IntRange::Linear { min: 0, max: 12 })
+            flt1_type: IntParam::new("Filter 1 Type", 0, IntRange::Linear { min: 0, max: 13 })
                 .with_value_to_string(v2s_int(247))
                 .with_string_to_value(s2v_int(247)),
             flt1_cutoff: FloatParam::new("Filter 1 Cutoff", 1800.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
@@ -2770,7 +2770,7 @@ impl Default for SchachtelParams {
                 .with_value_to_string(v2s(253))
                 .with_string_to_value(s2v(253)),
             flt2_on: BoolParam::new("Filter 2 On", false),
-            flt2_type: IntParam::new("Filter 2 Type", 3, IntRange::Linear { min: 0, max: 12 })
+            flt2_type: IntParam::new("Filter 2 Type", 3, IntRange::Linear { min: 0, max: 13 })
                 .with_value_to_string(v2s_int(255))
                 .with_string_to_value(s2v_int(255)),
             flt2_cutoff: FloatParam::new("Filter 2 Cutoff", 180.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })

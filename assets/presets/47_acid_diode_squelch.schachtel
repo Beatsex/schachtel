@@ -1,0 +1,32 @@
+{
+  "format": "schachtel",
+  "version": 1,
+  "meta": {
+    "name": "Acid Diode Squelch",
+    "author": "schachtel factory",
+    "category": "Bass",
+    "comment": "Diode-Ladder (Acid) mit hoher Resonanz, Drive und kurzem Envelope-Sweep ueber einen einzelnen Saegezahn + Sub."
+  },
+  "params": {
+    "gain": 0.3,
+    "osc1_pos": 0.66,
+    "osc1_level": 0.8,
+    "sub_on": 1.0,
+    "sub_shape": 3.0,
+    "sub_oct": 0.0,
+    "sub_level": 0.25,
+    "flt1_on": 1.0,
+    "flt1_type": 13.0,
+    "flt1_cutoff": 280.0,
+    "flt1_res": 0.9,
+    "flt1_drive": 6.0,
+    "flt1_env": 0.7,
+    "flt1_keytrk": 0.5,
+    "flt1_mix": 1.0,
+    "amp_attack": 0.003,
+    "amp_decay": 0.22,
+    "amp_sustain": 0.3,
+    "amp_release": 0.12,
+    "amp_vel": 0.7
+  }
+}
