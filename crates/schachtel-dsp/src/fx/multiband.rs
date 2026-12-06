@@ -69,8 +69,8 @@ const ABOVE_THRESH_DB: [f32; 3] = [-33.8, -30.2, -35.5];
 const ABOVE_SLOPE: [f32; 3] = [1.0 - 1.0 / 66.7, 1.0 - 1.0 / 66.7, 1.0];
 /// Upward ("below") thresholds, dBFS RMS.
 const BELOW_THRESH_DB: [f32; 3] = [-40.8, -41.8, -40.8];
-/// Upward slope `1 - 1/ratio` at 4:1.
-const BELOW_SLOPE: f32 = 1.0 - 1.0 / 4.0;
+/// Upward slope `1 - 1/ratio` at 4.17:1.
+const BELOW_SLOPE: f32 = 1.0 - 1.0 / 4.17;
 /// Attack / release times in seconds at Time = 1.
 const ATTACK_S: [f32; 3] = [0.0478, 0.0224, 0.0135];
 const RELEASE_S: [f32; 3] = [0.282, 0.282, 0.132];
