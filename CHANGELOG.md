@@ -40,6 +40,11 @@ marked **(sound)**.
   into the rack order as `delay2`, `reverb2`, …. Modulation-matrix targets stay on the first
   instance. Serum 2 presets with a repeated FX type import it into the second instance. An FX
   order that lists a module twice is now rejected.
+- Drop audio on a wavetable oscillator to load it as a wavetable. Drop zones on the display pick
+  how it is cut into frames: Auto, Pitch avg, Pitch follow (tracks vibrato and bends), Zero snap,
+  Single cycles (one frame per file), FFT 512 / 2048 (spectral import), or load it as a sample and
+  switch the oscillator to Sampler, Granular or Spectral.
+- Samples and wavetables load from AIFF, FLAC, MP3 and Ogg Vorbis as well as WAV.
 
 ### Changed
 
@@ -51,6 +56,11 @@ marked **(sound)**.
   limiter off-center. It keeps running for 0.5 s after the last route ends and then fades out
   over 20 ms. Patches without FM routes are unchanged; FM patches lose their DC offset (and a
   little level below ~20 Hz).
+
+### Fixed
+
+- **(sound)** Wavetable files whose single cycles are longer than 2048 samples are now resampled
+  in the frequency domain, so high harmonics no longer fold back as aliasing.
 
 ## [0.2.0] - unreleased
 

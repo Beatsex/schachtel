@@ -6,7 +6,8 @@
 //! - page → plugin (`window.ipc.postMessage`): `{t:"hello"}`, `{t:"begin"|"set"|"end", id, v}`
 //!   (host parameter gestures, normalized values), `{t:"text", id, text}` (a typed value, set as
 //!   one gesture), `{t:"theme", name}`, `{t:"sample", slot, clear?}` (give osc `slot` the files
-//!   dropped last, or remove its sample), `{t:"zone", slot, index, ...}` (edit or remove one
+//!   dropped last, or remove its sample), `{t:"wavetable-file", slot, mode}` (load them as its
+//!   wavetable, cut into frames per drop zone), `{t:"zone", slot, index, ...}` (edit or remove one
 //!   sampler zone), `{t:"ping", n, at}`;
 //! - plugin → page (`window.schachtel.receive`): `{t:"params", list, theme}`,
 //!   `{t:"param", id, v, text}`, `{t:"samples", list}`, `{t:"dropped"}` (files were dropped on the
@@ -165,6 +166,14 @@ fn convert(handle: RawWindowHandle) -> Option<rwh06::RawWindowHandle> {
     }
 }
 
+/// A dropped wavetable on its way through the worker: saved in the plugin state (and named on the
+/// page) once it loads, reported on its osc if it fails.
+struct PendingTable {
+    slot: usize,
+    source: schachtel_core::TableRef,
+    done: std::sync::mpsc::Receiver<Result<(), String>>,
+}
+
 /// The open window: the webview and what feeds it.
 struct Handler {
     webview: Option<wry::WebView>,
@@ -175,6 +184,9 @@ struct Handler {
     viz: Arc<VizTap>,
     /// Messages queued by the IPC handler, sent on the next frame.
     outbox: Rc<RefCell<VecDeque<Value>>>,
+    /// Dropped wavetables the worker is still building.
+    pending_tables: Rc<RefCell<Vec<PendingTable>>>,
+    params: Arc<SchachtelParams>,
     frame: u32,
     viz_seq: u32,
 }
@@ -210,6 +222,32 @@ impl WindowHandler for Handler {
                     size: wry::dpi::LogicalSize::new(w, h).into(),
                 });
                 let _ = v.zoom(z as f64);
+            }
+        }
+        // Dropped wavetables that finished (or failed) on the worker.
+        let mut finished = Vec::new();
+        self.pending_tables.borrow_mut().retain(|p| match p.done.try_recv() {
+            Ok(r) => {
+                finished.push((p.slot, p.source.clone(), r));
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                finished.push((p.slot, p.source.clone(), Err("table worker stopped".into())));
+                false
+            }
+        });
+        for (slot, source, result) in finished {
+            match result {
+                Ok(()) => {
+                    if let Ok(mut b) = self.params.blobs.write() {
+                        b.wavetables[slot] = source;
+                        self.outbox.borrow_mut().push_back(import_bridge::wavetables_msg(&b));
+                    }
+                }
+                Err(text) => {
+                    self.outbox.borrow_mut().push_back(json!({"t": "sample-error", "text": text, "slot": slot}))
+                }
             }
         }
         // Replies and the parameter list requested by the page.
@@ -305,12 +343,15 @@ impl Editor for WebEditor {
         };
         viz.open();
         let viz_w = viz.clone();
+        let params_h = params.clone();
         let window = Window::open_parented(&parent, options, move |window: &mut Window| {
             let outbox: Rc<RefCell<VecDeque<Value>>> = Rc::default();
-            // WAV files dropped on the window (a folder counts as its WAVs), waiting for the page
-            // to name the osc slot.
+            // Audio files dropped on the window (a folder counts as its audio files), waiting for
+            // the page to name the osc slot and whether they become a sample or a wavetable.
             let dropped: Rc<RefCell<Option<Vec<PathBuf>>>> = Rc::default();
             let dropped_preset: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+            // Dropped wavetables being built on the worker.
+            let pending_tables: Rc<RefCell<Vec<PendingTable>>> = Rc::default();
             let on_drop = {
                 let (outbox, dropped, dropped_preset) = (outbox.clone(), dropped.clone(), dropped_preset.clone());
                 move |e: wry::DragDropEvent| {
@@ -320,7 +361,7 @@ impl Editor for WebEditor {
                             *dropped_preset.borrow_mut() = Some(preset_path);
                             out.push_back(json!({"t": "dropped-preset"}));
                         } else {
-                            let wavs = samples::dropped_wavs(paths.clone());
+                            let wavs = samples::dropped_audio(paths.clone());
                             match wavs.is_empty() {
                                 false => {
                                     *dropped.borrow_mut() = Some(wavs);
@@ -342,6 +383,7 @@ impl Editor for WebEditor {
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
                 let (dropped, dropped_preset) = (dropped.clone(), dropped_preset.clone());
+                let pending_tables = pending_tables.clone();
                 let (params, loader, viz) = (params.clone(), loader.clone(), viz_w.clone());
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
@@ -408,6 +450,23 @@ impl Editor for WebEditor {
                                 b.wavetables[slot] = src;
                                 outbox.borrow_mut().push_back(import_bridge::wavetables_msg(&b));
                             }
+                        }
+                        // Load the dropped audio as osc `slot`'s wavetable, cut into frames the way
+                        // `mode` says (several files: one single-cycle frame each).
+                        Some("wavetable-file") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let Some(paths) = dropped.borrow_mut().take() else { return };
+                            let Some(src) =
+                                import_bridge::table_ref_for_drop(&paths, msg["mode"].as_str().unwrap_or("auto"))
+                            else {
+                                return;
+                            };
+                            // Decoding and analysis run on the worker; the frame loop saves the
+                            // source and tells the page once it is built, or shows the error.
+                            let done = loader.load(slot, src.clone());
+                            pending_tables.borrow_mut().push(PendingTable { slot, source: src, done });
                         }
                         // Give osc `slot` the dropped files (or remove its sample): saved in the
                         // persisted blobs, loaded now on the worker, installed at the next block.
@@ -692,7 +751,18 @@ impl Editor for WebEditor {
             if let Some(v) = &webview {
                 let _ = v.zoom(zoom as f64);
             }
-            Handler { webview, _web_context: web_context, shared, ptrs, viz: viz_w, outbox, frame: 0, viz_seq: 0 }
+            Handler {
+                webview,
+                _web_context: web_context,
+                shared,
+                ptrs,
+                viz: viz_w,
+                outbox,
+                pending_tables,
+                params: params_h,
+                frame: 0,
+                viz_seq: 0,
+            }
         });
         Box::new(EditorHandle { window, viz })
     }

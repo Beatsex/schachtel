@@ -4,7 +4,7 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
-//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"zone", slot, index, ...}
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"wavetable-file", slot, mode} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
 //                {t:"samples", list} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
@@ -283,7 +283,7 @@
     sampleSlots = [list[0] || null, list[1] || null, list[2] || null];
     $$('.sample').forEach(function (box) {
       var s = sampleSlots[+box.dataset.slot];
-      $('.sample-name', box).textContent = s ? s.name : 'Drop WAVs or folder';
+      $('.sample-name', box).textContent = s ? s.name : 'Drop audio files or folder';
       box.title = s ? s.info : 'Drag WAV files or a folder from your computer onto this display.';
       box.classList.toggle('has', !!s);
       box.classList.toggle('err', false);
@@ -312,20 +312,72 @@
     $('.sample-name', box).textContent = text;
   }
 
+  // Drop zones over a wavetable osc: where the files are released decides how they are imported.
+  var WT_DROP_MODES = [
+    ['auto', 'Auto', 'Frame size from the file, else one cycle per pitch period'],
+    ['pitch_average', 'Pitch avg', 'One period for the whole file (steady pitch)'],
+    ['pitch_follow', 'Pitch follow', 'Track the pitch through the file (vibrato, bends)'],
+    ['zero_snap', 'Zero snap', 'Track the pitch, start each cycle at a zero crossing (simple sounds)'],
+    ['cycles', 'Single cycles', 'Each file is one frame'],
+    ['fft512', 'FFT 512', 'Spectral import, coarse (drums, speech, noise)'],
+    ['fft2048', 'FFT 2048', 'Spectral import, fine'],
+    ['as:1', 'Sampler', 'Load as a sample and switch to the Sampler engine'],
+    ['as:2', 'Granular', 'Load as a sample and switch to the Granular engine'],
+    ['as:3', 'Spectral', 'Load as a sample and switch to the Spectral engine'],
+  ];
+  var dropMode = null;
+
+  /** @param {Element} viz */
+  function wtDropZones(viz) {
+    var box = $('.wt-drop', viz);
+    if (box) return box;
+    box = document.createElement('div');
+    box.className = 'wt-drop';
+    box.hidden = true;
+    WT_DROP_MODES.forEach(function (m) {
+      var z = document.createElement('div');
+      z.className = 'wt-drop-zone';
+      z.dataset.wtMode = m[0];
+      z.textContent = m[1];
+      z.title = m[2];
+      box.appendChild(z);
+    });
+    viz.appendChild(box);
+    return box;
+  }
+
+  function hideDropZones() {
+    $$('.wt-drop').forEach(function (b) { b.hidden = true; });
+    $$('.wt-drop-zone.on').forEach(function (z) { z.classList.remove('on'); });
+  }
+
   function initSamples() {
     var over = function (e) {
       var box = e.target.closest && e.target.closest('.sample');
       var viz = e.target.closest && e.target.closest('[data-drop-slot]');
       var slot = box ? +box.dataset.slot : (viz ? +viz.dataset.dropSlot : null);
-      $$('.sample').forEach(function (b) { b.classList.toggle('drag', slot !== null && +b.dataset.slot === slot); });
+      // A wavetable osc offers import zones; the sample box and other engines take a sample.
+      var wt = !!viz && !box && slot !== null && paramIdx('osc' + (slot + 1) + '_type') === 0;
+      $$('.wt-drop').forEach(function (b) { if (!wt || !viz.contains(b)) b.hidden = true; });
+      dropMode = null;
+      if (wt) {
+        var zones = wtDropZones(viz);
+        zones.hidden = false;
+        var zone = e.target.closest('[data-wt-mode]');
+        $$('.wt-drop-zone', zones).forEach(function (z) { z.classList.toggle('on', z === zone); });
+        dropMode = zone ? zone.dataset.wtMode : 'auto';
+      }
+      $$('.sample').forEach(function (b) { b.classList.toggle('drag', !wt && slot !== null && +b.dataset.slot === slot); });
       if (dropSlot !== slot && $('.sample.err')) samples(sampleSlots);
       dropSlot = slot;
       e.preventDefault();
     };
     document.addEventListener('dragover', over);
     document.addEventListener('dragenter', over);
-    document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); });
-    document.addEventListener('drop', function (e) { e.preventDefault(); $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); });
+    document.addEventListener('dragleave', function (e) {
+      if (!e.relatedTarget) { $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); hideDropZones(); }
+    });
+    document.addEventListener('drop', function (e) { e.preventDefault(); $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); hideDropZones(); });
     $$('.sample-zones').forEach(function (b) {
       b.addEventListener('click', function () {
         var slot = +b.closest('.sample').dataset.slot;
@@ -1727,12 +1779,26 @@
         case 'samples': samples(m.list || []); break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
-          if (dropSlot !== null) {
+          hideDropZones();
+          if (dropSlot !== null && dropMode && dropMode.indexOf('as:') === 0) {
+            // Load as a sample and switch the osc to that engine (Sampler, Granular, Spectral);
+            // granular and spectral are set to read the sample, not the wavetable.
+            var dn = dropSlot + 1, eng = +dropMode.slice(3), tp = params['osc' + dn + '_type'];
+            if (tp && tp.steps) oneShot(tp.id, eng / tp.steps);
+            var srcId = eng === 2 ? 'osc' + dn + '_gr_src' : eng === 3 ? 'osc' + dn + '_sp_src' : null;
+            if (srcId && params[srcId]) oneShot(srcId, 0);
+            send({ t: 'sample', slot: dropSlot });
+            if (m.skipped) $('#status').textContent = m.skipped;
+          } else if (dropSlot !== null && dropMode) {
+            send({ t: 'wavetable-file', slot: dropSlot, mode: dropMode });
+            if (m.skipped) $('#status').textContent = m.skipped;
+          } else if (dropSlot !== null) {
             send({ t: 'sample', slot: dropSlot });
             // Mixed drops (kick.wav + pad.flac): say which files were left out.
             if (m.skipped) $('#status').textContent = m.skipped;
           } else $('#status').textContent = 'Drop the file on an oscillator\'s display';
           dropSlot = null;
+          dropMode = null;
           break;
         case 'dropped-preset':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });

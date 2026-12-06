@@ -141,8 +141,9 @@ pub fn read(path: &Path) -> Result<WavAudio, String> {
     decode(&bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Resample one periodic frame of any length (≥ 4) to [`FRAME_SIZE`] samples with periodic cubic
-/// Hermite interpolation.
+/// Resample one periodic frame of any length (≥ 4) to [`FRAME_SIZE`] samples: periodic cubic
+/// Hermite interpolation for shorter frames, exact spectral resampling (harmonics above the frame's
+/// Nyquist dropped) for longer ones, so long cycles don't alias.
 pub fn resample_frame_to_2048(src: &[f32]) -> [f32; FRAME_SIZE] {
     let n = src.len();
     let mut out = [0.0f32; FRAME_SIZE];
@@ -153,6 +154,11 @@ pub fn resample_frame_to_2048(src: &[f32]) -> [f32; FRAME_SIZE] {
     if n == 0 {
         return out;
     }
+    if n > FRAME_SIZE {
+        if let Some(r) = spectral_shrink(src) {
+            return r;
+        }
+    }
     let ratio = n as f64 / FRAME_SIZE as f64;
     for (i, dst) in out.iter_mut().enumerate() {
         let pos = i as f64 * ratio;
@@ -161,6 +167,29 @@ pub fn resample_frame_to_2048(src: &[f32]) -> [f32; FRAME_SIZE] {
         *dst = hermite(src[(idx + n - 1) % n], src[idx], src[(idx + 1) % n], src[(idx + 2) % n], frac);
     }
     out
+}
+
+/// A periodic cycle longer than a frame, shrunk to [`FRAME_SIZE`] through its spectrum.
+fn spectral_shrink(src: &[f32]) -> Option<[f32; FRAME_SIZE]> {
+    use realfft::num_complex::Complex;
+    use realfft::RealFftPlanner;
+    let n = src.len();
+    let mut planner = RealFftPlanner::<f32>::new();
+    let fwd = planner.plan_fft_forward(n);
+    let inv = planner.plan_fft_inverse(FRAME_SIZE);
+    let mut input = src.to_vec();
+    let mut spec = vec![Complex::new(0.0f32, 0.0); n / 2 + 1];
+    fwd.process(&mut input, &mut spec).ok()?;
+    let mut small = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
+    // DC kept; harmonics up to just below the frame's Nyquist; inverse FFT is unnormalized.
+    let scale = 1.0 / n as f32;
+    small[0] = Complex::new(spec[0].re * scale, 0.0);
+    for k in 1..FRAME_SIZE / 2 {
+        small[k] = spec[k] * scale;
+    }
+    let mut out = [0.0f32; FRAME_SIZE];
+    inv.process(&mut small, &mut out).ok()?;
+    Some(out)
 }
 
 #[cfg(test)]
@@ -246,5 +275,22 @@ pub(crate) mod tests {
         std::fs::write(&p, wav_with(&[(b"clm ", b"<!>2048 01000000")], &t)).unwrap();
         assert_eq!(crate::tables::load_wav(&p).unwrap().num_frames(), 3);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn long_cycles_shrink_without_aliasing() {
+        use std::f32::consts::TAU;
+        // 8192-sample cycle: harmonic 1 plus harmonic 1500, which a 2048 frame can't hold.
+        let n = 8192;
+        let src: Vec<f32> = (0..n)
+            .map(|i| (TAU * i as f32 / n as f32).sin() * 0.5 + (TAU * 1500.0 * i as f32 / n as f32).sin() * 0.3)
+            .collect();
+        let out = resample_frame_to_2048(&src);
+        let err = out
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| (v - 0.5 * (TAU * i as f32 / FRAME_SIZE as f32).sin()).abs())
+            .fold(0.0f32, f32::max);
+        assert!(err < 1e-3, "harmonic 1500 must be dropped, not folded back (max error {err})");
     }
 }

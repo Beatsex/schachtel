@@ -1,6 +1,7 @@
 //! Host-agnostic schachtel synthesizer. Owns everything audible and every parameter; front ends
 //! (CLAP/standalone, later Max for Live) are thin adapters over [`Synth`].
 
+pub mod audio;
 pub mod cycles;
 pub mod expression;
 pub mod mod_matrix;
@@ -19,7 +20,7 @@ pub use mod_matrix::{
 pub use params::{
     ParamKind, ParamSpec, Pid, Unit, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, FX_RACK_PARAMS, NUM_PARAMS, PARAMS,
 };
-pub use patch::{LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, ZoneSpec};
+pub use patch::{LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, WtImport, ZoneSpec};
 pub use schachtel_dsp::fx::{FxLane, FxModuleId, FxRack, PreparedIr, CONVOLVE_LATENCY, DEFAULT_FX_ORDER, FX_SLOTS};
 pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTRAL_LATENCY, SPECTRUM_BANDS};
 pub use schachtel_dsp::wavetable::BUILTIN_NAMES;

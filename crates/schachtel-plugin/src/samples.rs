@@ -1,4 +1,4 @@
-//! Editor bridge helpers for sampler files and key/velocity zones: dropped WAV discovery,
+//! Editor bridge helpers for sampler files and key/velocity zones: dropped audio discovery,
 //! `{t:"samples"}` serialization and `{t:"zone"}` edits. Kept outside `editor.rs` so it compiles
 //! and is tested on every OS, including Linux.
 
@@ -11,9 +11,10 @@ use serde_json::{json, Value};
 /// Most files one drop maps into zones.
 pub const MAX_DROP: usize = 128;
 
-/// The WAV files among dropped paths; a dropped folder contributes the WAVs directly inside it.
-pub fn dropped_wavs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    let is_wav = |p: &Path| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"));
+/// The audio files (WAV, AIFF, FLAC, MP3, Ogg) among dropped paths; a dropped folder contributes
+/// the audio files directly inside it.
+pub fn dropped_audio(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let is_wav = |p: &Path| p.is_file() && schachtel_core::audio::has_audio_extension(p);
     let mut out = Vec::new();
     for p in paths {
         if p.is_dir() {
@@ -31,24 +32,24 @@ pub fn dropped_wavs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     out
 }
 
-/// The editor message for a drop that brought no WAV file: names the format of the first dropped
-/// file ("loop.aif: AIFF is not supported, please use WAV"), or says a folder held no WAVs.
+/// The editor message for a drop that brought no audio file: names the format of the first dropped
+/// file ("song.m4a: MP4/M4A is not supported, ..."), or says a folder held no audio files.
 pub fn no_wav_message(paths: &[PathBuf]) -> String {
     match paths.iter().find(|p| p.is_file()) {
         Some(p) => match schachtel_core::tables::probe_wav(p) {
             Err(e) => e.to_string(),
-            Ok(_) => "Only WAV, .vital, or .SerumPreset files can be loaded.".into(),
+            Ok(_) => "Only audio files (WAV, AIFF, FLAC, MP3, Ogg), .vital or .SerumPreset can be loaded.".into(),
         },
-        None => "No WAV files in that folder, please use WAV".into(),
+        None => "No audio files in that folder, please use WAV, AIFF, FLAC, MP3 or Ogg".into(),
     }
 }
 
-/// For a drop that brought WAV files: the dropped files that were left out because they aren't
-/// WAV ("Skipped pad.flac (FLAC is not supported), only WAV can be loaded"), or `None`.
+/// For a drop that brought audio files: the dropped files that were left out because they aren't
+/// audio we decode ("Skipped song.m4a (MP4/M4A), notes.txt: ..."), or `None`.
 pub fn skipped_message(paths: &[PathBuf]) -> Option<String> {
     let skipped: Vec<String> = paths
         .iter()
-        .filter(|p| p.is_file() && !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav")))
+        .filter(|p| p.is_file() && !schachtel_core::audio::has_audio_extension(p))
         .map(|p| {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             match schachtel_core::tables::probe_wav(p) {
@@ -59,7 +60,8 @@ pub fn skipped_message(paths: &[PathBuf]) -> Option<String> {
             }
         })
         .collect();
-    (!skipped.is_empty()).then(|| format!("Skipped {}: only WAV can be loaded", skipped.join(", ")))
+    (!skipped.is_empty())
+        .then(|| format!("Skipped {}: only WAV, AIFF, FLAC, MP3 or Ogg can be loaded", skipped.join(", ")))
 }
 
 fn clean_tenth(x: f32) -> f32 {
@@ -300,33 +302,38 @@ mod tests {
     }
 
     #[test]
-    fn non_wav_drops_name_the_format() {
+    fn non_audio_drops_name_the_format() {
         let dir = std::env::temp_dir().join(format!("schachtel-nowav-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        let m4a = dir.join("song.m4a");
+        std::fs::write(&m4a, b"\0\0\0\x20ftypM4A \0\0\0\0").unwrap();
         let aif = dir.join("loop.aif");
         std::fs::write(&aif, b"FORM\0\0\0\x04AIFF").unwrap();
-        let flac = dir.join("pad.flac");
-        std::fs::write(&flac, b"fLaC\0\0\0\x22").unwrap();
-        assert!(dropped_wavs(vec![aif.clone(), flac.clone()]).is_empty());
-        assert_eq!(no_wav_message(&[aif]), "loop.aif: AIFF is not supported, please use WAV");
-        assert_eq!(no_wav_message(std::slice::from_ref(&flac)), "pad.flac: FLAC is not supported, please use WAV");
+        assert_eq!(dropped_audio(vec![m4a.clone(), aif.clone()]), vec![aif]);
+        assert_eq!(
+            no_wav_message(std::slice::from_ref(&m4a)),
+            "song.m4a: MP4/M4A is not supported, please use WAV, AIFF, FLAC, MP3 or Ogg"
+        );
         let empty = dir.join("empty");
         std::fs::create_dir_all(&empty).unwrap();
-        assert_eq!(no_wav_message(std::slice::from_ref(&empty)), "No WAV files in that folder, please use WAV");
-        // Mixed drop: the WAV loads, the others are named.
+        assert_eq!(
+            no_wav_message(std::slice::from_ref(&empty)),
+            "No audio files in that folder, please use WAV, AIFF, FLAC, MP3 or Ogg"
+        );
+        // Mixed drop: the audio loads, the others are named.
         let kick = dir.join("kick.wav");
         std::fs::write(&kick, b"RIFF").unwrap();
         let txt = dir.join("notes.txt");
         std::fs::write(&txt, b"hi").unwrap();
         assert_eq!(
-            skipped_message(&[kick.clone(), flac, txt, empty]).as_deref(),
-            Some("Skipped pad.flac (FLAC), notes.txt: only WAV can be loaded")
+            skipped_message(&[kick.clone(), m4a, txt, empty]).as_deref(),
+            Some("Skipped song.m4a (MP4/M4A), notes.txt: only WAV, AIFF, FLAC, MP3 or Ogg can be loaded")
         );
         assert_eq!(skipped_message(&[kick]), None);
     }
 
     #[test]
-    fn dropped_wavs_collects_files_and_folder_contents() {
+    fn dropped_audio_collects_files_and_folder_contents() {
         let dir = std::env::temp_dir().join(format!("schachtel_drop_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -336,7 +343,7 @@ mod tests {
         for p in [&a, &b, &txt] {
             std::fs::write(p, b"x").unwrap();
         }
-        let got = dropped_wavs(vec![dir.clone(), txt]);
+        let got = dropped_audio(vec![dir.clone(), txt]);
         assert_eq!(got, vec![b, a]);
         let _ = std::fs::remove_dir_all(&dir);
     }

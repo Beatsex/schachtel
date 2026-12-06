@@ -73,6 +73,37 @@ pub fn report_msg(name: &str, report: &ImportReport) -> Value {
     })
 }
 
+/// The wavetable source for audio files dropped on an osc in wavetable mode. `mode` is the drop
+/// zone the page reports: `auto`, `pitch_average`, `pitch_follow`, `zero_snap`, `fft256` …
+/// `fft2048`, `cycles`, or `frames<N>` (fixed cycle length). Several files, or `cycles`, give one
+/// single-cycle frame per file; `auto` on one file stays a plain `File` reference so presets keep
+/// loading in older versions. `None` for an empty drop or an unknown mode.
+pub fn table_ref_for_drop(paths: &[std::path::PathBuf], mode: &str) -> Option<schachtel_core::TableRef> {
+    use schachtel_core::{TableRef, WtImport};
+    let first = paths.first()?.clone();
+    if mode == "cycles" || (paths.len() > 1 && mode == "auto") {
+        return Some(TableRef::Cycles { paths: paths.iter().take(256).cloned().collect() });
+    }
+    let import = match mode {
+        "auto" => return Some(TableRef::File { path: first }),
+        "pitch_average" => WtImport::PitchAverage,
+        "pitch_follow" => WtImport::PitchFollow,
+        "zero_snap" => WtImport::ZeroSnap,
+        m => match m.strip_prefix("fft").and_then(|n| n.parse::<u32>().ok()) {
+            Some(n) if matches!(n, 256 | 512 | 1024 | 2048) => WtImport::Fft { size: n },
+            Some(_) => return None,
+            None => {
+                let n = m.strip_prefix("frames")?.parse::<u32>().ok()?;
+                if !(16..=65_536).contains(&n) {
+                    return None;
+                }
+                WtImport::FrameSize { samples: n }
+            }
+        },
+    };
+    Some(TableRef::Import { path: first, import })
+}
+
 /// Serialize the list of built-in clean-room wavetables and the active wavetable label per osc slot.
 pub fn wavetables_msg(blobs: &schachtel_core::PatchBlobs) -> Value {
     let slots: Vec<String> = blobs
@@ -80,9 +111,16 @@ pub fn wavetables_msg(blobs: &schachtel_core::PatchBlobs) -> Value {
         .iter()
         .map(|t| match t {
             schachtel_core::TableRef::Builtin { name } => name.clone(),
-            schachtel_core::TableRef::File { path } => {
+            schachtel_core::TableRef::File { path } | schachtel_core::TableRef::Import { path, .. } => {
                 path.file_stem().and_then(|s| s.to_str()).unwrap_or("Custom").to_string()
             }
+            schachtel_core::TableRef::Cycles { paths } => paths
+                .first()
+                .and_then(|p| p.file_stem())
+                .and_then(|s| s.to_str())
+                .map(|s| format!("{s} +{}", paths.len().saturating_sub(1)))
+                .unwrap_or_else(|| "Custom".into()),
+            schachtel_core::TableRef::Unknown => schachtel_core::tables::BUILTIN_BASIC.to_string(),
         })
         .collect();
     json!({
@@ -95,6 +133,33 @@ pub fn wavetables_msg(blobs: &schachtel_core::PatchBlobs) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drop_modes_map_to_table_sources() {
+        use schachtel_core::{TableRef, WtImport};
+        let a = std::path::PathBuf::from("/x/a.wav");
+        let b = std::path::PathBuf::from("/x/b.aif");
+        assert_eq!(table_ref_for_drop(std::slice::from_ref(&a), "auto"), Some(TableRef::File { path: a.clone() }));
+        assert_eq!(
+            table_ref_for_drop(&[a.clone(), b.clone()], "auto"),
+            Some(TableRef::Cycles { paths: vec![a.clone(), b.clone()] })
+        );
+        assert_eq!(
+            table_ref_for_drop(std::slice::from_ref(&a), "pitch_follow"),
+            Some(TableRef::Import { path: a.clone(), import: WtImport::PitchFollow })
+        );
+        assert_eq!(
+            table_ref_for_drop(std::slice::from_ref(&a), "fft512"),
+            Some(TableRef::Import { path: a.clone(), import: WtImport::Fft { size: 512 } })
+        );
+        assert_eq!(
+            table_ref_for_drop(std::slice::from_ref(&a), "frames600"),
+            Some(TableRef::Import { path: a.clone(), import: WtImport::FrameSize { samples: 600 } })
+        );
+        assert_eq!(table_ref_for_drop(std::slice::from_ref(&a), "fft300"), None);
+        assert_eq!(table_ref_for_drop(std::slice::from_ref(&a), "bogus"), None);
+        assert_eq!(table_ref_for_drop(&[], "auto"), None);
+    }
 
     #[test]
     fn dropped_preset_finds_vital_and_serum2_only() {

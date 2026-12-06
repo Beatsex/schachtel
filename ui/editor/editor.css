@@ -554,6 +554,32 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   color: var(--ink-2);
   font: 500 11px/1 var(--font-mono);
 }
+.wt-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--studio-well) 88%, transparent);
+}
+.wt-drop[hidden] { display: none; }
+.wt-drop-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px dashed var(--studio-rule);
+  color: var(--ink-2);
+  font: 700 10px/12px var(--font-mono);
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  padding: 2px;
+}
+.wt-drop-zone:nth-child(n+8) { border-style: dotted; }
+.wt-drop-zone.on { border: 1px solid var(--sg-accent); color: var(--sg-accent); }
 .sample.viz-sample.has { border-top-style: solid; color: var(--ink); }
 .sample.viz-sample.drag { border-top-color: var(--sg-accent); color: var(--sg-accent); }
 .sample.viz-sample.err { border-top-style: solid; border-top-color: var(--warn); color: var(--ink); }

@@ -21,6 +21,34 @@ pub enum TableRef {
     Builtin { name: String },
     /// A WAV file on disk.
     File { path: PathBuf },
+    /// An audio file (WAV, AIFF, FLAC, MP3, Ogg) cut into frames the way `import` says.
+    Import { path: PathBuf, import: WtImport },
+    /// Several short audio files, each one single-cycle frame, in this order (at most 256).
+    Cycles { paths: Vec<PathBuf> },
+    /// A kind written by a newer version; plays the default table instead of failing the preset.
+    #[serde(other)]
+    Unknown,
+}
+
+/// How an audio file is turned into wavetable frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum WtImport {
+    /// `clm ` chunk or sidecar text, frames of 2048, a single cycle, else pitch average.
+    #[default]
+    Auto,
+    /// One period for the whole file, cycles of that length (steady pitch).
+    PitchAverage,
+    /// The period is tracked through the file; each frame is one local cycle, phase-aligned on
+    /// its fundamental (sounds with vibrato, bends or a busy spectrum).
+    PitchFollow,
+    /// Like `PitchFollow`, but each cycle starts at a rising zero crossing (simple sounds).
+    ZeroSnap,
+    /// Spectral import: each frame's harmonics are the FFT bins of one Hann-windowed snippet of
+    /// `size` samples (256, 512, 1024 or 2048). Keeps the flavour of drums, speech, noise.
+    Fft { size: u32 },
+    /// Fixed split into cycles of `samples` samples (16..=65536), each resampled to 2048.
+    FrameSize { samples: u32 },
 }
 
 impl Default for TableRef {

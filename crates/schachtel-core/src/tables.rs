@@ -18,7 +18,7 @@ use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::wavetable::{Wavetable, FRAME_SIZE, MAX_FRAMES};
 use schachtel_engines::{SampleMap, Zone};
 
-use crate::patch::{SampleSource, TableRef};
+use crate::patch::{SampleSource, TableRef, WtImport};
 
 /// Name of the built-in sine → saw → square table.
 pub const BUILTIN_BASIC: &str = "Basic Shapes";
@@ -184,7 +184,7 @@ fn worker_loop(
     };
     loop {
         match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(Request::Load { slot, source, done }) => match cache.get(&source) {
+            Ok(Request::Load { slot, source, done }) => match guard(|| cache.get(&source)) {
                 Ok(table) => pending.push_back((TableMsg { slot, data: Payload::Table(table) }, done)),
                 Err(e) => fail(e, done),
             },
@@ -193,7 +193,7 @@ fn worker_loop(
                 if let Some(r) = retry.get_mut(slot) {
                     *r = None;
                 }
-                match cache.sample_map(source.as_ref()) {
+                match guard(|| cache.sample_map(source.as_ref())) {
                     Ok(sample) => pending.push_back((TableMsg { slot, data: Payload::Sample(sample) }, done)),
                     Err(e) => {
                         if let (Some(r), Some(src)) = (retry.get_mut(slot), source) {
@@ -239,10 +239,19 @@ fn worker_loop(
     }
 }
 
+/// Run one load, turning a panic in a decoder or analysis step into an error so the worker (and
+/// every later load) survives a malformed file.
+fn guard<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        .unwrap_or_else(|_| Err("the file could not be read".into()))
+}
+
 /// Built-in tables (kept alive), file tables and samples (shared while any slot uses them).
 struct TableCache {
     builtin: HashMap<String, Arc<Wavetable>>,
     files: HashMap<PathBuf, Weak<Wavetable>>,
+    imports: HashMap<(PathBuf, WtImport), Weak<Wavetable>>,
+    cycles: HashMap<Vec<PathBuf>, Weak<Wavetable>>,
     samples: HashMap<PathBuf, Weak<SampleData>>,
     silent: Arc<SampleData>,
 }
@@ -251,7 +260,14 @@ impl TableCache {
     fn new(basic: Arc<Wavetable>) -> Self {
         let mut builtin = HashMap::new();
         builtin.insert(BUILTIN_BASIC.to_string(), basic);
-        Self { builtin, files: HashMap::new(), samples: HashMap::new(), silent: Arc::new(SampleData::silent()) }
+        Self {
+            builtin,
+            files: HashMap::new(),
+            imports: HashMap::new(),
+            cycles: HashMap::new(),
+            samples: HashMap::new(),
+            silent: Arc::new(SampleData::silent()),
+        }
     }
 
     /// The map for `source` (`None` = silence). Files shared with other slots/zones load once.
@@ -303,11 +319,37 @@ impl TableCache {
                 self.files.insert(key, Arc::downgrade(&t));
                 Ok(t)
             }
+            TableRef::Import { path, import } => {
+                let key = (std::fs::canonicalize(path).unwrap_or_else(|_| path.clone()), *import);
+                if let Some(t) = self.imports.get(&key).and_then(Weak::upgrade) {
+                    return Ok(t);
+                }
+                let t = Arc::new(load_import(&key.0, *import)?);
+                self.imports.insert(key, Arc::downgrade(&t));
+                Ok(t)
+            }
+            // Written by a newer version: play the default table rather than fail the preset.
+            TableRef::Unknown => self.get(&TableRef::default()),
+            TableRef::Cycles { paths } => {
+                let key: Vec<PathBuf> = paths
+                    .iter()
+                    .take(MAX_FRAMES)
+                    .map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()))
+                    .collect();
+                if let Some(t) = self.cycles.get(&key).and_then(Weak::upgrade) {
+                    return Ok(t);
+                }
+                let t = Arc::new(load_cycles(&key)?);
+                self.cycles.insert(key, Arc::downgrade(&t));
+                Ok(t)
+            }
         }
     }
 
     fn prune(&mut self) {
         self.files.retain(|_, w| w.strong_count() > 0);
+        self.imports.retain(|_, w| w.strong_count() > 0);
+        self.cycles.retain(|_, w| w.strong_count() > 0);
         self.samples.retain(|_, w| w.strong_count() > 0);
     }
 }
@@ -320,10 +362,9 @@ pub fn builtin_table(name: &str) -> Option<Wavetable> {
 /// Why a sample file could not be loaded.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SampleError {
-    /// Not a WAV file. `format` names what the bytes are ("AIFF", "FLAC", "MP3", "Ogg",
-    /// "MP4/M4A") or is "unknown".
+    /// Not audio we decode. `format` names what the bytes are ("MP4/M4A") or is "unknown".
     UnsupportedFormat { path: PathBuf, format: &'static str },
-    /// A WAV file (or path) that can't be read: missing, truncated, or an encoding we don't decode.
+    /// An audio file (or path) that can't be read: missing, truncated, or an encoding we don't decode.
     Unreadable { path: PathBuf, reason: String },
 }
 
@@ -332,10 +373,14 @@ impl std::fmt::Display for SampleError {
         let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         match self {
             Self::UnsupportedFormat { path, format: "unknown" } => {
-                write!(f, "{}: not an audio file schachtel can read, please use WAV", name(path))
+                write!(
+                    f,
+                    "{}: not an audio file schachtel can read, please use WAV, AIFF, FLAC, MP3 or Ogg",
+                    name(path)
+                )
             }
             Self::UnsupportedFormat { path, format } => {
-                write!(f, "{}: {format} is not supported, please use WAV", name(path))
+                write!(f, "{}: {format} is not supported, please use WAV, AIFF, FLAC, MP3 or Ogg", name(path))
             }
             Self::Unreadable { path, reason } => write!(f, "{}: {reason}", name(path)),
         }
@@ -364,21 +409,24 @@ pub fn sniff_audio_format(head: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Read the first bytes of `path` and fail with [`SampleError::UnsupportedFormat`] unless it is a WAV.
-fn check_wav(path: &Path) -> Result<(), SampleError> {
-    use std::io::Read;
-    let unreadable = |e: std::io::Error| SampleError::Unreadable { path: path.to_path_buf(), reason: e.to_string() };
-    let mut head = Vec::with_capacity(12);
-    std::fs::File::open(path).map_err(unreadable)?.take(12).read_to_end(&mut head).map_err(unreadable)?;
-    match sniff_audio_format(&head) {
-        Some("WAV") => Ok(()),
-        other => Err(SampleError::UnsupportedFormat { path: path.to_path_buf(), format: other.unwrap_or("unknown") }),
+/// The container of `path` if it is one we decode (see [`crate::audio::SUPPORTED`]), else
+/// [`SampleError::UnsupportedFormat`], even when the file name says otherwise.
+fn check_audio(path: &Path) -> Result<&'static str, SampleError> {
+    match crate::audio::sniff_file(path) {
+        Err(reason) => Err(SampleError::Unreadable { path: path.to_path_buf(), reason }),
+        Ok(Some(f)) if crate::audio::SUPPORTED.contains(&f) => Ok(f),
+        Ok(other) => {
+            Err(SampleError::UnsupportedFormat { path: path.to_path_buf(), format: other.unwrap_or("unknown") })
+        }
     }
 }
 
-/// Header facts of a WAV file without reading its samples: (channels, sample rate, frames).
+/// Header facts of an audio file without decoding its samples: (channels, sample rate, frames).
 pub fn probe_wav(path: &Path) -> Result<(u16, u32, u32), SampleError> {
-    check_wav(path)?;
+    if check_audio(path)? != "WAV" {
+        return crate::audio::probe(path)
+            .map_err(|reason| SampleError::Unreadable { path: path.to_path_buf(), reason });
+    }
     let r = hound::WavReader::open(path)
         .map_err(|e| SampleError::Unreadable { path: path.to_path_buf(), reason: e.to_string() })?;
     let spec = r.spec();
@@ -394,15 +442,12 @@ pub fn probe_wav(path: &Path) -> Result<(u16, u32, u32), SampleError> {
     Ok((spec.channels, spec.sample_rate, r.duration()))
 }
 
-/// Read a WAV sample (mono or stereo; more channels keep the first two), any bit depth and rate.
-/// Other formats (AIFF, FLAC, ...) fail with [`SampleError::UnsupportedFormat`], even when the
-/// file name ends in `.wav`.
+/// Read a sample (mono or stereo; more channels keep the first two), any bit depth and rate, from
+/// WAV, AIFF, FLAC, MP3 or Ogg Vorbis. Other formats fail with [`SampleError::UnsupportedFormat`].
 pub fn load_sample_wav(path: &Path) -> Result<SampleData, SampleError> {
-    check_wav(path)?;
+    check_audio(path)?;
     let unreadable = |reason: String| SampleError::Unreadable { path: path.to_path_buf(), reason };
-    let w = std::fs::read(path)
-        .map_err(|e| unreadable(e.to_string()))
-        .and_then(|b| crate::wav::decode(&b).map_err(unreadable))?;
+    let w = crate::audio::read(path).map_err(unreadable)?;
     SampleData::from_interleaved(&w.samples, w.channels, w.sample_rate as f32).ok_or_else(|| {
         unreadable(format!(
             "longer than {} minutes or invalid sample rate",
@@ -417,7 +462,7 @@ pub fn load_sample_wav(path: &Path) -> Result<SampleData, SampleError> {
 /// Frames are resampled to 2048, at most 256 are kept and a partial last frame is dropped.
 /// Multichannel files use the first channel.
 pub fn load_wav(path: &Path) -> Result<Wavetable, String> {
-    let w = crate::wav::read(path)?;
+    let w = crate::audio::read(path)?;
     let mono: Vec<f32> = w.samples.iter().step_by(w.channels).copied().collect();
     let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let named = w.clm.map(|c| c.frame_size).or_else(|| crate::cycles::sidecar_frame_size(path));
@@ -437,6 +482,48 @@ pub fn load_wav(path: &Path) -> Result<Wavetable, String> {
             }
         }),
     }
+}
+
+/// Read an audio file as a wavetable, cut into frames the way `import` says (see [`WtImport`]).
+/// Multichannel files use the first channel.
+pub fn load_import(path: &Path, import: WtImport) -> Result<Wavetable, String> {
+    use crate::cycles;
+    if import == WtImport::Auto {
+        return load_wav(path);
+    }
+    let w = crate::audio::read(path)?;
+    let mono: Vec<f32> = w.samples.iter().step_by(w.channels).copied().collect();
+    let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let sr = w.sample_rate as f32;
+    let flat = match import {
+        WtImport::Auto => unreachable!("handled above"),
+        WtImport::PitchAverage => cycles::pitch_average_frames(&mono, sr).map(|(f, _)| f),
+        WtImport::PitchFollow => cycles::pitch_follow_frames(&mono, sr, false),
+        WtImport::ZeroSnap => cycles::pitch_follow_frames(&mono, sr, true),
+        WtImport::Fft { size } => cycles::fft_frames(&mono, size as usize),
+        WtImport::FrameSize { samples } => cycles::fixed_frames(&mono, samples as usize),
+    };
+    let flat = flat.ok_or_else(|| match import {
+        WtImport::Fft { .. } => format!("{name}: silent or shorter than one FFT window"),
+        WtImport::FrameSize { samples } => format!("{name}: shorter than one frame of {samples} samples"),
+        _ => format!("{name}: no steady pitch was found to cut it into cycles"),
+    })?;
+    Wavetable::from_samples(&name, &flat).map_err(|e| e.to_string())
+}
+
+/// Several short audio files, one single-cycle frame each (at most 256), named after the first.
+pub fn load_cycles(paths: &[PathBuf]) -> Result<Wavetable, String> {
+    let first = paths.first().ok_or("no files")?;
+    let name = first.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut flat = Vec::with_capacity(paths.len().min(MAX_FRAMES) * FRAME_SIZE);
+    for p in paths.iter().take(MAX_FRAMES) {
+        let w = crate::audio::read(p)?;
+        let mono: Vec<f32> = w.samples.iter().step_by(w.channels).copied().collect();
+        let frame = crate::cycles::single_cycle_frame(&mono, w.sample_rate as f32)
+            .ok_or_else(|| format!("{}: no cycle found", p.display()))?;
+        flat.extend_from_slice(&frame);
+    }
+    Wavetable::from_samples(&name, &flat).map_err(|e| e.to_string())
 }
 
 /// Build a table from mono samples (see [`load_wav`] for the accepted layouts).

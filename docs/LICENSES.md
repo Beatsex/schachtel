@@ -14,6 +14,7 @@
 | wide | SIMD | Zlib / Apache-2.0 / MIT | |
 | rtrb | lock-free ring buffer | MIT / Apache-2.0 | |
 | hound | WAV I/O | Apache-2.0 | |
+| symphonia (core, riff/AIFF, FLAC, MP3, Ogg, Vorbis, PCM) | AIFF / FLAC / MP3 / Ogg decoding for samples and wavetables | MPL-2.0 | Unmodified crates.io releases (source: https://github.com/pdeljanov/Symphonia); license text in `installer/licenses/crates/symphonia-MPL-2.0.txt` (the crates ship none) |
 | serde, serde_json | patch/state JSON | MIT / Apache-2.0 | |
 | wry 0.58 (+ its WebView2 / WKWebView bindings) | editor webview (macOS, Windows) | MIT / Apache-2.0 | |
 | Microsoft WebView2 SDK (`WebView2LoaderStatic.lib`, shipped inside the `webview2-com-sys` crate) | WebView2 loader, linked into the Windows plugin/standalone | BSD-3-Clause | License + NOTICE from the Microsoft.Web.WebView2 NuGet package (1.0.3650.58) in `installer/licenses/`. |

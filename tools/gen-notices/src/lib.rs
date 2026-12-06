@@ -95,6 +95,17 @@ const CRATE_TEXTS: &[(&str, &[&str])] = &[
     ("objc2-exception-helper", OBJC2_TRIO),
     ("objc2-web-kit", OBJC2_TRIO),
     ("dispatch2", OBJC2_TRIO),
+    // symphonia ships no license file; its repository's LICENSE (MPL-2.0, tag v0.5.4).
+    ("symphonia", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-bundle-flac", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-bundle-mp3", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-codec-pcm", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-codec-vorbis", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-core", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-format-ogg", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-format-riff", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-metadata", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
+    ("symphonia-utils-xiph", &["installer/licenses/crates/symphonia-MPL-2.0.txt"]),
 ];
 
 const OBJC2_TRIO: &[&str] = &[
