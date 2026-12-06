@@ -1,0 +1,66 @@
+name: Host test report
+description: Report how schachtel runs in your DAW (one report per DAW and format).
+title: "Host test: <DAW> <format> on <OS>"
+labels: ["host-test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Go through the steps below in one DAW and one plugin format, and note what you saw at each step.
+        Something broken? Describe it at its step; a separate bug report is welcome too.
+  - type: textarea
+    id: install
+    attributes:
+      label: 1. Install
+      description: Install as described in the README. Note OS + version, CPU, DAW + version and format, and whether the install worked.
+      placeholder: "Windows 11 23H2, Ryzen 7 5800X, Ableton Live 12.1.5, VST3, schachtel 0.2.0: installer ran fine"
+    validations:
+      required: true
+  - type: textarea
+    id: load
+    attributes:
+      label: 2. Load
+      description: Does the plugin show up after a rescan, load on a MIDI track, and does the editor open (macOS/Windows)?
+    validations:
+      required: true
+  - type: textarea
+    id: play
+    attributes:
+      label: 3. Play
+      description: Any clicks on note on/off, with chords or fast repeated notes? Try a few factory presets from each bank.
+    validations:
+      required: true
+  - type: textarea
+    id: cpu
+    attributes:
+      label: 4. CPU
+      description: Play a 16-voice chord with a heavy preset. What does the DAW's CPU meter show? Any spikes or dropouts?
+    validations:
+      required: true
+  - type: textarea
+    id: automation
+    attributes:
+      label: 5. Automation
+      description: Automate two parameters (one knob, one switch) and play back. Does it follow smoothly?
+    validations:
+      required: true
+  - type: textarea
+    id: reload
+    attributes:
+      label: 6. Save and reopen
+      description: Save the project, close the DAW, reopen. Do the sound and the editor state come back? Does a second instance keep its own samples and wavetables?
+    validations:
+      required: true
+  - type: textarea
+    id: mpe
+    attributes:
+      label: 7. MPE
+      description: Only if you have an MPE controller or an MPE clip. Do per-note bend, slide and pressure work?
+      placeholder: "Not tested"
+  - type: textarea
+    id: report
+    attributes:
+      label: 8. Summary
+      description: What worked, what didn't? Attach screenshots and crash logs if there are any.
+    validations:
+      required: true

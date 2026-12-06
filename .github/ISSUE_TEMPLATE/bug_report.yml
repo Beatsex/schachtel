@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in schachtel doesn't work, sounds wrong or crashes.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Questions and ideas go to [Discussions](https://github.com/Beatsex/schachtel/discussions) instead.
+        Please check the [open issues](https://github.com/Beatsex/schachtel/issues) first.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version and CPU
+      placeholder: "Windows 11 23H2, Ryzen 7 5800X / macOS 15.2, M2"
+    validations:
+      required: true
+  - type: input
+    id: daw
+    attributes:
+      label: DAW and version
+      description: Write "standalone" if you use the schachtel app.
+      placeholder: "Ableton Live 12.1.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Plugin format
+      options:
+        - CLAP
+        - VST3
+        - AU
+        - Standalone
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: schachtel version
+      description: The installer's file name or the release you downloaded.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Load schachtel on a MIDI track
+        2. Pick the preset ...
+        3. Play a chord: ...
+    validations:
+      required: true
+  - type: textarea
+    id: crash-log
+    attributes:
+      label: Crash log
+      description: If the DAW crashed, paste its crash log or attach the file.
+  - type: textarea
+    id: preset
+    attributes:
+      label: Preset file
+      description: "If the problem depends on a sound, attach the `.schachtel` preset. GitHub only takes some file types, so zip it first or rename it to `.json`."
