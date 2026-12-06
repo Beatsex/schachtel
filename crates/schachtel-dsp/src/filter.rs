@@ -67,6 +67,9 @@ pub enum FilterType {
     HighShelf,
     /// TPT SVF bell (peaking EQ): `gain_db` at the cutoff, resonance narrows it.
     Bell,
+    /// Two 2-pole TPT SVFs in series (12 dB/oct each); the pair picks each stage's response and
+    /// the second cutoff sits `dual_offset_st` semitones from the first. Resonance drives both.
+    Dual(DualPair),
     // ---- Slope variants (picked by `flt*_slope`, not part of the `flt*_type` list) ----
     /// Ladder lowpass taken after pole 1 (6 dB/oct); resonance still comes from pole 4.
     LadderLp6,
@@ -88,6 +91,94 @@ pub enum FilterType {
     SvfNotch24,
     /// Two cascaded SVF peak stages.
     SvfPeak24,
+}
+
+/// Response of one stage of the `Dual` filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SvfTap {
+    /// Lowpass.
+    Low,
+    /// Highpass.
+    High,
+    /// Bandpass.
+    Band,
+    /// Resonant peak (`lp - hp`).
+    Peak,
+    /// Notch (`lp + hp`).
+    Notch,
+}
+
+/// Stage pair of the `Dual` filter (`flt*_pair`): first letter = stage 1, second = stage 2.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DualPair {
+    /// Low → High (band-pass when cutoff 2 is below cutoff 1).
+    #[default]
+    LH,
+    /// Low → Band.
+    LB,
+    /// Low → Peak.
+    LP,
+    /// Low → Notch.
+    LN,
+    /// High → Band.
+    HB,
+    /// High → Peak.
+    HP,
+    /// High → Notch.
+    HN,
+    /// Band → Peak.
+    BP,
+    /// Band → Notch.
+    BN,
+    /// Peak → Peak.
+    PP,
+    /// Peak → Notch.
+    PN,
+    /// Notch → Notch.
+    NN,
+}
+
+impl DualPair {
+    /// From the parameter registry's option index (`0..12`).
+    #[inline]
+    pub fn from_index(i: u32) -> Self {
+        use DualPair::*;
+        [LH, LB, LP, LN, HB, HP, HN, BP, BN, PP, PN, NN][(i as usize).min(11)]
+    }
+
+    /// Responses of stage 1 and stage 2.
+    #[inline]
+    pub fn taps(self) -> (SvfTap, SvfTap) {
+        use DualPair::*;
+        use SvfTap::*;
+        match self {
+            LH => (Low, High),
+            LB => (Low, Band),
+            LP => (Low, Peak),
+            LN => (Low, Notch),
+            HB => (High, Band),
+            HP => (High, Peak),
+            HN => (High, Notch),
+            BP => (Band, Peak),
+            BN => (Band, Notch),
+            PP => (Peak, Peak),
+            PN => (Peak, Notch),
+            NN => (Notch, Notch),
+        }
+    }
+}
+
+/// One SVF output picked by `tap`; band and peak are scaled by `norm_k` (`k` gives unity at the
+/// centre, 1 keeps the resonant gain).
+#[inline(always)]
+fn svf_tap(tap: SvfTap, (lp, bp, hp): (f32, f32, f32), norm_k: f32) -> f32 {
+    match tap {
+        SvfTap::Low => lp,
+        SvfTap::High => hp,
+        SvfTap::Band => bp * norm_k,
+        SvfTap::Peak => (lp - hp) * (0.5 * norm_k),
+        SvfTap::Notch => lp + hp,
+    }
 }
 
 /// Filter slope selector (`flt*_slope`): `Native` keeps the type as it is.
@@ -121,7 +212,7 @@ impl FilterSlope {
 }
 
 impl FilterType {
-    /// From the parameter registry's option index (`0..17`).
+    /// From the parameter registry's option index (`0..18`); `Dual` starts as `LH`, see `with_pair`.
     #[inline]
     pub fn from_index(i: u32) -> Self {
         match i {
@@ -142,6 +233,7 @@ impl FilterType {
             14 => FilterType::LowShelf,
             15 => FilterType::HighShelf,
             16 => FilterType::Bell,
+            17 => FilterType::Dual(DualPair::LH),
             _ => FilterType::LadderLp,
         }
     }
@@ -173,6 +265,15 @@ impl FilterType {
         }
     }
 
+    /// `Dual` with the stage pair `flt*_pair` (index `0..12`); other types ignore it.
+    #[inline]
+    pub fn with_pair(self, pair: u32) -> Self {
+        match self {
+            FilterType::Dual(_) => FilterType::Dual(DualPair::from_index(pair)),
+            _ => self,
+        }
+    }
+
     /// Slope switches that reuse the filter memory instead of clearing it (no cut-off tail):
     /// the ladder taps share one ladder, and 12 <-> 18 dB LP/HP share the SVF stage.
     #[inline]
@@ -182,6 +283,8 @@ impl FilterType {
             T::LadderLp | T::LadderLp6 | T::LadderLp12 | T::LadderLp18 => 1,
             T::SvfLp12 | T::SvfLp18 => 2,
             T::SvfHp12 | T::SvfHp18 => 3,
+            // Every pair runs the same two SVF stages; only the output taps differ.
+            T::Dual(_) => 4,
             _ => 0,
         };
         fam(self) != 0 && fam(self) == fam(other)
@@ -208,6 +311,8 @@ pub struct FilterParams {
     pub fat: [f32; 2],
     /// Shelf/bell gain in dB (`-24..24`; only `LowShelf`, `HighShelf`, `Bell`; 0 = unity).
     pub gain_db: [f32; 2],
+    /// `Dual` only: stage-2 cutoff offset from the cutoff in semitones (`-48..48`).
+    pub dual_offset_st: [f32; 2],
 }
 
 /// Fast smooth saturation (`tanh` rational approximation, `|x| <= 1`, exact 0 at 0, unity slope).
@@ -459,7 +564,7 @@ impl StereoFilter {
                     ch[0].reset();
                 }
             }
-            FilterType::SvfBp24 | FilterType::SvfNotch24 | FilterType::SvfPeak24 => {
+            FilterType::SvfBp24 | FilterType::SvfNotch24 | FilterType::SvfPeak24 | FilterType::Dual(_) => {
                 for ch in &mut self.svf {
                     ch[0].reset();
                     ch[1].reset();
@@ -561,6 +666,7 @@ impl StereoFilter {
                 mix: [lerp(p.mix, t0), lerp(p.mix, t1)],
                 fat: [lerp(p.fat, t0), lerp(p.fat, t1)],
                 gain_db: [lerp(p.gain_db, t0), lerp(p.gain_db, t1)],
+                dual_offset_st: [lerp(p.dual_offset_st, t0), lerp(p.dual_offset_st, t1)],
             };
             for i in 0..chunk {
                 if L {
@@ -994,6 +1100,52 @@ impl StereoFilter {
                 }
             }
 
+            FilterType::Dual(pair) => {
+                // Stage 2's cutoff follows stage 1's by a semitone offset (control rate).
+                let ratio = |st: f32| fast_exp2(st.clamp(-48.0, 48.0) * (1.0 / 12.0));
+                let (q0, q1) = (ratio(p.dual_offset_st[0]), ratio(p.dual_offset_st[1]));
+                let shift = |c: [f32; 2]| [c[0] * q0, c[1] * q1];
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (h0, h1, dh) = ramp_g(shift(p.cutoff_hz), sr, inv_n);
+                let (hr0, _, dhr) = if stereo { ramp_g(shift(p.cutoff_r_hz), sr, inv_n) } else { (h0, h1, dh) };
+                let (mut g, mut gr, mut h, mut hr) = (g0, gr0, h0, hr0);
+                let (mut res, mut drv, mut mix) = (res0, d0, mix0);
+                let (t1, t2) = pair.taps();
+                for i in 0..n {
+                    // Both stages resonate, but stage 1 stops at Q 2 (stage 2 at Q 10) so lined-up
+                    // peaks stay within ~6 dB of a single resonant SVF. Stage 1's band/peak is
+                    // normalized to unity at the centre.
+                    let k = (2.0 * (1.0 - res)).max(0.1);
+                    let k1 = k.max(0.5);
+                    let cl = (SvfCoefs::new(g, k1), SvfCoefs::new(h, k));
+                    let cr = if stereo { (SvfCoefs::new(gr, k1), SvfCoefs::new(hr, k)) } else { cl };
+                    let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
+                    for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let mid = svf_tap(t1, self.svf[ch][0].tick(x, c1), k1);
+                        let w = svf_tap(t2, self.svf[ch][1].tick(mid, c2), 1.0);
+                        let wet = if sat_mix > 0.0 { w + (fast_tanh(w * 0.5) * 2.0 - w) * sat_mix } else { w };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    h += dh;
+                    hr += dhr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in 0..2 {
+                    self.svf[ch][0].flush();
+                    self.svf[ch][1].flush();
+                }
+            }
+
             FilterType::CombPos | FilterType::CombNeg => {
                 let sign = if p.kind == FilterType::CombPos { 1.0f32 } else { -1.0f32 };
                 let delay = |hz: f32| (sr / hz.clamp(20.0, 12_000.0)).clamp(2.0, (COMB_BUF_LEN - 4) as f32);
@@ -1405,6 +1557,10 @@ mod tests {
     }
 
     fn sine_gain_eq(kind: FilterType, cutoff: f32, res: f32, test_hz: f32, amp: f32, gain_db: f32) -> f32 {
+        sine_gain_full(kind, cutoff, res, test_hz, amp, gain_db, 0.0)
+    }
+
+    fn sine_gain_full(kind: FilterType, cutoff: f32, res: f32, test_hz: f32, amp: f32, gain_db: f32, off: f32) -> f32 {
         let mut f = StereoFilter::new(SR);
         let n = 4096;
         let mut l: Vec<f32> = (0..n).map(|i| amp * (TAU * test_hz * i as f32 / SR).sin()).collect();
@@ -1418,6 +1574,7 @@ mod tests {
             mix: [1.0; 2],
             fat: [0.0; 2],
             gain_db: [gain_db; 2],
+            dual_offset_st: [off; 2],
         };
         let mut i = 0;
         while i < n {
@@ -1503,6 +1660,7 @@ mod tests {
                     mix: [1.0, 1.0],
                     fat: [(blk % 2) as f32, 1.0],
                     gain_db: [0.0; 2],
+                    dual_offset_st: [0.0; 2],
                 };
                 f.process(&mut l, &mut r, &params);
                 for &v in l.iter().chain(&r) {
@@ -1528,6 +1686,7 @@ mod tests {
                         mix: [0.9, 1.0],
                         fat: [0.3, 0.6],
                         gain_db: [0.0; 2],
+                        dual_offset_st: [0.0; 2],
                     };
                     let input = |i: usize, c: f32| (TAU * (110.0 + c) * i as f32 / SR).sin() * 0.8;
                     let (mut both, mut left, mut right) =
@@ -1550,18 +1709,113 @@ mod tests {
         }
     }
 
+    #[test]
+    fn dual_pairs_shape_the_band_between_the_cutoffs() {
+        let dual = |pair: u32| FilterType::from_index(17).with_pair(pair);
+        let g = |pair: u32, hz: f32, off: f32| sine_gain_full(dual(pair), 2000.0, 0.0, hz, 1.0, 0.0, off);
+        // LH: low-pass at 2 kHz into a high-pass two octaves lower = band 500 Hz … 2 kHz.
+        assert!(g(0, 1000.0, -24.0) > 0.5, "LH mid {}", g(0, 1000.0, -24.0));
+        assert!(g(0, 60.0, -24.0) < 0.03, "LH low {}", g(0, 60.0, -24.0));
+        assert!(g(0, 16_000.0, -24.0) < 0.1, "LH high {}", g(0, 16_000.0, -24.0));
+        // LH with cutoff 2 above cutoff 1 leaves almost nothing.
+        assert!(g(0, 2000.0, 24.0) < 0.1);
+        // NN at offset 0: a deep notch at the cutoff, flat far away.
+        assert!(g(11, 2000.0, 0.0) < 0.02, "NN notch {}", g(11, 2000.0, 0.0));
+        assert!(g(11, 100.0, 0.0) > 0.9);
+        // HB: high-pass at 2 kHz into a band at 8 kHz: the band sits on stage 2's cutoff.
+        assert!(g(4, 8000.0, 24.0) > g(4, 2000.0, 24.0) * 1.5);
+        // The pair index picks distinct responses.
+        let resp: Vec<f32> = (0..12).map(|p| g(p, 700.0, 12.0)).collect();
+        for a in 0..12 {
+            for b in a + 1..12 {
+                assert!((resp[a] - resp[b]).abs() > 1e-4 || a == b, "pairs {a}/{b} identical");
+            }
+        }
+    }
+
+    #[test]
+    fn dual_resonance_stays_near_a_single_svf_when_the_peaks_line_up() {
+        let single = sine_gain_amp(FilterType::SvfLp12, 1000.0, 0.95, 1000.0, 0.05);
+        for pair in 0..12 {
+            let kind = FilterType::from_index(17).with_pair(pair);
+            let g = sine_gain_full(kind, 1000.0, 0.95, 1000.0, 0.05, 0.0, 0.0);
+            assert!(g < single * 2.2, "pair {pair}: {g} vs single SVF {single}");
+        }
+    }
+
+    #[test]
+    fn dual_pair_change_keeps_the_filter_state() {
+        // Same states for every pair: switching LH -> LB mid-note must not restart from silence.
+        let mut f = StereoFilter::new(SR);
+        let mk = |pair: u32| FilterParams {
+            kind: FilterType::from_index(17).with_pair(pair),
+            cutoff_hz: [800.0; 2],
+            cutoff_r_hz: [800.0; 2],
+            res: [0.5; 2],
+            drive_db: [0.0; 2],
+            mix: [1.0; 2],
+            fat: [0.0; 2],
+            gain_db: [0.0; 2],
+            dual_offset_st: [-12.0; 2],
+        };
+        for blk in 0..64 {
+            let mut l: Vec<f32> = (0..32).map(|i| (TAU * 500.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
+            let mut r = l.clone();
+            f.process(&mut l, &mut r, &mk(0));
+        }
+        let before = f.svf[0][1];
+        f.process(&mut [0.0; 1], &mut [0.0; 1], &mk(1));
+        assert!(before.ic1eq.abs() + before.ic2eq.abs() > 1e-3);
+        assert!(f.svf[0][1].ic1eq.abs() + f.svf[0][1].ic2eq.abs() > 1e-4, "state cleared on pair change");
+    }
+
+    #[test]
+    fn dual_stays_bounded_under_offset_and_cutoff_modulation() {
+        for pair in 0..12 {
+            let mut f = StereoFilter::new(SR);
+            let kind = FilterType::from_index(17).with_pair(pair);
+            let mut peak = 0.0f32;
+            for blk in 0..1500usize {
+                let t = blk as f32 / 1500.0;
+                let off = [-48.0 + 96.0 * t, -48.0 + 96.0 * (t + 1.0 / 1500.0)];
+                let cut = if blk % 2 == 0 { [20.0, 20_000.0] } else { [20_000.0, 20.0] };
+                let p = FilterParams {
+                    kind,
+                    cutoff_hz: cut,
+                    cutoff_r_hz: [cut[1], cut[0]],
+                    res: [0.995; 2],
+                    drive_db: [0.0; 2],
+                    mix: [1.0; 2],
+                    fat: [0.0; 2],
+                    gain_db: [0.0; 2],
+                    dual_offset_st: off,
+                };
+                let mut l: Vec<f32> = (0..32).map(|i| 0.3 * (TAU * 220.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
+                let mut r = l.clone();
+                f.process(&mut l, &mut r, &p);
+                for v in l.iter().chain(&r) {
+                    assert!(v.is_finite(), "pair {pair}: non-finite");
+                    peak = peak.max(v.abs());
+                }
+            }
+            assert!(peak < 50.0, "pair {pair}: peak {peak}");
+        }
+    }
+
     /// Every registry type plus every slope variant.
     fn all_kinds() -> Vec<FilterType> {
         let mut v = Vec::new();
-        for idx in 0..17u32 {
+        for idx in 0..18u32 {
             for slope in 0..5u32 {
-                let k = FilterType::from_index(idx).with_slope(FilterSlope::from_index(slope));
-                if !v.contains(&k) {
-                    v.push(k);
+                for pair in 0..12u32 {
+                    let k = FilterType::from_index(idx).with_slope(FilterSlope::from_index(slope)).with_pair(pair);
+                    if !v.contains(&k) {
+                        v.push(k);
+                    }
                 }
             }
         }
-        assert_eq!(v.len(), 27);
+        assert_eq!(v.len(), 39);
         v
     }
 
@@ -1628,6 +1882,7 @@ mod tests {
             mix: [1.0; 2],
             fat: [fat; 2],
             gain_db: [0.0; 2],
+            dual_offset_st: [0.0; 2],
         };
         for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
             f.process(cl, cr, &p);
@@ -1695,6 +1950,7 @@ mod tests {
             mix: [1.0; 2],
             fat: [0.0; 2],
             gain_db: [0.0; 2],
+            dual_offset_st: [0.0; 2],
         };
         let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
         l[0] = 1.0;
@@ -1744,6 +2000,7 @@ mod tests {
             mix: [1.0; 2],
             fat: [0.0; 2],
             gain_db: [0.0; 2],
+            dual_offset_st: [0.0; 2],
         };
         let mut early = 0.0f32;
         let mut late = 0.0f32;
@@ -1797,6 +2054,7 @@ mod tests {
                     mix: [1.0; 2],
                     fat: [0.0; 2],
                     gain_db: [0.0; 2],
+                    dual_offset_st: [0.0; 2],
                 };
                 let n = sr as usize;
                 let mut out = Vec::with_capacity(n + 32);
@@ -1849,6 +2107,7 @@ mod tests {
                 mix: [1.0; 2],
                 fat: [0.0; 2],
                 gain_db: [0.0; 2],
+                dual_offset_st: [0.0; 2],
             };
             for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
                 f.process(cl, cr, &p);
@@ -1889,6 +2148,7 @@ mod tests {
                     mix: [1.0; 2],
                     fat: [0.0; 2],
                     gain_db: g,
+                    dual_offset_st: [0.0; 2],
                 };
                 let mut l: Vec<f32> = (0..32).map(|i| 0.3 * (TAU * 220.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
                 let mut r = l.clone();
@@ -1911,6 +2171,7 @@ mod tests {
                     mix: [1.0; 2],
                     fat: [0.0; 2],
                     gain_db: g,
+                    dual_offset_st: [0.0; 2],
                 };
                 let mut l: Vec<f32> = (0..32).map(|i| 0.1 * (TAU * 100.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
                 let mut r = l.clone();

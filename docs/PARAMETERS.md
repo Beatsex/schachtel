@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-742 parameters.
+752 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -257,7 +257,7 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 3 Stretch Hi Cut | `osc3_st_hi_cut` | 20.0 Hz to 20.00 kHz | 20.00 kHz | Stretch: 24 dB/oct spectral lowpass cutoff. |
 | Osc 3 Stretch Comp | `osc3_st_comp` | 0 % to 100 % | 0 % | Stretch: spectral magnitude compressor bringing up delicate upper harmonics. |
 | Filter 1 On | `flt1_on` | Off, On | Off | Enable Filter 1. |
-| Filter 1 Type | `flt1_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell | Ladder LP | Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog, Acid). |
+| Filter 1 Type | `flt1_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | Ladder LP | Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog, Acid). |
 | Filter 1 Cutoff | `flt1_cutoff` | 20.0 Hz to 20.00 kHz | 1.80 kHz | Filter 1 cutoff frequency (or vowel morph in Formant mode). |
 | Filter 1 Resonance | `flt1_res` | 0 % to 100 % | 25 % | Filter 1 resonance / feedback amount. |
 | Filter 1 Drive | `flt1_drive` | 0.0 dB to 24.0 dB | 0.0 dB | Filter 1 pre-filter saturation drive (0..24 dB). |
@@ -265,7 +265,7 @@ never changes. Ranges and defaults are shown in display units.
 | Filter 1 Keytrack | `flt1_keytrk` | 0 % to 100 % | 0 % | Note pitch tracking onto Filter 1 cutoff relative to C4 (MIDI 60). |
 | Filter 1 Mix | `flt1_mix` | 0 % to 100 % | 100 % | Filter 1 dry/wet mix. |
 | Filter 2 On | `flt2_on` | Off, On | Off | Enable Filter 2. |
-| Filter 2 Type | `flt2_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell | SVF HP 12 | Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog, Acid). |
+| Filter 2 Type | `flt2_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | SVF HP 12 | Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog, Acid). |
 | Filter 2 Cutoff | `flt2_cutoff` | 20.0 Hz to 20.00 kHz | 180 Hz | Filter 2 cutoff frequency (or vowel morph in Formant mode). |
 | Filter 2 Resonance | `flt2_res` | 0 % to 100 % | 10 % | Filter 2 resonance / feedback amount. |
 | Filter 2 Drive | `flt2_drive` | 0.0 dB to 24.0 dB | 0.0 dB | Filter 2 pre-filter saturation drive (0..24 dB). |
@@ -423,7 +423,7 @@ never changes. Ranges and defaults are shown in display units.
 | FX Compressor Gain | `fx_comp_gain` | 0.0 dB to 36.0 dB | 0.0 dB | Make-up gain in dB (after the compressor; drives into the limiter). |
 | FX Compressor Mix | `fx_comp_mix` | 0 % to 100 % | 100 % | Dry/wet mix. |
 | FX Filter On | `fx_flt_on` | Off, On | Off | Enable the filter module (every voice-filter type on the summed signal). |
-| FX Filter Type | `fx_flt_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell | SVF LP 12 | Filter module algorithm (same list as the voice filters). |
+| FX Filter Type | `fx_flt_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | SVF LP 12 | Filter module algorithm (same list as the voice filters). |
 | FX Filter Cutoff | `fx_flt_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Filter module cutoff frequency (before keytrack). |
 | FX Filter Resonance | `fx_flt_res` | 0 % to 100 % | 20 % | Filter module resonance. |
 | FX Filter Drive | `fx_flt_drive` | 0.0 dB to 24.0 dB | 0.0 dB | Filter module pre-filter drive (0..24 dB). |
@@ -437,6 +437,8 @@ never changes. Ranges and defaults are shown in display units.
 | FX Distortion Filter Resonance | `fx_dist_flt_res` | 0 % to 100 % | 20 % | Distortion filter resonance (Q 0.5 … 10). |
 | FX Distortion Filter Keytrack | `fx_dist_flt_keytrk` | 0 % to 100 % | 0 % | Distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60). |
 | FX Filter Gain | `fx_flt_gain` | -24.0 dB to 24.0 dB | 0.0 dB | Filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
+| FX Filter Dual Pair | `fx_flt_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | Filter module Dual type: responses of the two serial SVF stages. |
+| FX Filter Dual Offset | `fx_flt_offset` | -48.00 st to 48.00 st | -12.00 st | Filter module Dual type: second-stage cutoff in semitones from the cutoff. |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -613,7 +615,7 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Compressor Gain | `bus1_comp_gain` | 0.0 dB to 36.0 dB | 0.0 dB | FX bus 1: make-up gain in dB (after the compressor; drives into the limiter). |
 | Bus 1 Compressor Mix | `bus1_comp_mix` | 0 % to 100 % | 100 % | FX bus 1: dry/wet mix, wet by default, as on a return. |
 | Bus 1 Filter On | `bus1_flt_on` | Off, On | Off | FX bus 1: enable the filter module (every voice-filter type on the summed signal). |
-| Bus 1 Filter Type | `bus1_flt_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell | SVF LP 12 | FX bus 1: filter module algorithm (same list as the voice filters). |
+| Bus 1 Filter Type | `bus1_flt_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | SVF LP 12 | FX bus 1: filter module algorithm (same list as the voice filters). |
 | Bus 1 Filter Cutoff | `bus1_flt_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | FX bus 1: filter module cutoff frequency (before keytrack). |
 | Bus 1 Filter Resonance | `bus1_flt_res` | 0 % to 100 % | 20 % | FX bus 1: filter module resonance. |
 | Bus 1 Filter Drive | `bus1_flt_drive` | 0.0 dB to 24.0 dB | 0.0 dB | FX bus 1: filter module pre-filter drive (0..24 dB). |
@@ -627,6 +629,8 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Distortion Filter Resonance | `bus1_dist_flt_res` | 0 % to 100 % | 20 % | FX bus 1: distortion filter resonance (Q 0.5 … 10). |
 | Bus 1 Distortion Filter Keytrack | `bus1_dist_flt_keytrk` | 0 % to 100 % | 0 % | FX bus 1: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60). |
 | Bus 1 Filter Gain | `bus1_flt_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 1: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
+| Bus 1 Filter Dual Pair | `bus1_flt_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | FX bus 1: filter module Dual type: responses of the two serial SVF stages. |
+| Bus 1 Filter Dual Offset | `bus1_flt_offset` | -48.00 st to 48.00 st | -12.00 st | FX bus 1: filter module Dual type: second-stage cutoff in semitones from the cutoff. |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -726,7 +730,7 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Compressor Gain | `bus2_comp_gain` | 0.0 dB to 36.0 dB | 0.0 dB | FX bus 2: make-up gain in dB (after the compressor; drives into the limiter). |
 | Bus 2 Compressor Mix | `bus2_comp_mix` | 0 % to 100 % | 100 % | FX bus 2: dry/wet mix, wet by default, as on a return. |
 | Bus 2 Filter On | `bus2_flt_on` | Off, On | Off | FX bus 2: enable the filter module (every voice-filter type on the summed signal). |
-| Bus 2 Filter Type | `bus2_flt_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell | SVF LP 12 | FX bus 2: filter module algorithm (same list as the voice filters). |
+| Bus 2 Filter Type | `bus2_flt_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | SVF LP 12 | FX bus 2: filter module algorithm (same list as the voice filters). |
 | Bus 2 Filter Cutoff | `bus2_flt_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | FX bus 2: filter module cutoff frequency (before keytrack). |
 | Bus 2 Filter Resonance | `bus2_flt_res` | 0 % to 100 % | 20 % | FX bus 2: filter module resonance. |
 | Bus 2 Filter Drive | `bus2_flt_drive` | 0.0 dB to 24.0 dB | 0.0 dB | FX bus 2: filter module pre-filter drive (0..24 dB). |
@@ -740,6 +744,8 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Distortion Filter Resonance | `bus2_dist_flt_res` | 0 % to 100 % | 20 % | FX bus 2: distortion filter resonance (Q 0.5 … 10). |
 | Bus 2 Distortion Filter Keytrack | `bus2_dist_flt_keytrk` | 0 % to 100 % | 0 % | FX bus 2: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60). |
 | Bus 2 Filter Gain | `bus2_flt_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 2: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
+| Bus 2 Filter Dual Pair | `bus2_flt_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | FX bus 2: filter module Dual type: responses of the two serial SVF stages. |
+| Bus 2 Filter Dual Offset | `bus2_flt_offset` | -48.00 st to 48.00 st | -12.00 st | FX bus 2: filter module Dual type: second-stage cutoff in semitones from the cutoff. |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |
@@ -752,3 +758,7 @@ never changes. Ranges and defaults are shown in display units.
 | Filter 2 Fat | `flt2_fat` | 0 % to 100 % | 0 % | Filter 2 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics. |
 | Filter 1 Gain | `flt1_gain` | -24.0 dB to 24.0 dB | 0.0 dB | Filter 1 gain of the Low Shelf, High Shelf and Bell types (no effect on the other types). |
 | Filter 2 Gain | `flt2_gain` | -24.0 dB to 24.0 dB | 0.0 dB | Filter 2 gain of the Low Shelf, High Shelf and Bell types (no effect on the other types). |
+| Filter 1 Dual Pair | `flt1_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | Filter 1 Dual type: responses of the two serial SVF stages (Lo low-pass, Hi high-pass, Bd band-pass, Pk peak, Nt notch). |
+| Filter 2 Dual Pair | `flt2_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | Filter 2 Dual type: responses of the two serial SVF stages (Lo low-pass, Hi high-pass, Bd band-pass, Pk peak, Nt notch). |
+| Filter 1 Dual Offset | `flt1_offset` | -48.00 st to 48.00 st | -12.00 st | Filter 1 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types). |
+| Filter 2 Dual Offset | `flt2_offset` | -48.00 st to 48.00 st | -12.00 st | Filter 2 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types). |

@@ -99,6 +99,7 @@ struct FltCfg {
     spread: [f32; 2],
     fat: [f32; 2],
     gain: [f32; 2],
+    offset: [f32; 2],
 }
 
 /// Write one block of a filter's output into its FM history ring at `wp`: `a` alone (split mode,
@@ -1654,7 +1655,8 @@ impl Synth {
             let p = FLT_PIDS[f];
             FltCfg {
                 kind: FilterType::from_index(val(p.kind) as u32)
-                    .with_slope(FilterSlope::from_index(val(p.slope) as u32)),
+                    .with_slope(FilterSlope::from_index(val(p.slope) as u32))
+                    .with_pair(val(p.pair) as u32),
                 cutoff: ramp(p.cutoff),
                 res: ramp(p.res),
                 drive: ramp(p.drive),
@@ -1664,6 +1666,7 @@ impl Synth {
                 spread: ramp(p.spread),
                 fat: ramp(p.fat),
                 gain: ramp(p.gain),
+                offset: ramp(p.offset),
             }
         });
         let oscs_split_flt = flt_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
@@ -2590,6 +2593,7 @@ impl Synth {
                             spread,
                             fat,
                             gain,
+                            offset,
                         } = flt_cfg[0];
                         let m_oct = [m0.get(ModTarget::Flt1Cutoff) * 4.0, m1.get(ModTarget::Flt1Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
@@ -2613,6 +2617,10 @@ impl Synth {
                             gain_db: [
                                 (gain[0] + m0.get(ModTarget::Flt1Gain) * 24.0).clamp(-24.0, 24.0),
                                 (gain[1] + m1.get(ModTarget::Flt1Gain) * 24.0).clamp(-24.0, 24.0),
+                            ],
+                            dual_offset_st: [
+                                (offset[0] + m0.get(ModTarget::Flt1Offset) * 48.0).clamp(-48.0, 48.0),
+                                (offset[1] + m1.get(ModTarget::Flt1Offset) * 48.0).clamp(-48.0, 48.0),
                             ],
                         };
                         let flt_os = quality >= 2
@@ -2654,6 +2662,7 @@ impl Synth {
                             spread,
                             fat,
                             gain,
+                            offset,
                         } = flt_cfg[1];
                         let m_oct = [m0.get(ModTarget::Flt2Cutoff) * 4.0, m1.get(ModTarget::Flt2Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
@@ -2677,6 +2686,10 @@ impl Synth {
                             gain_db: [
                                 (gain[0] + m0.get(ModTarget::Flt2Gain) * 24.0).clamp(-24.0, 24.0),
                                 (gain[1] + m1.get(ModTarget::Flt2Gain) * 24.0).clamp(-24.0, 24.0),
+                            ],
+                            dual_offset_st: [
+                                (offset[0] + m0.get(ModTarget::Flt2Offset) * 48.0).clamp(-48.0, 48.0),
+                                (offset[1] + m1.get(ModTarget::Flt2Offset) * 48.0).clamp(-48.0, 48.0),
                             ],
                         };
                         let flt_os = quality >= 2
@@ -3048,12 +3061,13 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             mix: v(Pid::FxCompMix),
         },
         filter: FilterFxParams {
-            kind: FilterType::from_index(v(Pid::FxFltType) as u32),
+            kind: FilterType::from_index(v(Pid::FxFltType) as u32).with_pair(v(Pid::FxFltPair) as u32),
             cutoff_hz: keytracked(v(Pid::FxFltCutoff), v(Pid::FxFltKeytrk), note),
             res: v(Pid::FxFltRes),
             drive_db: v(Pid::FxFltDrive),
             mix: v(Pid::FxFltMix),
             gain_db: v(Pid::FxFltGain),
+            dual_offset_st: v(Pid::FxFltOffset),
         },
     }
 }

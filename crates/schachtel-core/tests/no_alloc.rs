@@ -152,8 +152,10 @@ fn process_path_does_not_allocate() {
                 s.set_param(Pid::Osc1SpFreeze, (block / 80 % 2) as f32);
                 s.set_param(Pid::Osc3GrSrc, (block / 40 % 2) as f32);
                 s.set_param(Pid::Osc3GrWin, (block / 40 % 3) as f32);
-                s.set_param(Pid::Flt1Type, (block / 40 % 17) as f32);
-                s.set_param(Pid::Flt2Type, ((block / 40 + 3) % 17) as f32);
+                s.set_param(Pid::Flt1Type, (block / 40 % 18) as f32);
+                s.set_param(Pid::Flt2Type, ((block / 40 + 3) % 18) as f32);
+                s.set_param(Pid::Flt1Pair, (block / 40 % 12) as f32);
+                s.set_param(Pid::Flt1Offset, (block / 40 % 9) as f32 * 12.0 - 48.0);
                 s.set_param(Pid::Flt1Gain, (block / 40 % 7) as f32 * 8.0 - 24.0);
                 s.set_param(Pid::FltRouting, (block / 40 % 2) as f32);
                 s.set_param(Pid::Osc1Flt, (block / 40 % 4) as f32);

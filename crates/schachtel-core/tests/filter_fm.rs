@@ -65,7 +65,7 @@ fn filter_pm_changes_the_carrier_and_stays_bounded() {
 #[test]
 fn feedback_loop_through_the_same_osc_stays_bounded_on_every_filter_type() {
     // Osc 1 feeds Filter 1 and is phase-modulated by Filter 1's output: a closed loop.
-    for ty in 0..17 {
+    for ty in 0..18 {
         let mut s = synth();
         s.set_param(Pid::Osc2On, 0.0);
         s.set_param(Pid::Flt1Gain, 24.0);
@@ -74,7 +74,7 @@ fn feedback_loop_through_the_same_osc_stays_bounded_on_every_filter_type() {
         s.set_param(Pid::FmFlt1To1, 1.0);
         let (l, r) = render(&mut s, 64);
         // The shelf / bell types boost by +24 dB (x15.8) on purpose: bound scales with it.
-        let bound = if ty >= 14 { 4.0 * 15.85 } else { 4.0 };
+        let bound = if (14..=16).contains(&ty) { 4.0 * 15.85 } else { 4.0 };
         assert!(peak(&l).max(peak(&r)) < bound, "type {ty}: peak {}", peak(&l));
     }
 }

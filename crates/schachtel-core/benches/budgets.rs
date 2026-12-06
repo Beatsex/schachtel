@@ -368,6 +368,19 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Dual SVF (#61): two serial TPT SVF stages, stage 2 an octave below.
+        name: "16v x 3 wt osc, filter 1 Dual",
+        budget_pct: 15.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, 17.0);
+            s.set_param(Pid::Flt1Res, 0.5);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Diode ladder (#59): per-sample tridiagonal solve (4 divisions per channel).
         name: "16v x 3 wt osc, filter 1 Acid",
         budget_pct: 15.0,

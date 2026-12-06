@@ -198,7 +198,7 @@ Effort: **S** = a few hours to a day, reusing existing TPT/ladder/comb/allpass c
 | Peak 12 | HAVE (response not compared) | SVF Peak | — | — |
 | Peak 24 | HAVE (Dec 2026, response not compared) | SVF Peak + slope 24 | — | — |
 | FAT (Var on all Normal types) | HAVE (Dec 2026, `flt*_fat`; sound not compared with Serum) | saturator on the SVF band-pass state / ladder feedback | — | — |
-| **Dual SVF (LH … NN, 12 combos)** | MISSING | — | M (two SVFs, 2nd cutoff = Var; serial vs. parallel UNVERIFIED) | 7 |
+| **Dual SVF (LH … NN, 12 combos)** | HAVE (#61, APPROX) | Dual + `flt*_pair` + `flt*_offset` | M (two SVFs, 2nd cutoff = Var; serial vs. parallel UNVERIFIED) | 7 |
 | **Morph SVF (LBH, LPH, LNH, BPN)** | MISSING | — | S (SVF already gives LP/BP/HP; mix them on a morph value) | 5 |
 | Cmb ± / L6 / H6 / HL6 (each ±) | APPROX | Comb + / − (fixed LP damping) | S (variable 6 dB LP/HP in the existing feedback loop) | 6 |
 | Flg ± / L6 / H6 / HL6 (each ±) | MISSING | Comb − | M (difference to Cmb UNVERIFIED) | 8 |

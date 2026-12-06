@@ -40,11 +40,11 @@ try {
 
     check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `${theme}: theme applied from host`);
     // Sub and Noise share one header: Noise's On button shows only on the NSE tab.
-    // Filter FAT and Gain share one slot: EQ types (Low/High Shelf, Bell) show Gain, others FAT.
-    const swap = /^flt[12]_(fat|gain)$/;
+    // Filter FAT, Gain and Offset share one slot: EQ types show Gain, Dual shows Offset, others FAT.
+    const swap = /^flt[12]_(fat|gain|offset)$/;
     const hidden = await page.$$eval('[data-param]', (els, re) => els.filter((e) => e.hidden && e.id !== 'aux-on-noise' && !new RegExp(re).test(e.dataset.param)).map((e) => e.dataset.param), swap.source);
-    const swapShown = await page.$$eval('[data-param]', (els) => ['1', '2'].map((n) => els.filter((e) => (e.dataset.param === 'flt' + n + '_fat' || e.dataset.param === 'flt' + n + '_gain') && !e.hidden).length));
-    check(swapShown.every((c) => c === 1), `${theme}: exactly one of filter FAT / Gain shown per filter (${swapShown.join(', ')})`);
+    const swapShown = await page.$$eval('[data-param]', (els) => ['1', '2'].map((n) => els.filter((e) => /^flt[12]_(fat|gain|offset)$/.test(e.dataset.param) && e.dataset.param[3] === n && !e.hidden).length));
+    check(swapShown.every((c) => c === 1), `${theme}: exactly one of filter FAT / Gain / Offset shown per filter (${swapShown.join(', ')})`);
     check(hidden.length === 0, `${theme}: every control bound (unbound: ${hidden.join(', ') || 'none'})`);
 
     if (theme === 'dark') {
@@ -268,6 +268,17 @@ try {
       await page.locator('button.flt-split[data-param="flt_split"]').click();
       await page.waitForTimeout(100);
       check(await o1flt.evaluate((el) => !el.classList.contains('split-inactive') && !/Filter split is on/.test(el.title)), 'split off restores the route menu');
+      // Filter type swaps: Bell shows Gain, Dual shows Offset + Pair instead of FAT + Slope.
+      const fltShown = (sel) => page.locator(sel).first().evaluate((el) => !el.hidden && !(el.parentElement && el.parentElement.hidden));
+      await page.selectOption('select[data-param="flt1_type"]', '16');
+      await page.waitForTimeout(100);
+      check((await fltShown('[data-param="flt1_gain"]')) && !(await fltShown('[data-param="flt1_fat"]')), 'Bell filter shows Gain in FAT\'s place');
+      await page.selectOption('select[data-param="flt1_type"]', '17');
+      await page.waitForTimeout(100);
+      check((await fltShown('[data-param="flt1_offset"]')) && (await fltShown('select[data-param="flt1_pair"]')) && !(await fltShown('select[data-param="flt1_slope"]')), 'Dual filter shows Offset and Pair');
+      await page.selectOption('select[data-param="flt1_type"]', '1');
+      await page.waitForTimeout(100);
+      check((await fltShown('[data-param="flt1_fat"]')) && (await fltShown('select[data-param="flt1_slope"]')), 'SVF filter shows FAT and Slope again');
       await page.click('[data-wt-step="1"][data-slot="0"]');
       await page.waitForTimeout(100);
       const wtStep = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wavetable').at(-1), document.querySelector('[data-vbl="0"]').textContent, document.querySelector('.wt-sel[data-wt-slot="0"]').options[1].value]);

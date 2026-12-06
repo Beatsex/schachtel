@@ -120,7 +120,7 @@ fn env_modulation_and_keytrack_open_filter_cutoff() {
 
 #[test]
 fn every_filter_type_renders_cleanly_in_polyphonic_synth() {
-    for ty in 0..17u32 {
+    for ty in 0..18u32 {
         let mut s = synth();
         s.set_param(Pid::Osc1Pos, 0.66);
         s.set_param(Pid::Flt1On, 1.0);
@@ -149,7 +149,7 @@ fn saw_chord(s: &mut Synth) {
 
 #[test]
 fn spread_zero_is_bit_identical_for_every_filter_type() {
-    for ty in 0..17 {
+    for ty in 0..18 {
         let make = |spread: Option<f32>| {
             let mut s = synth();
             s.set_param(Pid::Flt1On, 1.0);
@@ -194,7 +194,7 @@ fn positive_spread_makes_a_lowpass_brighter_on_the_right() {
 
 #[test]
 fn full_spread_stays_bounded_on_every_filter_type() {
-    for ty in 0..17 {
+    for ty in 0..18 {
         for sp in [-1.0f32, 1.0] {
             let mut s = synth();
             s.set_param(Pid::Flt1On, 1.0);
@@ -315,4 +315,24 @@ fn toggling_split_mid_note_is_click_free_and_settles_on_the_steady_render() {
             assert!(err < 1e-3, "split -> {to_split}, {name}: differs from the steady render by {err}");
         }
     }
+}
+
+#[test]
+fn dual_pair_and_offset_reach_the_filter() {
+    let run = |pair: f32, offset: f32| {
+        let mut s = synth();
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1Type, 17.0); // Dual
+        s.set_param(Pid::Flt1Pair, pair);
+        s.set_param(Pid::Flt1Offset, offset);
+        s.set_param(Pid::Flt1Cutoff, 1500.0);
+        saw_chord(&mut s);
+        let (l, _) = render(&mut s, 4096);
+        l
+    };
+    let base = run(0.0, -12.0);
+    assert!(base.iter().all(|v| v.is_finite()));
+    let diff = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+    assert!(diff(&base, &run(11.0, -12.0)) > 1e-3, "pair has no effect");
+    assert!(diff(&base, &run(0.0, -36.0)) > 1e-3, "offset has no effect");
 }

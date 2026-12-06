@@ -21,11 +21,21 @@ pub struct FilterFxParams {
     pub mix: f32,
     /// Shelf / bell gain in dB (`-24..24`); other types ignore it.
     pub gain_db: f32,
+    /// Dual type: stage-2 cutoff offset in semitones (`-48..48`); other types ignore it.
+    pub dual_offset_st: f32,
 }
 
 impl Default for FilterFxParams {
     fn default() -> Self {
-        Self { kind: FilterType::SvfLp12, cutoff_hz: 1000.0, res: 0.2, drive_db: 0.0, mix: 1.0, gain_db: 0.0 }
+        Self {
+            kind: FilterType::SvfLp12,
+            cutoff_hz: 1000.0,
+            res: 0.2,
+            drive_db: 0.0,
+            mix: 1.0,
+            gain_db: 0.0,
+            dual_offset_st: 0.0,
+        }
     }
 }
 
@@ -99,6 +109,7 @@ impl FilterFx {
             mix: [a.mix, mix1],
             fat: [0.0; 2],
             gain_db: [a.gain_db, p.gain_db],
+            dual_offset_st: [a.dual_offset_st, p.dual_offset_st],
         };
         // Always 2× (one stereo filter on the sum is cheap): switching oversampling on and off with
         // drive would jump, as the halfband filters start from primed state.

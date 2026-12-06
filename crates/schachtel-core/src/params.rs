@@ -1211,6 +1211,8 @@ registry! {
     FxDistFltRes => float("fx_dist_flt_res", "FX Distortion Filter Resonance", "Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "Distortion filter resonance (Q 0.5 … 10)."),
     FxDistFltKeytrk => float("fx_dist_flt_keytrk", "FX Distortion Filter Keytrack", "Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     FxFltGain => float("fx_flt_gain", "FX Filter Gain", "FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "Filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
+    FxFltPair => choice("fx_flt_pair", "FX Filter Dual Pair", "FFl Pr", DUAL_PAIR_OPTIONS, 0, "Filter module Dual type: responses of the two serial SVF stages."),
+    FxFltOffset => float("fx_flt_offset", "FX Filter Dual Offset", "FFl Of", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH, "Filter module Dual type: second-stage cutoff in semitones from the cutoff."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1444,6 +1446,8 @@ registry! {
     Bus1DistFltRes => float("bus1_dist_flt_res", "Bus 1 Distortion Filter Resonance", "1Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 1: distortion filter resonance (Q 0.5 … 10)."),
     Bus1DistFltKeytrk => float("bus1_dist_flt_keytrk", "Bus 1 Distortion Filter Keytrack", "1Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     Bus1FltGain => float("bus1_flt_gain", "Bus 1 Filter Gain", "1FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 1: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
+    Bus1FltPair => choice("bus1_flt_pair", "Bus 1 Filter Dual Pair", "1FFl Pr", DUAL_PAIR_OPTIONS, 0, "FX bus 1: filter module Dual type: responses of the two serial SVF stages."),
+    Bus1FltOffset => float("bus1_flt_offset", "Bus 1 Filter Dual Offset", "1FFl Of", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH, "FX bus 1: filter module Dual type: second-stage cutoff in semitones from the cutoff."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1560,6 +1564,8 @@ registry! {
     Bus2DistFltRes => float("bus2_dist_flt_res", "Bus 2 Distortion Filter Resonance", "2Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 2: distortion filter resonance (Q 0.5 … 10)."),
     Bus2DistFltKeytrk => float("bus2_dist_flt_keytrk", "Bus 2 Distortion Filter Keytrack", "2Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     Bus2FltGain => float("bus2_flt_gain", "Bus 2 Filter Gain", "2FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 2: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
+    Bus2FltPair => choice("bus2_flt_pair", "Bus 2 Filter Dual Pair", "2FFl Pr", DUAL_PAIR_OPTIONS, 0, "FX bus 2: filter module Dual type: responses of the two serial SVF stages."),
+    Bus2FltOffset => float("bus2_flt_offset", "Bus 2 Filter Dual Offset", "2FFl Of", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH, "FX bus 2: filter module Dual type: second-stage cutoff in semitones from the cutoff."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1582,10 +1588,19 @@ registry! {
         "Filter 1 gain of the Low Shelf, High Shelf and Bell types (no effect on the other types)."),
     Flt2Gain => float("flt2_gain", "Filter 2 Gain", "F2 Gain", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH,
         "Filter 2 gain of the Low Shelf, High Shelf and Bell types (no effect on the other types)."),
+    // Dual SVF (appended, #61).
+    Flt1Pair => choice("flt1_pair", "Filter 1 Dual Pair", "F1 Pair", DUAL_PAIR_OPTIONS, 0,
+        "Filter 1 Dual type: responses of the two serial SVF stages (Lo low-pass, Hi high-pass, Bd band-pass, Pk peak, Nt notch)."),
+    Flt2Pair => choice("flt2_pair", "Filter 2 Dual Pair", "F2 Pair", DUAL_PAIR_OPTIONS, 0,
+        "Filter 2 Dual type: responses of the two serial SVF stages (Lo low-pass, Hi high-pass, Bd band-pass, Pk peak, Nt notch)."),
+    Flt1Offset => float("flt1_offset", "Filter 1 Dual Offset", "F1 Ofs", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH,
+        "Filter 1 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types)."),
+    Flt2Offset => float("flt2_offset", "Filter 2 Dual Offset", "F2 Ofs", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH,
+        "Filter 2 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types)."),
 }
 
 /// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_flt_mix`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltGain as usize;
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltOffset as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1781,7 +1796,12 @@ pub const FILTER_TYPE_OPTIONS: &[&str] = &[
     "Low Shelf",
     "High Shelf",
     "Bell",
+    "Dual",
 ];
+
+/// Dual filter stage pairs (`flt*_pair`); order matches `DualPair::from_index`.
+pub const DUAL_PAIR_OPTIONS: &[&str] =
+    &["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"];
 
 /// Filter slope options (`flt*_slope`); order matches `FilterSlope::from_index`.
 pub const FILTER_SLOPE_OPTIONS: &[&str] = &["Native", "6 dB", "12 dB", "18 dB", "24 dB"];
@@ -1807,6 +1827,8 @@ pub struct FilterPids {
     pub slope: Pid,
     pub fat: Pid,
     pub gain: Pid,
+    pub pair: Pid,
+    pub offset: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -1824,6 +1846,8 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         slope: Pid::Flt1Slope,
         fat: Pid::Flt1Fat,
         gain: Pid::Flt1Gain,
+        pair: Pid::Flt1Pair,
+        offset: Pid::Flt1Offset,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -1838,6 +1862,8 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         slope: Pid::Flt2Slope,
         fat: Pid::Flt2Fat,
         gain: Pid::Flt2Gain,
+        pair: Pid::Flt2Pair,
+        offset: Pid::Flt2Offset,
     },
 ];
 

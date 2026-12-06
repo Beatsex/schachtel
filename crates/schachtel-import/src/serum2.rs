@@ -66,6 +66,14 @@ pub fn serum2_dist_mode(mode: &str) -> (f32, f32, MappingStatus) {
     }
 }
 
+/// Serum's Multi dual-SVF codes (LH … NN), in `flt*_pair` option order.
+const DUAL_CODES: [&str; 12] = ["LH", "LB", "LP", "LN", "HB", "HP", "HN", "BP", "BN", "PP", "PN", "NN"];
+
+/// `flt*_pair` index for a Serum 2 Multi dual-SVF code (`LH` … `NN`), if `code` is one.
+pub fn serum2_dual_pair(code: &str) -> Option<f32> {
+    DUAL_CODES.iter().position(|c| *c == code).map(|i| i as f32)
+}
+
 /// Map a Serum 2 filter `kParamType` string to schachtel's `flt*_type` and `flt*_slope` indices.
 pub fn serum2_filter_type(code: &str) -> (f32, f32, MappingStatus) {
     use MappingStatus::{Approximated as A, Mapped as M};
@@ -87,6 +95,11 @@ pub fn serum2_filter_type(code: &str) -> (f32, f32, MappingStatus) {
         } else {
             (16.0, 0.0, A)
         };
+    }
+    // Multi dual SVF: our Dual type (pair set separately). Serum's second cutoff (Var) is not
+    // mapped and its serial/parallel structure is unverified, hence Approximated.
+    if serum2_dual_pair(code).is_some() {
+        return (17.0, 0.0, A);
     }
     if let Some(n) = family(code, "MgL") {
         return match n {
@@ -568,9 +581,18 @@ pub fn import_serum2(
     }
 
     // --- VoiceFilter0..1 ---
-    for (idx, p_on, p_ty, p_slope, p_cut, p_res, p_drv) in [
-        (0usize, Pid::Flt1On, Pid::Flt1Type, Pid::Flt1Slope, Pid::Flt1Cutoff, Pid::Flt1Res, Pid::Flt1Drive),
-        (1, Pid::Flt2On, Pid::Flt2Type, Pid::Flt2Slope, Pid::Flt2Cutoff, Pid::Flt2Res, Pid::Flt2Drive),
+    for (idx, p_on, p_ty, p_slope, p_cut, p_res, p_drv, p_pair) in [
+        (
+            0usize,
+            Pid::Flt1On,
+            Pid::Flt1Type,
+            Pid::Flt1Slope,
+            Pid::Flt1Cutoff,
+            Pid::Flt1Res,
+            Pid::Flt1Drive,
+            Pid::Flt1Pair,
+        ),
+        (1, Pid::Flt2On, Pid::Flt2Type, Pid::Flt2Slope, Pid::Flt2Cutoff, Pid::Flt2Res, Pid::Flt2Drive, Pid::Flt2Pair),
     ] {
         let key = format!("VoiceFilter{idx}");
         if let Some(flt) = root.get(&key) {
@@ -589,6 +611,9 @@ pub fn import_serum2(
                     set_p!(&format!("{key}.kParamType"), p_ty, ft, st, code);
                     if slope > 0.0 {
                         set_p!(&format!("{key}.kParamType (slope)"), p_slope, slope, st, "filter slope");
+                    }
+                    if let Some(pair) = serum2_dual_pair(code) {
+                        set_p!(&format!("{key}.kParamType (pair)"), p_pair, pair, st, "dual filter pair");
                     }
                 }
                 if let Some(f) = pp.get("kParamFreq").and_then(CborValue::as_f32) {
@@ -944,6 +969,9 @@ pub fn import_serum2(
                             // The FX filter has no slope control: a non-native slope is approximated.
                             let st = if slope > 0.0 { MappingStatus::Approximated } else { st };
                             set_p!("FXFilter.type", Pid::FxFltType, ft, st, code);
+                            if let Some(pair) = serum2_dual_pair(code) {
+                                set_p!("FXFilter.type (pair)", Pid::FxFltPair, pair, st, "dual filter pair");
+                            }
                         }
                         if let Some(f) = fx_f32(fx, "kParamFreq") {
                             let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
@@ -1414,5 +1442,11 @@ mod filter_type_tests {
         assert_eq!(t("LowEQ12"), (14.0, 0.0, A));
         assert_eq!(t("HighEQ6"), (15.0, 0.0, A));
         assert_eq!(t("BandEQ12"), (16.0, 0.0, A));
+        assert_eq!(t("LH"), (17.0, 0.0, A));
+        assert_eq!(t("NN"), (17.0, 0.0, A));
+        assert_eq!(serum2_dual_pair("LH"), Some(0.0));
+        assert_eq!(serum2_dual_pair("BN"), Some(8.0));
+        assert_eq!(serum2_dual_pair("NN"), Some(11.0));
+        assert_eq!(serum2_dual_pair("N12"), None);
     }
 }

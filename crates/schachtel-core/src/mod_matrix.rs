@@ -572,11 +572,15 @@ pub enum ModTarget {
     Flt1Gain = 133,
     /// Filter 2 shelf/bell gain (`±24` dB).
     Flt2Gain = 134,
+    /// Filter 1 Dual second-stage offset (`±48` semitones).
+    Flt1Offset = 135,
+    /// Filter 2 Dual second-stage offset (`±48` semitones).
+    Flt2Offset = 136,
 }
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 135;
+    pub const COUNT: usize = 137;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -715,6 +719,8 @@ impl ModTarget {
         Self::FxSplitFreq,
         Self::Flt1Gain,
         Self::Flt2Gain,
+        Self::Flt1Offset,
+        Self::Flt2Offset,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -833,6 +839,8 @@ impl ModTarget {
             Self::Lfo8Rate => "LFO 8 RATE",
             Self::Flt1Gain => "F1 GAIN",
             Self::Flt2Gain => "F2 GAIN",
+            Self::Flt1Offset => "F1 OFFS",
+            Self::Flt2Offset => "F2 OFFS",
             Self::FxDistDrive => "FX DIST DRV",
             Self::FxDistMix => "FX DIST MIX",
             Self::FxMbAmt => "FX MB AMT",
@@ -955,7 +963,9 @@ impl ModTarget {
             | Self::Flt2Drive
             | Self::Flt2Mix
             | Self::Flt1Gain
-            | Self::Flt2Gain => "flt",
+            | Self::Flt2Gain
+            | Self::Flt1Offset
+            | Self::Flt2Offset => "flt",
             _ => "mod",
         }
     }

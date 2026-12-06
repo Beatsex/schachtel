@@ -250,7 +250,7 @@ param osc3_st_lo_cut = float min=20.0 max=20000.0 step=none skew=0.25 default=20
 param osc3_st_hi_cut = float min=20.0 max=20000.0 step=none skew=0.25 default=20000.0
 param osc3_st_comp = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param flt1_on = bool default=false
-param flt1_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell"] default=0
+param flt1_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=0
 param flt1_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1800.0
 param flt1_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.25
 param flt1_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
@@ -258,7 +258,7 @@ param flt1_env = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
 param flt1_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param flt1_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param flt2_on = bool default=false
-param flt2_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell"] default=3
+param flt2_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=3
 param flt2_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=180.0
 param flt2_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.1
 param flt2_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
@@ -416,7 +416,7 @@ param fx_comp_release = float min=0.01 max=1.0 step=none skew=0.35 default=0.15
 param fx_comp_gain = float min=0.0 max=36.0 step=none skew=1.0 default=0.0
 param fx_comp_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param fx_flt_on = bool default=false
-param fx_flt_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell"] default=1
+param fx_flt_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=1
 param fx_flt_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
 param fx_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
 param fx_flt_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
@@ -430,6 +430,8 @@ param fx_dist_flt_freq = float min=20.0 max=20000.0 step=none skew=0.25 default=
 param fx_dist_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
 param fx_dist_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param fx_flt_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param fx_flt_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param fx_flt_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
 param arp_on = bool default=false
 param arp_mode = enum options=["Up", "Down", "Up-Down", "As Played", "Random", "Chord"] default=0
 param arp_rate = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
@@ -606,7 +608,7 @@ param bus1_comp_release = float min=0.01 max=1.0 step=none skew=0.35 default=0.1
 param bus1_comp_gain = float min=0.0 max=36.0 step=none skew=1.0 default=0.0
 param bus1_comp_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param bus1_flt_on = bool default=false
-param bus1_flt_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell"] default=1
+param bus1_flt_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=1
 param bus1_flt_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
 param bus1_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
 param bus1_flt_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
@@ -620,6 +622,8 @@ param bus1_dist_flt_freq = float min=20.0 max=20000.0 step=none skew=0.25 defaul
 param bus1_dist_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
 param bus1_dist_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_flt_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus1_flt_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param bus1_flt_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
 param bus1_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
@@ -719,7 +723,7 @@ param bus2_comp_release = float min=0.01 max=1.0 step=none skew=0.35 default=0.1
 param bus2_comp_gain = float min=0.0 max=36.0 step=none skew=1.0 default=0.0
 param bus2_comp_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param bus2_flt_on = bool default=false
-param bus2_flt_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell"] default=1
+param bus2_flt_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=1
 param bus2_flt_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
 param bus2_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
 param bus2_flt_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
@@ -733,6 +737,8 @@ param bus2_dist_flt_freq = float min=20.0 max=20000.0 step=none skew=0.25 defaul
 param bus2_dist_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
 param bus2_dist_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_flt_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus2_flt_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param bus2_flt_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
 param bus2_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
@@ -745,3 +751,7 @@ param flt1_fat = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param flt2_fat = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param flt1_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
 param flt2_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param flt1_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param flt2_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param flt1_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param flt2_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0

@@ -675,6 +675,17 @@
     return two / Math.sqrt(1 + Math.pow(r, 4));
   }
 
+  // |H| of one Dual stage at r = f / fc: L low, H high, B band, P peak (lp - hp), N notch.
+  // Stage 1's band/peak is normalized to unity at the centre, as in the DSP.
+  function svfTapMag(tap, r, q, norm) {
+    var d = Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2));
+    if (tap === 'L') return 1 / d;
+    if (tap === 'H') return r * r / d;
+    if (tap === 'B') return (norm ? r / q : r) / d;
+    if (tap === 'P') return (norm ? 0.5 / q : 1) * (1 + r * r) / d;
+    return Math.abs(1 - r * r) / d;
+  }
+
   function drawFilter(idx) {
     var svg = $('.flt-viz[data-flt="' + idx + '"]');
     if (!svg) return;
@@ -703,10 +714,19 @@
     var fatK = $('[data-param=flt' + n + '_fat]');
     var slopeL = $('[data-param=flt' + n + '_slope]');
     var gainK = $('[data-param=flt' + n + '_gain]');
-    // FAT and Gain share one grid slot: EQ types show Gain, all others FAT.
-    if (fatK) { fatK.classList.toggle('is-inert', moog); fatK.hidden = eq; }
-    if (slopeL && slopeL.parentElement) slopeL.parentElement.classList.toggle('is-inert', moog || eq);
+    // FAT, Gain and Offset share one grid slot (EQ types show Gain, Dual shows Offset, the rest
+    // FAT); Dual's Pair menu takes the Slope menu's place.
+    var dual = ty === 17;
+    var offK = $('[data-param=flt' + n + '_offset]');
+    var pairS = $('[data-param=flt' + n + '_pair]');
+    if (fatK) { fatK.classList.toggle('is-inert', moog); fatK.hidden = eq || dual; }
+    if (slopeL && slopeL.parentElement) {
+      slopeL.parentElement.classList.toggle('is-inert', moog || eq);
+      slopeL.parentElement.hidden = dual;
+    }
     if (gainK) gainK.hidden = !eq;
+    if (offK) offK.hidden = !dual;
+    if (pairS && pairS.parentElement) pairS.parentElement.hidden = !dual;
     var gainDb = -24 + 48 * paramVal('flt' + n + '_gain', 0.5);
     if (moog) ty = 0; // both drawn like the 24 dB ladder
 
@@ -753,6 +773,11 @@
           var br = f / bf;
           mag += (1.1 - b * 0.28) / Math.sqrt(1 + Math.pow((br - 1 / br) * (4 + res * 10), 2));
         }
+      } else if (ty === 17) { // Dual: two serial SVF stages, stage 2 offset in semitones
+        var dq = 1 / Math.max(0.1, 2 * (1 - res));
+        var dOff = -48 + 96 * paramVal('flt' + n + '_offset', 0.375);
+        var dPair = ['LH', 'LB', 'LP', 'LN', 'HB', 'HP', 'HN', 'BP', 'BN', 'PP', 'PN', 'NN'][paramIdx('flt' + n + '_pair')] || 'LH';
+        mag = svfTapMag(dPair[0], r, Math.min(dq, 2), true) * svfTapMag(dPair[1], r / Math.pow(2, dOff / 12), dq, false);
       } else if (eq) { // Low Shelf / High Shelf / Bell (2-pole TPT SVF, Q from Res)
         var eqQ = 0.707 * Math.pow(2, 3 * res);
         var r2 = r * r;
