@@ -1294,7 +1294,60 @@
     if (tell) send({ t: 'theme', name: name });
   }
 
+  /** Editor sizes the host accepts (editor_state::ZOOMS). */
+  var ZOOMS = [0.75, 0.9, 1, 1.25, 1.5];
+  var curZoom = 1;
+
+  function nearestZoom(z) {
+    return ZOOMS.reduce(function (a, b) { return Math.abs(b - z) < Math.abs(a - z) ? b : a; });
+  }
+
+  /**
+   * Corner grip: dragging scales the editor from its current size and steps through ZOOMS; the
+   * host is asked once, on release. Arrow keys step one size.
+   */
+  function initResizeGrip() {
+    var grip = $('#resize-grip');
+    if (!grip) return;
+    var start = null, target = 1;
+    grip.addEventListener('pointerdown', function (e) {
+      start = { x: e.clientX, y: e.clientY, w: window.innerWidth, h: window.innerHeight, z: curZoom };
+      target = curZoom;
+      grip.setPointerCapture(e.pointerId);
+      grip.classList.add('drag');
+      grip.dataset.preview = Math.round(target * 100) + ' %';
+      e.preventDefault();
+    });
+    grip.addEventListener('pointermove', function (e) {
+      if (!start) return;
+      var f = Math.max((start.w + e.clientX - start.x) / start.w, (start.h + e.clientY - start.y) / start.h);
+      target = nearestZoom(start.z * f);
+      grip.dataset.preview = Math.round(target * 100) + ' %';
+    });
+    var end = function () {
+      if (!start) return;
+      start = null;
+      grip.classList.toggle('drag', false);
+      if (target !== curZoom) send({ t: 'zoom', value: target });
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+    grip.addEventListener('keydown', function (e) {
+      var step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      var i = ZOOMS.indexOf(nearestZoom(curZoom)) + step;
+      if (i >= 0 && i < ZOOMS.length) send({ t: 'zoom', value: ZOOMS[i] });
+      e.preventDefault();
+    });
+  }
+
   function setZoom(z) {
+    curZoom = z;
+    var grip = $('#resize-grip');
+    if (grip) {
+      grip.setAttribute('aria-valuenow', String(Math.round(z * 100)));
+      grip.setAttribute('aria-valuetext', Math.round(z * 100) + ' %');
+    }
     $$('#zoom-seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.zoom - z) < 1e-3)); });
     placeThumb($('#zoom-seg'));
   }
@@ -2342,6 +2395,7 @@
       if (!menu.hidden && !menu.contains(e.target) && !$('#preset-name').contains(e.target)) closeMenu();
     });
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
+    initResizeGrip();
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
     var impClose = $('#import-close');
     if (impClose) impClose.addEventListener('click', function () { $('#import-box').hidden = true; });

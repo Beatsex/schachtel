@@ -1434,3 +1434,18 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 
 /* A control the current filter type ignores (e.g. FAT and Slope on Moog). */
 .is-inert { opacity: .38; }
+
+/* Bottom-right corner: drag to resize the editor (steps through the Settings sizes). */
+.app > .resize-grip {
+  position: absolute; right: 0; bottom: 0; z-index: 30;
+  width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 0 55%, var(--ink-3) 55% 62%, transparent 62% 72%, var(--ink-3) 72% 79%, transparent 79%);
+}
+.app > .resize-grip:hover, .app > .resize-grip.drag { background-color: var(--studio-rule); }
+.app > .resize-grip:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+/* Keep the OUT fader's track clear of the grip in the corner. */
+.foot .mix-out { padding-right: 18px; }
+.app > .resize-grip.drag::after {
+  content: attr(data-preview); position: absolute; right: 18px; bottom: 18px; padding: 2px 6px;
+  font: 700 11px/14px var(--font-mono); color: var(--ink); background: var(--studio-head); border: 1px solid var(--studio-rule);
+}

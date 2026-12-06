@@ -505,6 +505,24 @@ try {
       await page.waitForTimeout(250);
       const z = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').at(-1)?.value, document.querySelector('#zoom-seg button[aria-pressed="true"]').dataset.zoom]);
       check(z[0] === 1.25 && z[1] === '1.25', 'Size asks the host for 125 % and shows it');
+      // Corner grip: dragging out steps the size up, asked once on release; arrow keys step back.
+      await page.keyboard.press('Escape');
+      const gb = await page.locator('#resize-grip').boundingBox();
+      const vp = page.viewportSize();
+      const zooms0 = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').length);
+      await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(gb.x + gb.width / 2 + vp.width * 0.22, gb.y + gb.height / 2 + 10, { steps: 5 });
+      const preview = await page.locator('#resize-grip').getAttribute('data-preview');
+      const midDrag = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').length);
+      await page.mouse.up();
+      await page.waitForTimeout(150);
+      const gz = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').at(-1)?.value, document.querySelector('#resize-grip').getAttribute('aria-valuenow')]);
+      check(preview === '150 %' && midDrag === zooms0 && gz[0] === 1.5 && gz[1] === '150', `dragging the corner grip resizes to the next sizes on release (${preview}, ${gz.join(' / ')})`);
+      await page.locator('#resize-grip').focus();
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForTimeout(150);
+      check((await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').at(-1)?.value)) === 1.25, 'arrow key on the grip steps the size down');
       if (shots) await page.screenshot({ path: join(shots, 'editor-settings.png') });
       const th = await page.evaluate(() => [document.documentElement.dataset.theme, window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'theme').at(-1)?.name]);
       check(th[0] === 'vellum' && th[1] === 'vellum', 'settings switch theme and tell the host');
