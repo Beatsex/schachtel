@@ -329,6 +329,20 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // FAT > 0 turns on the filter's 2x oversampling at Normal quality (like drive > 3 dB).
+        name: "16v x 3 wt osc, filter 1 SVF 24 + FAT",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, 2.0);
+            s.set_param(Pid::Flt1Res, 0.6);
+            s.set_param(Pid::Flt1Fat, 0.6);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 3 wt osc, filter 1 -> osc 1 PM",
         budget_pct: 18.0,
         setup: |s| {

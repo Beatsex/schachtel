@@ -197,7 +197,7 @@ Effort: **S** = a few hours to a day, reusing existing TPT/ladder/comb/allpass c
 | Notch 24 | HAVE (Dec 2026, response not compared) | SVF Notch + slope 24 | — | — |
 | Peak 12 | HAVE (response not compared) | SVF Peak | — | — |
 | Peak 24 | HAVE (Dec 2026, response not compared) | SVF Peak + slope 24 | — | — |
-| **FAT (Var on all Normal types)** | MISSING | drive (pre-filter only) | M (saturator in the resonance path of SVF and ladder) | 4 |
+| FAT (Var on all Normal types) | HAVE (Dec 2026, `flt*_fat`; sound not compared with Serum) | saturator on the SVF band-pass state / ladder feedback | — | — |
 | **Dual SVF (LH … NN, 12 combos)** | MISSING | — | M (two SVFs, 2nd cutoff = Var; serial vs. parallel UNVERIFIED) | 7 |
 | **Morph SVF (LBH, LPH, LNH, BPN)** | MISSING | — | S (SVF already gives LP/BP/HP; mix them on a morph value) | 5 |
 | Cmb ± / L6 / H6 / HL6 (each ±) | APPROX | Comb + / − (fixed LP damping) | S (variable 6 dB LP/HP in the existing feedback loop) | 6 |
@@ -250,6 +250,8 @@ Version 0.1.0 is current, so the list in (3) can still be fixed before the beta 
 decide it.
 
 ## 8. Open / unverified
+- The `plainParams` key of the Var knob (`kParamVar`?) — never seen in a file, so the importer does not map FAT yet
+  (needs a diff preset with Var changed).
 - Every Serum 2 type code except `N12`, `H12`, `B24`, `MgL6`, `MgL12`, `CombN`; the meaning of `CombN`.
 - How dual SVF halves combine; Flg vs. Cmb; German LP slope; Peak shape; DJ Mixer controls; Pan range vs. our spread.
 - Which S2 "Misc" types already existed in late Serum 1.x releases (S1M is v1.0.1 only).

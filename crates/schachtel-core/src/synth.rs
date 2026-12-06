@@ -95,6 +95,7 @@ struct FltCfg {
     keytrk: [f32; 2],
     mix: [f32; 2],
     spread: [f32; 2],
+    fat: [f32; 2],
 }
 
 /// Write one block of a filter's output into its FM history ring at `wp`: `a` alone (split mode,
@@ -1578,6 +1579,7 @@ impl Synth {
                 keytrk: ramp(p.keytrk),
                 mix: ramp(p.mix),
                 spread: ramp(p.spread),
+                fat: ramp(p.fat),
             }
         });
         let oscs_split_flt = flt_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
@@ -2490,7 +2492,7 @@ impl Synth {
                         f2_r[..len].copy_from_slice(&f1_r[..len]);
                     }
                     if flt_active[0] {
-                        let FltCfg { kind, cutoff: cut, res, drive: drv, env: env_a, keytrk: kt, mix, spread } =
+                        let FltCfg { kind, cutoff: cut, res, drive: drv, env: env_a, keytrk: kt, mix, spread, fat } =
                             flt_cfg[0];
                         let m_oct = [m0.get(ModTarget::Flt1Cutoff) * 4.0, m1.get(ModTarget::Flt1Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
@@ -2510,10 +2512,13 @@ impl Synth {
                                 (mix[0] + m0.get(ModTarget::Flt1Mix)).clamp(0.0, 1.0) * flt_on_ramp[0][0],
                                 (mix[1] + m1.get(ModTarget::Flt1Mix)).clamp(0.0, 1.0) * flt_on_ramp[0][1],
                             ],
+                            fat,
                         };
                         let flt_os = quality >= 2
                             || (quality == 1
-                                && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
+                                && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0
+                                    || fp.res[0].max(fp.res[1]) > 0.72
+                                    || fp.fat[0].max(fp.fat[1]) > 0.0));
                         self.filters[v][0].process_os_ch(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os, f1_ch);
                         if meter_on {
                             // In Split mode F1 only filters (and is heard on) the left channel.
@@ -2533,7 +2538,7 @@ impl Synth {
                         }
                     }
                     if flt_active[1] {
-                        let FltCfg { kind, cutoff: cut, res, drive: drv, env: env_a, keytrk: kt, mix, spread } =
+                        let FltCfg { kind, cutoff: cut, res, drive: drv, env: env_a, keytrk: kt, mix, spread, fat } =
                             flt_cfg[1];
                         let m_oct = [m0.get(ModTarget::Flt2Cutoff) * 4.0, m1.get(ModTarget::Flt2Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
@@ -2553,10 +2558,13 @@ impl Synth {
                                 (mix[0] + m0.get(ModTarget::Flt2Mix)).clamp(0.0, 1.0) * flt_on_ramp[1][0],
                                 (mix[1] + m1.get(ModTarget::Flt2Mix)).clamp(0.0, 1.0) * flt_on_ramp[1][1],
                             ],
+                            fat,
                         };
                         let flt_os = quality >= 2
                             || (quality == 1
-                                && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0 || fp.res[0].max(fp.res[1]) > 0.72));
+                                && (fp.drive_db[0].max(fp.drive_db[1]) > 3.0
+                                    || fp.res[0].max(fp.res[1]) > 0.72
+                                    || fp.fat[0].max(fp.fat[1]) > 0.0));
                         self.filters[v][1].process_os_ch(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os, f2_ch);
                         if meter_on {
                             let l = if flt_split { &f2_r[..len] } else { &f2_l[..len] };

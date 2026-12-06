@@ -1502,6 +1502,11 @@ registry! {
         "Filter 1 slope: Native keeps the type's own; 6/12/18/24 dB re-voice the ladder and SVF low/high-pass (band, notch and peak only have 24)."),
     Flt2Slope => choice("flt2_slope", "Filter 2 Slope", "F2 Slp", FILTER_SLOPE_OPTIONS, 0,
         "Filter 2 slope: Native keeps the type's own; 6/12/18/24 dB re-voice the ladder and SVF low/high-pass (band, notch and peak only have 24)."),
+    // Filter FAT (appended).
+    Flt1Fat => float("flt1_fat", "Filter 1 Fat", "F1 Fat", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 1 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics."),
+    Flt2Fat => float("flt2_fat", "Filter 2 Fat", "F2 Fat", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 2 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics."),
 }
 
 /// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_dim_mix`).
@@ -1710,6 +1715,7 @@ pub struct FilterPids {
     pub mix: Pid,
     pub spread: Pid,
     pub slope: Pid,
+    pub fat: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -1725,6 +1731,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         mix: Pid::Flt1Mix,
         spread: Pid::Flt1Spread,
         slope: Pid::Flt1Slope,
+        fat: Pid::Flt1Fat,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -1737,6 +1744,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         mix: Pid::Flt2Mix,
         spread: Pid::Flt2Spread,
         slope: Pid::Flt2Slope,
+        fat: Pid::Flt2Fat,
     },
 ];
 

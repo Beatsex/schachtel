@@ -183,6 +183,8 @@ pub struct FilterParams {
     pub drive_db: [f32; 2],
     /// Dry/wet mix (`0..1`).
     pub mix: [f32; 2],
+    /// Saturation inside the resonance loop (`0..1`, ladder and SVF types; 0 = off, bit-identical).
+    pub fat: [f32; 2],
 }
 
 /// Fast smooth saturation (`tanh` rational approximation, `|x| <= 1`, exact 0 at 0, unity slope).
@@ -191,6 +193,34 @@ fn fast_tanh(x: f32) -> f32 {
     let x = x.clamp(-4.5, 4.5);
     let x2 = x * x;
     x * (27.0 + x2) / (27.0 + 9.0 * x2)
+}
+
+/// Per-sample FAT knee for an SVF stage, shared by both channels.
+#[derive(Clone, Copy, Debug)]
+struct FatKnee {
+    knee: f32,
+    inv_knee: f32,
+    amount: f32,
+}
+
+impl FatKnee {
+    /// `fat` in `0..1`, `k` the stage's damping. Knee ≈ the state's level at the resonant peak
+    /// (`~1/k`), lowered as FAT rises; faded in over the first quarter of the range. The state also
+    /// carries `g·hp`, so FAT bites a little harder at very high cutoffs (still bounded).
+    #[inline(always)]
+    fn new(fat: f32, k: f32) -> Self {
+        let inv_knee = k.max(0.02) / ((0.5 * k.max(0.02) + 1.0) * (1.5 - fat));
+        FatKnee { knee: 1.0 / inv_knee, inv_knee, amount: (fat * 4.0).min(1.0) }
+    }
+}
+
+/// Ladder FAT saturator on the feedback estimate: `tanh(x·d)/d` with `d = 1 + 5·fat` (earlier
+/// knee as FAT rises), faded in over the first quarter of the range so FAT just above 0 is
+/// continuous with FAT off.
+#[inline(always)]
+fn fat_sat(x: f32, fat: f32) -> f32 {
+    let d = 1.0 + 5.0 * fat;
+    x + (fast_tanh(x * d) * (1.0 / d) - x) * (fat * 4.0).min(1.0)
 }
 
 /// Pre-warped TPT integrator gain `g = tan(π · fc / sr)`, clamped safely below Nyquist.
@@ -247,6 +277,16 @@ impl SvfStage {
         self.ic2eq = 2.0 * v2 - self.ic2eq;
         let hp = v0 - c.k * v1 - v2;
         (v2, v1, hp)
+    }
+
+    /// FAT: soft-limit the band-pass integrator by `fat` (`0..1`; `k` = the stage's damping).
+    /// The knee sits above the state's level at the resonant peak (`~1/k`) and drops as FAT rises,
+    /// so the peak is compressed by up to ~10 dB and gains odd harmonics; quiet signals and the
+    /// passband stay nearly untouched.
+    #[inline(always)]
+    fn fatten(&mut self, f: FatKnee) {
+        let x = self.ic1eq;
+        self.ic1eq = x + (f.knee * fast_tanh(x * f.inv_knee) - x) * f.amount;
     }
 
     #[inline(always)]
@@ -476,6 +516,7 @@ impl StereoFilter {
                 res: [lerp(p.res, t0), lerp(p.res, t1)],
                 drive_db: [lerp(p.drive_db, t0), lerp(p.drive_db, t1)],
                 mix: [lerp(p.mix, t0), lerp(p.mix, t1)],
+                fat: [lerp(p.fat, t0), lerp(p.fat, t1)],
             };
             for i in 0..chunk {
                 if L {
@@ -569,6 +610,10 @@ impl StereoFilter {
         let res0 = p.res[0].clamp(0.0, 0.995);
         let res1 = p.res[1].clamp(0.0, 0.995);
         let dres = (res1 - res0) * inv_n;
+        // FAT (ladder + SVF arms only). Off = the exact old code path.
+        let fat_on = p.fat[0] > 0.0 || p.fat[1] > 0.0;
+        let fat0 = p.fat[0].clamp(0.0, 1.0);
+        let dfat = (p.fat[1].clamp(0.0, 1.0) - fat0) * inv_n;
 
         match p.kind {
             FilterType::LadderLp | FilterType::LadderLp6 | FilterType::LadderLp12 | FilterType::LadderLp18 => {
@@ -586,6 +631,7 @@ impl StereoFilter {
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
                 let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
+                let mut fat = fat0;
                 for i in 0..n {
                     // Resonance feedback k in [0..3.92] (self-oscillates smoothly near 1.0).
                     let k = res * 3.92;
@@ -608,6 +654,16 @@ impl StereoFilter {
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let s = &mut self.ladder[sample];
                         let sigma = one_m_gp * (gp3 * s[0] + gp2 * s[1] + gp * s[2] + s[3]);
+                        // FAT: saturate the feedback estimate (resonance compresses, gains harmonics).
+                        let (sigma, comp) = if fat_on {
+                            // Passband gain is comp / (1 + k·feedback): with FAT limiting the feedback
+                            // by `ratio`, scale comp to keep that gain, so loud bass isn't boosted.
+                            let sat = fat_sat(sigma, fat);
+                            let ratio = if sigma.abs() > 1e-6 { sat / sigma } else { 1.0 };
+                            (sat, comp * (1.0 + k * ratio) / (1.0 + k))
+                        } else {
+                            (sigma, comp)
+                        };
                         let u = (x * comp - k * sigma) * inv_denom;
                         // Nonlinear stage saturation with +6 dB headroom keeps unity passband clean
                         // while self-oscillation stays bounded and warm.
@@ -627,6 +683,7 @@ impl StereoFilter {
                     res += dres;
                     drv += dd;
                     mix += dmix;
+                    fat += dfat;
                 }
                 for ch in &mut self.ladder {
                     for st in ch.iter_mut() {
@@ -643,10 +700,13 @@ impl StereoFilter {
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
                 let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
+                let mut fat = fat0;
                 let kind = p.kind;
                 for i in 0..n {
                     // Damping k = 2*(1 - res) clamped >= 0.04 (max Q = 25, always stable).
                     let k = (2.0 * (1.0 - res)).max(0.04);
+                    let fq =
+                        if fat_on { FatKnee::new(fat, k) } else { FatKnee { knee: 1.0, inv_knee: 1.0, amount: 0.0 } };
                     let cl = SvfCoefs::new(g, k);
                     let cr = if stereo { SvfCoefs::new(gr, k) } else { cl };
                     // Smoothly crossfade soft saturation in over res 0.75..0.90 (click-free).
@@ -658,6 +718,9 @@ impl StereoFilter {
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let (lp, bp, hp) = self.svf[ch][0].tick(x, c);
+                        if fat_on {
+                            self.svf[ch][0].fatten(fq);
+                        }
                         let wet = match kind {
                             FilterType::SvfLp12 => lp,
                             FilterType::SvfHp12 => hp,
@@ -679,6 +742,7 @@ impl StereoFilter {
                     res += dres;
                     drv += dd;
                     mix += dmix;
+                    fat += dfat;
                 }
                 self.svf[0][0].flush();
                 self.svf[1][0].flush();
@@ -688,11 +752,14 @@ impl StereoFilter {
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
                 let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
+                let mut fat = fat0;
                 let is_hp = p.kind == FilterType::SvfHp24;
                 for i in 0..n {
                     // Two cascaded TPT stages: stage 1 Butterworth-ish, stage 2 carries resonance.
                     let k1 = (1.65 - res * 1.15).max(0.25);
                     let k2 = (1.9 - res * 1.84).max(0.06);
+                    let fq =
+                        if fat_on { FatKnee::new(fat, k2) } else { FatKnee { knee: 1.0, inv_knee: 1.0, amount: 0.0 } };
                     let cl = (SvfCoefs::new(g, k1), SvfCoefs::new(g, k2));
                     let cr = if stereo { (SvfCoefs::new(gr, k1), SvfCoefs::new(gr, k2)) } else { cl };
                     for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
@@ -704,6 +771,9 @@ impl StereoFilter {
                         let (lp1, _, hp1) = self.svf[ch][0].tick(x, c1);
                         let mid = 2.0 * fast_tanh(0.5 * if is_hp { hp1 } else { lp1 });
                         let (lp2, _, hp2) = self.svf[ch][1].tick(mid, c2);
+                        if fat_on {
+                            self.svf[ch][1].fatten(fq);
+                        }
                         let wet = if is_hp { hp2 } else { lp2 };
                         *sample_ref = dry + (wet - dry) * mix;
                     }
@@ -712,6 +782,7 @@ impl StereoFilter {
                     res += dres;
                     drv += dd;
                     mix += dmix;
+                    fat += dfat;
                 }
                 for ch in 0..2 {
                     self.svf[ch][0].flush();
@@ -723,12 +794,18 @@ impl StereoFilter {
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
                 let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
+                let mut fat = fat0;
                 let is_hp = matches!(p.kind, FilterType::SvfHp6 | FilterType::SvfHp18);
                 let resonant = matches!(p.kind, FilterType::SvfLp18 | FilterType::SvfHp18);
                 for i in 0..n {
                     // Butterworth k = sqrt 2 at res 0: SVF -3 dB + 1-pole -3 dB = -6 dB at the cutoff,
                     // like the 12/24 dB types.
                     let k = (std::f32::consts::SQRT_2 * (1.0 - res)).max(0.04);
+                    let fq = if fat_on && resonant {
+                        FatKnee::new(fat, k)
+                    } else {
+                        FatKnee { knee: 1.0, inv_knee: 1.0, amount: 0.0 }
+                    };
                     let coefs = |g: f32| if resonant { SvfCoefs::new(g, k) } else { SvfCoefs::UNUSED };
                     let cl = (g / (1.0 + g), coefs(g));
                     let cr = if stereo { (gr / (1.0 + gr), coefs(gr)) } else { cl };
@@ -747,6 +824,9 @@ impl StereoFilter {
                         let one = if is_hp { x - lp1 } else { lp1 };
                         let wet = if resonant {
                             let (lp, _, hp) = self.svf[ch][0].tick(one, c);
+                            if fat_on {
+                                self.svf[ch][0].fatten(fq);
+                            }
                             let w = if is_hp { hp } else { lp };
                             if sat_mix > 0.0 {
                                 w + (fast_tanh(w * 0.5) * 2.0 - w) * sat_mix
@@ -763,6 +843,7 @@ impl StereoFilter {
                     res += dres;
                     drv += dd;
                     mix += dmix;
+                    fat += dfat;
                 }
                 self.one_pole = self.one_pole.map(flush_tiny);
                 self.svf[0][0].flush();
@@ -773,12 +854,15 @@ impl StereoFilter {
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
                 let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
+                let mut fat = fat0;
                 let kind = p.kind;
                 // Stage 1 fixed and moderate (band-pass scaled to unity at the centre), stage 2
                 // carries the resonance.
                 const K1: f32 = 1.4;
                 for i in 0..n {
                     let k2 = (2.0 * (1.0 - res)).max(0.04);
+                    let fq =
+                        if fat_on { FatKnee::new(fat, k2) } else { FatKnee { knee: 1.0, inv_knee: 1.0, amount: 0.0 } };
                     let cl = (SvfCoefs::new(g, K1), SvfCoefs::new(g, k2));
                     let cr = if stereo { (SvfCoefs::new(gr, K1), SvfCoefs::new(gr, k2)) } else { cl };
                     let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
@@ -797,6 +881,9 @@ impl StereoFilter {
                         };
                         let mid = pick(self.svf[ch][0].tick(x, c1), K1, K1 * 0.5);
                         let w = pick(self.svf[ch][1].tick(mid, c2), 1.0, 1.0);
+                        if fat_on {
+                            self.svf[ch][1].fatten(fq);
+                        }
                         let wet = if sat_mix > 0.0 { w + (fast_tanh(w * 0.5) * 2.0 - w) * sat_mix } else { w };
                         *sample_ref = dry + (wet - dry) * mix;
                     }
@@ -805,6 +892,7 @@ impl StereoFilter {
                     res += dres;
                     drv += dd;
                     mix += dmix;
+                    fat += dfat;
                 }
                 for ch in 0..2 {
                     self.svf[ch][0].flush();
@@ -1011,6 +1099,7 @@ mod tests {
             res: [res; 2],
             drive_db: [0.0; 2],
             mix: [1.0; 2],
+            fat: [0.0; 2],
         };
         let mut i = 0;
         while i < n {
@@ -1094,6 +1183,7 @@ mod tests {
                     res: [0.995, 0.995],
                     drive_db: [24.0, 24.0],
                     mix: [1.0, 1.0],
+                    fat: [(blk % 2) as f32, 1.0],
                 };
                 f.process(&mut l, &mut r, &params);
                 for &v in l.iter().chain(&r) {
@@ -1117,6 +1207,7 @@ mod tests {
                         res: [0.6, 0.8],
                         drive_db: [6.0, 9.0],
                         mix: [0.9, 1.0],
+                        fat: [0.3, 0.6],
                     };
                     let input = |i: usize, c: f32| (TAU * (110.0 + c) * i as f32 / SR).sin() * 0.8;
                     let (mut both, mut left, mut right) =
@@ -1197,6 +1288,80 @@ mod tests {
         assert!(d.abs() < 1.5, "SvfPeak24: {d:.1} dB at the centre");
     }
 
+    /// Steady-state output of a sine through `kind` with the given resonance and FAT.
+    fn run_fat(kind: FilterType, res: f32, fat: f32, hz: f32, amp: f32) -> Vec<f32> {
+        run_fat_at(kind, res, fat, hz, hz, amp)
+    }
+
+    /// Same, with the sine at `sig_hz` and the cutoff at `hz`.
+    fn run_fat_at(kind: FilterType, res: f32, fat: f32, hz: f32, sig_hz: f32, amp: f32) -> Vec<f32> {
+        let mut f = StereoFilter::new(SR);
+        let n = 8192;
+        let mut l: Vec<f32> = (0..n).map(|i| (TAU * sig_hz * i as f32 / SR).sin() * amp).collect();
+        let mut r = l.clone();
+        let p = FilterParams {
+            kind,
+            cutoff_hz: [hz; 2],
+            cutoff_r_hz: [hz; 2],
+            res: [res; 2],
+            drive_db: [0.0; 2],
+            mix: [1.0; 2],
+            fat: [fat; 2],
+        };
+        for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
+            f.process(cl, cr, &p);
+        }
+        l.split_off(4096)
+    }
+
+    #[test]
+    fn fat_tames_resonance_and_adds_harmonics() {
+        // Whole cycles in the 4096-sample analysis window (no leakage in the harmonic measure).
+        const HZ: f32 = SR * 44.0 / 4096.0;
+        let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        // Energy left after removing the best-fit fundamental = harmonics.
+        let residual = |v: &[f32], hz: f32| {
+            let (mut c, mut s2, mut e) = (0.0f64, 0.0f64, 0.0f64);
+            for (i, &x) in v.iter().enumerate() {
+                let ph = std::f64::consts::TAU * hz as f64 * (i + 4096) as f64 / SR as f64;
+                c += x as f64 * ph.cos();
+                s2 += x as f64 * ph.sin();
+                e += x as f64 * x as f64;
+            }
+            let n = v.len() as f64;
+            let (c, s2, e) = (2.0 * c / n, 2.0 * s2 / n, e / n);
+            ((e - 0.5 * (c * c + s2 * s2)).max(0.0) / e.max(1e-12)) as f32
+        };
+        let db = |a: f32, b: f32| 20.0 * (a / b).log10();
+        // The resonant peak comes down, by a lot for the SVFs but never collapses.
+        for (kind, lo, hi) in [
+            (FilterType::LadderLp, -6.0, -0.5),
+            (FilterType::SvfLp12, -14.0, -3.0),
+            (FilterType::SvfLp24, -14.0, -3.0),
+            (FilterType::SvfHp18, -14.0, -3.0),
+            (FilterType::SvfBp24, -14.0, -3.0),
+        ] {
+            let plain = run_fat(kind, 0.9, 0.0, HZ, 0.8);
+            let fat = run_fat(kind, 0.9, 1.0, HZ, 0.8);
+            assert!(fat.iter().all(|x| x.is_finite()));
+            let d = db(peak(&fat), peak(&plain));
+            assert!((lo..hi).contains(&d), "{kind:?}: FAT moves the peak by {d:.1} dB");
+        }
+        // Harmonics reach the output of a high-pass (a low-pass would filter them away again).
+        let (plain, fat) =
+            (run_fat(FilterType::SvfHp12, 0.7, 0.0, HZ, 0.8), run_fat(FilterType::SvfHp12, 0.7, 1.0, HZ, 0.8));
+        let (hp, hf) = (residual(&plain, HZ), residual(&fat, HZ));
+        assert!(hf > hp * 4.0 && hf > 1e-4, "harmonics {hp} -> {hf}");
+        // Loud bass under a resonant ladder keeps its level (no boost from the bass compensation).
+        let bass = |fat: f32| peak(&run_fat_at(FilterType::LadderLp, 0.9, fat, 1000.0, 125.0, 0.8));
+        let d = db(bass(1.0), bass(0.0));
+        assert!(d.abs() < 1.5, "ladder bass moves {d:.1} dB with FAT");
+        // Quiet signals pass almost untouched.
+        let (a, b) =
+            (run_fat(FilterType::SvfLp12, 0.0, 0.0, 200.0, 0.05), run_fat(FilterType::SvfLp12, 0.0, 1.0, 200.0, 0.05));
+        assert!((peak(&a) - peak(&b)).abs() < peak(&a) * 0.05);
+    }
+
     #[test]
     fn slope_switch_within_a_ladder_keeps_the_tail() {
         let mut f = StereoFilter::new(SR);
@@ -1207,6 +1372,7 @@ mod tests {
             res: [0.9; 2],
             drive_db: [0.0; 2],
             mix: [1.0; 2],
+            fat: [0.0; 2],
         };
         let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
         l[0] = 1.0;

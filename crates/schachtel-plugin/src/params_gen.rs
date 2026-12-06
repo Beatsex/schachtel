@@ -2026,6 +2026,12 @@ pub struct SchachtelParams {
     /// Filter 2 slope: Native keeps the type's own; 6/12/18/24 dB re-voice the ladder and SVF low/high-pass (band, notch and peak only have 24).
     #[id = "flt2_slope"]
     pub flt2_slope: IntParam,
+    /// Filter 1 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics.
+    #[id = "flt1_fat"]
+    pub flt1_fat: FloatParam,
+    /// Filter 2 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics.
+    #[id = "flt2_fat"]
+    pub flt2_fat: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -3890,6 +3896,12 @@ impl Default for SchachtelParams {
             flt2_slope: IntParam::new("Filter 2 Slope", 0, IntRange::Linear { min: 0, max: 4 })
                 .with_value_to_string(v2s_int(668))
                 .with_string_to_value(s2v_int(668)),
+            flt1_fat: FloatParam::new("Filter 1 Fat", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(669))
+                .with_string_to_value(s2v(669)),
+            flt2_fat: FloatParam::new("Filter 2 Fat", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(670))
+                .with_string_to_value(s2v(670)),
         }
     }
 }
@@ -4566,5 +4578,7 @@ impl SchachtelParams {
         out[666] = self.bus2_level.value();
         out[667] = self.flt1_slope.value() as f32;
         out[668] = self.flt2_slope.value() as f32;
+        out[669] = self.flt1_fat.value();
+        out[670] = self.flt2_fat.value();
     }
 }
