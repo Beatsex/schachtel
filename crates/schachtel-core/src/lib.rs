@@ -25,5 +25,5 @@ pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTR
 pub use schachtel_dsp::wavetable::BUILTIN_NAMES;
 pub use schachtel_engines::{pack_grain_point, unpack_grain_point, ArpMode, SeqStep, SEQ_STEPS};
 pub use synth::{Synth, METER_CHANNELS};
-pub use tables::TableLoader;
+pub use tables::{TableLoader, SAMPLE_RETRY_EVERY};
 pub use transport::{Clock, InternalClock, Transport};

@@ -304,3 +304,33 @@ fn am_feedback_with_hot_float_sample_stays_bounded() {
     let peak = y.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     assert!(peak.is_finite() && peak < 10.0, "AM feedback stayed bounded: {peak}");
 }
+
+#[test]
+fn sample_missing_on_restore_loads_once_the_file_appears() {
+    let dir = tmp_dir("retry");
+    let path = dir.join("late.wav");
+    let _ = std::fs::remove_file(&path);
+    let mut s = synth();
+    for (p, v) in [(Pid::Osc1Type, 1.0), (Pid::Osc1Root, 60.0), (Pid::Osc1Loop, 1.0)] {
+        s.set_param(p, v);
+    }
+    // As on a project restore: fire-and-forget, the file is not there yet.
+    s.table_loader().load_sample_detached(0, Some(path.clone().into()));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(s.table_loader().take_last_error().is_some(), "the missing file is reported");
+    // The drive comes back: the file appears without a new load request.
+    let written = sine_wav(&dir, "late.wav", 261.625_58, 48_000, 1.0);
+    assert_eq!(written, path);
+    let deadline = std::time::Instant::now() + schachtel_core::SAMPLE_RETRY_EVERY * 4;
+    loop {
+        s.install_pending_tables();
+        s.reset();
+        s.queue_midi(0, [0x90, 60, 100]);
+        if rms(&render(&mut s, 4_800)[2_400..]) > 0.01 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the sample was not retried");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

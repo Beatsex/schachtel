@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use realfft::num_complex::Complex;
 use realfft::RealFftPlanner;
@@ -24,6 +24,9 @@ use crate::patch::{SampleSource, TableRef};
 pub const BUILTIN_BASIC: &str = "Basic Shapes";
 /// Longest WAV accepted as a single cycle of arbitrary length (resampled to 2048).
 const MAX_SINGLE_CYCLE: usize = 8192;
+/// How often a sample that failed to load is tried again (e.g. a project restored while its
+/// drive was not mounted yet), until it loads or the slot gets another source.
+pub const SAMPLE_RETRY_EVERY: Duration = Duration::from_secs(1);
 
 /// Shared data an osc slot plays: a wavetable or a sample.
 pub(crate) enum Payload {
@@ -169,6 +172,8 @@ fn worker_loop(
 ) {
     let mut cache = TableCache::new(basic);
     let mut pending: Pending = VecDeque::new();
+    // Per osc slot: a sample source that failed to load, and when it was last tried.
+    let mut retry: [Option<(SampleSource, Instant)>; 3] = Default::default();
     let fail = |e: String, done: Done| {
         if let Ok(mut le) = last_error.lock() {
             *le = Some(e.clone());
@@ -183,12 +188,36 @@ fn worker_loop(
                 Ok(table) => pending.push_back((TableMsg { slot, data: Payload::Table(table) }, done)),
                 Err(e) => fail(e, done),
             },
-            Ok(Request::LoadSample { slot, source, done }) => match cache.sample_map(source.as_ref()) {
-                Ok(sample) => pending.push_back((TableMsg { slot, data: Payload::Sample(sample) }, done)),
-                Err(e) => fail(e, done),
-            },
+            Ok(Request::LoadSample { slot, source, done }) => {
+                // A newer request for the slot replaces any retry.
+                if let Some(r) = retry.get_mut(slot) {
+                    *r = None;
+                }
+                match cache.sample_map(source.as_ref()) {
+                    Ok(sample) => pending.push_back((TableMsg { slot, data: Payload::Sample(sample) }, done)),
+                    Err(e) => {
+                        if let (Some(r), Some(src)) = (retry.get_mut(slot), source) {
+                            *r = Some((src, Instant::now()));
+                        }
+                        fail(e, done)
+                    }
+                }
+            }
             Ok(Request::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        for (slot, r) in retry.iter_mut().enumerate() {
+            let Some((source, last)) = r else { continue };
+            if last.elapsed() < SAMPLE_RETRY_EVERY {
+                continue;
+            }
+            match cache.sample_map(Some(source)) {
+                Ok(sample) => {
+                    pending.push_back((TableMsg { slot, data: Payload::Sample(sample) }, None));
+                    *r = None;
+                }
+                Err(_) => *last = Instant::now(),
+            }
         }
         while let Some((msg, done)) = pending.pop_front() {
             match to_audio.push(msg) {
