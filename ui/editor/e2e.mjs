@@ -299,6 +299,9 @@ try {
       const eqOn = await page.evaluate(() => window.schachtel.param('fx_eq_on').v);
       check(eqOn === 1, 'the row ON toggles the module');
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-fx-reordered.png') });
+      // Reset the mock host too: it echoes every rack's order on the next move, so a page-only
+      // reset would come back as the old order (a race that made the bus check below flaky).
+      await page.evaluate(() => window.ipc.postMessage(JSON.stringify({ t: 'fx-order', rack: 0, order: [] })));
       await page.evaluate(() => window.schachtel.receive({ t: 'fx-order', order: [] }));
       check((await page.evaluate(() => document.querySelector('#fx-list .fx-row').dataset.fx)) === 'distortion', 'host order (default) resets the list');
 
