@@ -640,6 +640,21 @@
     svg.innerHTML = out;
   }
 
+  /** Low-pass magnitude at r = f / cutoff: a resonant 2-pole section times 1-pole sections for
+   * the remaining order (1 pole = plain 1-pole, resonance shown as a bump at the cutoff).
+   * @param {number} r @param {number} q @param {number} poles */
+  function lpMag(r, q, poles) {
+    var two = 1 / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
+    var one = 1 / Math.sqrt(1 + r * r);
+    if (poles <= 1) { // 1-pole, with a resonance bump around the cutoff for the ladder tap
+      var oct = Math.log(Math.max(1e-6, r)) / Math.LN2;
+      return one * (1 + Math.max(0, q - 0.707) * 0.35 * Math.exp(-oct * oct * 4));
+    }
+    if (poles === 2) return two;
+    if (poles === 3) return two * one;
+    return two / Math.sqrt(1 + Math.pow(r, 4));
+  }
+
   function drawFilter(idx) {
     var svg = $('.flt-viz[data-flt="' + idx + '"]');
     if (!svg) return;
@@ -663,6 +678,14 @@
     out += '<line class="vp-cut" x1="' + cx.toFixed(1) + '" y1="0" x2="' + cx.toFixed(1) + '" y2="' + H + '"/>';
 
     var q = 0.707 + res * 7.5;
+    // Slope (Native / 6 / 12 / 18 / 24 dB) as in the DSP's FilterType::with_slope: LP/HP families
+    // take a pole count, band/notch/peak only have a steeper 24 dB form.
+    var slope = paramIdx('flt' + n + '_slope');
+    var nativePoles = ty === 1 || ty === 3 ? 2 : 4;
+    var poles = ty <= 4 && slope >= 1 ? slope : nativePoles;
+    var steep = ty >= 5 && ty <= 7 && slope === 4;
+    // The 6 dB SVF forms have no resonance (the ladder keeps its pole-4 feedback).
+    if (poles === 1 && ty !== 0) q = 0.5;
     var d = '';
     var steps = 90;
     for (var i = 0; i <= steps; i++) {
@@ -670,22 +693,18 @@
       var f = 20 * Math.pow(1000, u);
       var r = f / Math.max(20, hz);
       var mag = 1.0;
-      if (ty === 0 || ty === 2) { // Ladder LP / SVF LP 24
-        var denom = Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2));
-        mag = 1 / Math.max(0.08, denom * Math.sqrt(1 + Math.pow(r, 4)));
-      } else if (ty === 1) { // SVF LP 12
-        mag = 1 / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
-      } else if (ty === 3) { // SVF HP 12
-        mag = (r * r) / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
-      } else if (ty === 4) { // SVF HP 24
-        var d2 = Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2));
-        mag = (r * r * r * r) / Math.max(0.08, d2 * Math.sqrt(1 + Math.pow(r, 4)));
-      } else if (ty === 5) { // SVF BP 12
+      if (ty <= 4) { // Ladder LP, SVF LP 12/24, SVF HP 12/24: order from type or slope
+        var rr = ty >= 3 ? 1 / Math.max(1e-6, r) : r;
+        mag = lpMag(rr, q, poles);
+      } else if (ty === 5) { // SVF BP 12 (24: two stages)
         mag = (r / q) / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
-      } else if (ty === 6) { // SVF Notch
+        if (steep) mag *= (r / 0.7) / Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / 0.7, 2));
+      } else if (ty === 6) { // SVF Notch (24: two stages)
         mag = Math.abs(1 - r * r) / Math.max(0.08, Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / q, 2)));
-      } else if (ty === 7) { // SVF Peak
+        if (steep) mag *= Math.abs(1 - r * r) / Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / 0.7, 2));
+      } else if (ty === 7) { // SVF Peak (24: two stages)
         mag = (1 + res * 2.5 / (1 + Math.pow((r - 1 / r) * q * 0.7, 2)));
+        if (steep) mag *= (1 + res * 2.5 / (1 + Math.pow((r - 1 / r) * q * 0.7, 2)));
       } else if (ty === 8 || ty === 9) { // Comb + / -
         var phase = (f / Math.max(20, hz)) * Math.PI * 2;
         var sgn = ty === 8 ? 1 : -1;
