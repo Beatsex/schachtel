@@ -3079,6 +3079,9 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             sync: v(Pid::FxChrSync) >= 0.5,
             div_idx: v(Pid::FxChrDiv) as usize,
             bpm,
+            delay2_ms: v(Pid::FxChrDelay2) * 1000.0,
+            lpf_hz: v(Pid::FxChrLpf),
+            hpf_hz: v(Pid::FxChrHpf),
         },
         flanger: FlangerParams {
             rate_hz: (v(Pid::FxFlgRate) + m.get(ModTarget::FxFlgRate) * 4.0).clamp(0.05, 10.0),
@@ -3088,6 +3091,7 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             sync: v(Pid::FxFlgSync) >= 0.5,
             div_idx: v(Pid::FxFlgDiv) as usize,
             bpm,
+            stereo_deg: v(Pid::FxFlgStereo) * 180.0,
         },
         phaser: PhaserParams {
             rate_hz: (v(Pid::FxPhsRate) + m.get(ModTarget::FxPhsRate) * 4.0).clamp(0.05, 10.0),
@@ -3098,6 +3102,9 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             sync: v(Pid::FxPhsSync) >= 0.5,
             div_idx: v(Pid::FxPhsDiv) as usize,
             bpm,
+            stereo_deg: v(Pid::FxPhsStereo) * 180.0,
+            poles: (v(Pid::FxPhsPoles) as usize + 1) * 2,
+            depth2: v(Pid::FxPhsDepth2),
         },
         delay: DelayParams {
             mode: DelayMode::from_index(v(Pid::FxDlyMode) as u32),

@@ -1234,6 +1234,13 @@ registry! {
     FxFlgDiv => choice("fx_flg_div", "FX Flanger Div", "Flg Div", LFO_DIV_OPTIONS, 8, "Tempo-synced Flanger LFO division (one cycle per division)."),
     FxPhsSync => boolean("fx_phs_sync", "FX Phaser Sync", "Phs Snc", false, "Sync the Phaser LFO rate to host tempo."),
     FxPhsDiv => choice("fx_phs_div", "FX Phaser Div", "Phs Div", LFO_DIV_OPTIONS, 8, "Tempo-synced Phaser LFO division (one cycle per division)."),
+    FxFlgStereo => float("fx_flg_stereo", "FX Flanger Stereo", "Flg St", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase)."),
+    FxPhsStereo => float("fx_phs_stereo", "FX Phaser Stereo", "Phs St", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase)."),
+    FxPhsPoles => choice("fx_phs_poles", "FX Phaser Poles", "Phs Pl", PHASER_POLES_OPTIONS, 3, "Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click)."),
+    FxPhsDepth2 => float("fx_phs_depth2", "FX Phaser Depth 2", "Phs D2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages)."),
+    FxChrDelay2 => float("fx_chr_delay2", "FX Chorus Delay 2", "Chr D2", Unit::Seconds, (0.0, 0.030, 0.0, 1.0), SMOOTH, "Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay."),
+    FxChrLpf => float("fx_chr_lpf", "FX Chorus LPF", "Chr LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz."),
+    FxChrHpf => float("fx_chr_hpf", "FX Chorus HPF", "Chr HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1490,6 +1497,13 @@ registry! {
     Bus1FlgDiv => choice("bus1_flg_div", "Bus 1 Flanger Div", "1Flg Div", LFO_DIV_OPTIONS, 8, "FX bus 1: tempo-synced Flanger LFO division (one cycle per division)."),
     Bus1PhsSync => boolean("bus1_phs_sync", "Bus 1 Phaser Sync", "1Phs Snc", false, "FX bus 1: sync the Phaser LFO rate to host tempo."),
     Bus1PhsDiv => choice("bus1_phs_div", "Bus 1 Phaser Div", "1Phs Div", LFO_DIV_OPTIONS, 8, "FX bus 1: tempo-synced Phaser LFO division (one cycle per division)."),
+    Bus1FlgStereo => float("bus1_flg_stereo", "Bus 1 Flanger Stereo", "1Flg St", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 1: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase)."),
+    Bus1PhsStereo => float("bus1_phs_stereo", "Bus 1 Phaser Stereo", "1Phs St", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 1: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase)."),
+    Bus1PhsPoles => choice("bus1_phs_poles", "Bus 1 Phaser Poles", "1Phs Pl", PHASER_POLES_OPTIONS, 3, "FX bus 1: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click)."),
+    Bus1PhsDepth2 => float("bus1_phs_depth2", "Bus 1 Phaser Depth 2", "1Phs D2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages)."),
+    Bus1ChrDelay2 => float("bus1_chr_delay2", "Bus 1 Chorus Delay 2", "1Chr D2", Unit::Seconds, (0.0, 0.030, 0.0, 1.0), SMOOTH, "FX bus 1: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay."),
+    Bus1ChrLpf => float("bus1_chr_lpf", "Bus 1 Chorus LPF", "1Chr LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 1: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz."),
+    Bus1ChrHpf => float("bus1_chr_hpf", "Bus 1 Chorus HPF", "1Chr HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 1: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1629,6 +1643,13 @@ registry! {
     Bus2FlgDiv => choice("bus2_flg_div", "Bus 2 Flanger Div", "2Flg Div", LFO_DIV_OPTIONS, 8, "FX bus 2: tempo-synced Flanger LFO division (one cycle per division)."),
     Bus2PhsSync => boolean("bus2_phs_sync", "Bus 2 Phaser Sync", "2Phs Snc", false, "FX bus 2: sync the Phaser LFO rate to host tempo."),
     Bus2PhsDiv => choice("bus2_phs_div", "Bus 2 Phaser Div", "2Phs Div", LFO_DIV_OPTIONS, 8, "FX bus 2: tempo-synced Phaser LFO division (one cycle per division)."),
+    Bus2FlgStereo => float("bus2_flg_stereo", "Bus 2 Flanger Stereo", "2Flg St", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 2: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase)."),
+    Bus2PhsStereo => float("bus2_phs_stereo", "Bus 2 Phaser Stereo", "2Phs St", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH, "FX bus 2: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase)."),
+    Bus2PhsPoles => choice("bus2_phs_poles", "Bus 2 Phaser Poles", "2Phs Pl", PHASER_POLES_OPTIONS, 3, "FX bus 2: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click)."),
+    Bus2PhsDepth2 => float("bus2_phs_depth2", "Bus 2 Phaser Depth 2", "2Phs D2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages)."),
+    Bus2ChrDelay2 => float("bus2_chr_delay2", "Bus 2 Chorus Delay 2", "2Chr D2", Unit::Seconds, (0.0, 0.030, 0.0, 1.0), SMOOTH, "FX bus 2: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay."),
+    Bus2ChrLpf => float("bus2_chr_lpf", "Bus 2 Chorus LPF", "2Chr LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 2: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz."),
+    Bus2ChrHpf => float("bus2_chr_hpf", "Bus 2 Chorus HPF", "2Chr HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 2: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1681,8 +1702,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_phs_div`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxPhsDiv as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_chr_hpf`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxChrHpf as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1724,6 +1745,9 @@ pub const LFO_SHAPE_OPTIONS: &[&str] = &["Sine", "Tri", "Saw", "Square", "S&H", 
 
 /// LFO trigger mode names (`lfo{1..8}_mode`). Order matches [`schachtel_dsp::lfo::LfoMode`].
 pub const LFO_MODE_OPTIONS: &[&str] = &["Free", "Retrig", "Env"];
+
+/// Phaser stage-count labels (`<rack>_phs_poles`); stages = 2 × (index + 1).
+pub const PHASER_POLES_OPTIONS: &[&str] = &["2", "4", "6", "8", "10", "12"];
 
 /// LFO tempo-sync division labels (`lfo{1..8}_div`). Order matches [`schachtel_dsp::lfo::SYNC_DIV_BEATS`].
 pub const LFO_DIV_OPTIONS: &[&str] = &schachtel_dsp::lfo::SYNC_DIV_LABELS;

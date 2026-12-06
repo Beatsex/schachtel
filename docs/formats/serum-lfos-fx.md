@@ -244,7 +244,7 @@ matrix targets, main rack only.
 | Rack / module presets, bus lock, copy/paste bus | MISSING (UI) | editor work | M |
 | FX params as matrix targets | APPROX (22 main-rack targets; bus FX none — open in CLAUDE.md M5f) | extend `ModTarget` per module as import demands | S each |
 | **Bode** | APPROX (Hilbert shifter: Hz, fine, feedback, mix) | add up/down channel split (DIR/WIDTH), a delay with sync inside the feedback loop, BALANCE, BLUR (modulated delay), Retrig | M |
-| Chorus | APPROX (one base delay, no post filter; BPM sync HAVE, #66) | 2nd delay pair, post LPF/HPF | S |
+| Chorus | **HAVE** (#66: `<rack>_chr_delay2` second pair, `_chr_lpf` / `_chr_hpf` 12 dB/oct post filters on the wet signal, BPM sync). Importer: preset keys for DELAY 2 / LPF / HPF not identified yet (needs a diff preset) | import keys | S |
 | **Compressor (single-band) + Limit** | **HAVE** (#62: "Compressor" module, Compress / Limit; importer still maps every `FXComp` to the OTT multiband until the Single/Limit keys are known) | single-band RMS/peak compressor + true-peak limiter with reported latency | M |
 | Compressor multiband (X-LOW/X-HIGH, BELOW, thresh/ratio/att/rel, L/M/H) | APPROX (fixed OTT crossovers 88 Hz / 2.5 kHz; amount, time, up/down, band gains, in/out) | expose crossovers + threshold/ratio as new params; OTT stays the default voicing | M |
 | Convolve | APPROX (4 built-in IRs, tone, mix) | user IR load (core sample loader, IR prepared on the worker thread as today), embed via `blobs`; SIZE (resample IR off-thread), ATTACK/DECAY/DAMP (IR envelope + lowpass, re-prepare off-thread), PRE-DLY, IR GAIN; ϕ MIN (cepstral min-phase off-thread) | M |
@@ -254,9 +254,9 @@ matrix targets, main rack only.
 | Distortion pre/post filter (LP↔BP↔HP morph, Q, keytrack), DC bias | **HAVE** (#64: `fx_dist_flt` Off/Pre/Post, morph, freq, Q, keytrack; `fx_dist_bias`). Importer: filter/bias keys not identified yet (diff preset) | import keys | S |
 | Equalizer | APPROX (4 fixed bands: low shelf, 2 peaks, high shelf; no Q; no HP/LP) | Q per band + band-type switch on the outer bands (shelf / peak / pass) as new params; Serum's 2 bands map to our outer bands | S |
 | **Filter FX** | **HAVE** (#63: `StereoFilter` in a rack module, keytrack from the last note; importer maps type 8) | slope choice, mod-matrix targets | S |
-| Flanger | APPROX (no stereo phase; BPM sync HAVE, #66) | L/R LFO phase offset | S |
+| Flanger | **HAVE** (#66: `<rack>_flg_stereo`, 0..180° as 0..100 %, default 90° = the old quadrature; BPM sync). Importer: PHASE key not identified yet | import key | S |
 | Hyper / Dimension | HAVE (Retrig MISSING) | Retrig flag resets voice phases on note-on | S |
-| Phaser | APPROX (fixed 8 stages, no stereo phase, no stage spread; BPM sync HAVE, #66) | POLES (stage count), DEPTH 2 (stage spread), stereo phase | S |
+| Phaser | **HAVE** (#66: `<rack>_phs_poles` 2..12 stages, default 8; `_phs_depth2` stage spread, 100 % = 4 octaves fanned over the stages, 0 = old voicing; `_phs_stereo` 0..180°, default 90°; BPM sync). Importer: POLES / DEPTH 2 / PHASE keys not identified yet | import keys | S |
 | Reverb | APPROX (one 8-channel FDN: size, decay, damp, pre-delay, mix) | add LO CUT, HI CUT, WIDTH (S); model types as FDN presets + modulation (spin/chorus) and diffusion params (M); Nitrous modes **UNVERIFIED** in sound | S / M |
 | Splitter L/H, M/S | APPROX (one splitter per rack, lanes assigned to the following slots, lane gains; also L/R which Serum lacks) | per-band bypass; sub-rack import = assign following slots to lanes | S |
 | **Splitter L/M/H** | **MISSING** | third lane + second LR4 crossover | M |

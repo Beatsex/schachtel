@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-815 parameters.
+836 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -460,6 +460,13 @@ never changes. Ranges and defaults are shown in display units.
 | FX Flanger Div | `fx_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Flanger LFO division (one cycle per division). |
 | FX Phaser Sync | `fx_phs_sync` | Off, On | Off | Sync the Phaser LFO rate to host tempo. |
 | FX Phaser Div | `fx_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Phaser LFO division (one cycle per division). |
+| FX Flanger Stereo | `fx_flg_stereo` | 0 % to 100 % | 50 % | Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| FX Phaser Stereo | `fx_phs_stereo` | 0 % to 100 % | 50 % | Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| FX Phaser Poles | `fx_phs_poles` | 2, 4, 6, 8, 10, 12 | 8 | Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
+| FX Phaser Depth 2 | `fx_phs_depth2` | 0 % to 100 % | 0 % | Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages). |
+| FX Chorus Delay 2 | `fx_chr_delay2` | 0.0 ms to 30.0 ms | 0.0 ms | Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay. |
+| FX Chorus LPF | `fx_chr_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz. |
+| FX Chorus HPF | `fx_chr_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz. |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -673,6 +680,13 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Flanger Div | `bus1_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Flanger LFO division (one cycle per division). |
 | Bus 1 Phaser Sync | `bus1_phs_sync` | Off, On | Off | FX bus 1: sync the Phaser LFO rate to host tempo. |
 | Bus 1 Phaser Div | `bus1_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Phaser LFO division (one cycle per division). |
+| Bus 1 Flanger Stereo | `bus1_flg_stereo` | 0 % to 100 % | 50 % | FX bus 1: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 1 Phaser Stereo | `bus1_phs_stereo` | 0 % to 100 % | 50 % | FX bus 1: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 1 Phaser Poles | `bus1_phs_poles` | 2, 4, 6, 8, 10, 12 | 8 | FX bus 1: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
+| Bus 1 Phaser Depth 2 | `bus1_phs_depth2` | 0 % to 100 % | 0 % | FX bus 1: Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages). |
+| Bus 1 Chorus Delay 2 | `bus1_chr_delay2` | 0.0 ms to 30.0 ms | 0.0 ms | FX bus 1: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay. |
+| Bus 1 Chorus LPF | `bus1_chr_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 1: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz. |
+| Bus 1 Chorus HPF | `bus1_chr_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 1: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz. |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -809,6 +823,13 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Flanger Div | `bus2_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Flanger LFO division (one cycle per division). |
 | Bus 2 Phaser Sync | `bus2_phs_sync` | Off, On | Off | FX bus 2: sync the Phaser LFO rate to host tempo. |
 | Bus 2 Phaser Div | `bus2_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Phaser LFO division (one cycle per division). |
+| Bus 2 Flanger Stereo | `bus2_flg_stereo` | 0 % to 100 % | 50 % | FX bus 2: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 2 Phaser Stereo | `bus2_phs_stereo` | 0 % to 100 % | 50 % | FX bus 2: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 2 Phaser Poles | `bus2_phs_poles` | 2, 4, 6, 8, 10, 12 | 8 | FX bus 2: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
+| Bus 2 Phaser Depth 2 | `bus2_phs_depth2` | 0 % to 100 % | 0 % | FX bus 2: Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages). |
+| Bus 2 Chorus Delay 2 | `bus2_chr_delay2` | 0.0 ms to 30.0 ms | 0.0 ms | FX bus 2: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay. |
+| Bus 2 Chorus LPF | `bus2_chr_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 2: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz. |
+| Bus 2 Chorus HPF | `bus2_chr_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 2: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz. |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |
