@@ -286,7 +286,18 @@ pub fn import_serum2(
                         "kOsc_Spectral" => 3.0,
                         _ => 0.0,
                     };
-                    set_p!(&format!("{key}.kParamType"), p_ty, kind, MappingStatus::Mapped, ty);
+                    if kind == 3.0 {
+                        // The SpectralOsc settings (sample, scan, cut, loop) are not read yet.
+                        set_p!(
+                            &format!("{key}.kParamType"),
+                            p_ty,
+                            kind,
+                            MappingStatus::Approximated,
+                            "spectral osc: engine set, its sample and settings are not imported yet"
+                        );
+                    } else {
+                        set_p!(&format!("{key}.kParamType"), p_ty, kind, MappingStatus::Mapped, ty);
+                    }
                 }
                 if let Some(v) = pp.get("kParamVolume").and_then(CborValue::as_f32) {
                     set_p!(&format!("{key}.kParamVolume"), p_lvl, v, MappingStatus::Mapped, "volume");

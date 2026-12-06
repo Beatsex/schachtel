@@ -13,7 +13,7 @@ Additional rows from the 13-file analysis:
 | Feature in source | schachtel | Milestone / note |
 |---|---|---|
 | **Warp modes beyond ours:** FM/RM from sub (`kFM_SUB`, `kRM_SUB`), AM from noise (`kAM_NOISE`), phase distortion (`kPD_OSC`), distortion-as-warp (`kDistHardClip`, `kDistDiode2`, `kDistTube`), `kSmear`, `kAddharmonics`, asymmetric bend (`kASYMPos`), `kDLM` | **PLANNED:** extend the warp list. FM/RM/AM from other sources reuse the FM matrix engine as a warp shortcut; distortion warps reuse the distortion waveshapers on the phase→table output | M5c / M5f |
-| Spectral osc warps (`kSpectralShift`, warp 1/2) | HAVE (spectral engine bin shift) / APPROX for unknown ones | M4 |
+| Spectral osc warps (`kSpectralShift`, warp 1/2) | APPROX: our Spectral engine has bin shift but no warp slots; the importer does not read `SpectralOsc` settings yet (see `serum-spectral.md`) | M4 |
 | Filter types `MgL6` / `MgL12` (ladder-style 6/12 dB), `CombN`, `H12`, `B24`, `N12` | HAVE (ladder, comb, SVF types) — add 6 dB ladder slope | M5b |
 | **Filter as an FX module** (`FXFilter`, type 8) | **PLANNED:** "Filter" FX module (same filter code as the voice filters) | M5d |
 | Distortion modes `kDownsample`, `kZeroSquare` | **PLANNED:** add to the distortion module (soft/hard clip, diode, tube already planned) | M5d |
