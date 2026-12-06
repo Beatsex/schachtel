@@ -62,7 +62,7 @@ before/after numbers from `cargo bench -p schachtel-core --bench budgets`. If yo
 dependency, regenerate the installer notices with `cargo run -p gen-notices` and run
 `cargo deny check licenses bans` (install it with `cargo install --locked cargo-deny`).
 
-Build instructions are in the [README](README.md). Keep a pull request to one fix or topic.
+Build instructions are in [BUILDING.md](BUILDING.md). Keep a pull request to one fix or topic.
 
 ## Versioning
 

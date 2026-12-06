@@ -1,105 +1,89 @@
 # schachtel
 
-Polyphonic, MPE-ready software synthesizer in Rust: 3 oscillators + sub + noise per voice, 16 voices.
-Main product: a **CLAP plugin** (VST3/AU via clap-wrapper later) and a **standalone app**, both thin
-front ends over `schachtel-core`. A Max for Live edition follows on the same core.
+schachtel is a free polyphonic synthesizer for your DAW. Each of its 16 voices has three oscillators, a
+sub oscillator and noise. Every oscillator can run a wavetable, granular, spectral, stretch or sampler
+engine, and they can modulate each other with FM, PM and AM. It plays with MPE and imports Vital and
+Serum 2 presets. It comes as a CLAP, VST3 and Audio Unit plugin and as a standalone app.
 
-Status: M0 + M1 (wavetable oscillators, sub, noise, ADSR, CLAP + standalone), P1 (VST3/AU via clap-wrapper), M1c (MPE), M1b (FM / PM / AM matrix, feedback, hard sync, FM oversampling), M2 (sampler engine with key/velocity zones, loops and editor zone list in every osc slot — drop WAVs or a folder on the editor), M3 (granular engine with Sample & Wavetable sources, 128-grain pool, Hann/Tukey/Gauss windows, live Grain Cloud display and factory presets), M4 (spectral STFT phase-vocoder engine with Sample & Wavetable sources, Freeze, Blur, Bin Shift, Tilt, 24 dB/oct Lo/Hi Cut, diffuse stereo Phase, live 64-band spectrum display and factory presets). See `CLAUDE.md`.
+schachtel is in public beta: expect rough edges, and please report them (see "Reporting problems").
 
-## Download
+## Download and install
 
-**Windows (x64):** [schachtel 0.1.0 – Windows test build](https://github.com/Beatsex/schachtel/releases/tag/v0.1.0)
-→ download `schachtel-setup-0.1.0-x86_64.exe` under "Assets" and run it. It installs the VST3, the
-CLAP, the standalone app and the preset importer (all releases: [Releases](https://github.com/Beatsex/schachtel/releases)).
-The installer is not signed yet: when SmartScreen warns, click "More info" → "Run anyway".
+All downloads are on the [Releases page](https://github.com/Beatsex/schachtel/releases). Open the
+newest release and look under "Assets". The installers are not signed yet, so Windows and macOS warn
+you once; the steps below get past that.
 
-macOS and Linux: build from source (below) for now.
+### Windows (x64)
 
-## Build
+1. Download `schachtel-setup-<version>-x86_64.exe` and run it. It installs the VST3, the CLAP, the
+   standalone app and the preset importer; you can untick parts.
+2. If SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**.
+3. Restart your DAW and rescan plug-ins.
 
-Needs Rust stable (https://rustup.rs). Windows: Visual Studio Build Tools ("Desktop development with C++").
-Linux: `libasound2-dev libjack-jackd2-dev libx11-xcb-dev libxcursor-dev libgl-dev libxcb-icccm4-dev libxcb-dri2-0-dev`.
+### macOS (beta zip)
 
-```bash
-cargo xtask bundle schachtel-plugin --release
-```
+1. Download `schachtel-<version>-macos-beta.zip` and unzip it.
+2. Double-click `install.command`. If macOS refuses, right-click it, choose **Open**, then **Open**
+   again. It copies CLAP, VST3, Audio Unit and the standalone app into your user folders (no
+   password needed).
+3. Restart your DAW and rescan plug-ins.
 
-→ `target/bundled/schachtel.clap`. Copy it to the CLAP folder and rescan in your DAW (Bitwig, Reaper,
-FL Studio 2024+, Studio One 6.5+):
-
-| OS | CLAP folder |
-|---|---|
-| Windows | `C:\Program Files\Common Files\CLAP\` |
-| macOS | `~/Library/Audio/Plug-Ins/CLAP/` |
-| Linux | `~/.clap/` |
-
-### VST3 / AU (Ableton Live, Cubase, Logic …)
-
-Built from the CLAP with clap-wrapper. Needs CMake ≥ 3.21 and a C++ compiler (Windows: Visual Studio 2022
-Build Tools). The VST3/AU load `schachtel.clap` at runtime, so **install both**.
-
-Windows (PowerShell **as administrator**, in the repo):
+Manual fallback: copy the items to `~/Library/Audio/Plug-Ins/CLAP`, `.../VST3` and `.../Components`
+(Audio Unit), then clear the quarantine flag, for example:
 
 ```bash
-powershell -ExecutionPolicy Bypass -File scripts\wrap_clap.ps1 -Install
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/CLAP/schachtel.clap
 ```
 
-macOS / Linux:
+Do the same for the other items you copied. More in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-```bash
-scripts/wrap_clap.sh --install
-```
+### Linux (unofficial)
 
-Ready-built Windows/macOS files come from the Windows/macOS CI jobs, which run for `v*` tags or when
-started by hand: GitHub → Actions → CI → Run workflow (pick the branch and toggle Windows / macOS /
-Benchmarks), then download the run's Artifacts (kept 7 days). Push CI only runs on `main` (and fast
-checks on non-draft PRs); docs-only changes and feature-branch pushes use zero CI minutes.
+Download `schachtel-<version>-linux-x86_64-unofficial-no-editor.zip`, unzip it and copy
+`schachtel.clap` to `~/.clap/`. This build has no editor window (your host shows its generic
+parameter view) and is untested on most distributions. Use a host with CLAP support, such as Bitwig
+or Reaper.
 
-**Ableton Live:** Settings → Plug-Ins → "Use VST3 Plug-In System Folders" on → Rescan. Then Browser →
-Plug-Ins → beatsexuell → schachtel, drag onto a MIDI track.
+### Notes for VST3 and Audio Unit
 
-**Editor (macOS + Windows):** the plugin window shows the schachtel editor — oscillators, sub, noise,
-the FM matrix, global/MPE settings and the amp envelope, in the Bone, Obsidian, Dark or Vellum theme (Settings, top
-right). Double-click a value to type one. Please run the checklist in `docs/UI_UX.md` §10c and report
-what works. On Linux the host's generic parameter view is used. Preview the editor in a browser:
-`python3 -m http.server -d ui/editor` → http://localhost:8000/dev.html.
+The VST3 and the Audio Unit load `schachtel.clap` at runtime, so the CLAP must stay installed next to
+them. The installers do this for you.
 
-Standalone (no editor window yet; pick devices with flags, see `--help`):
+**Ableton Live:** Settings → Plug-Ins → turn on "Use VST3 Plug-In System Folders" → Rescan. Then
+Browser → Plug-Ins → beatsexuell → schachtel, and drag it onto a MIDI track.
 
-```bash
-cargo run -p schachtel-plugin --release --bin schachtel-standalone -- --help
-```
+Plugin not showing up? See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Want to build it
+yourself? See [BUILDING.md](BUILDING.md).
 
-## Parameters
+## Quick start
 
-Every parameter with its ID, range, default and description: [docs/PARAMETERS.md](docs/PARAMETERS.md).
+1. Add schachtel to a MIDI or instrument track in your DAW.
+2. Open the plugin window (macOS and Windows) and pick a sound in the **preset box** in the header
+   (arrows step through the list).
+3. Play. **Double-click** any value to type an exact number.
+
+The editor comes in the Bone, Obsidian, Dark and Vellum themes (Settings, top right). Every parameter
+with its range and default is listed in [docs/PARAMETERS.md](docs/PARAMETERS.md).
 
 ## Presets
 
-Factory presets live in `assets/presets/*.schachtel` (JSON, same format in every front end). In the
-plugin (macOS/Windows editor) pick them in the header's preset box; offline you can render them:
+Factory presets live in `assets/presets/*.schachtel` (plain JSON, the same format in every host and in
+the standalone app). They are built in: use the header's preset box. The preset importer reads Vital
+`.vital` and Serum 2 `.SerumPreset` files and turns them into schachtel presets plus a report of what
+was mapped, approximated or dropped. The importer is an approximation, not an identical copy of the
+sound.
 
-```bash
-cargo run -p schachtel-render --release -- --patch assets/presets/02_fm_glass_bell.schachtel --out bell.wav
-```
+## Reporting problems
 
-## Develop
+- Bug or crash: open an [issue form](https://github.com/Beatsex/schachtel/issues/new/choose). Say
+  which OS, DAW and plugin format you use, and the schachtel version.
+- Questions and ideas: [Discussions](https://github.com/Beatsex/schachtel/discussions).
+- What to attach, and where crash logs are: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-```bash
-cargo test --workspace
-```
+## Stay up to date
 
-```bash
-cargo clippy --workspace --all-targets -- -D warnings
-```
-
-```bash
-cargo bench -p schachtel-core --bench budgets
-```
-
-```bash
-cargo run -p schachtel-render --release -- --out chord.wav
-```
+To get notified about new versions, open the repository on GitHub and choose **Watch → Custom →
+Releases**.
 
 ## License
 
