@@ -10,7 +10,8 @@
 //!   sampler zone), `{t:"ping", n, at}`;
 //! - plugin → page (`window.schachtel.receive`): `{t:"params", list, theme}`,
 //!   `{t:"param", id, v, text}`, `{t:"samples", list}`, `{t:"dropped"}` (files were dropped on the
-//!   window), `{t:"sample-error", text}`, `{t:"viz", pts}`, `{t:"meters", voices, cpu}`,
+//!   window), `{t:"sample-error", text, slot?}` (shown on that osc's sample box, else on the one
+//!   under the pointer), `{t:"viz", pts}`, `{t:"meters", voices, cpu}`,
 //!   `{t:"pong", n, at}`.
 //!
 //! The page never sends file paths: dropped paths stay on the plugin side, the page only names
@@ -319,15 +320,17 @@ impl Editor for WebEditor {
                             *dropped_preset.borrow_mut() = Some(preset_path);
                             out.push_back(json!({"t": "dropped-preset"}));
                         } else {
-                            let wavs = samples::dropped_wavs(paths);
+                            let wavs = samples::dropped_wavs(paths.clone());
                             match wavs.is_empty() {
                                 false => {
                                     *dropped.borrow_mut() = Some(wavs);
-                                    out.push_back(json!({"t": "dropped"}));
+                                    let skipped = samples::skipped_message(&paths);
+                                    out.push_back(json!({"t": "dropped", "skipped": skipped}));
                                 }
+                                // The page shows it on the osc under the pointer.
                                 true => out.push_back(json!({
                                     "t": "sample-error",
-                                    "text": "Only WAV, .vital, or .SerumPreset files can be loaded."
+                                    "text": samples::no_wav_message(&paths)
                                 })),
                             }
                         }
@@ -417,7 +420,10 @@ impl Editor for WebEditor {
                             } else {
                                 let Some(paths) = dropped.borrow_mut().take() else { return };
                                 if let Some(e) = paths.iter().find_map(|p| schachtel_core::tables::probe_wav(p).err()) {
-                                    outbox.borrow_mut().push_back(json!({"t": "sample-error", "text": e}));
+                                    let text = e.to_string();
+                                    outbox
+                                        .borrow_mut()
+                                        .push_back(json!({"t": "sample-error", "text": text, "slot": slot}));
                                     return;
                                 }
                                 schachtel_core::zones::auto_map(&paths)

@@ -163,6 +163,11 @@
           break;
         case 'sample':
           // Like the plugin: the file(s) dropped last (SCHACHTEL_MOCK_DROP) go to the named slot.
+          // SCHACHTEL_MOCK_DROP_ERROR emulates a file the loader refuses (e.g. an AIFF named .wav).
+          if (!m.clear && window.SCHACHTEL_MOCK_DROP_ERROR) {
+            recv({ t: 'sample-error', text: window.SCHACHTEL_MOCK_DROP_ERROR, slot: m.slot });
+            break;
+          }
           if (m.clear) samples[m.slot] = null;
           else if (Array.isArray(window.SCHACHTEL_MOCK_DROP)) samples[m.slot] = makeSampleEntry(window.SCHACHTEL_MOCK_DROP);
           else samples[m.slot] = makeSampleEntry([{ name: window.SCHACHTEL_MOCK_DROP || 'sample.wav' }]);

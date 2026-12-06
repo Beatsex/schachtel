@@ -556,6 +556,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 .sample.viz-sample.has { border-top-style: solid; color: var(--ink); }
 .sample.viz-sample.drag { border-top-color: var(--sg-accent); color: var(--sg-accent); }
+.sample.viz-sample.err { border-top-style: solid; border-top-color: var(--warn); color: var(--ink); }
+.sample.viz-sample.err .sample-name::before { content: "▲ "; color: var(--warn); }
 .sample-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sample-zones { border: 1px solid var(--studio-rule); background: transparent; color: var(--ink); font: 700 11px/15px var(--font-mono); letter-spacing: .04em; text-transform: uppercase; padding: 0 5px; cursor: pointer; flex: none; }
 .sample-zones:hover, .sample-zones[aria-expanded="true"] { background: var(--ink); color: var(--accent-ink); }

@@ -28,4 +28,5 @@ interface Window {
   SCHACHTEL_MOCK_THEME?: string;
   SCHACHTEL_MOCK_MOD_META?: Record<string, any>;
   SCHACHTEL_MOCK_DROP?: any[];
+  SCHACHTEL_MOCK_DROP_ERROR?: string;
 }

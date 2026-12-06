@@ -247,7 +247,7 @@ impl TableCache {
         if let Some(s) = self.samples.get(&key).and_then(Weak::upgrade) {
             return Ok(s);
         }
-        let s = Arc::new(load_sample_wav(&key)?);
+        let s = Arc::new(load_sample_wav(&key).map_err(|e| e.to_string())?);
         self.samples.insert(key, Arc::downgrade(&s));
         Ok(s)
     }
@@ -288,29 +288,98 @@ pub fn builtin_table(name: &str) -> Option<Wavetable> {
     schachtel_dsp::wavetable::builtin_by_name(name)
 }
 
+/// Why a sample file could not be loaded.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SampleError {
+    /// Not a WAV file. `format` names what the bytes are ("AIFF", "FLAC", "MP3", "Ogg",
+    /// "MP4/M4A") or is "unknown".
+    UnsupportedFormat { path: PathBuf, format: &'static str },
+    /// A WAV file (or path) that can't be read: missing, truncated, or an encoding we don't decode.
+    Unreadable { path: PathBuf, reason: String },
+}
+
+impl std::fmt::Display for SampleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        match self {
+            Self::UnsupportedFormat { path, format: "unknown" } => {
+                write!(f, "{}: not an audio file schachtel can read, please use WAV", name(path))
+            }
+            Self::UnsupportedFormat { path, format } => {
+                write!(f, "{}: {format} is not supported, please use WAV", name(path))
+            }
+            Self::Unreadable { path, reason } => write!(f, "{}: {reason}", name(path)),
+        }
+    }
+}
+
+impl std::error::Error for SampleError {}
+
+/// The audio container the first bytes of a file belong to, if recognised.
+pub fn sniff_audio_format(head: &[u8]) -> Option<&'static str> {
+    let at = |o: usize, m: &[u8]| head.get(o..o + m.len()) == Some(m);
+    if at(0, b"RIFF") && at(8, b"WAVE") {
+        Some("WAV")
+    } else if at(0, b"FORM") && (at(8, b"AIFF") || at(8, b"AIFC")) {
+        Some("AIFF")
+    } else if at(0, b"fLaC") {
+        Some("FLAC")
+    } else if at(0, b"OggS") {
+        Some("Ogg")
+    } else if at(0, b"ID3") || (head.len() >= 2 && head[0] == 0xFF && head[1] & 0xE0 == 0xE0) {
+        Some("MP3")
+    } else if at(4, b"ftyp") {
+        Some("MP4/M4A")
+    } else {
+        None
+    }
+}
+
+/// Read the first bytes of `path` and fail with [`SampleError::UnsupportedFormat`] unless it is a WAV.
+fn check_wav(path: &Path) -> Result<(), SampleError> {
+    use std::io::Read;
+    let unreadable = |e: std::io::Error| SampleError::Unreadable { path: path.to_path_buf(), reason: e.to_string() };
+    let mut head = Vec::with_capacity(12);
+    std::fs::File::open(path).map_err(unreadable)?.take(12).read_to_end(&mut head).map_err(unreadable)?;
+    match sniff_audio_format(&head) {
+        Some("WAV") => Ok(()),
+        other => Err(SampleError::UnsupportedFormat { path: path.to_path_buf(), format: other.unwrap_or("unknown") }),
+    }
+}
+
 /// Header facts of a WAV file without reading its samples: (channels, sample rate, frames).
-pub fn probe_wav(path: &Path) -> Result<(u16, u32, u32), String> {
-    let r = hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+pub fn probe_wav(path: &Path) -> Result<(u16, u32, u32), SampleError> {
+    check_wav(path)?;
+    let r = hound::WavReader::open(path)
+        .map_err(|e| SampleError::Unreadable { path: path.to_path_buf(), reason: e.to_string() })?;
     let spec = r.spec();
+    // hound trusts the data chunk's size: a file cut off inside its samples still opens. The
+    // header and `fmt ` chunk take at least 44 bytes, so a shorter file is missing samples.
+    let data_bytes = r.duration() as u64 * spec.channels as u64 * spec.bits_per_sample.div_ceil(8) as u64;
+    let file_len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    if file_len < 44 + data_bytes {
+        let reason =
+            format!("file is cut off ({file_len} bytes, the header promises {} more)", 44 + data_bytes - file_len);
+        return Err(SampleError::Unreadable { path: path.to_path_buf(), reason });
+    }
     Ok((spec.channels, spec.sample_rate, r.duration()))
 }
 
 /// Read a WAV sample (mono or stereo; more channels keep the first two), any bit depth and rate.
-pub fn load_sample_wav(path: &Path) -> Result<SampleData, String> {
-    let (interleaved, ch, rate) = read_wav(path)?;
-    SampleData::from_interleaved(&interleaved, ch, rate as f32).ok_or_else(|| {
-        format!(
-            "{}: longer than {} minutes or invalid sample rate",
-            path.display(),
+/// Other formats (AIFF, FLAC, ...) fail with [`SampleError::UnsupportedFormat`], even when the
+/// file name ends in `.wav`.
+pub fn load_sample_wav(path: &Path) -> Result<SampleData, SampleError> {
+    check_wav(path)?;
+    let unreadable = |reason: String| SampleError::Unreadable { path: path.to_path_buf(), reason };
+    let w = std::fs::read(path)
+        .map_err(|e| unreadable(e.to_string()))
+        .and_then(|b| crate::wav::decode(&b).map_err(unreadable))?;
+    SampleData::from_interleaved(&w.samples, w.channels, w.sample_rate as f32).ok_or_else(|| {
+        unreadable(format!(
+            "longer than {} minutes or invalid sample rate",
             schachtel_dsp::sample::MAX_FRAMES / 48_000 / 60
-        )
+        ))
     })
-}
-
-/// Interleaved f32 samples, channel count and sample rate of a WAV file.
-fn read_wav(path: &Path) -> Result<(Vec<f32>, usize, u32), String> {
-    let w = crate::wav::read(path)?;
-    Ok((w.samples, w.channels, w.sample_rate))
 }
 
 /// Read a WAV wavetable. The frame size comes from, in this order: a Serum-style `clm ` chunk, a

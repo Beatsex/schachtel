@@ -157,6 +157,24 @@ try {
       check(smpSent && smpSent.slot === 1 && !smpSent.clear, 'a drop names the slot under the pointer');
       check((await smpBox.locator('.sample-name').textContent()) === 'kick.wav', 'the sample name shows');
 
+      // A refused drop shows its message on the drop target and keeps the loaded sample.
+      await smpBox.locator('.sample-name').dispatchEvent('dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'sample-error', text: 'loop.aif: AIFF is not supported, please use WAV' }));
+      await page.waitForTimeout(100);
+      check(await smpBox.evaluate((b) => b.classList.contains('err')) && (await smpBox.locator('.sample-name').textContent()).includes('AIFF is not supported'), 'a non-WAV drop shows the message on the drop target');
+      check((await page.locator('#status').textContent()).includes('please use WAV'), 'the status line repeats it');
+      // A mislabelled file the loader refuses after the drop (host names the slot).
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP_ERROR = 'renamed.wav: FLAC is not supported, please use WAV'; });
+      await smpBox.locator('.sample-name').dispatchEvent('dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      check((await smpBox.locator('.sample-name').textContent()).includes('FLAC is not supported'), 'a refused WAV shows the message on its slot');
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP_ERROR = undefined; window.SCHACHTEL_MOCK_DROP = 'kick.wav'; });
+      await smpBox.locator('.sample-name').dispatchEvent('dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      check((await smpBox.locator('.sample-name').textContent()) === 'kick.wav' && !(await smpBox.evaluate((b) => b.classList.contains('err'))), 'a valid WAV drop afterwards loads as before');
+
       // Multi-zone drop + zone list dialog: open, edit root/tune, remove one zone, close.
       await page.evaluate(() => {
         window.SCHACHTEL_MOCK_DROP = [
@@ -166,9 +184,10 @@ try {
         ];
       });
       await smpBox.locator('.sample-name').dispatchEvent('dragover');
-      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped', skipped: 'Skipped pad.flac (FLAC): only WAV can be loaded' }));
       await page.waitForTimeout(100);
       check((await smpBox.locator('.sample-name').textContent()) === '3 zones', 'multi-file drop shows zone count');
+      check((await page.locator('#status').textContent()) === 'Skipped pad.flac (FLAC): only WAV can be loaded', 'a mixed drop names the skipped non-WAV files');
       await smpBox.locator('.sample-zones').click();
       await page.waitForTimeout(100);
       check(await page.locator('#zones-box').isVisible(), 'Zones button opens the zone dialog');

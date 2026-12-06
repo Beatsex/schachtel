@@ -7,7 +7,7 @@
 //                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
-//                {t:"samples", list} · {t:"dropped"} · {t:"sample-error", text} · {t:"viz", pts} ·
+//                {t:"samples", list} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
 //                {t:"grains", slots} · {t:"spectrum", slots} · {t:"meters", voices, cpu}
 (function () {
   'use strict';
@@ -286,11 +286,30 @@
       $('.sample-name', box).textContent = s ? s.name : 'Drop WAVs or folder';
       box.title = s ? s.info : 'Drag WAV files or a folder from your computer onto this display.';
       box.classList.toggle('has', !!s);
+      box.classList.toggle('err', false);
       $('.sample-zones', box).hidden = !s;
       $('.sample-clear', box).hidden = !s;
     });
     for (var s = 0; s < 3; s++) drawOscViz(s);
     if (zonesSlot !== null) renderZones();
+  }
+
+  /**
+   * Show a failed drop on the target osc's sample box (until the next drag or sample update) and
+   * in the status line.
+   * @param {string} text
+   * @param {number|null} slot
+   */
+  function sampleError(text, slot) {
+    $('#status').textContent = text;
+    $$('.sample').forEach(function (b) { b.classList.toggle('drag', false); });
+    dropSlot = null;
+    if (slot === null) return;
+    var box = $('.sample[data-slot="' + slot + '"]');
+    if (!box) return;
+    box.classList.add('err');
+    box.title = text;
+    $('.sample-name', box).textContent = text;
   }
 
   function initSamples() {
@@ -299,6 +318,7 @@
       var viz = e.target.closest && e.target.closest('[data-drop-slot]');
       var slot = box ? +box.dataset.slot : (viz ? +viz.dataset.dropSlot : null);
       $$('.sample').forEach(function (b) { b.classList.toggle('drag', slot !== null && +b.dataset.slot === slot); });
+      if (dropSlot !== slot && $('.sample.err')) samples(sampleSlots);
       dropSlot = slot;
       e.preventDefault();
     };
@@ -1558,8 +1578,11 @@
         case 'samples': samples(m.list || []); break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
-          if (dropSlot !== null) send({ t: 'sample', slot: dropSlot });
-          else $('#status').textContent = 'Drop the file on an oscillator\'s display';
+          if (dropSlot !== null) {
+            send({ t: 'sample', slot: dropSlot });
+            // Mixed drops (kick.wav + pad.flac): say which files were left out.
+            if (m.skipped) $('#status').textContent = m.skipped;
+          } else $('#status').textContent = 'Drop the file on an oscillator\'s display';
           dropSlot = null;
           break;
         case 'dropped-preset':
@@ -1573,7 +1596,7 @@
         case 'wavetables':
           updateWavetables(m);
           break;
-        case 'sample-error': $('#status').textContent = m.text; break;
+        case 'sample-error': sampleError(m.text, typeof m.slot === 'number' ? m.slot : dropSlot); break;
         case 'viz': drawScope(m.pts); break;
         case 'grains':
           if (m.slots) {

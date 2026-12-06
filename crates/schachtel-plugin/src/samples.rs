@@ -31,6 +31,37 @@ pub fn dropped_wavs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     out
 }
 
+/// The editor message for a drop that brought no WAV file: names the format of the first dropped
+/// file ("loop.aif: AIFF is not supported, please use WAV"), or says a folder held no WAVs.
+pub fn no_wav_message(paths: &[PathBuf]) -> String {
+    match paths.iter().find(|p| p.is_file()) {
+        Some(p) => match schachtel_core::tables::probe_wav(p) {
+            Err(e) => e.to_string(),
+            Ok(_) => "Only WAV, .vital, or .SerumPreset files can be loaded.".into(),
+        },
+        None => "No WAV files in that folder, please use WAV".into(),
+    }
+}
+
+/// For a drop that brought WAV files: the dropped files that were left out because they aren't
+/// WAV ("Skipped pad.flac (FLAC is not supported), only WAV can be loaded"), or `None`.
+pub fn skipped_message(paths: &[PathBuf]) -> Option<String> {
+    let skipped: Vec<String> = paths
+        .iter()
+        .filter(|p| p.is_file() && !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav")))
+        .map(|p| {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            match schachtel_core::tables::probe_wav(p) {
+                Err(schachtel_core::tables::SampleError::UnsupportedFormat { format, .. }) if format != "unknown" => {
+                    format!("{name} ({format})")
+                }
+                _ => name,
+            }
+        })
+        .collect();
+    (!skipped.is_empty()).then(|| format!("Skipped {}: only WAV can be loaded", skipped.join(", ")))
+}
+
 fn clean_tenth(x: f32) -> f32 {
     let r = (x * 10.0).round() / 10.0;
     if r == 0.0 {
@@ -266,6 +297,32 @@ mod tests {
         // Removing the last zone clears the slot.
         assert!(apply_zone_edit(&mut src, &json!({"index": 0, "remove": true})));
         assert!(src.is_none());
+    }
+
+    #[test]
+    fn non_wav_drops_name_the_format() {
+        let dir = std::env::temp_dir().join(format!("schachtel-nowav-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let aif = dir.join("loop.aif");
+        std::fs::write(&aif, b"FORM\0\0\0\x04AIFF").unwrap();
+        let flac = dir.join("pad.flac");
+        std::fs::write(&flac, b"fLaC\0\0\0\x22").unwrap();
+        assert!(dropped_wavs(vec![aif.clone(), flac.clone()]).is_empty());
+        assert_eq!(no_wav_message(&[aif]), "loop.aif: AIFF is not supported, please use WAV");
+        assert_eq!(no_wav_message(std::slice::from_ref(&flac)), "pad.flac: FLAC is not supported, please use WAV");
+        let empty = dir.join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert_eq!(no_wav_message(std::slice::from_ref(&empty)), "No WAV files in that folder, please use WAV");
+        // Mixed drop: the WAV loads, the others are named.
+        let kick = dir.join("kick.wav");
+        std::fs::write(&kick, b"RIFF").unwrap();
+        let txt = dir.join("notes.txt");
+        std::fs::write(&txt, b"hi").unwrap();
+        assert_eq!(
+            skipped_message(&[kick.clone(), flac, txt, empty]).as_deref(),
+            Some("Skipped pad.flac (FLAC), notes.txt: only WAV can be loaded")
+        );
+        assert_eq!(skipped_message(&[kick]), None);
     }
 
     #[test]
