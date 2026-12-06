@@ -149,6 +149,7 @@ try {
       const smpBlock = page.locator('[data-deck-main="1"] [data-engine="osc2_type"][data-when="1"]');
       const smpBox = page.locator('.sample[data-sample-vis="1"]');
       check(await smpBlock.isVisible() && await smpBox.isVisible(), 'Sampler type shows the sampler controls and drop bar');
+      check(await page.locator('[data-param="osc2_phase"]').evaluate((el) => el.closest('[data-engine]').hidden), 'start Phase is hidden for a non-wavetable engine');
       await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'kick.wav'; });
       await smpBox.locator('.sample-name').dispatchEvent('dragover');
       await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
@@ -248,6 +249,21 @@ try {
       await page.selectOption('select[data-param="osc2_type"]', '0');
       await page.waitForTimeout(100);
       check(await page.locator('[data-deck-main="1"] [data-engine="osc2_type"][data-when="0"]').isVisible(), 'Wavetable type shows wavetable controls again');
+      check(await page.locator('[data-param="osc2_phase"]').evaluate((el) => !el.closest('[data-engine]').hidden), 'start Phase shows again for the Wavetable engine');
+
+      // Filter split on: per-source F1/F2 menus are marked inactive (only Direct still matters).
+      const o1flt = page.locator('select[data-param="osc1_flt"]').first();
+      check(!(await o1flt.evaluate((el) => el.classList.contains('split-inactive'))), 'filter route menu is active while split is off');
+      await page.locator('button.flt-split[data-param="flt_split"]').click();
+      await page.waitForTimeout(100);
+      check(await o1flt.evaluate((el) => el.classList.contains('split-inactive') && /Filter split is on/.test(el.title)), 'split on marks the F1/F2 route menu inactive with a tooltip');
+      await o1flt.selectOption('3');
+      await page.waitForTimeout(100);
+      check(!(await o1flt.evaluate((el) => el.classList.contains('split-inactive'))), 'Direct stays meaningful while split is on');
+      await o1flt.selectOption('0');
+      await page.locator('button.flt-split[data-param="flt_split"]').click();
+      await page.waitForTimeout(100);
+      check(await o1flt.evaluate((el) => !el.classList.contains('split-inactive') && !/Filter split is on/.test(el.title)), 'split off restores the route menu');
       await page.click('[data-wt-step="1"][data-slot="0"]');
       await page.waitForTimeout(100);
       const wtStep = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wavetable').at(-1), document.querySelector('[data-vbl="0"]').textContent, document.querySelector('.wt-sel[data-wt-slot="0"]').options[1].value]);

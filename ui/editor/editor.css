@@ -616,6 +616,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   background-repeat: no-repeat;
 }
 .flt-sel:hover { border-color: var(--ink); color: var(--ink); }
+/* Filter split on: F1/F2/F1+F2 all mean "filtered" (only Direct differs). */
+.flt-sel.split-inactive { color: var(--ink-3); border-style: dashed; }
 .flt-sel option { background: var(--studio-surface); color: var(--ink); }
 .aux-deck .flt-sel { height: 22px; border: 0; border-left: 1px solid var(--studio-rule); padding: 0 10px 0 3px; background-position: calc(100% - 6px) 9px, calc(100% - 3px) 9px; }
 .flt-route-seg button { min-width: 0 !important; height: 16px !important; padding: 0 5px !important; font-size: 11px !important; line-height: 16px !important; }

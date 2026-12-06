@@ -1267,6 +1267,7 @@
       block.hidden = !show;
       if (show) $$('[data-seg]', block).forEach(placeThumb);
     });
+    if (id === 'flt_split' || /_flt$/.test(id)) updateSplitRouting();
     var oscM = /^osc([123])_/.exec(id);
     if (oscM) {
       var slot = +oscM[1] - 1;
@@ -1434,6 +1435,22 @@
   }
 
   var built = false;
+  /**
+   * While filter split is on, every filtered source feeds both filters (F1 left, F2 right), so a
+   * source's F1 / F2 / F1+F2 choice makes no difference; only Direct does. Show that on the menus.
+   */
+  function updateSplitRouting() {
+    var split = paramIdx('flt_split') === 1;
+    $$('select[data-param$="_flt"]').forEach(function (el) {
+      var inactive = split && el.selectedIndex !== 3;
+      if (el.dataset.title === undefined) el.dataset.title = el.title;
+      el.classList.toggle('split-inactive', inactive);
+      el.title = inactive
+        ? 'Filter split is on: this source goes through both filters (F1 left, F2 right). Only Direct changes anything.'
+        : el.dataset.title;
+    });
+  }
+
   function build(list) {
     list.forEach(function (p) { params[p.id] = p; });
     if (built) { list.forEach(function (p) { render(p.id); }); return; }
