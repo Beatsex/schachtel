@@ -191,7 +191,7 @@ Users can open presets from other synths and get the closest schachtel patch plu
 - Test: `cargo test --workspace` — keep it a debug build: `assert_no_alloc` is off in release, so the allocation tests prove nothing there. DSP only: `cargo test -p schachtel-dsp -p schachtel-engines`
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check`
 - Bench: `cargo bench -p schachtel-core --bench budgets [-- "<row filter>"]` (budget rows; prints a CPU-% summary table at the end). Container speed drifts between sessions and restarts, so before/after numbers come from alternating base/HEAD runs in one session, never from numbers recorded earlier.
-- Regenerate plugin params after changing the registry: `cargo run -p gen-params` (a test fails if the generated file is stale)
+- Regenerate plugin params and the user reference `docs/PARAMETERS.md` after changing the registry: `cargo run -p gen-params` (a test fails if either generated file is stale)
 - Regenerate the Windows installer's third-party notices after any dependency change: `cargo run -p gen-notices` (a test fails if `installer/windows/THIRD_PARTY_NOTICES.txt` is stale; see `docs/LICENSES.md`)
 - Compatibility freeze: `crates/schachtel-plugin/tests/freeze.rs` compares every parameter's ID, range/step/skew, options and default plus the CLAP/VST3/AU ids against `tests/freeze.snapshot`. Re-bless only for an allowed change (new parameter, or anything before the v0.2.0 tag): `SCHACHTEL_BLESS_FREEZE=1 cargo test -p schachtel-plugin --test freeze`
 - Render a patch offline: `cargo run -p schachtel-render --release -- --patch p.schachtel --notes notes.json --out out.wav` (re-bless golden files: `SCHACHTEL_BLESS=1 cargo test -p schachtel-render`)

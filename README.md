@@ -70,6 +70,10 @@ Standalone (no editor window yet; pick devices with flags, see `--help`):
 cargo run -p schachtel-plugin --release --bin schachtel-standalone -- --help
 ```
 
+## Parameters
+
+Every parameter with its ID, range, default and description: [docs/PARAMETERS.md](docs/PARAMETERS.md).
+
 ## Presets
 
 Factory presets live in `assets/presets/*.schachtel` (JSON, same format in every front end). In the
