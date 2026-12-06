@@ -2,7 +2,7 @@ name: CI
 
 # Free-plan minutes budget (2,000 Linux min/month; Windows = 2x, macOS = 10x):
 # - Push CI runs only on `main` and `v*` tags (never on feature branches; docs/markdown ignored).
-# - Non-draft PRs run fast Linux checks only (fmt, clippy, tests).
+# - Non-draft PRs run fast Linux checks only (fmt, clippy, tests; no cargo-deny).
 # - Full Linux release bundling + clap-validator + VST3 + pluginval runs on `main`, `v*` tags, or
 #   manual `workflow_dispatch`.
 # - Windows (2x), macOS (10x), and Linux benchmarks (~8 min) run only on `v*` tags or when opted in
@@ -78,8 +78,10 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # Every dependency's license must be compatible with GPL-3.0-or-later, and nih-plug's GPL
-      # VST3 bindings (vst3-sys) must never enter the build. Config: deny.toml.
+      # VST3 bindings (vst3-sys) must never enter the build. Config: deny.toml. Skipped on PRs to
+      # keep their fast checks fast (run `cargo deny check licenses bans` locally before pushing).
       - name: Licenses (cargo-deny)
+        if: github.event_name != 'pull_request'
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check licenses bans
