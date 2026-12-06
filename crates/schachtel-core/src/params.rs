@@ -1228,6 +1228,12 @@ registry! {
     FxHypLevel => float("fx_hyp_level", "FX Hyper/Dim Level", "Hyp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Hyper/Dim output level after its mix (dB)."),
     FxCompLevel => float("fx_comp_level", "FX Compressor Level", "Cmp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Compressor output level after its mix (dB)."),
     FxFltLevel => float("fx_flt_level", "FX Filter Level", "FFl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Filter output level after its mix (dB)."),
+    FxChrSync => boolean("fx_chr_sync", "FX Chorus Sync", "Chr Snc", false, "Sync the Chorus LFO rate to host tempo."),
+    FxChrDiv => choice("fx_chr_div", "FX Chorus Div", "Chr Div", LFO_DIV_OPTIONS, 8, "Tempo-synced Chorus LFO division (one cycle per division)."),
+    FxFlgSync => boolean("fx_flg_sync", "FX Flanger Sync", "Flg Snc", false, "Sync the Flanger LFO rate to host tempo."),
+    FxFlgDiv => choice("fx_flg_div", "FX Flanger Div", "Flg Div", LFO_DIV_OPTIONS, 8, "Tempo-synced Flanger LFO division (one cycle per division)."),
+    FxPhsSync => boolean("fx_phs_sync", "FX Phaser Sync", "Phs Snc", false, "Sync the Phaser LFO rate to host tempo."),
+    FxPhsDiv => choice("fx_phs_div", "FX Phaser Div", "Phs Div", LFO_DIV_OPTIONS, 8, "Tempo-synced Phaser LFO division (one cycle per division)."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1478,6 +1484,12 @@ registry! {
     Bus1HypLevel => float("bus1_hyp_level", "Bus 1 Hyper/Dim Level", "1Hyp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Hyper/Dim output level after its mix (dB)."),
     Bus1CompLevel => float("bus1_comp_level", "Bus 1 Compressor Level", "1Cmp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Compressor output level after its mix (dB)."),
     Bus1FltLevel => float("bus1_flt_level", "Bus 1 Filter Level", "1FFl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Filter output level after its mix (dB)."),
+    Bus1ChrSync => boolean("bus1_chr_sync", "Bus 1 Chorus Sync", "1Chr Snc", false, "FX bus 1: sync the Chorus LFO rate to host tempo."),
+    Bus1ChrDiv => choice("bus1_chr_div", "Bus 1 Chorus Div", "1Chr Div", LFO_DIV_OPTIONS, 8, "FX bus 1: tempo-synced Chorus LFO division (one cycle per division)."),
+    Bus1FlgSync => boolean("bus1_flg_sync", "Bus 1 Flanger Sync", "1Flg Snc", false, "FX bus 1: sync the Flanger LFO rate to host tempo."),
+    Bus1FlgDiv => choice("bus1_flg_div", "Bus 1 Flanger Div", "1Flg Div", LFO_DIV_OPTIONS, 8, "FX bus 1: tempo-synced Flanger LFO division (one cycle per division)."),
+    Bus1PhsSync => boolean("bus1_phs_sync", "Bus 1 Phaser Sync", "1Phs Snc", false, "FX bus 1: sync the Phaser LFO rate to host tempo."),
+    Bus1PhsDiv => choice("bus1_phs_div", "Bus 1 Phaser Div", "1Phs Div", LFO_DIV_OPTIONS, 8, "FX bus 1: tempo-synced Phaser LFO division (one cycle per division)."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1611,6 +1623,12 @@ registry! {
     Bus2HypLevel => float("bus2_hyp_level", "Bus 2 Hyper/Dim Level", "2Hyp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Hyper/Dim output level after its mix (dB)."),
     Bus2CompLevel => float("bus2_comp_level", "Bus 2 Compressor Level", "2Cmp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Compressor output level after its mix (dB)."),
     Bus2FltLevel => float("bus2_flt_level", "Bus 2 Filter Level", "2FFl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Filter output level after its mix (dB)."),
+    Bus2ChrSync => boolean("bus2_chr_sync", "Bus 2 Chorus Sync", "2Chr Snc", false, "FX bus 2: sync the Chorus LFO rate to host tempo."),
+    Bus2ChrDiv => choice("bus2_chr_div", "Bus 2 Chorus Div", "2Chr Div", LFO_DIV_OPTIONS, 8, "FX bus 2: tempo-synced Chorus LFO division (one cycle per division)."),
+    Bus2FlgSync => boolean("bus2_flg_sync", "Bus 2 Flanger Sync", "2Flg Snc", false, "FX bus 2: sync the Flanger LFO rate to host tempo."),
+    Bus2FlgDiv => choice("bus2_flg_div", "Bus 2 Flanger Div", "2Flg Div", LFO_DIV_OPTIONS, 8, "FX bus 2: tempo-synced Flanger LFO division (one cycle per division)."),
+    Bus2PhsSync => boolean("bus2_phs_sync", "Bus 2 Phaser Sync", "2Phs Snc", false, "FX bus 2: sync the Phaser LFO rate to host tempo."),
+    Bus2PhsDiv => choice("bus2_phs_div", "Bus 2 Phaser Div", "2Phs Div", LFO_DIV_OPTIONS, 8, "FX bus 2: tempo-synced Phaser LFO division (one cycle per division)."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1663,8 +1681,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_flt_level`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltLevel as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_phs_div`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxPhsDiv as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];

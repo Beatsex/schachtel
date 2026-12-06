@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-797 parameters.
+815 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -454,6 +454,12 @@ never changes. Ranges and defaults are shown in display units.
 | FX Hyper/Dim Level | `fx_hyp_level` | -36.0 dB to 12.0 dB | 0.0 dB | Hyper/Dim output level after its mix (dB). |
 | FX Compressor Level | `fx_comp_level` | -36.0 dB to 12.0 dB | 0.0 dB | Compressor output level after its mix (dB). |
 | FX Filter Level | `fx_flt_level` | -36.0 dB to 12.0 dB | 0.0 dB | Filter output level after its mix (dB). |
+| FX Chorus Sync | `fx_chr_sync` | Off, On | Off | Sync the Chorus LFO rate to host tempo. |
+| FX Chorus Div | `fx_chr_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Chorus LFO division (one cycle per division). |
+| FX Flanger Sync | `fx_flg_sync` | Off, On | Off | Sync the Flanger LFO rate to host tempo. |
+| FX Flanger Div | `fx_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Flanger LFO division (one cycle per division). |
+| FX Phaser Sync | `fx_phs_sync` | Off, On | Off | Sync the Phaser LFO rate to host tempo. |
+| FX Phaser Div | `fx_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Phaser LFO division (one cycle per division). |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -661,6 +667,12 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Hyper/Dim Level | `bus1_hyp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Hyper/Dim output level after its mix (dB). |
 | Bus 1 Compressor Level | `bus1_comp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Compressor output level after its mix (dB). |
 | Bus 1 Filter Level | `bus1_flt_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Filter output level after its mix (dB). |
+| Bus 1 Chorus Sync | `bus1_chr_sync` | Off, On | Off | FX bus 1: sync the Chorus LFO rate to host tempo. |
+| Bus 1 Chorus Div | `bus1_chr_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Chorus LFO division (one cycle per division). |
+| Bus 1 Flanger Sync | `bus1_flg_sync` | Off, On | Off | FX bus 1: sync the Flanger LFO rate to host tempo. |
+| Bus 1 Flanger Div | `bus1_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Flanger LFO division (one cycle per division). |
+| Bus 1 Phaser Sync | `bus1_phs_sync` | Off, On | Off | FX bus 1: sync the Phaser LFO rate to host tempo. |
+| Bus 1 Phaser Div | `bus1_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Phaser LFO division (one cycle per division). |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -791,6 +803,12 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Hyper/Dim Level | `bus2_hyp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Hyper/Dim output level after its mix (dB). |
 | Bus 2 Compressor Level | `bus2_comp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Compressor output level after its mix (dB). |
 | Bus 2 Filter Level | `bus2_flt_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Filter output level after its mix (dB). |
+| Bus 2 Chorus Sync | `bus2_chr_sync` | Off, On | Off | FX bus 2: sync the Chorus LFO rate to host tempo. |
+| Bus 2 Chorus Div | `bus2_chr_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Chorus LFO division (one cycle per division). |
+| Bus 2 Flanger Sync | `bus2_flg_sync` | Off, On | Off | FX bus 2: sync the Flanger LFO rate to host tempo. |
+| Bus 2 Flanger Div | `bus2_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Flanger LFO division (one cycle per division). |
+| Bus 2 Phaser Sync | `bus2_phs_sync` | Off, On | Off | FX bus 2: sync the Phaser LFO rate to host tempo. |
+| Bus 2 Phaser Div | `bus2_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Phaser LFO division (one cycle per division). |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |

@@ -2,6 +2,22 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
+use crate::lfo::{NUM_SYNC_DIVS, SYNC_DIV_BEATS};
+
+/// LFO increment in cycles per sample. Free: `rate_hz` clamped to `0.05..10` Hz. Synced: one cycle
+/// per division (`div_idx` into [`SYNC_DIV_BEATS`]) at `bpm` (20..300; unknown or ≤ 0 → 120),
+/// clamped to `0.01..max_sync_hz` (delay-based modules keep 10 Hz so the sweep never reads backwards).
+#[inline]
+fn lfo_inc(rate_hz: f32, sync: bool, div_idx: usize, bpm: f32, sr: f32, max_sync_hz: f32) -> f32 {
+    if sync {
+        let beats = SYNC_DIV_BEATS[div_idx.min(NUM_SYNC_DIVS - 1)] as f32;
+        let bpm = if bpm.is_finite() && bpm > 0.0 { bpm.clamp(20.0, 300.0) } else { 120.0 };
+        (bpm / 60.0 / beats).clamp(0.01, max_sync_hz) / sr
+    } else {
+        rate_hz.clamp(0.05, 10.0) / sr
+    }
+}
+
 /// Cubic Hermite interpolation on a power-of-two ring buffer at fractional delay `delay_samples`.
 #[inline]
 fn read_hermite(buf: &[f32], write_idx: usize, mask: usize, delay_samples: f32) -> f32 {
@@ -38,11 +54,26 @@ pub struct ChorusParams {
     pub feedback: f32,
     /// Dry/wet mix (`0..1`).
     pub mix: f32,
+    /// Lock the LFO to the tempo: one cycle per `div_idx` instead of `rate_hz`.
+    pub sync: bool,
+    /// Sync division, index into [`SYNC_DIV_BEATS`] (`0..15`).
+    pub div_idx: usize,
+    /// Host tempo in BPM used when `sync` is on (`20..300`).
+    pub bpm: f32,
 }
 
 impl Default for ChorusParams {
     fn default() -> Self {
-        Self { rate_hz: 0.8, depth: 0.45, delay_ms: 12.0, feedback: 0.15, mix: 0.5 }
+        Self {
+            rate_hz: 0.8,
+            depth: 0.45,
+            delay_ms: 12.0,
+            feedback: 0.15,
+            mix: 0.5,
+            sync: false,
+            div_idx: 8,
+            bpm: 120.0,
+        }
     }
 }
 
@@ -53,7 +84,8 @@ pub struct Chorus {
     buf_r: Vec<f32>,
     mask: usize,
     write: usize,
-    phase: f32,
+    /// LFO phase in cycles (f64: slow synced rates must not drift against the grid).
+    phase: f64,
     fb_l: f32,
     fb_r: f32,
 }
@@ -108,7 +140,7 @@ impl Chorus {
             return;
         }
         let dry = 1.0 - mix;
-        let inc = p.rate_hz.clamp(0.05, 10.0) / self.sr;
+        let inc = lfo_inc(p.rate_hz, p.sync, p.div_idx, p.bpm, self.sr, 10.0);
         let base_s = p.delay_ms.clamp(2.0, 30.0) * 0.001 * self.sr;
         let mod_s = p.depth.clamp(0.0, 1.0) * 0.006 * self.sr;
         let fb = p.feedback.clamp(-0.85, 0.85);
@@ -120,7 +152,7 @@ impl Chorus {
             self.buf_l[w] = in_l + self.fb_l * fb;
             self.buf_r[w] = in_r + self.fb_r * fb;
 
-            let ph = self.phase * TAU;
+            let ph = self.phase as f32 * TAU;
             let (s0, c0) = ph.sin_cos();
             let d_l1 = base_s + mod_s * s0;
             let d_l2 = base_s - mod_s * s0 * 0.7;
@@ -133,7 +165,7 @@ impl Chorus {
             self.fb_l = wl;
             self.fb_r = wr;
             self.write = (w + 1) & mask;
-            self.phase += inc;
+            self.phase += inc as f64;
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
             }
@@ -164,11 +196,17 @@ pub struct FlangerParams {
     pub feedback: f32,
     /// Dry/wet mix (`0..1`).
     pub mix: f32,
+    /// Lock the LFO to the tempo: one cycle per `div_idx` instead of `rate_hz`.
+    pub sync: bool,
+    /// Sync division, index into [`SYNC_DIV_BEATS`] (`0..15`).
+    pub div_idx: usize,
+    /// Host tempo in BPM used when `sync` is on (`20..300`).
+    pub bpm: f32,
 }
 
 impl Default for FlangerParams {
     fn default() -> Self {
-        Self { rate_hz: 0.4, depth: 0.65, feedback: 0.5, mix: 0.5 }
+        Self { rate_hz: 0.4, depth: 0.65, feedback: 0.5, mix: 0.5, sync: false, div_idx: 8, bpm: 120.0 }
     }
 }
 
@@ -179,7 +217,8 @@ pub struct Flanger {
     buf_r: Vec<f32>,
     mask: usize,
     write: usize,
-    phase: f32,
+    /// LFO phase in cycles (f64: slow synced rates must not drift against the grid).
+    phase: f64,
     fb_l: f32,
     fb_r: f32,
 }
@@ -234,7 +273,7 @@ impl Flanger {
             return;
         }
         let dry = 1.0 - mix;
-        let inc = p.rate_hz.clamp(0.05, 10.0) / self.sr;
+        let inc = lfo_inc(p.rate_hz, p.sync, p.div_idx, p.bpm, self.sr, 10.0);
         let min_d = 0.0003 * self.sr; // 0.3 ms
         let span_d = p.depth.clamp(0.0, 1.0) * 0.008 * self.sr; // up to 8.3 ms
         let fb = p.feedback.clamp(-0.95, 0.95);
@@ -246,7 +285,7 @@ impl Flanger {
             self.buf_l[w] = (in_l + self.fb_l * fb).clamp(-4.0, 4.0);
             self.buf_r[w] = (in_r + self.fb_r * fb).clamp(-4.0, 4.0);
 
-            let ph = self.phase * TAU;
+            let ph = self.phase as f32 * TAU;
             let d_l = min_d + span_d * (0.5 + 0.5 * ph.sin());
             let d_r = min_d + span_d * (0.5 + 0.5 * (ph + FRAC_PI_2).sin());
 
@@ -256,7 +295,7 @@ impl Flanger {
             self.fb_l = wl;
             self.fb_r = wr;
             self.write = (w + 1) & mask;
-            self.phase += inc;
+            self.phase += inc as f64;
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
             }
@@ -289,11 +328,26 @@ pub struct PhaserParams {
     pub feedback: f32,
     /// Dry/wet mix (`0..1`).
     pub mix: f32,
+    /// Lock the LFO to the tempo: one cycle per `div_idx` instead of `rate_hz`.
+    pub sync: bool,
+    /// Sync division, index into [`SYNC_DIV_BEATS`] (`0..15`).
+    pub div_idx: usize,
+    /// Host tempo in BPM used when `sync` is on (`20..300`).
+    pub bpm: f32,
 }
 
 impl Default for PhaserParams {
     fn default() -> Self {
-        Self { rate_hz: 0.5, depth: 0.7, center_hz: 900.0, feedback: 0.5, mix: 0.5 }
+        Self {
+            rate_hz: 0.5,
+            depth: 0.7,
+            center_hz: 900.0,
+            feedback: 0.5,
+            mix: 0.5,
+            sync: false,
+            div_idx: 8,
+            bpm: 120.0,
+        }
     }
 }
 
@@ -307,7 +361,8 @@ pub struct Phaser {
     ap_r: [f32; PHASER_STAGES],
     fb_l: f32,
     fb_r: f32,
-    phase: f32,
+    /// LFO phase in cycles (f64: slow synced rates must not drift against the grid).
+    phase: f64,
 }
 
 impl Default for Phaser {
@@ -351,14 +406,14 @@ impl Phaser {
             return;
         }
         let dry = 1.0 - mix;
-        let inc = p.rate_hz.clamp(0.05, 10.0) / self.sr;
+        let inc = lfo_inc(p.rate_hz, p.sync, p.div_idx, p.bpm, self.sr, 40.0);
         let center = p.center_hz.clamp(100.0, 6000.0);
         let depth = p.depth.clamp(0.0, 1.0) * 2.2; // ±2.2 octaves
         let fb = p.feedback.clamp(-0.9, 0.9);
         let max_fc = 0.42 * self.sr;
 
         for (sl, sr_s) in l.iter_mut().zip(r.iter_mut()) {
-            let ph = self.phase * TAU;
+            let ph = self.phase as f32 * TAU;
             let fc_l = (center * 2.0f32.powf(depth * ph.sin())).clamp(40.0, max_fc);
             let fc_r = (center * 2.0f32.powf(depth * (ph + FRAC_PI_2).sin())).clamp(40.0, max_fc);
             let t_l = (PI * fc_l / self.sr).tan();
@@ -382,7 +437,7 @@ impl Phaser {
             }
             self.fb_l = yl;
             self.fb_r = yr;
-            self.phase += inc;
+            self.phase += inc as f64;
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
             }
@@ -394,5 +449,67 @@ impl Phaser {
                 *v = 0.0;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: f32 = 48_000.0;
+
+    /// Distance of an LFO phase (cycles) from the nearest whole cycle.
+    fn off_cycle(phase: f64) -> f64 {
+        phase.min(1.0 - phase)
+    }
+
+    #[test]
+    fn synced_lfo_period_matches_the_division() {
+        // 1/4 at 120 BPM = 0.5 s per cycle: 24000 samples bring the phase back to a whole cycle,
+        // while a quarter of that (a quarter cycle) does not.
+        let n = 24_000;
+        let silence = vec![0.0f32; n];
+        let (mut l, mut r) = (silence.clone(), silence.clone());
+        let mut c = Chorus::new(SR);
+        let p = ChorusParams { sync: true, div_idx: 8, bpm: 120.0, rate_hz: 7.0, ..Default::default() };
+        c.process(&mut l, &mut r, p);
+        assert!(off_cycle(c.phase) < 2e-3, "chorus phase {}", c.phase);
+        let mut f = Flanger::new(SR);
+        f.process(&mut l, &mut r, FlangerParams { sync: true, div_idx: 8, bpm: 120.0, ..Default::default() });
+        assert!(off_cycle(f.phase) < 2e-3, "flanger phase {}", f.phase);
+        let mut ph = Phaser::new(SR);
+        ph.process(&mut l, &mut r, PhaserParams { sync: true, div_idx: 8, bpm: 120.0, ..Default::default() });
+        assert!(off_cycle(ph.phase) < 2e-3, "phaser phase {}", ph.phase);
+        // Half the time at half the tempo (60 BPM, 1/4 = 1 s per cycle): a quarter cycle.
+        let mut c = Chorus::new(SR);
+        c.process(&mut l[..n / 2], &mut r[..n / 2], ChorusParams { sync: true, div_idx: 8, bpm: 60.0, ..p });
+        assert!((c.phase - 0.25).abs() < 2e-3, "60 BPM chorus phase {}", c.phase);
+        // 1 bar at 120 BPM = 2 s; the 8-bar end of the list and 1/32 stay inside the clamp.
+        assert!((lfo_inc(1.0, true, 11, 120.0, SR, 40.0) * SR - 0.5).abs() < 1e-5);
+        assert!(lfo_inc(1.0, true, 14, 20.0, SR, 40.0) * SR >= 0.01);
+        assert!(lfo_inc(1.0, true, 0, 300.0, SR, 40.0) * SR <= 40.0);
+        assert!(lfo_inc(1.0, true, 0, 300.0, SR, 10.0) * SR <= 10.0);
+        assert!((lfo_inc(1.0, true, 11, 0.0, SR, 40.0) * SR - 0.5).abs() < 1e-5, "0 BPM falls back to 120");
+    }
+
+    #[test]
+    fn sync_off_ignores_division_and_tempo() {
+        let input: Vec<f32> = (0..2048).map(|i| ((i as f32) * 0.05).sin() * 0.5).collect();
+        let run = |p: ChorusParams, fp: FlangerParams, pp: PhaserParams| {
+            let (mut l, mut r) = (input.clone(), input.clone());
+            Chorus::new(SR).process(&mut l, &mut r, p);
+            let (mut fl, mut fr) = (input.clone(), input.clone());
+            Flanger::new(SR).process(&mut fl, &mut fr, fp);
+            let (mut pl, mut pr) = (input.clone(), input.clone());
+            Phaser::new(SR).process(&mut pl, &mut pr, pp);
+            (l, r, fl, fr, pl, pr)
+        };
+        let base = run(ChorusParams::default(), FlangerParams::default(), PhaserParams::default());
+        let other = run(
+            ChorusParams { div_idx: 2, bpm: 200.0, ..Default::default() },
+            FlangerParams { div_idx: 2, bpm: 200.0, ..Default::default() },
+            PhaserParams { div_idx: 2, bpm: 200.0, ..Default::default() },
+        );
+        assert_eq!(base, other);
     }
 }

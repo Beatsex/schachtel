@@ -3039,12 +3039,18 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             delay_ms: v(Pid::FxChrDelay) * 1000.0,
             feedback: v(Pid::FxChrFb),
             mix: (v(Pid::FxChrMix) + m.get(ModTarget::FxChrMix)).clamp(0.0, 1.0),
+            sync: v(Pid::FxChrSync) >= 0.5,
+            div_idx: v(Pid::FxChrDiv) as usize,
+            bpm,
         },
         flanger: FlangerParams {
             rate_hz: (v(Pid::FxFlgRate) + m.get(ModTarget::FxFlgRate) * 4.0).clamp(0.05, 10.0),
             depth: v(Pid::FxFlgDepth),
             feedback: v(Pid::FxFlgFb),
             mix: (v(Pid::FxFlgMix) + m.get(ModTarget::FxFlgMix)).clamp(0.0, 1.0),
+            sync: v(Pid::FxFlgSync) >= 0.5,
+            div_idx: v(Pid::FxFlgDiv) as usize,
+            bpm,
         },
         phaser: PhaserParams {
             rate_hz: (v(Pid::FxPhsRate) + m.get(ModTarget::FxPhsRate) * 4.0).clamp(0.05, 10.0),
@@ -3052,6 +3058,9 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             center_hz: v(Pid::FxPhsFreq),
             feedback: v(Pid::FxPhsFb),
             mix: (v(Pid::FxPhsMix) + m.get(ModTarget::FxPhsMix)).clamp(0.0, 1.0),
+            sync: v(Pid::FxPhsSync) >= 0.5,
+            div_idx: v(Pid::FxPhsDiv) as usize,
+            bpm,
         },
         delay: DelayParams {
             mode: DelayMode::from_index(v(Pid::FxDlyMode) as u32),
