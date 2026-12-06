@@ -7,6 +7,8 @@
 //! - `CombPos`, `CombNeg`: fractional Hermite feedback comb filters (cutoff = fundamental Hz)
 //! - `Formant`: 3 parallel TPT bandpass resonators morphing across vowels A → E → I → O → U
 //! - `Phaser`: 6-stage TPT allpass network with feedback
+//! - `Moog`: 4-pole Moog ladder after fundsp's `Moog` node (unit-delay feedback, saturating last
+//!   pole); classic behaviour: the passband drops as resonance rises
 //!
 //! Real-time rules: all state (including the comb delay ring buffer) is allocated once in `new()`,
 //! coefficients are computed at control rate with per-sample `g` ramping across each block, and
@@ -51,6 +53,8 @@ pub enum FilterType {
     Formant,
     /// 6-stage TPT allpass phaser filter with resonant feedback.
     Phaser,
+    /// 4-pole Moog ladder lowpass (after fundsp) (24 dB/oct; passband drops with resonance, self-oscillates).
+    Moog,
     // ---- Slope variants (picked by `flt*_slope`, not part of the `flt*_type` list) ----
     /// Ladder lowpass taken after pole 1 (6 dB/oct); resonance still comes from pole 4.
     LadderLp6,
@@ -105,7 +109,7 @@ impl FilterSlope {
 }
 
 impl FilterType {
-    /// From the parameter registry's option index (`0..12`).
+    /// From the parameter registry's option index (`0..13`).
     #[inline]
     pub fn from_index(i: u32) -> Self {
         match i {
@@ -121,6 +125,7 @@ impl FilterType {
             9 => FilterType::CombNeg,
             10 => FilterType::Formant,
             11 => FilterType::Phaser,
+            12 => FilterType::Moog,
             _ => FilterType::LadderLp,
         }
     }
@@ -343,6 +348,8 @@ pub struct StereoFilter {
     ap_fb: [f32; 2],
     /// 1-pole TPT state per channel (6 and 18 dB slopes).
     one_pole: [f32; 2],
+    /// Moog ladder state per channel.
+    moog: [MoogLadder; 2],
     /// Heap-allocated comb delay ring buffers (`[L, R][COMB_BUF_LEN]`).
     comb_buf: Box<[[f32; COMB_BUF_LEN]; 2]>,
     comb_pos: usize,
@@ -368,6 +375,7 @@ impl StereoFilter {
             ap: [[0.0; 6]; 2],
             ap_fb: [0.0; 2],
             one_pole: [0.0; 2],
+            moog: [MoogLadder::default(); 2],
             comb_buf: Box::new([[0.0; COMB_BUF_LEN]; 2]),
             comb_pos: 0,
             comb_lp: [0.0; 2],
@@ -399,6 +407,7 @@ impl StereoFilter {
         self.ap = [[0.0; 6]; 2];
         self.ap_fb = [0.0; 2];
         self.one_pole = [0.0; 2];
+        self.moog = [MoogLadder::default(); 2];
         self.comb_buf[0].fill(0.0);
         self.comb_buf[1].fill(0.0);
         self.comb_pos = 0;
@@ -447,6 +456,9 @@ impl StereoFilter {
             FilterType::Phaser => {
                 self.ap = [[0.0; 6]; 2];
                 self.ap_fb = [0.0; 2];
+            }
+            FilterType::Moog => {
+                self.moog = [MoogLadder::default(); 2];
             }
         }
     }
@@ -1023,6 +1035,41 @@ impl StereoFilter {
                 }
             }
 
+            FilterType::Moog => {
+                // Coefficients at block start and end (one `sin` each), linear per-sample ramps.
+                let fc_max = sr * 0.45;
+                let fc = |hz: f32| moog_tune(if hz.is_finite() { hz.clamp(16.0, fc_max) } else { 1000.0 }, sr);
+                let q0 = res0.clamp(0.0, 0.995);
+                let q1 = res1.clamp(0.0, 0.995);
+                let cl0 = MoogCoefs::new(fc(p.cutoff_hz[0]), q0, sr);
+                let cl1 = MoogCoefs::new(fc(p.cutoff_hz[1]), q1, sr);
+                let (cr0, cr1) = if stereo {
+                    (MoogCoefs::new(fc(p.cutoff_r_hz[0]), q0, sr), MoogCoefs::new(fc(p.cutoff_r_hz[1]), q1, sr))
+                } else {
+                    (cl0, cl1)
+                };
+                let (dl, dr) = (cl0.step_to(cl1, inv_n), cr0.step_to(cr1, inv_n));
+                let (mut cl, mut cr, mut drv, mut mix) = (cl0, cr0, d0, mix0);
+                for i in 0..n {
+                    for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let y = self.moog[ch].tick(x, c);
+                        *sample_ref = dry + (y - dry) * mix;
+                    }
+                    cl.add(dl);
+                    cr.add(dr);
+                    drv += dd;
+                    mix += dmix;
+                }
+                for m in &mut self.moog {
+                    m.flush();
+                }
+            }
+
             FilterType::Phaser => {
                 let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
@@ -1064,6 +1111,78 @@ impl StereoFilter {
             }
         }
     }
+}
+
+/// Moog ladder coefficients: one-pole gain `p`, pole feedback `k`, resonance `rez`.
+#[derive(Clone, Copy, Debug, Default)]
+struct MoogCoefs {
+    p: f32,
+    k: f32,
+    rez: f32,
+}
+
+impl MoogCoefs {
+    /// Coefficients for cutoff `fc` (Hz, already tuned and clamped), resonance `q` (`0..0.995`).
+    fn new(fc: f32, q: f32, sr: f32) -> Self {
+        let c = 2.0 * fc / sr;
+        let p = c * (1.8 - 0.8 * c);
+        let k = 2.0 * (c * PI * 0.5).sin() - 1.0;
+        let t1 = (1.0 - p) * 1.386_249;
+        let t2 = 12.0 + t1 * t1;
+        Self { p, k, rez: q * (t2 + 6.0 * t1) / (t2 - 6.0 * t1) }
+    }
+
+    /// Per-sample step from `self` to `to` over a block (`inv_n` = 1 / block length).
+    fn step_to(self, to: Self, inv_n: f32) -> Self {
+        Self { p: (to.p - self.p) * inv_n, k: (to.k - self.k) * inv_n, rez: (to.rez - self.rez) * inv_n }
+    }
+
+    #[inline(always)]
+    fn add(&mut self, d: Self) {
+        self.p += d.p;
+        self.k += d.k;
+        self.rez += d.rez;
+    }
+}
+
+/// One channel of the Moog ladder: four one-pole stages with a one-sample feedback path and a
+/// saturating last stage. Structure and coefficient formulas adapted from fundsp's `Moog` node
+/// (MIT/Apache-2.0, see docs/LICENSES.md); the last stage uses `2·fast_tanh(u/2)` for +6 dB
+/// headroom like `LadderLp`.
+#[derive(Clone, Copy, Debug, Default)]
+struct MoogLadder {
+    s: [f32; 4],
+    /// Previous stage inputs (input, s0, s1, s2).
+    px: [f32; 4],
+}
+
+impl MoogLadder {
+    #[inline(always)]
+    fn tick(&mut self, input: f32, c: MoogCoefs) -> f32 {
+        let x = input - c.rez * self.s[3];
+        let s0 = (x + self.px[0]) * c.p - c.k * self.s[0];
+        let s1 = (s0 + self.px[1]) * c.p - c.k * self.s[1];
+        let s2 = (s1 + self.px[2]) * c.p - c.k * self.s[2];
+        let s3 = 2.0 * fast_tanh(0.5 * ((s2 + self.px[3]) * c.p - c.k * self.s[3]));
+        self.s = [s0, s1, s2, s3];
+        self.px = [x, s0, s1, s2];
+        s3
+    }
+
+    fn flush(&mut self) {
+        for v in self.s.iter_mut().chain(self.px.iter_mut()) {
+            *v = flush_tiny(*v);
+        }
+    }
+}
+
+/// The Moog ladder resonates ~2 semitones above its cutoff at low frequencies (less towards
+/// Nyquist). Scale the cutoff so the resonance peak, and self-oscillation, sit on the asked
+/// frequency: ratio fitted to measurements at res 0.995, `c = 2·fc / sr`.
+#[inline(always)]
+fn moog_tune(fc: f32, sr: f32) -> f32 {
+    let c = (2.0 * fc / sr).min(0.3);
+    fc / (1.122 - 0.625 * c + 0.782 * c * c)
 }
 
 /// Whether channel `ch` (0 = left, 1 = right) is left out of a `run::<L, R>` pass.
@@ -1233,7 +1352,7 @@ mod tests {
     /// Every registry type plus every slope variant.
     fn all_kinds() -> Vec<FilterType> {
         let mut v = Vec::new();
-        for idx in 0..12u32 {
+        for idx in 0..13u32 {
             for slope in 0..5u32 {
                 let k = FilterType::from_index(idx).with_slope(FilterSlope::from_index(slope));
                 if !v.contains(&k) {
@@ -1241,7 +1360,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(v.len(), 22);
+        assert_eq!(v.len(), 23);
         v
     }
 
@@ -1382,5 +1501,65 @@ mod tests {
         let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
         f.process(&mut l, &mut r, &p);
         assert!(l.iter().any(|x| x.abs() > 1e-4), "ladder tail was cleared on a slope switch");
+    }
+
+    #[test]
+    fn moog_is_a_24db_lowpass_that_self_oscillates_in_tune() {
+        let db = |g: f32| 20.0 * g.max(1e-9).log10();
+        assert_eq!(FilterType::from_index(12), FilterType::Moog);
+        assert_eq!(FilterType::Moog.with_slope(FilterSlope::Db6), FilterType::Moog);
+        // Passband at res 0: unity (the saturating last pole has +6 dB headroom); ~24 dB/oct
+        // above the cutoff.
+        let pass = db(sine_gain(FilterType::Moog, 1000.0, 0.0, 100.0));
+        assert!((-1.0..1.0).contains(&pass), "passband {pass:.1} dB");
+        let per_oct =
+            db(sine_gain(FilterType::Moog, 1000.0, 0.0, 4000.0)) - db(sine_gain(FilterType::Moog, 1000.0, 0.0, 8000.0));
+        assert!((per_oct - 24.0).abs() < 4.0, "{per_oct:.1} dB/oct");
+        // Classic Moog: the passband drops as resonance rises (measured below self-oscillation,
+        // which starts around res 0.8).
+        let pass_res = db(sine_gain(FilterType::Moog, 1000.0, 0.5, 100.0));
+        assert!(pass_res < pass - 3.0, "passband at res 0.5: {pass_res:.1} dB");
+        // Self-oscillation at 0.995 after a kick sits within 5 cents of the cutoff (`moog_tune`),
+        // at 44.1 / 48 / 96 kHz and through the 2x oversampled path.
+        for (sr, os) in [(SR, false), (44_100.0, false), (96_000.0, false), (SR, true)] {
+            for cut in [55.0f32, 110.0, 220.0, 440.0, 880.0, 1760.0, 3520.0, 7040.0] {
+                let mut f = StereoFilter::new(sr);
+                let p = FilterParams {
+                    kind: FilterType::Moog,
+                    cutoff_hz: [cut; 2],
+                    cutoff_r_hz: [cut; 2],
+                    res: [0.995; 2],
+                    drive_db: [0.0; 2],
+                    mix: [1.0; 2],
+                    fat: [0.0; 2],
+                };
+                let n = sr as usize;
+                let mut out = Vec::with_capacity(n + 32);
+                let mut i = 0;
+                while i < n {
+                    let mut l = [0.0f32; 32];
+                    if i == 0 {
+                        l[0] = 1.0;
+                    }
+                    let mut r = l;
+                    f.process_os(&mut l, &mut r, &p, os);
+                    out.extend_from_slice(&l);
+                    i += 32;
+                }
+                let tail = &out[n / 2..];
+                let peak = tail.iter().fold(0.0f32, |a, v| a.max(v.abs()));
+                assert!(peak > 0.05, "cut {cut}: no self-oscillation (peak {peak})");
+                let ups: Vec<f32> = tail
+                    .windows(2)
+                    .enumerate()
+                    .filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0)
+                    .map(|(k, w)| k as f32 + w[0] / (w[0] - w[1]))
+                    .collect();
+                let hz = (ups.len() - 1) as f32 * sr / (ups[ups.len() - 1] - ups[0]);
+                let cents = 1200.0 * (hz / cut).log2();
+                eprintln!("moog self-osc {sr} Hz os {os}: cut {cut} Hz -> {hz:.2} Hz ({cents:+.1} ct)");
+                assert!(cents.abs() < 5.0, "{sr} Hz os {os}, cut {cut}: oscillates at {hz:.1} Hz ({cents:+.1} ct)");
+            }
+        }
     }
 }

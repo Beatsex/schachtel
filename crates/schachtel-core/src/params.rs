@@ -970,7 +970,7 @@ registry! {
     // Filter 1 (M5b).
     Flt1On => boolean("flt1_on", "Filter 1 On", "F1 On", false, "Enable Filter 1."),
     Flt1Type => choice("flt1_type", "Filter 1 Type", "F1 Type", FILTER_TYPE_OPTIONS, 0,
-        "Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser)."),
+        "Filter 1 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog)."),
     Flt1Cutoff => float("flt1_cutoff", "Filter 1 Cutoff", "F1 Cut", Unit::FreqHz, (20.0, 20_000.0, 1_800.0, 0.25), SMOOTH,
         "Filter 1 cutoff frequency (or vowel morph in Formant mode)."),
     Flt1Res => float("flt1_res", "Filter 1 Resonance", "F1 Res", Unit::Percent, (0.0, 1.0, 0.25, 1.0), SMOOTH,
@@ -987,7 +987,7 @@ registry! {
     // Filter 2 (M5b).
     Flt2On => boolean("flt2_on", "Filter 2 On", "F2 On", false, "Enable Filter 2."),
     Flt2Type => choice("flt2_type", "Filter 2 Type", "F2 Type", FILTER_TYPE_OPTIONS, 3,
-        "Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser)."),
+        "Filter 2 algorithm (Ladder, SVF 12/24, Comb +/-, Formant, Phaser, Moog)."),
     Flt2Cutoff => float("flt2_cutoff", "Filter 2 Cutoff", "F2 Cut", Unit::FreqHz, (20.0, 20_000.0, 180.0, 0.25), SMOOTH,
         "Filter 2 cutoff frequency (or vowel morph in Formant mode)."),
     Flt2Res => float("flt2_res", "Filter 2 Resonance", "F2 Res", Unit::Percent, (0.0, 1.0, 0.10, 1.0), SMOOTH,
@@ -1691,6 +1691,7 @@ pub const FILTER_TYPE_OPTIONS: &[&str] = &[
     "Comb -",
     "Formant",
     "Phaser",
+    "Moog",
 ];
 
 /// Filter slope options (`flt*_slope`); order matches `FilterSlope::from_index`.

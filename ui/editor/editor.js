@@ -677,12 +677,20 @@
     var cx = cutNormToX(cutNorm, W);
     out += '<line class="vp-cut" x1="' + cx.toFixed(1) + '" y1="0" x2="' + cx.toFixed(1) + '" y2="' + H + '"/>';
 
+    // Moog: FAT and the slope have no effect, so dim them.
+    var moog = ty === 12;
+    var fatK = $('[data-param=flt' + n + '_fat]');
+    var slopeL = $('[data-param=flt' + n + '_slope]');
+    if (fatK) fatK.classList.toggle('is-inert', moog);
+    if (slopeL && slopeL.parentElement) slopeL.parentElement.classList.toggle('is-inert', moog);
+    if (moog) ty = 0; // drawn like the 24 dB ladder
+
     var q = 0.707 + res * 7.5;
     // Slope (Native / 6 / 12 / 18 / 24 dB) as in the DSP's FilterType::with_slope: LP/HP families
     // take a pole count, band/notch/peak only have a steeper 24 dB form.
     var slope = paramIdx('flt' + n + '_slope');
     var nativePoles = ty === 1 || ty === 3 ? 2 : 4;
-    var poles = ty <= 4 && slope >= 1 ? slope : nativePoles;
+    var poles = ty <= 4 && slope >= 1 && !moog ? slope : nativePoles;
     var steep = ty >= 5 && ty <= 7 && slope === 4;
     // The 6 dB SVF forms have no resonance (the ladder keeps its pole-4 feedback).
     if (poles === 1 && ty !== 0) q = 0.5;

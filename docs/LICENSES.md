@@ -3,6 +3,7 @@
 | Component | Use | License | Notes |
 |---|---|---|---|
 | nih-plug (`nih_plug`, `nih_plug_derive`), rev `de42101` | CLAP + standalone wrapper | ISC | Vendored in `vendor/nih-plug` with two fixes (`SCHACHTEL_PATCHES.md`). Built with `default-features = false`: the `vst3` feature (GPLv3 `vst3-sys`) is never compiled. |
+| fundsp 0.23 (adapted code, not a dependency) | Moog ladder structure and coefficient formulas in `schachtel-dsp::filter` (`MoogLadder`, `MoogCoefs`) | MIT / Apache-2.0 | Author Sami Perttu (crate metadata; the LICENSE-MIT file names no holder). Adapted with block-ramped coefficients, fast `tanh` and denormal flush. |
 | clap-sys | CLAP bindings (via nih-plug) | MIT / Apache-2.0 | |
 | baseview, cpal, midir, jack (crate) | standalone audio/MIDI/window (via nih-plug) | MIT / Apache-2.0 | |
 | free-audio/clap-wrapper, rev `c3a2531` | VST3 / AUv2 from the CLAP | MIT | Fetched at CMake configure time (`wrapper/CMakeLists.txt`). |
