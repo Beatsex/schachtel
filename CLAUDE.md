@@ -38,6 +38,7 @@ crates/
   schachtel-import/   # preset/wavetable importers (Vital, Serum 2, WAV tables) -> Patch + ImportReport
   schachtel-max/      # (L-track, not created yet) median wrapper -> schachtel~ external
 tools/gen-params/     # generates the plugin param declarations (and later the live.* specs) from the registry
+tools/gen-notices/    # generates the third-party notices the Windows installer ships
 vendor/nih-plug/      # patched nih-plug (see SCHACHTEL_PATCHES.md)
 wrapper/              # clap-wrapper CMake project for VST3/AU
 ui/editor/            # web editor: plain HTML/JS on the design system; dev.html = browser mock, e2e.mjs = Playwright checks
@@ -191,6 +192,7 @@ Users can open presets from other synths and get the closest schachtel patch plu
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check`
 - Bench: `cargo bench -p schachtel-core --bench budgets [-- "<row filter>"]` (budget rows; prints a CPU-% summary table at the end). Container speed drifts between sessions and restarts, so before/after numbers come from alternating base/HEAD runs in one session, never from numbers recorded earlier.
 - Regenerate plugin params after changing the registry: `cargo run -p gen-params` (a test fails if the generated file is stale)
+- Regenerate the Windows installer's third-party notices after any dependency change: `cargo run -p gen-notices` (a test fails if `installer/windows/THIRD_PARTY_NOTICES.txt` is stale; see `docs/LICENSES.md`)
 - Compatibility freeze: `crates/schachtel-plugin/tests/freeze.rs` compares every parameter's ID, range/step/skew, options and default plus the CLAP/VST3/AU ids against `tests/freeze.snapshot`. Re-bless only for an allowed change (new parameter, or anything before the v0.2.0 tag): `SCHACHTEL_BLESS_FREEZE=1 cargo test -p schachtel-plugin --test freeze`
 - Render a patch offline: `cargo run -p schachtel-render --release -- --patch p.schachtel --notes notes.json --out out.wav` (re-bless golden files: `SCHACHTEL_BLESS=1 cargo test -p schachtel-render`)
 - Build external (L-track, scripts not written yet): `scripts/build_mac.sh` → `device/externals/schachtel~.mxo`, `scripts/build_win.ps1` → `.mxe64`; take bundle/packaging steps (Info.plist, export symbols) from median's README.

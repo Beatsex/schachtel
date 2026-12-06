@@ -1161,6 +1161,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gen-notices"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "gen-params"
 version = "0.1.0"
 dependencies = [

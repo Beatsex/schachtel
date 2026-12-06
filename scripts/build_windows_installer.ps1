@@ -22,7 +22,9 @@ $required = @(
     "target\bundled\schachtel.clap",
     "target\bundled\schachtel.vst3",
     "target\release\schachtel-standalone.exe",
-    "target\release\schachtel-import.exe"
+    "target\release\schachtel-import.exe",
+    "LICENSE",
+    "installer\windows\THIRD_PARTY_NOTICES.txt"
 )
 foreach ($item in $required) {
     if (-not (Test-Path $item)) {

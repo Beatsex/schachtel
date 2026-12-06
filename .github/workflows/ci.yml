@@ -155,6 +155,25 @@ jobs:
           }
           ./scripts/build_windows_installer.ps1 -SkipBuild
 
+      # Installs into a temp folder (the runner is thrown away) and checks the license texts landed
+      # next to the binaries. `cargo test` already failed above if the notices were stale.
+      - name: Installer ships the license notices
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem target/installer/schachtel-setup-*.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "schachtel-install"
+          $log = Join-Path $env:RUNNER_TEMP "schachtel-install.log"
+          $p = Start-Process -FilePath $exe -Wait -PassThru `
+            -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TYPE=full /DIR=`"$dir`" /LOG=`"$log`""
+          if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue; throw "installer failed (exit code $($p.ExitCode))" }
+          foreach ($f in "LICENSE.txt", "THIRD_PARTY_NOTICES.txt", "schachtel-standalone.exe") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f missing from the installer payload" }
+          }
+          $n = Get-Content -Raw (Join-Path $dir "THIRD_PARTY_NOTICES.txt")
+          foreach ($needle in "nih_plug", "VST3 SDK", "SIL OPEN FONT LICENSE") {
+            if ($n -notmatch [regex]::Escape($needle)) { throw "THIRD_PARTY_NOTICES.txt lacks $needle" }
+          }
+
       - name: Install clap-validator
         run: cargo install --locked --git https://github.com/free-audio/clap-validator --rev "$env:CLAP_VALIDATOR_REV" clap-validator
 

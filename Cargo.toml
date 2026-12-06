@@ -8,6 +8,7 @@ members = [
     "crates/schachtel-plugin",
     "crates/schachtel-render",
     "tools/gen-params",
+    "tools/gen-notices",
     "xtask",
 ]
 exclude = ["vendor"]
@@ -18,6 +19,7 @@ default-members = [
     "crates/schachtel-import",
     "crates/schachtel-render",
     "tools/gen-params",
+    "tools/gen-notices",
 ]
 
 [workspace.package]
