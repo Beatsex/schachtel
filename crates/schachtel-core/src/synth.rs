@@ -2756,6 +2756,10 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
         mb: MultibandParams {
             amount: (v(Pid::FxMbAmt) + m.get(ModTarget::FxMbAmt)).clamp(0.0, 1.0),
             time: v(Pid::FxMbTime),
+            upward: v(Pid::FxMbUp),
+            downward: v(Pid::FxMbDown),
+            in_gain_db: v(Pid::FxMbIn),
+            out_gain_db: v(Pid::FxMbOut),
             low_gain_db: v(Pid::FxMbLow),
             mid_gain_db: v(Pid::FxMbMid),
             high_gain_db: v(Pid::FxMbHigh),
