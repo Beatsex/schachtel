@@ -119,8 +119,8 @@ fn env_modulation_and_keytrack_open_filter_cutoff() {
 }
 
 #[test]
-fn all_twelve_filter_types_render_cleanly_in_polyphonic_synth() {
-    for ty in 0..12u32 {
+fn every_filter_type_renders_cleanly_in_polyphonic_synth() {
+    for ty in 0..17u32 {
         let mut s = synth();
         s.set_param(Pid::Osc1Pos, 0.66);
         s.set_param(Pid::Flt1On, 1.0);
@@ -128,6 +128,7 @@ fn all_twelve_filter_types_render_cleanly_in_polyphonic_synth() {
         s.set_param(Pid::Flt1Cutoff, 900.0);
         s.set_param(Pid::Flt1Res, 0.7);
         s.set_param(Pid::Flt1Drive, 6.0);
+        s.set_param(Pid::Flt1Gain, 12.0); // only the shelf / bell types use it
         for note in [48u8, 55, 60, 64] {
             s.queue_midi(0, [0x90, note, 100]);
         }
@@ -148,7 +149,7 @@ fn saw_chord(s: &mut Synth) {
 
 #[test]
 fn spread_zero_is_bit_identical_for_every_filter_type() {
-    for ty in 0..12 {
+    for ty in 0..17 {
         let make = |spread: Option<f32>| {
             let mut s = synth();
             s.set_param(Pid::Flt1On, 1.0);
@@ -193,7 +194,7 @@ fn positive_spread_makes_a_lowpass_brighter_on_the_right() {
 
 #[test]
 fn full_spread_stays_bounded_on_every_filter_type() {
-    for ty in 0..12 {
+    for ty in 0..17 {
         for sp in [-1.0f32, 1.0] {
             let mut s = synth();
             s.set_param(Pid::Flt1On, 1.0);

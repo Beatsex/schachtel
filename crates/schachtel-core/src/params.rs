@@ -1210,6 +1210,7 @@ registry! {
     FxDistFltFreq => float("fx_dist_flt_freq", "FX Distortion Filter Freq", "Dst FFq", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "Distortion filter cutoff (before keytrack)."),
     FxDistFltRes => float("fx_dist_flt_res", "FX Distortion Filter Resonance", "Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "Distortion filter resonance (Q 0.5 … 10)."),
     FxDistFltKeytrk => float("fx_dist_flt_keytrk", "FX Distortion Filter Keytrack", "Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
+    FxFltGain => float("fx_flt_gain", "FX Filter Gain", "FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "Filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1442,6 +1443,7 @@ registry! {
     Bus1DistFltFreq => float("bus1_dist_flt_freq", "Bus 1 Distortion Filter Freq", "1Dst FFq", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "FX bus 1: distortion filter cutoff (before keytrack)."),
     Bus1DistFltRes => float("bus1_dist_flt_res", "Bus 1 Distortion Filter Resonance", "1Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 1: distortion filter resonance (Q 0.5 … 10)."),
     Bus1DistFltKeytrk => float("bus1_dist_flt_keytrk", "Bus 1 Distortion Filter Keytrack", "1Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
+    Bus1FltGain => float("bus1_flt_gain", "Bus 1 Filter Gain", "1FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 1: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1557,6 +1559,7 @@ registry! {
     Bus2DistFltFreq => float("bus2_dist_flt_freq", "Bus 2 Distortion Filter Freq", "2Dst FFq", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "FX bus 2: distortion filter cutoff (before keytrack)."),
     Bus2DistFltRes => float("bus2_dist_flt_res", "Bus 2 Distortion Filter Resonance", "2Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 2: distortion filter resonance (Q 0.5 … 10)."),
     Bus2DistFltKeytrk => float("bus2_dist_flt_keytrk", "Bus 2 Distortion Filter Keytrack", "2Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
+    Bus2FltGain => float("bus2_flt_gain", "Bus 2 Filter Gain", "2FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 2: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1574,10 +1577,15 @@ registry! {
         "Filter 1 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics."),
     Flt2Fat => float("flt2_fat", "Filter 2 Fat", "F2 Fat", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
         "Filter 2 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics."),
+    // Shelf / bell gain (appended, #60).
+    Flt1Gain => float("flt1_gain", "Filter 1 Gain", "F1 Gain", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH,
+        "Filter 1 gain of the Low Shelf, High Shelf and Bell types (no effect on the other types)."),
+    Flt2Gain => float("flt2_gain", "Filter 2 Gain", "F2 Gain", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH,
+        "Filter 2 gain of the Low Shelf, High Shelf and Bell types (no effect on the other types)."),
 }
 
 /// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_flt_mix`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxDistFltKeytrk as usize;
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltGain as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1770,6 +1778,9 @@ pub const FILTER_TYPE_OPTIONS: &[&str] = &[
     "Phaser",
     "Moog",
     "Acid",
+    "Low Shelf",
+    "High Shelf",
+    "Bell",
 ];
 
 /// Filter slope options (`flt*_slope`); order matches `FilterSlope::from_index`.
@@ -1795,6 +1806,7 @@ pub struct FilterPids {
     pub spread: Pid,
     pub slope: Pid,
     pub fat: Pid,
+    pub gain: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -1811,6 +1823,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         spread: Pid::Flt1Spread,
         slope: Pid::Flt1Slope,
         fat: Pid::Flt1Fat,
+        gain: Pid::Flt1Gain,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -1824,6 +1837,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         spread: Pid::Flt2Spread,
         slope: Pid::Flt2Slope,
         fat: Pid::Flt2Fat,
+        gain: Pid::Flt2Gain,
     },
 ];
 

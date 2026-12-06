@@ -203,7 +203,7 @@ Effort: **S** = a few hours to a day, reusing existing TPT/ladder/comb/allpass c
 | Cmb ± / L6 / H6 / HL6 (each ±) | APPROX | Comb + / − (fixed LP damping) | S (variable 6 dB LP/HP in the existing feedback loop) | 6 |
 | Flg ± / L6 / H6 / HL6 (each ±) | MISSING | Comb − | M (difference to Cmb UNVERIFIED) | 8 |
 | Phs 12/24/36/48 ±, Phs 48 L6/H6/HL6 ±, FPhs 12HL6 ± | APPROX | Phaser | S (stage count + 6 dB filter in phaser feedback) | 8 |
-| Low / Band / High EQ 6/12 | MISSING | SVF Peak (bell only) | S (shelf/bell from SVF outputs; gain = Var) | 10 |
+| Low / Band / High EQ 6/12 | HAVE (#60, APPROX) | Low Shelf / Bell / High Shelf + `flt*_gain` | done; Serum's morph from pass filter (gain 0) to shelf not modelled, gain key unseen | 10 |
 | Ring Mod / Ring Modx2 | MISSING | — (FM matrix AM is per osc, not post-filter) | S | 10 |
 | SampHold / SampHold- | MISSING | — (distortion FX "Crush") | S | 11 |
 | Combs / Allpasses / Reverb | MISSING | — | M | 12 |

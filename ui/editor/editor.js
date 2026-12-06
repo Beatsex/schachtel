@@ -697,12 +697,17 @@
     var cx = cutNormToX(cutNorm, W);
     out += '<line class="vp-cut" x1="' + cx.toFixed(1) + '" y1="0" x2="' + cx.toFixed(1) + '" y2="' + H + '"/>';
 
-    // Moog and Acid: FAT and the slope have no effect, so dim them.
+    // Moog, Acid and the EQ types: FAT and the slope have no effect, so dim them.
+    // Gain only acts on Low Shelf / High Shelf / Bell.
     var moog = ty === 12 || ty === 13;
+    var eq = ty >= 14 && ty <= 16;
     var fatK = $('[data-param=flt' + n + '_fat]');
     var slopeL = $('[data-param=flt' + n + '_slope]');
-    if (fatK) fatK.classList.toggle('is-inert', moog);
-    if (slopeL && slopeL.parentElement) slopeL.parentElement.classList.toggle('is-inert', moog);
+    var gainK = $('[data-param=flt' + n + '_gain]');
+    if (fatK) fatK.classList.toggle('is-inert', moog || eq);
+    if (slopeL && slopeL.parentElement) slopeL.parentElement.classList.toggle('is-inert', moog || eq);
+    if (gainK) gainK.classList.toggle('is-inert', !eq);
+    var gainDb = -24 + 48 * paramVal('flt' + n + '_gain', 0.5);
     if (moog) ty = 0; // both drawn like the 24 dB ladder
 
     var q = 0.707 + res * 7.5;
@@ -748,6 +753,12 @@
           var br = f / bf;
           mag += (1.1 - b * 0.28) / Math.sqrt(1 + Math.pow((br - 1 / br) * (4 + res * 10), 2));
         }
+      } else if (eq) { // Low Shelf / High Shelf / Bell (2-pole TPT SVF, Q from Res)
+        var eqQ = 0.707 * Math.pow(2, 3 * res);
+        var r2 = r * r;
+        var edb = ty === 16 ? gainDb / (1 + Math.pow((r - 1 / r) * eqQ, 2))
+          : ty === 14 ? gainDb / (1 + r2 * r2) : gainDb * r2 * r2 / (1 + r2 * r2);
+        mag = Math.pow(10, edb / 20);
       } else { // Phaser 6-stage allpass notches
         var lp = Math.atan(r) * 6;
         mag = Math.abs(Math.cos(lp)) * (0.7 + res * 0.5) + 0.12;

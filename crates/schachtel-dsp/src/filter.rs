@@ -19,7 +19,7 @@
 use std::f32::consts::PI;
 
 use crate::interp::hermite;
-use crate::math::{db_to_gain, flush_tiny};
+use crate::math::{db_to_gain, fast_exp2, flush_tiny};
 use crate::oversample::{Decimator2x, Upsampler2x};
 
 /// Comb delay buffer length (power of two; covers down to ~23 Hz at 48 kHz and ~47 Hz at 96 kHz,
@@ -61,6 +61,12 @@ pub enum FilterType {
     /// The cutoff is where the resonance peaks; at res 0 it is much darker than `LadderLp`
     /// (about -25 dB at the cutoff, -3 dB near 0.1x the cutoff).
     AcidDiode,
+    /// TPT SVF low shelf: `gain_db` below the cutoff, unity above (resonance = shelf Q).
+    LowShelf,
+    /// TPT SVF high shelf: `gain_db` above the cutoff, unity below.
+    HighShelf,
+    /// TPT SVF bell (peaking EQ): `gain_db` at the cutoff, resonance narrows it.
+    Bell,
     // ---- Slope variants (picked by `flt*_slope`, not part of the `flt*_type` list) ----
     /// Ladder lowpass taken after pole 1 (6 dB/oct); resonance still comes from pole 4.
     LadderLp6,
@@ -115,7 +121,7 @@ impl FilterSlope {
 }
 
 impl FilterType {
-    /// From the parameter registry's option index (`0..14`).
+    /// From the parameter registry's option index (`0..17`).
     #[inline]
     pub fn from_index(i: u32) -> Self {
         match i {
@@ -133,6 +139,9 @@ impl FilterType {
             11 => FilterType::Phaser,
             12 => FilterType::Moog,
             13 => FilterType::AcidDiode,
+            14 => FilterType::LowShelf,
+            15 => FilterType::HighShelf,
+            16 => FilterType::Bell,
             _ => FilterType::LadderLp,
         }
     }
@@ -197,6 +206,8 @@ pub struct FilterParams {
     pub mix: [f32; 2],
     /// Saturation inside the resonance loop (`0..1`, ladder and SVF types; 0 = off, bit-identical).
     pub fat: [f32; 2],
+    /// Shelf/bell gain in dB (`-24..24`; only `LowShelf`, `HighShelf`, `Bell`; 0 = unity).
+    pub gain_db: [f32; 2],
 }
 
 /// Fast smooth saturation (`tanh` rational approximation, `|x| <= 1`, exact 0 at 0, unity slope).
@@ -461,6 +472,9 @@ impl StereoFilter {
             | FilterType::SvfBp12
             | FilterType::SvfNotch
             | FilterType::SvfPeak
+            | FilterType::LowShelf
+            | FilterType::HighShelf
+            | FilterType::Bell
             | FilterType::Formant => {
                 for ch in &mut self.svf {
                     for s in ch {
@@ -546,6 +560,7 @@ impl StereoFilter {
                 drive_db: [lerp(p.drive_db, t0), lerp(p.drive_db, t1)],
                 mix: [lerp(p.mix, t0), lerp(p.mix, t1)],
                 fat: [lerp(p.fat, t0), lerp(p.fat, t1)],
+                gain_db: [lerp(p.gain_db, t0), lerp(p.gain_db, t1)],
             };
             for i in 0..chunk {
                 if L {
@@ -772,6 +787,56 @@ impl StereoFilter {
                     drv += dd;
                     mix += dmix;
                     fat += dfat;
+                }
+                self.svf[0][0].flush();
+                self.svf[1][0].flush();
+            }
+
+            FilterType::LowShelf | FilterType::HighShelf | FilterType::Bell => {
+                // Simper/Cytomic TPT SVF EQ forms; A = 10^(dB/40). Gain 0 dB gives exactly the
+                // input (all correction terms vanish). Q from resonance: bell 0.707 … 5.7; shelves
+                // 0.707 … 1.5, since a high-Q shelf adds a resonant bump of 10 dB+ at the corner.
+                let a_of = |db: f32| db_to_gain(0.5 * db.clamp(-24.0, 24.0));
+                let q_exp = if p.kind == FilterType::Bell { -3.0 } else { -1.1 };
+                let k_of = |r: f32| std::f32::consts::SQRT_2 * fast_exp2(q_exp * r);
+                let (a0, a1) = (a_of(p.gain_db[0]), a_of(p.gain_db[1]));
+                let (k0, k1) = (k_of(res0), k_of(res1));
+                let (da, dk) = ((a1 - a0) * inv_n, (k1 - k0) * inv_n);
+                let (g0, _, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, 0.0, dg) };
+                let (mut g, mut gr, mut a, mut kq, mut drv, mut mix) = (g0, gr0, a0, k0, d0, mix0);
+                let kind = p.kind;
+                for i in 0..n {
+                    let sa = a.sqrt();
+                    // Shelves move the integrator gain by √A so the cutoff sits at the half-gain point.
+                    let (gs, grs, k) = match kind {
+                        FilterType::LowShelf => (g / sa, gr / sa, kq),
+                        FilterType::HighShelf => (g * sa, gr * sa, kq),
+                        _ => (g, gr, kq / a),
+                    };
+                    let cl = SvfCoefs::new(gs, k);
+                    let cr = if stereo { SvfCoefs::new(grs, k) } else { cl };
+                    let a2 = a * a;
+                    for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let (lp, bp, _hp) = self.svf[ch][0].tick(x, c);
+                        let wet = match kind {
+                            FilterType::LowShelf => x + k * (a - 1.0) * bp + (a2 - 1.0) * lp,
+                            FilterType::HighShelf => a2 * x + k * (1.0 - a) * a * bp + (1.0 - a2) * lp,
+                            _ => x + k * (a2 - 1.0) * bp,
+                        };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    a += da;
+                    kq += dk;
+                    drv += dd;
+                    mix += dmix;
                 }
                 self.svf[0][0].flush();
                 self.svf[1][0].flush();
@@ -1336,6 +1401,10 @@ mod tests {
 
     /// Like `sine_gain` for a sine of peak `amp` (gain relative to `amp`).
     fn sine_gain_amp(kind: FilterType, cutoff: f32, res: f32, test_hz: f32, amp: f32) -> f32 {
+        sine_gain_eq(kind, cutoff, res, test_hz, amp, 0.0)
+    }
+
+    fn sine_gain_eq(kind: FilterType, cutoff: f32, res: f32, test_hz: f32, amp: f32, gain_db: f32) -> f32 {
         let mut f = StereoFilter::new(SR);
         let n = 4096;
         let mut l: Vec<f32> = (0..n).map(|i| amp * (TAU * test_hz * i as f32 / SR).sin()).collect();
@@ -1348,6 +1417,7 @@ mod tests {
             drive_db: [0.0; 2],
             mix: [1.0; 2],
             fat: [0.0; 2],
+            gain_db: [gain_db; 2],
         };
         let mut i = 0;
         while i < n {
@@ -1432,6 +1502,7 @@ mod tests {
                     drive_db: [24.0, 24.0],
                     mix: [1.0, 1.0],
                     fat: [(blk % 2) as f32, 1.0],
+                    gain_db: [0.0; 2],
                 };
                 f.process(&mut l, &mut r, &params);
                 for &v in l.iter().chain(&r) {
@@ -1456,6 +1527,7 @@ mod tests {
                         drive_db: [6.0, 9.0],
                         mix: [0.9, 1.0],
                         fat: [0.3, 0.6],
+                        gain_db: [0.0; 2],
                     };
                     let input = |i: usize, c: f32| (TAU * (110.0 + c) * i as f32 / SR).sin() * 0.8;
                     let (mut both, mut left, mut right) =
@@ -1481,7 +1553,7 @@ mod tests {
     /// Every registry type plus every slope variant.
     fn all_kinds() -> Vec<FilterType> {
         let mut v = Vec::new();
-        for idx in 0..14u32 {
+        for idx in 0..17u32 {
             for slope in 0..5u32 {
                 let k = FilterType::from_index(idx).with_slope(FilterSlope::from_index(slope));
                 if !v.contains(&k) {
@@ -1489,7 +1561,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(v.len(), 24);
+        assert_eq!(v.len(), 27);
         v
     }
 
@@ -1555,6 +1627,7 @@ mod tests {
             drive_db: [0.0; 2],
             mix: [1.0; 2],
             fat: [fat; 2],
+            gain_db: [0.0; 2],
         };
         for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
             f.process(cl, cr, &p);
@@ -1621,6 +1694,7 @@ mod tests {
             drive_db: [0.0; 2],
             mix: [1.0; 2],
             fat: [0.0; 2],
+            gain_db: [0.0; 2],
         };
         let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
         l[0] = 1.0;
@@ -1669,6 +1743,7 @@ mod tests {
             drive_db: [0.0; 2],
             mix: [1.0; 2],
             fat: [0.0; 2],
+            gain_db: [0.0; 2],
         };
         let mut early = 0.0f32;
         let mut late = 0.0f32;
@@ -1721,6 +1796,7 @@ mod tests {
                     drive_db: [0.0; 2],
                     mix: [1.0; 2],
                     fat: [0.0; 2],
+                    gain_db: [0.0; 2],
                 };
                 let n = sr as usize;
                 let mut out = Vec::with_capacity(n + 32);
@@ -1749,6 +1825,105 @@ mod tests {
                 eprintln!("moog self-osc {sr} Hz os {os}: cut {cut} Hz -> {hz:.2} Hz ({cents:+.1} ct)");
                 assert!(cents.abs() < 5.0, "{sr} Hz os {os}, cut {cut}: oscillates at {hz:.1} Hz ({cents:+.1} ct)");
             }
+        }
+    }
+
+    fn db(x: f32) -> f32 {
+        20.0 * x.log10()
+    }
+
+    #[test]
+    fn shelves_and_bell_hit_their_gains_and_are_unity_at_0_db() {
+        use FilterType::{Bell, HighShelf, LowShelf};
+        for kind in [LowShelf, HighShelf, Bell] {
+            // 0 dB: every correction term vanishes, so the output is the input, sample for sample.
+            let mut f = StereoFilter::new(SR);
+            let x: Vec<f32> = (0..256).map(|i| (i as f32 * 0.37).sin() * 0.8).collect();
+            let (mut l, mut r) = (x.clone(), x.clone());
+            let p = FilterParams {
+                kind,
+                cutoff_hz: [1000.0; 2],
+                cutoff_r_hz: [1000.0; 2],
+                res: [0.3; 2],
+                drive_db: [0.0; 2],
+                mix: [1.0; 2],
+                fat: [0.0; 2],
+                gain_db: [0.0; 2],
+            };
+            for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
+                f.process(cl, cr, &p);
+            }
+            assert_eq!(l, x, "{kind:?} at 0 dB");
+        }
+        for gain in [-12.0f32, 12.0] {
+            // Low shelf: full gain far below the cutoff, unity far above.
+            assert!((db(sine_gain_eq(LowShelf, 1000.0, 0.0, 46.875, 0.25, gain)) - gain).abs() < 0.5);
+            assert!(db(sine_gain_eq(LowShelf, 1000.0, 0.0, 15_000.0, 0.25, gain)).abs() < 0.5);
+            // High shelf: the mirror image.
+            assert!((db(sine_gain_eq(HighShelf, 1000.0, 0.0, 15_000.0, 0.25, gain)) - gain).abs() < 0.7);
+            assert!(db(sine_gain_eq(HighShelf, 1000.0, 0.0, 46.875, 0.25, gain)).abs() < 0.5);
+            // Bell: full gain at the centre, unity far away (test tones fit the window exactly).
+            assert!((db(sine_gain_eq(Bell, 1000.0, 0.3, 1000.0, 0.25, gain)) - gain).abs() < 0.5);
+            assert!(db(sine_gain_eq(Bell, 1000.0, 0.3, 46.875, 0.25, gain)).abs() < 0.5);
+        }
+    }
+
+    #[test]
+    fn shelf_gain_sweeps_are_continuous_and_stable_under_cutoff_modulation() {
+        use FilterType::{Bell, HighShelf, LowShelf};
+        for kind in [LowShelf, HighShelf, Bell] {
+            let mut f = StereoFilter::new(SR);
+            let mut prev = 0.0f32;
+            let mut max_step = 0.0f32;
+            for blk in 0..1500usize {
+                let t = blk as f32 / 1500.0;
+                // Gain sweeps -24 → +24 dB; cutoff jumps over the whole range every block.
+                let g = [-24.0 + 48.0 * t, -24.0 + 48.0 * (t + 1.0 / 1500.0)];
+                let cut = if blk % 2 == 0 { [20.0, 20_000.0] } else { [20_000.0, 20.0] };
+                let p = FilterParams {
+                    kind,
+                    cutoff_hz: cut,
+                    cutoff_r_hz: cut,
+                    res: [0.99; 2],
+                    drive_db: [0.0; 2],
+                    mix: [1.0; 2],
+                    fat: [0.0; 2],
+                    gain_db: g,
+                };
+                let mut l: Vec<f32> = (0..32).map(|i| 0.3 * (TAU * 220.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
+                let mut r = l.clone();
+                f.process(&mut l, &mut r, &p);
+                for &v in &l {
+                    assert!(v.is_finite() && v.abs() < 50.0, "{kind:?} blew up: {v}");
+                }
+            }
+            // Fixed cutoff: a slow gain sweep has no jumps.
+            let mut f = StereoFilter::new(SR);
+            for blk in 0..1500usize {
+                let t = blk as f32 / 1500.0;
+                let g = [-24.0 + 48.0 * t, -24.0 + 48.0 * (t + 1.0 / 1500.0)];
+                let p = FilterParams {
+                    kind,
+                    cutoff_hz: [300.0; 2],
+                    cutoff_r_hz: [300.0; 2],
+                    res: [0.3; 2],
+                    drive_db: [0.0; 2],
+                    mix: [1.0; 2],
+                    fat: [0.0; 2],
+                    gain_db: g,
+                };
+                let mut l: Vec<f32> = (0..32).map(|i| 0.1 * (TAU * 100.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
+                let mut r = l.clone();
+                f.process(&mut l, &mut r, &p);
+                for &v in &l {
+                    if blk > 0 {
+                        max_step = max_step.max((v - prev).abs());
+                    }
+                    prev = v;
+                }
+            }
+            // 100 Hz at ≤ +24 dB (×16 · 0.1) moves ≤ 0.021 per sample.
+            assert!(max_step < 0.03, "{kind:?}: largest step {max_step}");
         }
     }
 }

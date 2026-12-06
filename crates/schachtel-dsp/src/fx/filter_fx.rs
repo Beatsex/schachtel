@@ -19,11 +19,13 @@ pub struct FilterFxParams {
     pub drive_db: f32,
     /// Dry/wet mix (`0..1`).
     pub mix: f32,
+    /// Shelf / bell gain in dB (`-24..24`); other types ignore it.
+    pub gain_db: f32,
 }
 
 impl Default for FilterFxParams {
     fn default() -> Self {
-        Self { kind: FilterType::SvfLp12, cutoff_hz: 1000.0, res: 0.2, drive_db: 0.0, mix: 1.0 }
+        Self { kind: FilterType::SvfLp12, cutoff_hz: 1000.0, res: 0.2, drive_db: 0.0, mix: 1.0, gain_db: 0.0 }
     }
 }
 
@@ -96,6 +98,7 @@ impl FilterFx {
             drive_db: [a.drive_db, p.drive_db],
             mix: [a.mix, mix1],
             fat: [0.0; 2],
+            gain_db: [a.gain_db, p.gain_db],
         };
         // Always 2× (one stereo filter on the sum is cheap): switching oversampling on and off with
         // drive would jump, as the halfband filters start from primed state.
@@ -110,9 +113,13 @@ mod tests {
     use std::f32::consts::TAU;
 
     fn gain(kind: FilterType, cutoff: f32, hz: f32) -> f32 {
+        gain_db(kind, cutoff, hz, 0.0)
+    }
+
+    fn gain_db(kind: FilterType, cutoff: f32, hz: f32, db: f32) -> f32 {
         let sr = 48_000.0;
         let mut f = FilterFx::new(sr);
-        let p = FilterFxParams { kind, cutoff_hz: cutoff, res: 0.0, ..Default::default() };
+        let p = FilterFxParams { kind, cutoff_hz: cutoff, res: 0.0, gain_db: db, ..Default::default() };
         let x: Vec<f32> = (0..9600).map(|i| 0.5 * (TAU * hz * i as f32 / sr).sin()).collect();
         let mut out = Vec::new();
         for c in x.chunks(32) {
@@ -131,6 +138,14 @@ mod tests {
         assert!(gain(FilterType::SvfLp24, 500.0, 5000.0) < 0.01);
         assert!(gain(FilterType::SvfHp24, 2000.0, 100.0) < 0.01);
         assert!(gain(FilterType::SvfHp24, 2000.0, 10_000.0) > 0.85);
+    }
+
+    #[test]
+    fn eq_types_use_the_module_gain() {
+        // +12 dB = ×3.98 at the bell's centre and in the shelves' pass bands.
+        assert!((gain_db(FilterType::Bell, 1000.0, 1000.0, 12.0) - 3.98).abs() < 0.2);
+        assert!((gain_db(FilterType::LowShelf, 1000.0, 50.0, 12.0) - 3.98).abs() < 0.2);
+        assert!((gain_db(FilterType::HighShelf, 1000.0, 15_000.0, -12.0) - 0.251).abs() < 0.02);
     }
 
     #[test]

@@ -354,6 +354,20 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Bell EQ (#60): TPT SVF with a per-sample sqrt for the ramped gain.
+        name: "16v x 3 wt osc, filter 1 Bell",
+        budget_pct: 15.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, 16.0);
+            s.set_param(Pid::Flt1Res, 0.5);
+            s.set_param(Pid::Flt1Gain, 9.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Diode ladder (#59): per-sample tridiagonal solve (4 divisions per channel).
         name: "16v x 3 wt osc, filter 1 Acid",
         budget_pct: 15.0,

@@ -75,6 +75,19 @@ pub fn serum2_filter_type(code: &str) -> (f32, f32, MappingStatus) {
     fn family<'a>(c: &'a str, prefix: &str) -> Option<&'a str> {
         c.strip_prefix(prefix).filter(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
     }
+    // Misc "Low / Band / High EQ 6/12" (exact codes unseen so far): nearest shelf / bell type.
+    // Serum morphs these from a pass filter (gain 0) into the shelf; schachtel's shelf at 0 dB
+    // is flat, and the gain (Serum's Var knob) is not mapped yet, hence Approximated.
+    if code.to_ascii_uppercase().contains("EQ") {
+        let c = code.to_ascii_uppercase();
+        return if c.starts_with('L') {
+            (14.0, 0.0, A)
+        } else if c.starts_with('H') {
+            (15.0, 0.0, A)
+        } else {
+            (16.0, 0.0, A)
+        };
+    }
     if let Some(n) = family(code, "MgL") {
         return match n {
             "6" => (0.0, 1.0, M),
@@ -1398,5 +1411,8 @@ mod filter_type_tests {
         assert_eq!(t("Phs48"), (11.0, 0.0, A));
         assert_eq!(t("Hxyz"), (0.0, 0.0, A));
         assert_eq!(t("???"), (0.0, 0.0, A));
+        assert_eq!(t("LowEQ12"), (14.0, 0.0, A));
+        assert_eq!(t("HighEQ6"), (15.0, 0.0, A));
+        assert_eq!(t("BandEQ12"), (16.0, 0.0, A));
     }
 }
