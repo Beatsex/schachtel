@@ -1288,7 +1288,7 @@ impl StereoFilter {
                 };
                 let (dl, dr) = (cl0.step_to(cl1, inv_n), cr0.step_to(cr1, inv_n));
                 let (mut cl, mut cr, mut drv, mut mix) = (cl0, cr0, d0, mix0);
-                let (mk0, mk1) = (d0.sqrt().recip(), d1.sqrt().recip());
+                let (mk0, mk1) = (d0.sqrt().sqrt().recip(), d1.sqrt().sqrt().recip());
                 let (mut drv_makeup, dmk) = (mk0, (mk1 - mk0) * inv_n);
                 for i in 0..n {
                     for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
@@ -1297,12 +1297,12 @@ impl StereoFilter {
                         }
                         let dry = *sample_ref;
                         // Drive is plain gain into the ladder: its own input pair and stages
-                        // saturate (ladder overdrive, not a clipper in front), with half the gain
-                        // made up after it.
+                        // saturate (ladder overdrive, not a clipper in front), with a quarter of the drive
+                        // gain (in dB) taken back after it.
                         let y = if drive_active {
-                            self.moog[ch].tick(dry * drv, c) * drv_makeup
+                            self.moog[ch].tick(dry * drv, c) * (drv_makeup * MOOG_TRIM)
                         } else {
-                            self.moog[ch].tick(dry, c)
+                            self.moog[ch].tick(dry, c) * MOOG_TRIM
                         };
                         *sample_ref = dry + (y - dry) * mix;
                     }
@@ -1516,6 +1516,10 @@ struct MoogLadder {
     /// Previous saturated stage inputs (input pair, ts0, ts1, ts2).
     px: [f32; 4],
 }
+
+/// Fixed +3 dB output trim of the Moog type: keeps patches made with the earlier ladder (+2…+4.7 dB
+/// passband gain) near their old level.
+const MOOG_TRIM: f32 = 1.412_538;
 
 /// Transistor-pair saturation of the ladder: a tanh-like cubic soft clip, `3·(v − v³/3)` with
 /// `v = u/3` clamped to ±1 (unity slope at small signals, limit ±2, slope in `[0, 1]`, no division).
@@ -2065,10 +2069,10 @@ mod tests {
         let db = |g: f32| 20.0 * g.max(1e-9).log10();
         assert_eq!(FilterType::from_index(12), FilterType::Moog);
         assert_eq!(FilterType::Moog.with_slope(FilterSlope::Db6), FilterType::Moog);
-        // Passband at res 0: unity (the saturating last pole has +6 dB headroom); ~24 dB/oct
+        // Passband at res 0: +3 dB (`MOOG_TRIM`) at every level (unity-gain saturating stages); ~24 dB/oct
         // above the cutoff.
         let pass = db(sine_gain(FilterType::Moog, 1000.0, 0.0, 100.0));
-        assert!((-1.0..1.0).contains(&pass), "passband {pass:.1} dB");
+        assert!((2.0..4.0).contains(&pass), "passband {pass:.1} dB (+3 dB trim)");
         let per_oct =
             db(sine_gain(FilterType::Moog, 1000.0, 0.0, 4000.0)) - db(sine_gain(FilterType::Moog, 1000.0, 0.0, 8000.0));
         assert!((per_oct - 24.0).abs() < 4.0, "{per_oct:.1} dB/oct");
