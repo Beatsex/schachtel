@@ -14,6 +14,7 @@ no plug-in binary was inspected.
   manual's own table of contents is **one page off** (it lists the Filter Module on p.21 and the filter-type
   appendix on p.70, the pages are 20 and 69). Same caveat as in `serum-wavetables.md`: this is the *launch*
   manual. Serum 1 got many updates up to 1.3x, so "not in S1 (1.0.1)" does **not** prove Serum 2 introduced it.
+- **[UI]** Screenshots of Serum 2's own menus that the user sent; we copy only item names.
 - **[S2F]** `docs/formats/serum2.md` — `kParamType` codes seen in 13 user-saved Serum 2 presets (black-box).
 - **[CODE]** schachtel: `crates/schachtel-dsp/src/filter.rs`, `crates/schachtel-core/src/params.rs`,
   `crates/schachtel-import/src/serum2.rs` (read Dec 2026).
@@ -81,6 +82,21 @@ Everything in Serum 1's list is still there (names slightly changed). New relati
 | New | **+** Comb 2 | Comb with strong resonance | FRQ2 |
 | New | **+** Exp MM | Multimode (LPF / notch / HPF) from a classic expander module | MIX: blend LPF / notch / HPF |
 | New | **+** Exp BPF | Band-pass output of the same module | — |
+
+**Flanges menu as Serum 2 shows it [UI]** (user's screenshot of the filter type menu, Dec 2026). The top-level
+categories read Normal, Multi, Flanges, Misc and **S2 Filters** (the manual's "New" group). The Flanges submenu lists
+32 items, each with a `+` and a `−` version (feedback polarity, same idea as our Comb + / −):
+
+| Family | Items | Reading (ours) |
+|---|---|---|
+| Comb | `Cmb ±`, `Cmb L6±`, `Cmb H6±`, `Cmb HL6±` | plain comb, then comb with a 6 dB low-, high- or high+low-pass in the feedback |
+| Flanger | `Flg ±`, `Flg L6±`, `Flg H6±`, `Flg HL6±` | same four variants as the comb |
+| Phaser | `Phs 12±`, `Phs 24±`, `Phs 36±`, `Phs 48±` | phaser in four sizes; whether the number is dB (= 2/4/6/8 allpass stages) is **UNVERIFIED** |
+| Phaser + feedback filter | `Phs 48L6±`, `Phs 48H6±`, `Phs 48HL6±` | 48 phaser with a 6 dB filter in the feedback |
+| `FPhs` | `FPhs 12HL6±` | unknown: maybe a flanger–phaser hybrid, **UNVERIFIED** |
+
+So the feedback filters are 6 dB/oct, and the manual's "Cmb L / H / HL" rows are each a `+` / `−` pair. Plain `Cmb ±`
+and `Flg ±` (no feedback filter) exist as separate items.
 
 [S2N p.10] summarises the change as "dual filters", "series or parallel filter routing", "new virtual analog and
 other filters" and a new Drive "Clean Mode".
@@ -184,9 +200,9 @@ Effort: **S** = a few hours to a day, reusing existing TPT/ladder/comb/allpass c
 | **FAT (Var on all Normal types)** | MISSING | drive (pre-filter only) | M (saturator in the resonance path of SVF and ladder) | 4 |
 | **Dual SVF (LH … NN, 12 combos)** | MISSING | — | M (two SVFs, 2nd cutoff = Var; serial vs. parallel UNVERIFIED) | 7 |
 | **Morph SVF (LBH, LPH, LNH, BPN)** | MISSING | — | S (SVF already gives LP/BP/HP; mix them on a morph value) | 5 |
-| Cmb L / H / HL | APPROX | Comb + / − (fixed LP damping) | S (variable LP/HP in the existing feedback loop) | 6 |
-| Flg L / H / HL | MISSING | Comb − | M (difference to Cmb UNVERIFIED) | 8 |
-| Phs L / H / HL | APPROX | Phaser | S (filter in phaser feedback) | 8 |
+| Cmb ± / L6 / H6 / HL6 (each ±) | APPROX | Comb + / − (fixed LP damping) | S (variable 6 dB LP/HP in the existing feedback loop) | 6 |
+| Flg ± / L6 / H6 / HL6 (each ±) | MISSING | Comb − | M (difference to Cmb UNVERIFIED) | 8 |
+| Phs 12/24/36/48 ±, Phs 48 L6/H6/HL6 ±, FPhs 12HL6 ± | APPROX | Phaser | S (stage count + 6 dB filter in phaser feedback) | 8 |
 | Low / Band / High EQ 6/12 | MISSING | SVF Peak (bell only) | S (shelf/bell from SVF outputs; gain = Var) | 10 |
 | Ring Mod / Ring Modx2 | MISSING | — (FM matrix AM is per osc, not post-filter) | S | 10 |
 | SampHold / SampHold- | MISSING | — (distortion FX "Crush") | S | 11 |
