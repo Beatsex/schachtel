@@ -432,6 +432,21 @@ param fx_dist_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param fx_flt_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
 param fx_flt_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
 param fx_flt_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param fx_dist_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_mb_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_eq_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_chr_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_flg_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_phs_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_dly_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_rev_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_conv_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_fsh_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_util_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_split_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_hyp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_comp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_flt_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
 param arp_on = bool default=false
 param arp_mode = enum options=["Up", "Down", "Up-Down", "As Played", "Random", "Chord"] default=0
 param arp_rate = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
@@ -624,6 +639,21 @@ param bus1_dist_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.
 param bus1_flt_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
 param bus1_flt_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
 param bus1_flt_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param bus1_dist_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_mb_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_eq_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_chr_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_flg_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_phs_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_dly_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_rev_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_conv_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_fsh_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_util_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_split_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_hyp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_comp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_flt_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
 param bus1_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
@@ -739,6 +769,21 @@ param bus2_dist_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.
 param bus2_flt_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
 param bus2_flt_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
 param bus2_flt_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param bus2_dist_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_mb_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_eq_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_chr_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_flg_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_phs_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_dly_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_rev_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_conv_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_fsh_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_util_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_split_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_hyp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_comp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_flt_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
 param bus2_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0

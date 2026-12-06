@@ -1213,6 +1213,21 @@ registry! {
     FxFltGain => float("fx_flt_gain", "FX Filter Gain", "FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "Filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
     FxFltPair => choice("fx_flt_pair", "FX Filter Dual Pair", "FFl Pr", DUAL_PAIR_OPTIONS, 0, "Filter module Dual type: responses of the two serial SVF stages."),
     FxFltOffset => float("fx_flt_offset", "FX Filter Dual Offset", "FFl Of", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH, "Filter module Dual type: second-stage cutoff in semitones from the cutoff."),
+    FxDistLevel => float("fx_dist_level", "FX Distortion Level", "Dst Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Distortion output level after its mix (dB)."),
+    FxMbLevel => float("fx_mb_level", "FX Multiband Level", "MB Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Multiband output level after its mix (dB)."),
+    FxEqLevel => float("fx_eq_level", "FX EQ Level", "EQ Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "EQ output level after its mix (dB)."),
+    FxChrLevel => float("fx_chr_level", "FX Chorus Level", "Chr Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Chorus output level after its mix (dB)."),
+    FxFlgLevel => float("fx_flg_level", "FX Flanger Level", "Flg Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Flanger output level after its mix (dB)."),
+    FxPhsLevel => float("fx_phs_level", "FX Phaser Level", "Phs Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Phaser output level after its mix (dB)."),
+    FxDlyLevel => float("fx_dly_level", "FX Delay Level", "Dly Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Delay output level after its mix (dB)."),
+    FxRevLevel => float("fx_rev_level", "FX Reverb Level", "Rev Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Reverb output level after its mix (dB)."),
+    FxConvLevel => float("fx_conv_level", "FX Convolve Level", "Cnv Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Convolve output level after its mix (dB)."),
+    FxFshLevel => float("fx_fsh_level", "FX Freq Shift Level", "FSh Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Freq Shift output level after its mix (dB)."),
+    FxUtilLevel => float("fx_util_level", "FX Utility Level", "Utl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Utility output level after its mix (dB)."),
+    FxSplitLevel => float("fx_split_level", "FX Splitter Level", "Spl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Splitter output level after its mix (dB)."),
+    FxHypLevel => float("fx_hyp_level", "FX Hyper/Dim Level", "Hyp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Hyper/Dim output level after its mix (dB)."),
+    FxCompLevel => float("fx_comp_level", "FX Compressor Level", "Cmp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Compressor output level after its mix (dB)."),
+    FxFltLevel => float("fx_flt_level", "FX Filter Level", "FFl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Filter output level after its mix (dB)."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1448,6 +1463,21 @@ registry! {
     Bus1FltGain => float("bus1_flt_gain", "Bus 1 Filter Gain", "1FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 1: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
     Bus1FltPair => choice("bus1_flt_pair", "Bus 1 Filter Dual Pair", "1FFl Pr", DUAL_PAIR_OPTIONS, 0, "FX bus 1: filter module Dual type: responses of the two serial SVF stages."),
     Bus1FltOffset => float("bus1_flt_offset", "Bus 1 Filter Dual Offset", "1FFl Of", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH, "FX bus 1: filter module Dual type: second-stage cutoff in semitones from the cutoff."),
+    Bus1DistLevel => float("bus1_dist_level", "Bus 1 Distortion Level", "1Dst Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Distortion output level after its mix (dB)."),
+    Bus1MbLevel => float("bus1_mb_level", "Bus 1 Multiband Level", "1MB Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Multiband output level after its mix (dB)."),
+    Bus1EqLevel => float("bus1_eq_level", "Bus 1 EQ Level", "1EQ Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: EQ output level after its mix (dB)."),
+    Bus1ChrLevel => float("bus1_chr_level", "Bus 1 Chorus Level", "1Chr Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Chorus output level after its mix (dB)."),
+    Bus1FlgLevel => float("bus1_flg_level", "Bus 1 Flanger Level", "1Flg Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Flanger output level after its mix (dB)."),
+    Bus1PhsLevel => float("bus1_phs_level", "Bus 1 Phaser Level", "1Phs Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Phaser output level after its mix (dB)."),
+    Bus1DlyLevel => float("bus1_dly_level", "Bus 1 Delay Level", "1Dly Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Delay output level after its mix (dB)."),
+    Bus1RevLevel => float("bus1_rev_level", "Bus 1 Reverb Level", "1Rev Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Reverb output level after its mix (dB)."),
+    Bus1ConvLevel => float("bus1_conv_level", "Bus 1 Convolve Level", "1Cnv Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Convolve output level after its mix (dB)."),
+    Bus1FshLevel => float("bus1_fsh_level", "Bus 1 Freq Shift Level", "1FSh Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Freq Shift output level after its mix (dB)."),
+    Bus1UtilLevel => float("bus1_util_level", "Bus 1 Utility Level", "1Utl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Utility output level after its mix (dB)."),
+    Bus1SplitLevel => float("bus1_split_level", "Bus 1 Splitter Level", "1Spl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Splitter output level after its mix (dB)."),
+    Bus1HypLevel => float("bus1_hyp_level", "Bus 1 Hyper/Dim Level", "1Hyp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Hyper/Dim output level after its mix (dB)."),
+    Bus1CompLevel => float("bus1_comp_level", "Bus 1 Compressor Level", "1Cmp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Compressor output level after its mix (dB)."),
+    Bus1FltLevel => float("bus1_flt_level", "Bus 1 Filter Level", "1FFl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Filter output level after its mix (dB)."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1566,6 +1596,21 @@ registry! {
     Bus2FltGain => float("bus2_flt_gain", "Bus 2 Filter Gain", "2FFl Gn", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 2: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB)."),
     Bus2FltPair => choice("bus2_flt_pair", "Bus 2 Filter Dual Pair", "2FFl Pr", DUAL_PAIR_OPTIONS, 0, "FX bus 2: filter module Dual type: responses of the two serial SVF stages."),
     Bus2FltOffset => float("bus2_flt_offset", "Bus 2 Filter Dual Offset", "2FFl Of", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH, "FX bus 2: filter module Dual type: second-stage cutoff in semitones from the cutoff."),
+    Bus2DistLevel => float("bus2_dist_level", "Bus 2 Distortion Level", "2Dst Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Distortion output level after its mix (dB)."),
+    Bus2MbLevel => float("bus2_mb_level", "Bus 2 Multiband Level", "2MB Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Multiband output level after its mix (dB)."),
+    Bus2EqLevel => float("bus2_eq_level", "Bus 2 EQ Level", "2EQ Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: EQ output level after its mix (dB)."),
+    Bus2ChrLevel => float("bus2_chr_level", "Bus 2 Chorus Level", "2Chr Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Chorus output level after its mix (dB)."),
+    Bus2FlgLevel => float("bus2_flg_level", "Bus 2 Flanger Level", "2Flg Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Flanger output level after its mix (dB)."),
+    Bus2PhsLevel => float("bus2_phs_level", "Bus 2 Phaser Level", "2Phs Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Phaser output level after its mix (dB)."),
+    Bus2DlyLevel => float("bus2_dly_level", "Bus 2 Delay Level", "2Dly Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Delay output level after its mix (dB)."),
+    Bus2RevLevel => float("bus2_rev_level", "Bus 2 Reverb Level", "2Rev Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Reverb output level after its mix (dB)."),
+    Bus2ConvLevel => float("bus2_conv_level", "Bus 2 Convolve Level", "2Cnv Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Convolve output level after its mix (dB)."),
+    Bus2FshLevel => float("bus2_fsh_level", "Bus 2 Freq Shift Level", "2FSh Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Freq Shift output level after its mix (dB)."),
+    Bus2UtilLevel => float("bus2_util_level", "Bus 2 Utility Level", "2Utl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Utility output level after its mix (dB)."),
+    Bus2SplitLevel => float("bus2_split_level", "Bus 2 Splitter Level", "2Spl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Splitter output level after its mix (dB)."),
+    Bus2HypLevel => float("bus2_hyp_level", "Bus 2 Hyper/Dim Level", "2Hyp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Hyper/Dim output level after its mix (dB)."),
+    Bus2CompLevel => float("bus2_comp_level", "Bus 2 Compressor Level", "2Cmp Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Compressor output level after its mix (dB)."),
+    Bus2FltLevel => float("bus2_flt_level", "Bus 2 Filter Level", "2FFl Lv", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Filter output level after its mix (dB)."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1599,8 +1644,27 @@ registry! {
         "Filter 2 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types)."),
 }
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_flt_mix`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltOffset as usize;
+/// Main-rack level parameter of each FX module, in `FxModuleId` order.
+pub const FX_LEVEL_PIDS: [Pid; 15] = [
+    Pid::FxDistLevel,
+    Pid::FxMbLevel,
+    Pid::FxEqLevel,
+    Pid::FxChrLevel,
+    Pid::FxFlgLevel,
+    Pid::FxPhsLevel,
+    Pid::FxDlyLevel,
+    Pid::FxRevLevel,
+    Pid::FxConvLevel,
+    Pid::FxFshLevel,
+    Pid::FxUtilLevel,
+    Pid::FxSplitLevel,
+    Pid::FxHypLevel,
+    Pid::FxCompLevel,
+    Pid::FxFltLevel,
+];
+
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_flt_level`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltLevel as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];

@@ -43,8 +43,8 @@ use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
 use crate::params::{
     Pid, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1,
-    FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS,
-    PARAMS,
+    FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_LEVEL_PIDS, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS,
+    NUM_PARAMS, OSC_PIDS, PARAMS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -3069,6 +3069,7 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             gain_db: v(Pid::FxFltGain),
             dual_offset_st: v(Pid::FxFltOffset),
         },
+        level_db: FX_LEVEL_PIDS.map(v),
     }
 }
 

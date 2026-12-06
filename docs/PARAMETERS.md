@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-752 parameters.
+797 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -439,6 +439,21 @@ never changes. Ranges and defaults are shown in display units.
 | FX Filter Gain | `fx_flt_gain` | -24.0 dB to 24.0 dB | 0.0 dB | Filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
 | FX Filter Dual Pair | `fx_flt_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | Filter module Dual type: responses of the two serial SVF stages. |
 | FX Filter Dual Offset | `fx_flt_offset` | -48.00 st to 48.00 st | -12.00 st | Filter module Dual type: second-stage cutoff in semitones from the cutoff. |
+| FX Distortion Level | `fx_dist_level` | -36.0 dB to 12.0 dB | 0.0 dB | Distortion output level after its mix (dB). |
+| FX Multiband Level | `fx_mb_level` | -36.0 dB to 12.0 dB | 0.0 dB | Multiband output level after its mix (dB). |
+| FX EQ Level | `fx_eq_level` | -36.0 dB to 12.0 dB | 0.0 dB | EQ output level after its mix (dB). |
+| FX Chorus Level | `fx_chr_level` | -36.0 dB to 12.0 dB | 0.0 dB | Chorus output level after its mix (dB). |
+| FX Flanger Level | `fx_flg_level` | -36.0 dB to 12.0 dB | 0.0 dB | Flanger output level after its mix (dB). |
+| FX Phaser Level | `fx_phs_level` | -36.0 dB to 12.0 dB | 0.0 dB | Phaser output level after its mix (dB). |
+| FX Delay Level | `fx_dly_level` | -36.0 dB to 12.0 dB | 0.0 dB | Delay output level after its mix (dB). |
+| FX Reverb Level | `fx_rev_level` | -36.0 dB to 12.0 dB | 0.0 dB | Reverb output level after its mix (dB). |
+| FX Convolve Level | `fx_conv_level` | -36.0 dB to 12.0 dB | 0.0 dB | Convolve output level after its mix (dB). |
+| FX Freq Shift Level | `fx_fsh_level` | -36.0 dB to 12.0 dB | 0.0 dB | Freq Shift output level after its mix (dB). |
+| FX Utility Level | `fx_util_level` | -36.0 dB to 12.0 dB | 0.0 dB | Utility output level after its mix (dB). |
+| FX Splitter Level | `fx_split_level` | -36.0 dB to 12.0 dB | 0.0 dB | Splitter output level after its mix (dB). |
+| FX Hyper/Dim Level | `fx_hyp_level` | -36.0 dB to 12.0 dB | 0.0 dB | Hyper/Dim output level after its mix (dB). |
+| FX Compressor Level | `fx_comp_level` | -36.0 dB to 12.0 dB | 0.0 dB | Compressor output level after its mix (dB). |
+| FX Filter Level | `fx_flt_level` | -36.0 dB to 12.0 dB | 0.0 dB | Filter output level after its mix (dB). |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -631,6 +646,21 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Filter Gain | `bus1_flt_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 1: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
 | Bus 1 Filter Dual Pair | `bus1_flt_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | FX bus 1: filter module Dual type: responses of the two serial SVF stages. |
 | Bus 1 Filter Dual Offset | `bus1_flt_offset` | -48.00 st to 48.00 st | -12.00 st | FX bus 1: filter module Dual type: second-stage cutoff in semitones from the cutoff. |
+| Bus 1 Distortion Level | `bus1_dist_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Distortion output level after its mix (dB). |
+| Bus 1 Multiband Level | `bus1_mb_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Multiband output level after its mix (dB). |
+| Bus 1 EQ Level | `bus1_eq_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: EQ output level after its mix (dB). |
+| Bus 1 Chorus Level | `bus1_chr_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Chorus output level after its mix (dB). |
+| Bus 1 Flanger Level | `bus1_flg_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Flanger output level after its mix (dB). |
+| Bus 1 Phaser Level | `bus1_phs_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Phaser output level after its mix (dB). |
+| Bus 1 Delay Level | `bus1_dly_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Delay output level after its mix (dB). |
+| Bus 1 Reverb Level | `bus1_rev_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Reverb output level after its mix (dB). |
+| Bus 1 Convolve Level | `bus1_conv_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Convolve output level after its mix (dB). |
+| Bus 1 Freq Shift Level | `bus1_fsh_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Freq Shift output level after its mix (dB). |
+| Bus 1 Utility Level | `bus1_util_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Utility output level after its mix (dB). |
+| Bus 1 Splitter Level | `bus1_split_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Splitter output level after its mix (dB). |
+| Bus 1 Hyper/Dim Level | `bus1_hyp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Hyper/Dim output level after its mix (dB). |
+| Bus 1 Compressor Level | `bus1_comp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Compressor output level after its mix (dB). |
+| Bus 1 Filter Level | `bus1_flt_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Filter output level after its mix (dB). |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -746,6 +776,21 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Filter Gain | `bus2_flt_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 2: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
 | Bus 2 Filter Dual Pair | `bus2_flt_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | FX bus 2: filter module Dual type: responses of the two serial SVF stages. |
 | Bus 2 Filter Dual Offset | `bus2_flt_offset` | -48.00 st to 48.00 st | -12.00 st | FX bus 2: filter module Dual type: second-stage cutoff in semitones from the cutoff. |
+| Bus 2 Distortion Level | `bus2_dist_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Distortion output level after its mix (dB). |
+| Bus 2 Multiband Level | `bus2_mb_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Multiband output level after its mix (dB). |
+| Bus 2 EQ Level | `bus2_eq_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: EQ output level after its mix (dB). |
+| Bus 2 Chorus Level | `bus2_chr_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Chorus output level after its mix (dB). |
+| Bus 2 Flanger Level | `bus2_flg_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Flanger output level after its mix (dB). |
+| Bus 2 Phaser Level | `bus2_phs_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Phaser output level after its mix (dB). |
+| Bus 2 Delay Level | `bus2_dly_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Delay output level after its mix (dB). |
+| Bus 2 Reverb Level | `bus2_rev_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Reverb output level after its mix (dB). |
+| Bus 2 Convolve Level | `bus2_conv_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Convolve output level after its mix (dB). |
+| Bus 2 Freq Shift Level | `bus2_fsh_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Freq Shift output level after its mix (dB). |
+| Bus 2 Utility Level | `bus2_util_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Utility output level after its mix (dB). |
+| Bus 2 Splitter Level | `bus2_split_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Splitter output level after its mix (dB). |
+| Bus 2 Hyper/Dim Level | `bus2_hyp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Hyper/Dim output level after its mix (dB). |
+| Bus 2 Compressor Level | `bus2_comp_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Compressor output level after its mix (dB). |
+| Bus 2 Filter Level | `bus2_flt_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Filter output level after its mix (dB). |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |

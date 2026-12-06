@@ -1043,6 +1043,18 @@ pub fn import_serum2(
                     }
                 };
                 if let Some(id) = mapped_id {
+                    // Module output LEVEL. Key name and unit are unverified (no diff preset yet):
+                    // a value <= 1 is read as linear gain, a larger one as dB.
+                    if let Some(lv) = fx_f32(fx, "kParamLevel") {
+                        let db = if lv <= 1.0 { 20.0 * lv.max(1e-4).log10() } else { lv };
+                        set_p!(
+                            "FX.kParamLevel",
+                            schachtel_core::params::FX_LEVEL_PIDS[id as usize],
+                            db.clamp(-36.0, 12.0),
+                            MappingStatus::Approximated,
+                            "FX level (key unverified)",
+                        );
+                    }
                     if !order.contains(&id) && order.len() < FX_SLOTS {
                         order.push(id);
                     }

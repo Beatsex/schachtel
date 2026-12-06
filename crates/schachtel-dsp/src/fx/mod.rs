@@ -15,6 +15,7 @@ pub mod reverb;
 pub mod splitter;
 pub mod utility;
 
+use crate::math::db_to_gain;
 use std::sync::Arc;
 
 use crate::CONTROL_BLOCK;
@@ -151,6 +152,8 @@ pub struct FxRackParams {
     pub hyper_dim: HyperDimParams,
     pub comp: CompParams,
     pub filter: FilterFxParams,
+    /// Output level of each module in dB (`-36..12`, `FxModuleId` order; 0 = unity, no cost).
+    pub level_db: [f32; FxModuleId::COUNT],
 }
 
 impl FxRackParams {
@@ -200,6 +203,12 @@ pub struct FxRack {
     filter: FilterFx,
     /// The Filter module ran in the last processed block (false → it fades in from a reset).
     filter_ran: bool,
+    /// Linear output level each module ended its last block at (start of the next ramp).
+    level_gain: [f32; FxModuleId::COUNT],
+    /// Bit per module: its level was applied in the current block.
+    level_ran: u32,
+    /// `level_ran` of the previous block; a module that did not run then starts its ramp at the target.
+    level_ran_prev: u32,
 }
 
 impl Default for FxRack {
@@ -236,6 +245,9 @@ impl FxRack {
             comp: Compressor::new(sr),
             filter: FilterFx::new(sr),
             filter_ran: false,
+            level_gain: [1.0; FxModuleId::COUNT],
+            level_ran: 0,
+            level_ran_prev: 0,
         }
     }
 
@@ -275,6 +287,9 @@ impl FxRack {
 
     /// Clear all delay lines, reverb tails, and filter states.
     pub fn reset(&mut self) {
+        self.level_gain = [1.0; FxModuleId::COUNT];
+        self.level_ran = 0;
+        self.level_ran_prev = 0;
         self.dist.reset();
         self.mb.reset();
         self.eq.reset();
@@ -342,6 +357,8 @@ impl FxRack {
         }
         let filter_ran = self.filter_ran;
         self.filter_ran = false;
+        self.level_ran_prev = self.level_ran;
+        self.level_ran = 0;
         if self.reorder_state == ReorderState::Idle && !p.any_enabled(&self.order) {
             return;
         }
@@ -359,7 +376,7 @@ impl FxRack {
         // If Hyper/Dimension is enabled but not explicitly placed in the 10-slot order, run it
         // cleanly at the start of the rack (before Chorus/Delay/Reverb).
         if p.enabled[FxModuleId::HyperDim as usize] && !order.contains(&FxModuleId::HyperDim) {
-            self.hyper_dim.process(l, r, p.hyper_dim);
+            self.run_module(FxModuleId::HyperDim, l, r, p);
         }
         for (slot_idx, &mod_id) in order.iter().enumerate() {
             // The Compressor runs even while off (its delay keeps the reported latency) and
@@ -384,6 +401,7 @@ impl FxRack {
                         (l, r),
                         p.splitter,
                     );
+                    self.apply_level(FxModuleId::Splitter, l, r, p);
                 }
                 dry_l[..len].copy_from_slice(l);
                 dry_r[..len].copy_from_slice(r);
@@ -408,6 +426,9 @@ impl FxRack {
                             (l, r),
                             p.splitter,
                         );
+                        if p.enabled[FxModuleId::Splitter as usize] {
+                            self.apply_level(FxModuleId::Splitter, l, r, p);
+                        }
                         split_active = false;
                     }
                     self.run_module(mod_id, l, r, p);
@@ -425,6 +446,7 @@ impl FxRack {
                 (l, r),
                 p.splitter,
             );
+            self.apply_level(FxModuleId::Splitter, l, r, p);
         }
 
         // Click-free reorder envelope (2 ms fade-out -> swap order -> 2 ms fade-in).
@@ -458,8 +480,47 @@ impl FxRack {
         }
     }
 
+    /// Run module `id`, then apply its output level.
     #[inline]
     fn run_module(&mut self, id: FxModuleId, l: &mut [f32], r: &mut [f32], p: &FxRackParams) {
+        self.run_module_raw(id, l, r, p);
+        if p.enabled[id as usize] {
+            self.apply_level(id, l, r, p);
+        }
+    }
+
+    /// Ramp module `id`'s output level from its last value to `p.level_db` over the block.
+    /// Unity at both ends leaves the signal untouched (bit-identical, no cost).
+    #[inline]
+    fn apply_level(&mut self, id: FxModuleId, l: &mut [f32], r: &mut [f32], p: &FxRackParams) {
+        let i = id as usize;
+        let db = p.level_db[i];
+        // Non-finite or (near) 0 dB → exact unity, so a level automated back to 0 dB costs nothing.
+        // The limiter's ceiling holds: in Limit mode the Compressor's level can only cut.
+        let max = if id == FxModuleId::Comp && p.comp.limit { 0.0 } else { 12.0 };
+        let target = if !db.is_finite() || db.abs() < 1e-3 { 1.0 } else { db_to_gain(db.clamp(-36.0, max)) };
+        let bit = 1u32 << i;
+        // A module that was off (or the rack idle) last block starts at its target: no ramp
+        // from a stale level.
+        let start =
+            if self.level_ran_prev & bit != 0 || self.level_ran & bit != 0 { self.level_gain[i] } else { target };
+        self.level_ran |= bit;
+        self.level_gain[i] = target;
+        if start == 1.0 && target == 1.0 {
+            return;
+        }
+        let n = l.len().min(r.len());
+        let step = (target - start) / n as f32;
+        let mut g = start;
+        for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+            g += step;
+            *a *= g;
+            *b *= g;
+        }
+    }
+
+    #[inline]
+    fn run_module_raw(&mut self, id: FxModuleId, l: &mut [f32], r: &mut [f32], p: &FxRackParams) {
         match id {
             FxModuleId::Distortion => self.dist.process(l, r, p.dist),
             FxModuleId::MultibandComp => self.mb.process(l, r, p.mb),
@@ -512,6 +573,53 @@ mod tests {
             max_err = max_err.max((out_r[i] - src_r[i - CONVOLVE_LATENCY]).abs());
         }
         assert!(max_err < 3e-5, "unit impulse convolution error too large: {max_err} (> -90 dB)");
+    }
+
+    #[test]
+    fn module_level_scales_its_output_and_ramps_without_steps() {
+        // Utility at unity (gain 0 dB, width 1, mix 1) passes the signal; its level does the rest.
+        let mut rack = FxRack::new(48_000.0);
+        let mut p = FxRackParams::default();
+        p.enabled[FxModuleId::Utility as usize] = true;
+        let run = |rack: &mut FxRack, p: &FxRackParams| {
+            let (mut l, mut r) = ([0.5f32; CONTROL_BLOCK], [0.5f32; CONTROL_BLOCK]);
+            rack.process(&mut l, &mut r, p);
+            (l, r)
+        };
+        let (unity, _) = run(&mut rack, &p);
+        p.level_db[FxModuleId::Utility as usize] = -6.0206;
+        let (ramp, _) = run(&mut rack, &p);
+        // The first block ramps from unity down; consecutive samples never jump more than a step.
+        for w in ramp.windows(2) {
+            assert!((w[0] - w[1]).abs() < 0.02, "level ramp steps: {} -> {}", w[0], w[1]);
+        }
+        let (held, held_r) = run(&mut rack, &p);
+        for (a, b) in held.iter().zip(&unity) {
+            assert!((a - 0.5 * b).abs() < 1e-4, "{a} vs half of {b}");
+        }
+        assert_eq!(held, held_r);
+        // A disabled module's level does nothing (the rack still runs: Utility stays on at 0 dB).
+        let mut rack2 = FxRack::new(48_000.0);
+        let mut p2 = FxRackParams::default();
+        p2.enabled[FxModuleId::Utility as usize] = true;
+        p2.level_db = [-12.0; FxModuleId::COUNT];
+        p2.level_db[FxModuleId::Utility as usize] = 0.0;
+        let (off, _) = run(&mut rack2, &p2);
+        assert_eq!(off, unity);
+        // Off → change level → on: the first block sits at the new level, no ramp from the old one.
+        p.enabled[FxModuleId::Utility as usize] = false;
+        run(&mut rack, &p);
+        p.level_db[FxModuleId::Utility as usize] = 0.0;
+        run(&mut rack, &p);
+        p.enabled[FxModuleId::Utility as usize] = true;
+        let (back, _) = run(&mut rack, &p);
+        assert_eq!(back, unity);
+        // A non-finite level is treated as unity and never sticks.
+        p.level_db[FxModuleId::Utility as usize] = f32::NAN;
+        let (nan, _) = run(&mut rack, &p);
+        assert!(nan.iter().all(|x| x.is_finite()));
+        p.level_db[FxModuleId::Utility as usize] = 0.0;
+        assert_eq!(run(&mut rack, &p).0, unity);
     }
 
     #[test]
