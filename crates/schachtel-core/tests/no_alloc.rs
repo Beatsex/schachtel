@@ -486,3 +486,46 @@ fn sub_osc_shapes_pitch_and_phase_modes_allocate_nothing() {
     });
     assert!(peak > 0.01, "expected audible sub output, peak={peak}");
 }
+
+/// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
+#[test]
+fn bus_routing_and_direct_out_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::Flt1On, 1.0),
+        (Pid::Bus1SendFlt1, 0.7),
+        (Pid::Bus2SendFlt2, 0.5),
+        (Pid::Flt2On, 1.0),
+        (Pid::Bus1Out, 2.0),
+        (Pid::Bus2Out, 1.0),
+        (Pid::Bus1DlyOn, 1.0),
+        (Pid::Bus2RevOn, 1.0),
+        (Pid::FxChrOn, 1.0),
+        (Pid::SubLevel, 0.5),
+        (Pid::SubFlt, 3.0),
+        (Pid::DirectOut, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..80 {
+            match block {
+                20 => s.set_param(Pid::Bus2Out, 2.0), // both at each other: loop guard
+                40 => s.queue_midi(0, [0x80, 60, 0]),
+                50 => s.set_param(Pid::DirectOut, 0.0),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}

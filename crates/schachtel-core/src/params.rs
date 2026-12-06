@@ -1753,6 +1753,15 @@ registry! {
         "Sub start phase at note-on (Retrigger mode)."),
     SubPhaseMode => choice("sub_phase_mode", "Sub Phase Mode", "Sub PhM", SUB_PHASE_MODE_OPTIONS, 0,
         "Sub phase at a new voice: Retrigger (Sub Phase), Contiguous (takes the newest note's phase, held where that note ended) or Random."),
+    // FX bus routing + Direct Out (appended, #68).
+    DirectOut => boolean("direct_out", "Direct Out", "Dir Out", false,
+        "Sources routed to Direct skip the FX rack too (not only the filters); they join the output after the main rack."),
+    Bus1SendFlt1 => float("bus1_send_flt1", "Bus 1 Send Filter 1", "F1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Filter 1 output send level into FX bus 1 (post filter, while Filter 1 runs)."),
+    Bus1SendFlt2 => float("bus1_send_flt2", "Bus 1 Send Filter 2", "F2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Filter 2 output send level into FX bus 1 (post filter, while Filter 2 runs)."),
+    Bus1Out => choice("bus1_out", "Bus 1 Output", "B1 Out", BUS_OUT_OPTIONS, 0, "Where FX bus 1 returns: Out (after the main rack), Main FX (into the main rack) or Other Bus (into bus 2; when both buses point at each other, bus 1 returns to Out)."),
+    Bus2SendFlt1 => float("bus2_send_flt1", "Bus 2 Send Filter 1", "F1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Filter 1 output send level into FX bus 2 (post filter, while Filter 1 runs)."),
+    Bus2SendFlt2 => float("bus2_send_flt2", "Bus 2 Send Filter 2", "F2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Filter 2 output send level into FX bus 2 (post filter, while Filter 2 runs)."),
+    Bus2Out => choice("bus2_out", "Bus 2 Output", "B2 Out", BUS_OUT_OPTIONS, 0, "Where FX bus 2 returns: Out (after the main rack), Main FX (into the main rack) or Other Bus (into bus 1; when both buses point at each other, bus 1 returns to Out)."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -1786,6 +1795,13 @@ pub const BUS_SENDS: [[Pid; 5]; 2] = [
 ];
 /// Return level of each FX bus.
 pub const BUS_LEVELS: [Pid; 2] = [Pid::Bus1Level, Pid::Bus2Level];
+/// Filter 1 / Filter 2 output send levels into each FX bus.
+pub const BUS_FLT_SENDS: [[Pid; 2]; 2] =
+    [[Pid::Bus1SendFlt1, Pid::Bus1SendFlt2], [Pid::Bus2SendFlt1, Pid::Bus2SendFlt2]];
+/// Output routing of each FX bus (`BUS_OUT_OPTIONS`).
+pub const BUS_OUTS: [Pid; 2] = [Pid::Bus1Out, Pid::Bus2Out];
+/// FX bus output targets (`bus{1,2}_out`).
+pub const BUS_OUT_OPTIONS: &[&str] = &["Out", "Main FX", "Other Bus"];
 
 /// Arpeggiator mode names (`arp_mode`). Order matches [`schachtel_engines::ArpMode`].
 pub const ARP_MODE_OPTIONS: &[&str] = &["Up", "Down", "Up-Down", "As Played", "Random", "Chord"];

@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-896 parameters.
+903 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -906,3 +906,10 @@ never changes. Ranges and defaults are shown in display units.
 | Sub Pitch Source | `sub_track` | Osc 1, Note | Osc 1 | What the sub follows: Osc 1 (its octave, semi, fine and pitch modulation) or the played note. |
 | Sub Phase | `sub_phase` | 0 % to 100 % | 0 % | Sub start phase at note-on (Retrigger mode). |
 | Sub Phase Mode | `sub_phase_mode` | Retrigger, Contiguous, Random | Retrigger | Sub phase at a new voice: Retrigger (Sub Phase), Contiguous (takes the newest note's phase, held where that note ended) or Random. |
+| Direct Out | `direct_out` | Off, On | Off | Sources routed to Direct skip the FX rack too (not only the filters); they join the output after the main rack. |
+| Bus 1 Send Filter 1 | `bus1_send_flt1` | 0 % to 100 % | 0 % | Filter 1 output send level into FX bus 1 (post filter, while Filter 1 runs). |
+| Bus 1 Send Filter 2 | `bus1_send_flt2` | 0 % to 100 % | 0 % | Filter 2 output send level into FX bus 1 (post filter, while Filter 2 runs). |
+| Bus 1 Output | `bus1_out` | Out, Main FX, Other Bus | Out | Where FX bus 1 returns: Out (after the main rack), Main FX (into the main rack) or Other Bus (into bus 2; when both buses point at each other, bus 1 returns to Out). |
+| Bus 2 Send Filter 1 | `bus2_send_flt1` | 0 % to 100 % | 0 % | Filter 1 output send level into FX bus 2 (post filter, while Filter 1 runs). |
+| Bus 2 Send Filter 2 | `bus2_send_flt2` | 0 % to 100 % | 0 % | Filter 2 output send level into FX bus 2 (post filter, while Filter 2 runs). |
+| Bus 2 Output | `bus2_out` | Out, Main FX, Other Bus | Out | Where FX bus 2 returns: Out (after the main rack), Main FX (into the main rack) or Other Bus (into bus 1; when both buses point at each other, bus 1 returns to Out). |

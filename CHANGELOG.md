@@ -12,6 +12,10 @@ marked **(sound)**.
 - Sub oscillator: Rounded Rect and 25 % Pulse waveforms, octave range -4..+4, continuous Coarse
   (±24 semitones, also a mod-matrix target "Sub Pitch"), pitch source Osc 1 or the played note,
   start phase, and phase modes Retrigger / Contiguous / Random. Existing presets sound the same.
+- FX buses: sends from the Filter 1 / Filter 2 outputs, and an output choice per bus (Out after the
+  main rack as before, into the Main FX rack, or into the other bus).
+- Direct Out (Mix page, OUT strip): sources routed to Direct skip the FX rack as well as the
+  filters.
 
 ## [0.2.0] - unreleased
 

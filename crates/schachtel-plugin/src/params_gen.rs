@@ -2707,6 +2707,27 @@ pub struct SchachtelParams {
     /// Sub phase at a new voice: Retrigger (Sub Phase), Contiguous (takes the newest note's phase, held where that note ended) or Random.
     #[id = "sub_phase_mode"]
     pub sub_phase_mode: IntParam,
+    /// Sources routed to Direct skip the FX rack too (not only the filters); they join the output after the main rack.
+    #[id = "direct_out"]
+    pub direct_out: BoolParam,
+    /// Filter 1 output send level into FX bus 1 (post filter, while Filter 1 runs).
+    #[id = "bus1_send_flt1"]
+    pub bus1_send_flt1: FloatParam,
+    /// Filter 2 output send level into FX bus 1 (post filter, while Filter 2 runs).
+    #[id = "bus1_send_flt2"]
+    pub bus1_send_flt2: FloatParam,
+    /// Where FX bus 1 returns: Out (after the main rack), Main FX (into the main rack) or Other Bus (into bus 2; when both buses point at each other, bus 1 returns to Out).
+    #[id = "bus1_out"]
+    pub bus1_out: IntParam,
+    /// Filter 1 output send level into FX bus 2 (post filter, while Filter 1 runs).
+    #[id = "bus2_send_flt1"]
+    pub bus2_send_flt1: FloatParam,
+    /// Filter 2 output send level into FX bus 2 (post filter, while Filter 2 runs).
+    #[id = "bus2_send_flt2"]
+    pub bus2_send_flt2: FloatParam,
+    /// Where FX bus 2 returns: Out (after the main rack), Main FX (into the main rack) or Other Bus (into bus 1; when both buses point at each other, bus 1 returns to Out).
+    #[id = "bus2_out"]
+    pub bus2_out: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -5204,6 +5225,25 @@ impl Default for SchachtelParams {
             sub_phase_mode: IntParam::new("Sub Phase Mode", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(895))
                 .with_string_to_value(s2v_int(895)),
+            direct_out: BoolParam::new("Direct Out", false),
+            bus1_send_flt1: FloatParam::new("Bus 1 Send Filter 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(897))
+                .with_string_to_value(s2v(897)),
+            bus1_send_flt2: FloatParam::new("Bus 1 Send Filter 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(898))
+                .with_string_to_value(s2v(898)),
+            bus1_out: IntParam::new("Bus 1 Output", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(899))
+                .with_string_to_value(s2v_int(899)),
+            bus2_send_flt1: FloatParam::new("Bus 2 Send Filter 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(900))
+                .with_string_to_value(s2v(900)),
+            bus2_send_flt2: FloatParam::new("Bus 2 Send Filter 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(901))
+                .with_string_to_value(s2v(901)),
+            bus2_out: IntParam::new("Bus 2 Output", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(902))
+                .with_string_to_value(s2v_int(902)),
         }
     }
 }
@@ -6107,5 +6147,12 @@ impl SchachtelParams {
         out[893] = self.sub_track.value() as f32;
         out[894] = self.sub_phase.value();
         out[895] = self.sub_phase_mode.value() as f32;
+        out[896] = if self.direct_out.value() { 1.0 } else { 0.0 };
+        out[897] = self.bus1_send_flt1.value();
+        out[898] = self.bus1_send_flt2.value();
+        out[899] = self.bus1_out.value() as f32;
+        out[900] = self.bus2_send_flt1.value();
+        out[901] = self.bus2_send_flt2.value();
+        out[902] = self.bus2_out.value() as f32;
     }
 }

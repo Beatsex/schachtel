@@ -368,7 +368,7 @@ try {
       const busRev = await page.evaluate(() => [window.schachtel.param('bus1_rev_on').v, window.schachtel.param('fx_rev_on').v]);
       check(busRev[0] === 1 && busRev[1] === 0, `the Bus 1 row toggles bus1_rev_on only (${busRev.join(', ')})`);
       const busBound = await page.evaluate(() => [...document.querySelectorAll('.fx-bus-head[data-rack="1"] [data-param]')].length);
-      check(busBound === 6, `Bus 1 head has 5 sends + return (${busBound})`);
+      check(busBound === 9, `Bus 1 head has 7 sends + return + output (${busBound})`);
       if (shots) await page.screenshot({ path: join(shots, 'editor-dark-fx-bus1.png') });
       await page.click('.fx-tabs [data-fx-rack="0"]');
 

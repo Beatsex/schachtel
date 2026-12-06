@@ -1107,7 +1107,7 @@
         <section class="panel mix-strip" style="--sg-accent: var(--ink)" aria-label="Out channel">
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>OUT</span><span class="grow"></span></div>
           <div class="mix-body">
-            <span class="mix-route-gap"></span>
+            <button class="tog mix-route" data-param="direct_out" data-on-text="DIR OUT" data-off-text="DIR OUT" title="Direct Out: sources routed to Direct skip the FX rack too">DIR OUT</button>
             <span class="mix-pan-gap"></span>
             <div class="vfader" data-vfader data-param="gain" tabindex="0" role="slider" aria-label="Out gain"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Gain</span>
@@ -1437,15 +1437,18 @@
       </div>
       <!-- /fx-rack 0 -->
       <section class="panel fx-bus-head" data-rack="1" hidden aria-label="Bus 1 sends and return">
-        <h3>Bus 1<span class="hint body">Sends from each source, before its filter</span><span class="grow"></span></h3>
+        <h3>Bus 1<span class="hint body">Sends from each source (before its filter) and from the filters</span><span class="grow"></span></h3>
         <div class="inline">
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-1)" data-param="bus1_send_osc1" data-label="Osc 1"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-2)" data-param="bus1_send_osc2" data-label="Osc 2"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-3)" data-param="bus1_send_osc3" data-label="Osc 3"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus1_send_sub" data-label="Sub"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus1_send_noise" data-label="Noise"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-1)" data-param="bus1_send_flt1" data-label="Flt 1" title="Filter 1 output, after the filter"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-2)" data-param="bus1_send_flt2" data-label="Flt 2" title="Filter 2 output, after the filter"></div>
           <span class="fx-bus-gap"></span>
           <div data-knob tabindex="0" data-param="bus1_level" data-label="Return"></div>
+          <select class="flt-sel" data-select data-param="bus1_out" aria-label="Bus 1 output" title="Where Bus 1 returns"></select>
         </div>
       </section>
       <!-- fx-rack 1: generated from fx-rack 0 (page.rs test checks it) -->
@@ -1680,15 +1683,18 @@
       </div>
       <!-- /fx-rack 1 -->
       <section class="panel fx-bus-head" data-rack="2" hidden aria-label="Bus 2 sends and return">
-        <h3>Bus 2<span class="hint body">Sends from each source, before its filter</span><span class="grow"></span></h3>
+        <h3>Bus 2<span class="hint body">Sends from each source (before its filter) and from the filters</span><span class="grow"></span></h3>
         <div class="inline">
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-1)" data-param="bus2_send_osc1" data-label="Osc 1"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-2)" data-param="bus2_send_osc2" data-label="Osc 2"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-3)" data-param="bus2_send_osc3" data-label="Osc 3"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus2_send_sub" data-label="Sub"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus2_send_noise" data-label="Noise"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-1)" data-param="bus2_send_flt1" data-label="Flt 1" title="Filter 1 output, after the filter"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-2)" data-param="bus2_send_flt2" data-label="Flt 2" title="Filter 2 output, after the filter"></div>
           <span class="fx-bus-gap"></span>
           <div data-knob tabindex="0" data-param="bus2_level" data-label="Return"></div>
+          <select class="flt-sel" data-select data-param="bus2_out" aria-label="Bus 2 output" title="Where Bus 2 returns"></select>
         </div>
       </section>
       <!-- fx-rack 2: generated from fx-rack 0 (page.rs test checks it) -->

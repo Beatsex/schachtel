@@ -235,9 +235,9 @@ matrix targets, main rack only.
 |---|---|---|---|
 | 3 racks (main + 2 buses) | HAVE | importer: map `FXRack1/2` (send key names need diff presets) | S |
 | Source → bus sends | HAVE (osc/sub/noise, pre-filter) | — | — |
-| **Filter → bus sends** | MISSING | post-filter send taps (bus inputs already exist) | S |
-| **Bus → other bus / Direct**, main/direct levels | MISSING (buses return to main only) | fixed routing choice per bus; guard against loops (bus 2 → bus 1 only, or one-block delay) | S–M |
-| **Direct out (bypass filters + FX)** | APPROX (our Direct bypasses filters only; COMPARE_SERUM2: GAP) | a direct sum added after the rack | S |
+| **Filter → bus sends** | **HAVE** (#68: `bus{1,2}_send_flt{1,2}`, post filter, follow the filter's on/off fade) | import keys | S |
+| **Bus → other bus / Direct**, main/direct levels | **HAVE** (#68: `bus{1,2}_out` = Out (after the main rack, the old behaviour) / Main FX (into the main rack) / Other Bus; both buses at each other → bus 1 returns to Out; route switches dip click-free). Main/Direct levels: APPROX (master gain only) | import keys | S–M |
+| **Direct out (bypass filters + FX)** | **HAVE** (#68/#86: global `direct_out` makes every source routed to Direct skip the FX rack too; off = old behaviour) | per-source choice if import needs it | S |
 | ENV 1 off on Main/Direct ("free-running" source) | MISSING | per-source flag; voice ends after longest active envelope | S–M |
 | **Several instances of one FX type** | **MISSING** (importer: a second instance overwrites the first, no report entry) | short term: report duplicates as Dropped; long term: slot-generic parameters (10 slots × generic knobs) — a big registry design decision, best taken before the v0.2.0 freeze | L |
 | Per-module LEVEL (dB) | MISSING (mix only) | one gain param per module (×3 racks) | S |

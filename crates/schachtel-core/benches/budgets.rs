@@ -514,6 +514,27 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Bus routing (#68): filter 1 sends into bus 1 (delay) → bus 2 (reverb) → main FX (chorus).
+        name: "16v x 3 wt osc + filter 1 send, bus 1 > bus 2 > main FX",
+        budget_pct: 12.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::Flt1On, 1.0),
+                (Pid::Bus1SendFlt1, 0.5),
+                (Pid::Bus1Out, 2.0),
+                (Pid::Bus2Out, 1.0),
+                (Pid::Bus1DlyOn, 1.0),
+                (Pid::Bus2RevOn, 1.0),
+                (Pid::FxChrOn, 1.0),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same + both FX buses (same 5 FX, sends from 3 oscs)",
         budget_pct: 17.0,
         setup: |s| {

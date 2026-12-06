@@ -42,9 +42,9 @@ use schachtel_engines::{
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
 use crate::params::{
-    Pid, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1,
-    FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_LEVEL_PIDS, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS,
-    NUM_PARAMS, OSC_PIDS, PARAMS,
+    Pid, BUS_FLT_SENDS, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES,
+    FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_LEVEL_PIDS, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS,
+    MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -67,6 +67,10 @@ const SOURCE_FADE_S: f32 = 0.005;
 /// Source on/off gains: osc 1–3, sub, noise.
 const SRC_SUB: usize = FM_SRC_SUB;
 const SRC_NOISE: usize = FM_SRC_NOISE;
+/// Bus send slots: Osc 1–3, Sub, Noise (source order), then Filter 1 and Filter 2 outputs.
+const SEND_SLOTS: usize = 7;
+/// Send slot of each filter's output.
+const SEND_FLT: [usize; 2] = [5, 6];
 const SRC_FLT: [usize; 2] = [FM_SRC_FLT1, FM_SRC_FLT2];
 /// FM modulators rendered outside the osc section (sub, noise, filter 1, filter 2).
 const SRC_EXT: [usize; 4] = [SRC_SUB, SRC_NOISE, FM_SRC_FLT1, FM_SRC_FLT2];
@@ -404,6 +408,14 @@ pub struct Synth {
     /// Scale of the routes into each carrier while its FM mode switches: down to 0, switch,
     /// back up, so a PM/FM offset or AM gain never jumps.
     mode_dip: [LinearSmoother; 3],
+    /// Direct Out in effect (follows `direct_out` through `direct_dip`).
+    direct_on: bool,
+    /// Gain of the Direct sources while Direct Out switches: down to 0, switch, back up.
+    direct_dip: LinearSmoother,
+    /// Output route in effect per FX bus (0 Out, 1 Main FX, 2 Other Bus), via `bus_dip`.
+    bus_route: [u32; 2],
+    /// Gain of each bus return while its route switches.
+    bus_dip: [LinearSmoother; 2],
     /// Safety peak limiter on the final output (after master gain and FX).
     out_limiter: OutputLimiter,
     /// No voice sounded since the last reset or idle block: parameter switches need no fade.
@@ -433,6 +445,8 @@ pub struct Synth {
     bus_delay_dirty: bool,
     /// Samples each bus keeps running after its sends stop (tails).
     bus_tail: [u32; 2],
+    /// Direct sources' voice sum while `direct_out` is on (skips the FX rack).
+    direct_acc: [[f32; CONTROL_BLOCK]; 2],
     /// Arpeggiator & 32-step Sequencer (M5e).
     arp: ArpEngine,
     audio_side: AudioSide,
@@ -499,6 +513,10 @@ impl Synth {
             split_dip: LinearSmoother::new(1.0),
             fm_mode: [FmMode::Pm; 3],
             mode_dip: [LinearSmoother::new(1.0); 3],
+            direct_on: false,
+            direct_dip: LinearSmoother::new(1.0),
+            bus_route: [0; 2],
+            bus_dip: [LinearSmoother::new(1.0); 2],
             out_limiter: OutputLimiter::default(),
             was_idle: true,
             grid: 0,
@@ -514,6 +532,7 @@ impl Synth {
             bus_dpos: 0,
             bus_delay_dirty: false,
             bus_tail: [0; 2],
+            direct_acc: [[0.0; CONTROL_BLOCK]; 2],
             arp: ArpEngine::new(),
             audio_side,
             loader,
@@ -1757,7 +1776,30 @@ impl Synth {
                 offset: ramp(p.offset),
             }
         });
-        let oscs_split_flt = flt_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
+        // Direct Out: sources routed to Direct skip the FX rack, so the voice must separate them
+        // even while no filter runs.
+        let any_direct = (0..3).any(|i| slot[i].on && slot[i].flt_dest == 3)
+            || (sub_on && sub_flt == 3)
+            || (noise_on && noise_flt == 3);
+        let direct_dip = dip_switch(
+            &mut self.direct_on,
+            val(Pid::DirectOut) >= 0.5,
+            &mut self.direct_dip,
+            flt_fade / 2,
+            self.was_idle || !any_direct,
+            len,
+        );
+        let direct_out = self.direct_on && any_direct;
+        // While switching, the Direct sources are dipped on both sides of the switch.
+        let direct_dip = (direct_dip != [1.0, 1.0] && any_direct).then_some(direct_dip);
+        let route_any = flt_any || direct_out || direct_dip.is_some();
+        if direct_out {
+            for ch in self.direct_acc.iter_mut() {
+                ch[..len].fill(0.0);
+            }
+        }
+        let oscs_split_flt =
+            route_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
 
         // FM / PM / AM routes: amount ramps per [modulator][carrier]; which modulators are used.
         let mut fm = FmBlock::default();
@@ -1878,10 +1920,18 @@ impl Synth {
             }
         }
         // FX bus sends: per bus and source (Osc 1–3, Sub, Noise) a gain ramp over the block.
-        let mut send = [[[0.0f32; 2]; 5]; 2];
+        let mut send = [[[0.0f32; 2]; SEND_SLOTS]; 2];
         for (b, row) in send.iter_mut().enumerate() {
-            for (s, g) in row.iter_mut().enumerate() {
+            for (s, g) in row.iter_mut().take(5).enumerate() {
                 *g = ramp(BUS_SENDS[b][s]);
+            }
+            // Filter sends only while their filter runs (its output is silent otherwise).
+            for f in 0..2 {
+                if flt_active[f] {
+                    // Follows the filter's on/off fade (its output fades to the dry input).
+                    let [g0, g1] = ramp(BUS_FLT_SENDS[b][f]);
+                    row[SEND_FLT[f]] = [g0 * flt_on_ramp[f][0], g1 * flt_on_ramp[f][1]];
+                }
             }
         }
         let sends_of = |s: usize| (0..2).any(|b| send[b][s] != [0.0, 0.0]);
@@ -2547,7 +2597,7 @@ impl Synth {
                     }
                 }
 
-                if !flt_any && (meter_on || sn_send[0] || sn_send[1]) {
+                if !route_any && (meter_on || sn_send[0] || sn_send[1]) {
                     // Same mix as below, through a temporary so each source can be metered.
                     let (mut tl, mut tr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                     if sub_on_v {
@@ -2579,7 +2629,7 @@ impl Synth {
                         tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &tl[..len], &tr[..len], a0, a1);
                         add_into(vl, vr, &tl[..len], &tr[..len]);
                     }
-                } else if !flt_any {
+                } else if !route_any {
                     if sub_on_v {
                         add_panned(&mods[SRC_SUB][..len], vl, vr, sub_level_v, sub_gl_v, sub_gr_v);
                     }
@@ -2611,7 +2661,7 @@ impl Synth {
                             2 => {
                                 // In Parallel mode only feed active filter(s) so turning one off
                                 // never leaks an extra +6 dB dry copy.
-                                let feed_f1 = !flt_parallel || flt_active[0];
+                                let feed_f1 = !flt_parallel || flt_active[0] || !flt_any;
                                 let feed_f2 = flt_parallel && flt_active[1];
                                 for i in 0..len {
                                     if feed_f1 {
@@ -2750,6 +2800,11 @@ impl Synth {
                                     || fp.res[0].max(fp.res[1]) > 0.72
                                     || fp.fat[0].max(fp.fat[1]) > 0.0));
                         self.filters[v][0].process_os_ch(&mut f1_l[..len], &mut f1_r[..len], &fp, flt_os, f1_ch);
+                        // Post-filter bus send (in Split only F1's left channel is heard).
+                        let zero = [0.0f32; CONTROL_BLOCK];
+                        let r = if flt_split { &zero[..len] } else { &f1_r[..len] };
+                        let [sd0, sd1] = split_dip.unwrap_or([1.0, 1.0]);
+                        flt_send(&mut self.bus_acc, &send, SEND_FLT[0], &f1_l[..len], r, a0 * sd0, a1 * sd1);
                         if meter_on {
                             // In Split mode F1 only filters (and is heard on) the left channel.
                             let r = if flt_split { &f1_l[..len] } else { &f1_r[..len] };
@@ -2819,6 +2874,10 @@ impl Synth {
                                     || fp.res[0].max(fp.res[1]) > 0.72
                                     || fp.fat[0].max(fp.fat[1]) > 0.0));
                         self.filters[v][1].process_os_ch(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os, f2_ch);
+                        let zero = [0.0f32; CONTROL_BLOCK];
+                        let l = if flt_split { &zero[..len] } else { &f2_l[..len] };
+                        let [sd0, sd1] = split_dip.unwrap_or([1.0, 1.0]);
+                        flt_send(&mut self.bus_acc, &send, SEND_FLT[1], l, &f2_r[..len], a0 * sd0, a1 * sd1);
                         if meter_on {
                             let l = if flt_split { &f2_r[..len] } else { &f2_l[..len] };
                             meter_add(&mut self.meter_acc[METER_FLT1 + 1], l, &f2_r[..len], a0, a1);
@@ -2829,6 +2888,22 @@ impl Synth {
                         dip_flt_hist(&mut d.flt_hist[1], d.flt_wp, len, g);
                     }
                     d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
+                    if let Some([g0, g1]) = direct_dip {
+                        // Direct Out is switching: dip the Direct sources on either path.
+                        let dg = (g1 - g0) / len as f32;
+                        let mut g = g0;
+                        for i in 0..len {
+                            dir_l[i] *= g;
+                            dir_r[i] *= g;
+                            g += dg;
+                        }
+                    }
+                    if direct_out {
+                        // Direct Out: the Direct sources leave the voice mix and skip the FX rack.
+                        meter_add(&mut self.direct_acc, &dir_l[..len], &dir_r[..len], a0, a1);
+                        dir_l[..len].fill(0.0);
+                        dir_r[..len].fill(0.0);
+                    }
                     if let Some([g0, g1]) = split_dip {
                         // Split is switching: scale the filtered signal by the dip ramp.
                         let dg = (g1 - g0) / len as f32;
@@ -2916,8 +2991,94 @@ impl Synth {
             }
         }
 
-        // --- FX rack (M5d) ---------------------------------------------------------------------
+        // --- FX buses (M5f, #68): the sends' sum through each bus rack. Before the main rack so a
+        // bus can return into it (Main FX); Out returns after it, Other Bus feeds the other bus.
         let val_i = |i: usize| ramps[i].1;
+        let zero_mod = ModOffsets::default();
+        let mut bus_ran = false;
+        let mut bus_wet = 0.0f32;
+        let voices_on = self.voices.any_active();
+        let mut ret_l = [0.0f32; CONTROL_BLOCK];
+        let mut ret_r = [0.0f32; CONTROL_BLOCK];
+        let mut main_in = [[0.0f32; CONTROL_BLOCK]; 2];
+        let mut main_in_on = false;
+        // 0 = Out, 1 = Main FX, 2 = Other Bus; two buses feeding each other would loop, so then
+        // bus 1 returns to Out. A bus feeding the other one runs first.
+        let mut want = BUS_OUTS.map(|p| self.values[p as usize] as u32);
+        if want == [2, 2] {
+            want[0] = 0;
+        }
+        let mut bus_dip = [[1.0f32; 2]; 2];
+        for b in 0..2 {
+            let idle = self.was_idle || !(bus_send_on[b] || self.bus_tail[b] > 0);
+            bus_dip[b] = dip_switch(&mut self.bus_route[b], want[b], &mut self.bus_dip[b], flt_fade / 2, idle, len);
+        }
+        let mut route = self.bus_route;
+        if route == [2, 2] {
+            route[0] = 0;
+        }
+        let order = if route[1] == 2 { [1, 0] } else { [0, 1] };
+        let mut fed = [false; 2];
+        for b in order {
+            if !(bus_send_on[b] || fed[b] || self.bus_tail[b] > 0) {
+                continue;
+            }
+            bus_ran = true;
+            let off = BUS_FX_BASE[b] - FX_RACK_PARAMS.start();
+            let p = rack_params(&val_i, off, &zero_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0));
+            let [bl, br] = &mut self.bus_acc[b];
+            let (bl, br) = (&mut bl[..len], &mut br[..len]);
+            self.bus_racks[b].process(bl, br, &p);
+            let [g0, g1] = ramp(BUS_LEVELS[b]);
+            let (g0, g1) = (g0 * bus_dip[b][0], g1 * bus_dip[b][1]);
+            let dg = (g1 - g0) / len as f32;
+            let mut g = g0;
+            let (mut peak, mut wet) = (0.0f32, 0.0f32);
+            let other = 1 - b;
+            if route[b] == 2 && !(bus_send_on[other] || fed[other] || self.bus_tail[other] > 0) {
+                // The other bus had no input yet this block: start its sum clean.
+                for ch in self.bus_acc[other].iter_mut() {
+                    ch[..len].fill(0.0);
+                }
+            }
+            let [bl, br] = &self.bus_acc[b];
+            let mut out = [[0.0f32; CONTROL_BLOCK]; 2];
+            for i in 0..len {
+                wet = wet.max(bl[i].abs()).max(br[i].abs());
+                out[0][i] = bl[i] * g;
+                out[1][i] = br[i] * g;
+                peak = peak.max(out[0][i].abs()).max(out[1][i].abs());
+                g += dg;
+            }
+            match route[b] {
+                1 => {
+                    main_in_on = true;
+                    let [ml, mr] = &mut main_in;
+                    add_into(&mut ml[..len], &mut mr[..len], &out[0][..len], &out[1][..len]);
+                }
+                2 => {
+                    fed[other] = true;
+                    let [ol, or] = &mut self.bus_acc[other];
+                    add_into(&mut ol[..len], &mut or[..len], &out[0][..len], &out[1][..len]);
+                }
+                _ => add_into(&mut ret_l[..len], &mut ret_r[..len], &out[0][..len], &out[1][..len]),
+            }
+            if meter_on {
+                self.meter_peak[METER_BUS1 + b] = self.meter_peak[METER_BUS1 + b].max(peak);
+            }
+            // Keep the bus running while a voice sends into it or its rack still rings (measured
+            // before the return level, so a tail behind a closed return isn't frozen).
+            bus_wet = bus_wet.max(wet);
+            if (bus_send_on[b] && voices_on) || fed[b] || wet > 1e-5 {
+                self.bus_tail[b] = (0.5 * sr) as u32;
+            } else {
+                self.bus_tail[b] = self.bus_tail[b].saturating_sub(n);
+            }
+        }
+        if main_in_on {
+            add_into(out_l, out_r, &main_in[0][..len], &main_in[1][..len]);
+        }
+        // --- FX rack (M5d) ---------------------------------------------------------------------
         let fx_enabled = rack_enabled(&val_i, 0);
         let main_fx = fx_enabled.iter().any(|&on| on) || self.fx_rack.latency() > 0;
         if main_fx {
@@ -2938,46 +3099,10 @@ impl Synth {
             self.fx_rack.process(out_l, out_r, &fx_p);
         }
 
-        // --- FX buses (M5f): the sends' sum through each bus rack, returned after the main rack ---
-        let zero_mod = ModOffsets::default();
-        let mut bus_ran = false;
-        let mut bus_wet = 0.0f32;
-        let voices_on = self.voices.any_active();
-        let mut ret_l = [0.0f32; CONTROL_BLOCK];
-        let mut ret_r = [0.0f32; CONTROL_BLOCK];
-        for b in 0..2 {
-            if !(bus_send_on[b] || self.bus_tail[b] > 0) {
-                continue;
-            }
+        if direct_out {
+            // Direct Out sources skip the FX rack: they join with the bus returns (latency-aligned).
+            add_into(&mut ret_l[..len], &mut ret_r[..len], &self.direct_acc[0][..len], &self.direct_acc[1][..len]);
             bus_ran = true;
-            let off = BUS_FX_BASE[b] - FX_RACK_PARAMS.start();
-            let p = rack_params(&val_i, off, &zero_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0));
-            let [bl, br] = &mut self.bus_acc[b];
-            let (bl, br) = (&mut bl[..len], &mut br[..len]);
-            self.bus_racks[b].process(bl, br, &p);
-            let [g0, g1] = ramp(BUS_LEVELS[b]);
-            let dg = (g1 - g0) / len as f32;
-            let mut g = g0;
-            let (mut peak, mut wet) = (0.0f32, 0.0f32);
-            for i in 0..len {
-                wet = wet.max(bl[i].abs()).max(br[i].abs());
-                let (x, y) = (bl[i] * g, br[i] * g);
-                ret_l[i] += x;
-                ret_r[i] += y;
-                peak = peak.max(x.abs()).max(y.abs());
-                g += dg;
-            }
-            if meter_on {
-                self.meter_peak[METER_BUS1 + b] = self.meter_peak[METER_BUS1 + b].max(peak);
-            }
-            // Keep the bus running while a voice sends into it or its rack still rings (measured
-            // before the return level, so a tail behind a closed return isn't frozen).
-            bus_wet = bus_wet.max(wet);
-            if (bus_send_on[b] && voices_on) || wet > 1e-5 {
-                self.bus_tail[b] = (0.5 * sr) as u32;
-            } else {
-                self.bus_tail[b] = self.bus_tail[b].saturating_sub(n);
-            }
         }
         // Bus returns join the main output delayed by the main rack's latency (its Compressor).
         let lat = self.fx_rack.latency();
@@ -3263,7 +3388,7 @@ fn meter_add(acc: &mut [[f32; CONTROL_BLOCK]; 2], l: &[f32], r: &[f32], a0: f32,
 }
 
 /// All sends off (see `tap`).
-const NO_SEND: [[[f32; 2]; 5]; 2] = [[[0.0; 2]; 5]; 2];
+const NO_SEND: [[[f32; 2]; SEND_SLOTS]; 2] = [[[0.0; 2]; SEND_SLOTS]; 2];
 
 /// One source's signal (before the voice amp) into its meter and, scaled by its send ramps, into
 /// the FX bus accumulators.
@@ -3272,7 +3397,7 @@ fn tap(
     meter_on: bool,
     meter: &mut [[f32; CONTROL_BLOCK]; 2],
     buses: &mut [[[f32; CONTROL_BLOCK]; 2]; 2],
-    send: &[[[f32; 2]; 5]; 2],
+    send: &[[[f32; 2]; SEND_SLOTS]; 2],
     src: usize,
     l: &[f32],
     r: &[f32],
@@ -3284,6 +3409,53 @@ fn tap(
     }
     for (bus, g) in buses.iter_mut().zip(send) {
         let [g0, g1] = g[src];
+        if g0 != 0.0 || g1 != 0.0 {
+            meter_add(bus, l, r, a0 * g0, a1 * g1);
+        }
+    }
+}
+
+/// Click-free switch of a routing `state` toward `target`: dips `dip` to 0, switches, fades
+/// back in over `fade` samples. Switches at once when `idle` (nothing audible on that path).
+/// Returns the dip gain at the start and end of this block.
+fn dip_switch<T: PartialEq + Copy>(
+    state: &mut T,
+    target: T,
+    dip: &mut LinearSmoother,
+    fade: u32,
+    idle: bool,
+    len: usize,
+) -> [f32; 2] {
+    if idle {
+        *state = target;
+        dip.reset(1.0);
+    } else if target != *state {
+        if dip.value() <= 0.0 {
+            *state = target;
+            dip.set_target(1.0, fade);
+        } else {
+            dip.set_target(0.0, fade);
+        }
+    } else if dip.target() < 1.0 {
+        dip.set_target(1.0, fade);
+    }
+    let (d0, d1) = dip.advance(len as u32);
+    [d0, d1]
+}
+
+/// Add a filter's output `l`/`r` (voice amplitude ramp `a0 → a1`) into the buses it sends to.
+#[allow(clippy::too_many_arguments)]
+fn flt_send(
+    buses: &mut [[[f32; CONTROL_BLOCK]; 2]; 2],
+    send: &[[[f32; 2]; SEND_SLOTS]; 2],
+    slot: usize,
+    l: &[f32],
+    r: &[f32],
+    a0: f32,
+    a1: f32,
+) {
+    for (bus, g) in buses.iter_mut().zip(send) {
+        let [g0, g1] = g[slot];
         if g0 != 0.0 || g1 != 0.0 {
             meter_add(bus, l, r, a0 * g0, a1 * g1);
         }
