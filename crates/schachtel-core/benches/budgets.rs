@@ -525,7 +525,12 @@ fn make(row: &Row) -> (Synth, Vec<f32>, Vec<f32>) {
 
 fn benches(c: &mut Criterion) {
     let mut g = c.benchmark_group("budget");
+    let filters = row_filters();
     for row in ROWS {
+        // Skip the setup (1 s of audio per row) for rows the filter excludes.
+        if !matches_filters(&filters, row) {
+            continue;
+        }
         let (mut s, mut l, mut r) = make(row);
         let mut block = 0u32;
         g.bench_function(row.name.trim(), |b| {
@@ -543,17 +548,23 @@ fn benches(c: &mut Criterion) {
 
 criterion_group!(group, benches);
 
+/// Lower-cased row filters from the command line (criterion's filter argument).
+fn row_filters() -> Vec<String> {
+    std::env::args().skip(1).filter(|a| !a.starts_with('-') && a != "--bench").map(|a| a.to_ascii_lowercase()).collect()
+}
+
+/// Whether `row` matches any filter (no filter = every row).
+fn matches_filters(filters: &[String], row: &Row) -> bool {
+    filters.is_empty() || filters.iter().any(|f| row.name.to_ascii_lowercase().contains(f))
+}
+
 fn summary() {
-    let filters: Vec<String> = std::env::args()
-        .skip(1)
-        .filter(|a| !a.starts_with('-') && a != "--bench")
-        .map(|a| a.to_ascii_lowercase())
-        .collect();
+    let filters = row_filters();
     let block_s = BLOCK as f64 / SR as f64;
     println!("\nBudget summary (48 kHz, {BLOCK}-sample blocks, one core):");
     println!("{:<42} {:>12} {:>9} {:>9}  ", "row", "µs/block", "CPU %", "budget %");
     for row in ROWS {
-        if !filters.is_empty() && !filters.iter().any(|f| row.name.to_ascii_lowercase().contains(f)) {
+        if !matches_filters(&filters, row) {
             continue;
         }
         let (mut s, mut l, mut r) = make(row);
