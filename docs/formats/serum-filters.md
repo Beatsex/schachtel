@@ -254,5 +254,8 @@ decide it.
 - How dual SVF halves combine; Flg vs. Cmb; German LP slope; Peak shape; DJ Mixer controls; Pan range vs. our spread.
 - Which S2 "Misc" types already existed in late Serum 1.x releases (S1M is v1.0.1 only).
 - Serum 1 `.fxp` filter encoding: not examined (no Serum 1 importer exists).
-- Importer fixes suggested by §4 (not made here): treat unknown `H*` codes as high-pass, not Ladder LP; report slope
-  differences (`MgL6/12/18`, `B24`, `N24`) as Approximated.
+- Importer fixes from §4, **done Dec 2026**: `H*`/`L*`/`B*`/`N*`/`P*` codes with any slope map to the matching SVF
+  type (nearest slope); only exact slopes (`MgL24`, `L12/24`, `H12/24`, `B12`, `N12`, `P12`) count as Mapped, the rest
+  as Approximated. Flanges-menu names (`Cmb…`, `Flg…`, `Phs…`, `FPhs…`) go to Comb ± / Phaser as Approximated; a
+  trailing `N` means negative polarity, which fits the menu's `Cmb −` for the seen `CombN` (**UNVERIFIED**). Unknown
+  codes still fall back to Ladder LP, reported Approximated.

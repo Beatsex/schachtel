@@ -45,20 +45,38 @@ pub fn serum2_warp_mode(menu: &str) -> (f32, MappingStatus) {
 
 /// Map Serum 2 filter `kParamType` string to schachtel `FilterType` index (`0..=11`).
 pub fn serum2_filter_type(code: &str) -> (f32, MappingStatus) {
+    use MappingStatus::{Approximated as A, Mapped as M};
+    // Codes seen in presets: N12, H12, B24, MgL6, MgL12, CombN. The rest follow the same
+    // "category + slope" scheme (docs/formats/serum-filters.md §4). Slopes we don't have map to
+    // the nearest one and are reported as approximated.
     match code {
-        "MgL6" | "MgL12" | "MgL18" | "MgL24" => (0.0, MappingStatus::Mapped),
-        "LP12" | "L12" => (1.0, MappingStatus::Mapped),
-        "LP24" | "L24" => (2.0, MappingStatus::Mapped),
-        "HP12" | "H12" => (3.0, MappingStatus::Mapped),
-        "HP24" | "H24" => (4.0, MappingStatus::Mapped),
-        "BP12" | "B12" | "B24" => (5.0, MappingStatus::Mapped),
-        "N12" | "N24" => (6.0, MappingStatus::Mapped),
-        "Peak" | "P12" => (7.0, MappingStatus::Mapped),
-        "Comb" | "CombP" => (8.0, MappingStatus::Mapped),
-        "CombN" => (9.0, MappingStatus::Mapped),
-        "Formant" => (10.0, MappingStatus::Mapped),
-        "Phaser" => (11.0, MappingStatus::Mapped),
-        _ => (0.0, MappingStatus::Approximated),
+        "MgL24" => (0.0, M),
+        "LP12" | "L12" => (1.0, M),
+        "LP24" | "L24" => (2.0, M),
+        "HP12" | "H12" => (3.0, M),
+        "HP24" | "H24" => (4.0, M),
+        "BP12" | "B12" => (5.0, M),
+        "N12" => (6.0, M),
+        "Peak" | "P12" => (7.0, M),
+        "Comb" | "CombP" => (8.0, M),
+        "CombN" => (9.0, M),
+        "Formant" => (10.0, M),
+        "Phaser" => (11.0, M),
+        c if c.starts_with("MgL") => (0.0, A),
+        "L6" => (1.0, A),
+        c if c.starts_with('L') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (2.0, A),
+        "H6" => (3.0, A),
+        c if c.starts_with('H') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (4.0, A),
+        c if c.starts_with('B') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (5.0, A),
+        c if c.starts_with('N') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (6.0, A),
+        c if c.starts_with('P') && c[1..].bytes().all(|b| b.is_ascii_digit()) => (7.0, A),
+        // Comb / flanger variants with a feedback filter: polarity from a trailing N (negative).
+        c if (c.starts_with("Cmb") || c.starts_with("Comb") || c.starts_with("Flg")) && c.ends_with('N') => (9.0, A),
+        c if c.starts_with("Cmb") || c.starts_with("Comb") => (8.0, A),
+        c if c.starts_with("Flg") => (9.0, A),
+        c if c.starts_with("Phs") || c.starts_with("FPhs") => (11.0, A),
+        c if c.starts_with("Form") => (10.0, A),
+        _ => (0.0, A),
     }
 }
 
@@ -1250,4 +1268,31 @@ pub fn md5_hex(data: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod filter_type_tests {
+    use super::*;
+
+    #[test]
+    fn serum2_filter_codes_map_to_the_nearest_type() {
+        let t = |c| serum2_filter_type(c);
+        assert_eq!(t("MgL24"), (0.0, MappingStatus::Mapped));
+        assert_eq!(t("MgL6"), (0.0, MappingStatus::Approximated));
+        assert_eq!(t("MgL12"), (0.0, MappingStatus::Approximated));
+        assert_eq!(t("H12"), (3.0, MappingStatus::Mapped));
+        // High-pass codes must never come out as a low-pass.
+        assert_eq!(t("H6"), (3.0, MappingStatus::Approximated));
+        assert_eq!(t("H18"), (4.0, MappingStatus::Approximated));
+        assert_eq!(t("L6"), (1.0, MappingStatus::Approximated));
+        assert_eq!(t("L18"), (2.0, MappingStatus::Approximated));
+        assert_eq!(t("B24"), (5.0, MappingStatus::Approximated));
+        assert_eq!(t("N12"), (6.0, MappingStatus::Mapped));
+        assert_eq!(t("N24"), (6.0, MappingStatus::Approximated));
+        assert_eq!(t("P24"), (7.0, MappingStatus::Approximated));
+        assert_eq!(t("CombN"), (9.0, MappingStatus::Mapped));
+        assert_eq!(t("Phs48"), (11.0, MappingStatus::Approximated));
+        assert_eq!(t("Hxyz"), (0.0, MappingStatus::Approximated));
+        assert_eq!(t("???"), (0.0, MappingStatus::Approximated));
+    }
 }
