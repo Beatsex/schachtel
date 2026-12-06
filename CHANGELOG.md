@@ -7,6 +7,12 @@ marked **(sound)**.
 
 ## [Unreleased]
 
+### Added
+
+- Sub oscillator: Rounded Rect and 25 % Pulse waveforms, octave range -4..+4, continuous Coarse
+  (±24 semitones, also a mod-matrix target "Sub Pitch"), pitch source Osc 1 or the played note,
+  start phase, and phase modes Retrigger / Contiguous / Random. Existing presets sound the same.
+
 ## [0.2.0] - unreleased
 
 First public beta. From this version on, parameter IDs, ranges, options and defaults are frozen

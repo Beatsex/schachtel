@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-836 parameters.
+842 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -846,3 +846,9 @@ never changes. Ranges and defaults are shown in display units.
 | Filter 2 Dual Pair | `flt2_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | Filter 2 Dual type: responses of the two serial SVF stages (Lo low-pass, Hi high-pass, Bd band-pass, Pk peak, Nt notch). |
 | Filter 1 Dual Offset | `flt1_offset` | -48.00 st to 48.00 st | -12.00 st | Filter 1 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types). |
 | Filter 2 Dual Offset | `flt2_offset` | -48.00 st to 48.00 st | -12.00 st | Filter 2 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types). |
+| Sub Shape Extended | `sub_shape_x` | Classic, Rounded Rect, Pulse | Classic | Extra sub waveforms. Classic plays Sub Shape; the others replace it. |
+| Sub Octave Shift | `sub_oct_shift` | -3 oct to +5 oct | +0 oct | Octaves added to Sub Octave (total -4..+4 octaves from the pitch source). |
+| Sub Coarse | `sub_coarse` | -24.00 st to 24.00 st | 0.00 st | Continuous sub transpose in semitones (modulatable). |
+| Sub Pitch Source | `sub_track` | Osc 1, Note | Osc 1 | What the sub follows: Osc 1 (its octave, semi, fine and pitch modulation) or the played note. |
+| Sub Phase | `sub_phase` | 0 % to 100 % | 0 % | Sub start phase at note-on (Retrigger mode). |
+| Sub Phase Mode | `sub_phase_mode` | Retrigger, Contiguous, Random | Retrigger | Sub phase at a new voice: Retrigger (Sub Phase), Contiguous (takes the newest note's phase, held where that note ended) or Random. |

@@ -442,3 +442,47 @@ fn osc_basics_filter_split_spread_fm_env_cc_allocate_nothing() {
     });
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
+
+#[test]
+fn sub_osc_shapes_pitch_and_phase_modes_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::SubOn, 1.0);
+    s.set_param(Pid::SubLevel, 0.8);
+    s.set_param(Pid::SubShapeX, 1.0); // Rounded Rect
+    s.set_param(Pid::SubOctShift, 2.0);
+    s.set_param(Pid::SubCoarse, 5.0);
+    s.set_param(Pid::SubPhaseMode, 1.0); // Contiguous
+    s.set_param(Pid::FmSubTo1, 0.3);
+    s.set_mod_routes(&[schachtel_core::ModRoute::new(
+        schachtel_core::ModSource::Lfo1,
+        schachtel_core::ModTarget::SubPitch,
+        0.2,
+    )]);
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..60u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 40, 110]),
+                10 => s.queue_midi(0, [0x90, 47, 100]),
+                20 => {
+                    s.set_param(Pid::SubShapeX, 2.0); // Pulse
+                    s.set_param(Pid::SubTrack, 1.0); // Note
+                    s.set_param(Pid::SubPhaseMode, 2.0); // Random
+                    s.queue_midi(0, [0x90, 52, 90]);
+                }
+                40 => s.queue_midi(0, [0x80, 40, 0]),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible sub output, peak={peak}");
+}

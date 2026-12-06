@@ -576,11 +576,13 @@ pub enum ModTarget {
     Flt1Offset = 135,
     /// Filter 2 Dual second-stage offset (`±48` semitones).
     Flt2Offset = 136,
+    /// Sub osc pitch (`±24` semitones, on top of Sub Coarse).
+    SubPitch = 137,
 }
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 137;
+    pub const COUNT: usize = 138;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -721,6 +723,7 @@ impl ModTarget {
         Self::Flt2Gain,
         Self::Flt1Offset,
         Self::Flt2Offset,
+        Self::SubPitch,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -813,6 +816,7 @@ impl ModTarget {
             Self::Osc3StComp => "O3 ST COMP",
             Self::SubLevel => "SUB LVL",
             Self::SubPan => "SUB PAN",
+            Self::SubPitch => "SUB PITCH",
             Self::NoiseLevel => "NSE LVL",
             Self::NoiseTone => "NSE TONE",
             Self::NoisePan => "NSE PAN",
@@ -953,7 +957,9 @@ impl ModTarget {
             | Self::Osc3StLoCut
             | Self::Osc3StHiCut
             | Self::Osc3StComp => "osc3",
-            Self::SubLevel | Self::SubPan | Self::NoiseLevel | Self::NoiseTone | Self::NoisePan => "sub",
+            Self::SubLevel | Self::SubPan | Self::SubPitch | Self::NoiseLevel | Self::NoiseTone | Self::NoisePan => {
+                "sub"
+            }
             Self::Flt1Cutoff
             | Self::Flt1Res
             | Self::Flt1Drive

@@ -411,6 +411,12 @@ pub const QUALITY_OPTIONS: &[&str] = &["Eco", "Normal", "High"];
 pub const SUB_SHAPE_OPTIONS: &[&str] = &["Sine", "Triangle", "Square", "Saw"];
 /// Options of `sub_oct`.
 pub const SUB_OCT_OPTIONS: &[&str] = &["-1 oct", "-2 oct"];
+/// Options of `sub_shape_x` (Classic = `sub_shape`).
+pub const SUB_SHAPE_X_OPTIONS: &[&str] = &["Classic", "Rounded Rect", "Pulse"];
+/// Options of `sub_track`.
+pub const SUB_TRACK_OPTIONS: &[&str] = &["Osc 1", "Note"];
+/// Options of `sub_phase_mode`.
+pub const SUB_PHASE_MODE_OPTIONS: &[&str] = &["Retrigger", "Contiguous", "Random"];
 /// Options of `mpe_zone`.
 pub const MPE_ZONE_OPTIONS: &[&str] = &["Auto", "Lower", "Upper"];
 /// Options of `pressure_curve`.
@@ -1681,6 +1687,18 @@ registry! {
         "Filter 1 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types)."),
     Flt2Offset => float("flt2_offset", "Filter 2 Dual Offset", "F2 Ofs", Unit::FloatSemitones, (-48.0, 48.0, -12.0, 1.0), SMOOTH,
         "Filter 2 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types)."),
+    SubShapeX => choice("sub_shape_x", "Sub Shape Extended", "Sub ShpX", SUB_SHAPE_X_OPTIONS, 0,
+        "Extra sub waveforms. Classic plays Sub Shape; the others replace it."),
+    SubOctShift => int("sub_oct_shift", "Sub Octave Shift", "Sub OctS", Unit::Octaves, (-3, 5, 0),
+        "Octaves added to Sub Octave (total -4..+4 octaves from the pitch source)."),
+    SubCoarse => float("sub_coarse", "Sub Coarse", "Sub Crs", Unit::FloatSemitones, (-24.0, 24.0, 0.0, 1.0), SMOOTH,
+        "Continuous sub transpose in semitones (modulatable)."),
+    SubTrack => choice("sub_track", "Sub Pitch Source", "Sub Trk", SUB_TRACK_OPTIONS, 0,
+        "What the sub follows: Osc 1 (its octave, semi, fine and pitch modulation) or the played note."),
+    SubPhase => float("sub_phase", "Sub Phase", "Sub Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Sub start phase at note-on (Retrigger mode)."),
+    SubPhaseMode => choice("sub_phase_mode", "Sub Phase Mode", "Sub PhM", SUB_PHASE_MODE_OPTIONS, 0,
+        "Sub phase at a new voice: Retrigger (Sub Phase), Contiguous (takes the newest note's phase, held where that note ended) or Random."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.

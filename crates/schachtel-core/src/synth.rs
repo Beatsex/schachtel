@@ -26,8 +26,8 @@ use schachtel_dsp::rng::{hash_seed, XorShift32};
 use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::smooth::LinearSmoother;
 use schachtel_dsp::stft::SPECTRUM_BANDS;
-use schachtel_dsp::subosc::{SubOsc, SubShape};
-use schachtel_dsp::wavetable::{sine_table, Wavetable};
+use schachtel_dsp::subosc::{SubOsc, SubShape, SubTables};
+use schachtel_dsp::wavetable::Wavetable;
 use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
@@ -364,7 +364,10 @@ pub struct Synth {
     /// inline they made `Synth` ~180 KB, and the copies made while a host creates the plugin
     /// overflowed the 1 MB main-thread stack on Windows.
     slots: Box<[OscEngine; 3]>,
-    sine: Arc<Wavetable>,
+    /// Sub oscillator tables (sine, rounded rect).
+    sub_tables: Arc<SubTables>,
+    /// Voice of the newest note: where a Contiguous sub takes its phase from.
+    sub_last_voice: Option<usize>,
     voices: VoiceAllocator,
     dsp: Box<[VoiceDsp; MAX_VOICES]>,
     /// Two preallocated stereo TPT filters per voice (outside `VoiceDsp` so `VoiceDsp` stays Copy).
@@ -471,7 +474,8 @@ impl Synth {
             lfo_curves: [LfoCurveLut::default(); 8],
             mod_matrix: ModMatrix::default(),
             slots: boxed_array(|_| OscEngine::new(basic.clone(), silent.clone())),
-            sine: Arc::new(sine_table()),
+            sub_tables: Arc::new(SubTables::new()),
+            sub_last_voice: None,
             voices: VoiceAllocator::default(),
             dsp: boxed_array(|_| VoiceDsp::default()),
             filters: boxed_array(|_| [StereoFilter::new(48_000.0), StereoFilter::new(48_000.0)]),
@@ -653,6 +657,7 @@ impl Synth {
     /// Silence everything immediately (host reset / transport jump).
     pub fn reset(&mut self) {
         self.voices.reset();
+        self.sub_last_voice = None;
         for d in self.dsp.iter_mut() {
             *d = VoiceDsp::default();
         }
@@ -1446,6 +1451,12 @@ impl Synth {
     fn start_voice(&mut self, v: usize, note: u8, velocity: f32) {
         self.note_counter = self.note_counter.wrapping_add(1);
         let seed = hash_seed(self.note_counter, note as u32);
+        let sub_phase = match self.values[Pid::SubPhaseMode as usize] as u32 {
+            1 => self.sub_last_voice.map_or(self.values[Pid::SubPhase as usize] as f64, |pv| self.dsp[pv].sub.phase()),
+            2 => XorShift32::new(hash_seed(seed, 0x5B0B)).next_unipolar() as f64,
+            _ => self.values[Pid::SubPhase as usize] as f64,
+        };
+        self.sub_last_voice = Some(v);
         let lfo_cfgs: [LfoParams; 8] = std::array::from_fn(|i| self.lfo_params(i));
         let channel = self.voices.voice(v).channel;
         let ex = self.expr.voice(channel, note);
@@ -1469,7 +1480,7 @@ impl Synth {
         d.note_rand = XorShift32::new(hash_seed(seed, 0x2A4D)).next_unipolar();
         d.prev_mod = ModOffsets::default();
         d.fade = 1.0;
-        d.sub.reset();
+        d.sub.set_phase(sub_phase);
         d.noise[0].reset(seed);
         d.noise[1].reset(hash_seed(seed, 0x5EED));
         d.tilt[0].reset();
@@ -1623,8 +1634,17 @@ impl Synth {
         let raw_sub_level = ramp(Pid::SubLevel);
         let sub_level = gated(raw_sub_level, on[SRC_SUB]);
         let sub_on = sub_level[0] > 0.0 || sub_level[1] > 0.0;
-        let sub_shape = SubShape::from_index(val(Pid::SubShape) as u32);
-        let sub_div = if val(Pid::SubOct) >= 0.5 { 4.0 } else { 2.0 };
+        let sub_shape = match val(Pid::SubShapeX) as u32 {
+            1 => SubShape::RoundRect,
+            2 => SubShape::Pulse,
+            _ => SubShape::from_index(val(Pid::SubShape) as u32),
+        };
+        // Sub pitch relative to its source (Osc 1 or the note): octave + coarse, semitones.
+        let sub_oct = ((if val(Pid::SubOct) >= 0.5 { -2 } else { -1 }) + val(Pid::SubOctShift) as i32).clamp(-4, 4);
+        // Source / sub frequency ratio of the octave alone: an exact power of two.
+        let sub_oct_div = 2.0f32.powi(-sub_oct);
+        let sub_coarse = ramp(Pid::SubCoarse);
+        let sub_track_osc1 = val(Pid::SubTrack) < 0.5;
         let (sub_gl, sub_gr) = pan_gains(val(Pid::SubPan));
         let sub_flt = val(Pid::SubFlt) as u32;
         let raw_noise_level = ramp(Pid::NoiseLevel);
@@ -2332,6 +2352,23 @@ impl Synth {
                     }
                 }
 
+                // Sub pitch: semitones from its source, and Osc 1 / sub frequency ratio (FM band limit).
+                // Coarse + SubPitch go through exp2 only when non-zero, so the octave-only default
+                // stays exact (bit-identical to the former -1/-2 oct sub).
+                let mut sub_crs = sub_coarse;
+                if mod_active {
+                    sub_crs[0] += m0.get(ModTarget::SubPitch) * 24.0;
+                    sub_crs[1] += m1.get(ModTarget::SubPitch) * 24.0;
+                }
+                let semis_div = |st: f32| if st == 0.0 { 1.0 } else { (-st * (1.0 / 12.0)).exp2() };
+                let sub_k_div = [sub_oct_div * semis_div(sub_crs[0]), sub_oct_div * semis_div(sub_crs[1])];
+                let o1 = slot_v[0].offset_semis;
+                let sub_base = if sub_track_osc1 { o1 } else { [0.0; 2] };
+                // Osc 1 / sub frequency (FM band limit, oversampling): may overestimate the sub.
+                let sub_div = sub_oct_div
+                    * semis_div(sub_crs[0].max(sub_crs[1]))
+                    * semis_div(sub_base[0].max(sub_base[1]) - o1[0].max(o1[1]));
+
                 // Mono signals of osc 1–3 (before level/pan), sub and noise: FM & spectral modulators.
                 let mut mods = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
 
@@ -2351,11 +2388,13 @@ impl Synth {
 
                 // Sub and noise first: they can modulate the oscillators. Mixed after them.
                 if sub_on_v || fm.used[SRC_SUB] || sp_mod_needed[SRC_SUB] {
-                    let to_inc = 1.0 / (sub_div * sr) as f64;
-                    let inc0 = (note_to_hz(note + p0 + slot_v[0].offset_semis[0]) as f64 * to_inc).min(0.45);
-                    let inc1 = (note_to_hz(note + p1 + slot_v[0].offset_semis[1]) as f64 * to_inc).min(0.45);
+                    let inc = |k: usize, p: f32| {
+                        let to_inc = 1.0 / (sub_k_div[k] * sr) as f64;
+                        (note_to_hz(note + p + sub_base[k]) as f64 * to_inc).min(0.45)
+                    };
+                    let (inc0, inc1) = (inc(0, p0), inc(1, p1));
                     let t = &mut mods[SRC_SUB][..len];
-                    d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, self.sine.frame(0, 0), t);
+                    d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, &self.sub_tables, t);
                 }
                 if noise_on_v || fm.used[SRC_NOISE] || sp_mod_needed[SRC_NOISE] {
                     let t = &mut mods[SRC_NOISE][..len];

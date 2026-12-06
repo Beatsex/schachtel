@@ -103,15 +103,22 @@
             </div>
             <div class="mod-deck aux-deck">
               <div class="deck-bar">
-                <select class="eng-sel aux-sel" data-select data-param="sub_shape" aria-label="Sub shape"></select>
+                <!-- One menu for sub_shape + sub_shape_x and one for sub_oct + sub_oct_shift (editor.js bindSubCombos). -->
+                <span class="sub-combo" data-param="sub_shape_x"><select class="eng-sel aux-sel" id="sub-wave" data-param="sub_shape" aria-label="Sub shape"></select></span>
                 <select class="flt-sel" data-select data-param="sub_flt" aria-label="Sub filter route" title="Sub filter routing"></select>
               </div>
               <div class="knobs2">
                 <div data-knob tabindex="0" data-param="sub_level" data-label="Level"></div>
                 <div data-knob tabindex="0" data-param="sub_pan" data-label="Pan"></div>
               </div>
-              <div class="aux-row">
-                <div class="sg-seg is-flat" data-seg data-param="sub_oct" aria-label="Sub octave"></div>
+              <div class="knobs2">
+                <div data-knob tabindex="0" data-param="sub_coarse" data-label="Coarse"></div>
+                <div data-knob tabindex="0" data-param="sub_phase" data-label="Phase"></div>
+              </div>
+              <div class="aux-row sub-row">
+                <span class="sub-combo" data-param="sub_oct_shift"><select class="flt-sel" id="sub-octave" data-param="sub_oct" aria-label="Sub octave" title="Sub octave from its pitch source"></select></span>
+                <select class="flt-sel" data-select data-param="sub_track" aria-label="Sub pitch source" title="Sub follows Osc 1 or the played note"></select>
+                <select class="flt-sel" data-select data-param="sub_phase_mode" aria-label="Sub phase mode" title="Sub phase at note-on"></select>
               </div>
             </div>
           </div>

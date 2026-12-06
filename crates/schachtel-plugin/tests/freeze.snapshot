@@ -839,3 +839,9 @@ param flt1_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi
 param flt2_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
 param flt1_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
 param flt2_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param sub_shape_x = enum options=["Classic", "Rounded Rect", "Pulse"] default=0
+param sub_oct_shift = int min=-3 max=5 step=1 default=0
+param sub_coarse = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param sub_track = enum options=["Osc 1", "Note"] default=0
+param sub_phase = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param sub_phase_mode = enum options=["Retrigger", "Contiguous", "Random"] default=0

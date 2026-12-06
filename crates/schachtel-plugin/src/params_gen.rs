@@ -2527,6 +2527,24 @@ pub struct SchachtelParams {
     /// Filter 2 Dual type: cutoff of the second stage in semitones from the cutoff (no effect on the other types).
     #[id = "flt2_offset"]
     pub flt2_offset: FloatParam,
+    /// Extra sub waveforms. Classic plays Sub Shape; the others replace it.
+    #[id = "sub_shape_x"]
+    pub sub_shape_x: IntParam,
+    /// Octaves added to Sub Octave (total -4..+4 octaves from the pitch source).
+    #[id = "sub_oct_shift"]
+    pub sub_oct_shift: IntParam,
+    /// Continuous sub transpose in semitones (modulatable).
+    #[id = "sub_coarse"]
+    pub sub_coarse: FloatParam,
+    /// What the sub follows: Osc 1 (its octave, semi, fine and pitch modulation) or the played note.
+    #[id = "sub_track"]
+    pub sub_track: IntParam,
+    /// Sub start phase at note-on (Retrigger mode).
+    #[id = "sub_phase"]
+    pub sub_phase: FloatParam,
+    /// Sub phase at a new voice: Retrigger (Sub Phase), Contiguous (takes the newest note's phase, held where that note ended) or Random.
+    #[id = "sub_phase_mode"]
+    pub sub_phase_mode: IntParam,
 }
 
 impl Default for SchachtelParams {
@@ -4862,6 +4880,24 @@ impl Default for SchachtelParams {
             flt2_offset: FloatParam::new("Filter 2 Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
                 .with_value_to_string(v2s(835))
                 .with_string_to_value(s2v(835)),
+            sub_shape_x: IntParam::new("Sub Shape Extended", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(836))
+                .with_string_to_value(s2v_int(836)),
+            sub_oct_shift: IntParam::new("Sub Octave Shift", 0, IntRange::Linear { min: -3, max: 5 })
+                .with_value_to_string(v2s_int(837))
+                .with_string_to_value(s2v_int(837)),
+            sub_coarse: FloatParam::new("Sub Coarse", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(838))
+                .with_string_to_value(s2v(838)),
+            sub_track: IntParam::new("Sub Pitch Source", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(839))
+                .with_string_to_value(s2v_int(839)),
+            sub_phase: FloatParam::new("Sub Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(840))
+                .with_string_to_value(s2v(840)),
+            sub_phase_mode: IntParam::new("Sub Phase Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(841))
+                .with_string_to_value(s2v_int(841)),
         }
     }
 }
@@ -5705,5 +5741,11 @@ impl SchachtelParams {
         out[833] = self.flt2_pair.value() as f32;
         out[834] = self.flt1_offset.value();
         out[835] = self.flt2_offset.value();
+        out[836] = self.sub_shape_x.value() as f32;
+        out[837] = self.sub_oct_shift.value() as f32;
+        out[838] = self.sub_coarse.value();
+        out[839] = self.sub_track.value() as f32;
+        out[840] = self.sub_phase.value();
+        out[841] = self.sub_phase_mode.value() as f32;
     }
 }

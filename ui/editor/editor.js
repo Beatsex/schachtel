@@ -389,14 +389,45 @@
     return out;
   }
 
+  // Sub waveform menu: [label, sub_shape, sub_shape_x]; octave menu: +4 … -4.
+  var SUB_WAVES = [['Sine', 0, 0], ['Triangle', 1, 0], ['Square', 2, 0], ['Saw', 3, 0], ['Rounded Rect', 0, 1], ['Pulse', 0, 2]];
+  var SUB_OCTS = [4, 3, 2, 1, 0, -1, -2, -3, -4];
+  function setIdx(id, i) { var p = params[id]; if (p) oneShot(id, p.steps ? i / p.steps : 0); }
+  function subWave() { var x = paramIdx('sub_shape_x'); return x ? 3 + x : paramIdx('sub_shape'); }
+  function subOct() {
+    var p = params.sub_oct_shift;
+    var shift = p ? Math.round(p.v * p.steps) - 3 : 0;
+    return Math.max(-4, Math.min(4, (paramIdx('sub_oct') ? -2 : -1) + shift));
+  }
+  function bindSubCombos() {
+    var w = $('#sub-wave'), o = $('#sub-octave');
+    if (!w || !o) return;
+    w.innerHTML = SUB_WAVES.map(function (e, i) { return '<option value="' + i + '">' + e[0] + '</option>'; }).join('');
+    o.innerHTML = SUB_OCTS.map(function (n) { return '<option value="' + n + '">' + (n > 0 ? '+' : '') + n + ' oct</option>'; }).join('');
+    w.addEventListener('change', function () {
+      var e = SUB_WAVES[w.selectedIndex];
+      if (!e[2]) setIdx('sub_shape', e[1]);
+      setIdx('sub_shape_x', e[2]);
+      drawSub();
+    });
+    o.addEventListener('change', function () {
+      setIdx('sub_oct', 0);
+      setIdx('sub_oct_shift', SUB_OCTS[o.selectedIndex] + 1 + 3);
+      drawSub();
+    });
+  }
+
   function drawSub() {
     var svg = $('#sub-viz');
     if (!svg) return;
-    var shape = paramIdx('sub_shape');
-    var oct = paramIdx('sub_oct');
-    var names = ['SINE', 'TRI', 'SQR', 'SAW'];
+    var shape = subWave();
+    var oct = subOct();
+    var w = $('#sub-wave'), o = $('#sub-octave');
+    if (w && w.selectedIndex !== shape) w.selectedIndex = shape;
+    if (o && o.selectedIndex !== 4 - oct) o.selectedIndex = 4 - oct;
+    var names = ['SINE', 'TRI', 'SQR', 'SAW', 'ROUND', 'PULSE'];
     $('#sub-lbl-shape').textContent = names[shape] || 'SINE';
-    $('#sub-lbl-oct').textContent = oct === 1 ? '-2 OCT' : '-1 OCT';
+    $('#sub-lbl-oct').textContent = (oct > 0 ? '+' : '') + oct + ' OCT';
     var d = '';
     for (var i = 0; i <= 64; i++) {
       var t = i / 64;
@@ -404,6 +435,8 @@
       if (shape === 0) yv = Math.sin(t * Math.PI * 2);
       else if (shape === 1) yv = t < 0.25 ? t * 4 : (t < 0.75 ? 2 - t * 4 : t * 4 - 4);
       else if (shape === 2) yv = t < 0.5 ? 0.85 : -0.85;
+      else if (shape === 4) yv = Math.tanh(4 * Math.sin(t * Math.PI * 2)) / Math.tanh(4) * 0.85;
+      else if (shape === 5) yv = t < 0.25 ? 0.85 : -0.28;
       else yv = (1 - 2 * t) * 0.85;
       var x = (t * 116).toFixed(1);
       var y = (56 - yv * 34).toFixed(1);
@@ -1554,6 +1587,7 @@
       else if (el.hasAttribute('data-seg')) bindSeg(el, p);
       else if (el.hasAttribute('data-vfader')) bindFader(el, p);
     });
+    bindSubCombos();
     Object.keys(params).forEach(render);
     drawSub();
     drawNoise();
