@@ -1,6 +1,30 @@
-# schachtel — milestone log
+# schachtel — status and milestone log
 
-What each milestone built, its test and bench numbers at the time, and the review findings fixed. Frozen history: numbers are from the machine that ran them and are not comparable across sessions. Current open items live in CLAUDE.md "Status & open items"; when a milestone closes, append its record here and keep only its open items there.
+What each milestone built, its test and bench numbers at the time, and the review findings fixed. Frozen history: numbers are from the machine that ran them and are not comparable across sessions. Current open items are under "Open items" below; when a milestone closes, append its record under "Milestones" and keep only its open items under "Open items".
+
+## Open items
+**Order: plugin first.** M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track (Live edition) → M6.
+What each milestone built, its test/bench numbers and fixed review findings: "Milestones" below. Read it before reopening a milestone's code; append to it when one closes.
+
+Done (all Linux-container verified; DAW listening test by the user still open for each): M0 core + CLAP skeleton · M1 wavetable · M1c MPE · M1b FM/PM/AM · M2 sampler · M3 granular · M4 spectral · M4c stretch · M4d spectral modulation · M5a modulation · M5b filters · M5c warp/unison/voicing · M5d FX rack · M5e arp/seq · M5g blueprint gaps · Import I1/I2/I3/I5.
+
+**1.0 release:** wayfinder map issue #14; which open items are must-fix / nice-to-have / after 1.0 is decided in ticket #20.
+
+Open, by milestone:
+- **M1:** FTZ/DAZ only inside nih-plug's wrapper; one mipmap per octave; macOS/Windows bundles.
+- **M1c:** CC 120/123 act on all voices, not per member channel; CLAP note expressions → P4; Live 12 tuning → L1.
+- **M1b:** one feedback/upward route makes the whole voice per-sample (render only the involved oscs); sync could split block renders instead of stepping; sync master ignores Osc 1's unison/FM; no DC blocker; sub osc as carrier; 2× OS stays on until note end; at 2× oscs lag sub/noise ~1.8 samples; at 44.1 kHz the 2× passband ends at 18.5 kHz.
+- **M2:** AIFF/FLAC (symphonia); M4L `buffer~` (L1).
+- **M4:** streaming cross-osc vocode/morph latency (`SPECTRAL_LATENCY`).
+- **M5g:** filter FM one control block late; Serum 2 Env 4 source ID unknown (needs a diff preset); split on/off switches hard; filter modulators don't trigger 2× OS; mod wheel unsmoothed. Decided (wayfinder ticket #19): split keeps summing both filter buses, start phase stays wavetable-only (editor hides the knob elsewhere — not done yet; also mark per-source F1/F2 inactive in split), pitch bend still moves keytrack-off oscs.
+- **P-track:** P1 VST3/AU builds via `wrapper/` + `scripts/wrap_clap.*` (Linux pluginval 5 passes; vendor "beatsexuell", AU `aumu Scht Btsx`, licenses in `docs/LICENSES.md`); open: single-file VST3 with embedded CLAP (P5), user test in Live/Cubase/Logic. Then P2 standalone polish → P4 host extras (CLAP note expressions/poly-mod, Scala/MTS-ESP, latency) → P5 signing + host matrix.
+- **UI track** (docs/UI_UX.md §7): U0 plugin spike and P3 editor done — plain HTML/JS in `ui/editor/` (design-system files copied unchanged), inlined by `crates/schachtel-plugin/src/page.rs`; open: DAW test, drag-resizing the window edge. U1–U7 and the M4L jweb/v8ui spike (L-track) remain.
+- **I4:** Phase Plant import.
+- **M5f:** 2 FX buses with sends done (open: Serum 2 bus import, bus FX as matrix targets, a 2× voice started without sends feeds the buses only from its next note). Remaining gap features from `docs/formats/GAPS.md` (noise sample mode, Hyper/Dimension FX, per-point LFO modulation, pitch quantizer, note/velocity curves, 12 arp/MIDI clip slots), ordered by gap-stats.json.
+- **M6:** 46 factory presets in 6 genre banks pass `factory_presets_load_and_render_cleanly`; open: frozen release build.
+- **L-track** (after M5): L0 `schachtel~` external + generated `.maxpat` → L1 Live integration → L2 strip + jweb editor + frozen device.
+- **Innovation track** (`docs/INNOVATIONS.md`): NEXT audio→wavetable, sound matching (CMA-ES), smart randomize, velvet-noise/FDN reverb + shimmer, HPSS in Stretch, formant-preserving pitch, find-similar presets, print arp to clip. EXPLORE neural timbre (RAVE/ONNX), IIR-ADAA oscillator, MTS-ESP, Push 3 standalone.
+- **Ongoing:** performance budgets (every milestone reports numbers). Later: Push 3 parameter banks.
 
 ## Milestones
 **Order: plugin first.** M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track (Live edition) → M6.

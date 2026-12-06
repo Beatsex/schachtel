@@ -242,7 +242,7 @@ matrix targets, main rack only.
 | **Several instances of one FX type** | **MISSING** (importer: a second instance overwrites the first, no report entry) | short term: report duplicates as Dropped; long term: slot-generic parameters (10 slots × generic knobs) — a big registry design decision, best taken before the v0.2.0 freeze | L |
 | Per-module LEVEL (dB) | MISSING (mix only) | one gain param per module (×3 racks) | S |
 | Rack / module presets, bus lock, copy/paste bus | MISSING (UI) | editor work | M |
-| FX params as matrix targets | APPROX (22 main-rack targets; bus FX none — open in CLAUDE.md M5f) | extend `ModTarget` per module as import demands | S each |
+| FX params as matrix targets | APPROX (22 main-rack targets; bus FX none — open in docs/STATUS.md M5f) | extend `ModTarget` per module as import demands | S each |
 | **Bode** | APPROX (Hilbert shifter: Hz, fine, feedback, mix) | add up/down channel split (DIR/WIDTH), a delay with sync inside the feedback loop, BALANCE, BLUR (modulated delay), Retrig | M |
 | Chorus | **HAVE** (#66: `<rack>_chr_delay2` second pair, `_chr_lpf` / `_chr_hpf` 12 dB/oct post filters on the wet signal, BPM sync). Importer: preset keys for DELAY 2 / LPF / HPF not identified yet (needs a diff preset) | import keys | S |
 | **Compressor (single-band) + Limit** | **HAVE** (#62: "Compressor" module, Compress / Limit; importer still maps every `FXComp` to the OTT multiband until the Single/Limit keys are known) | single-band RMS/peak compressor + true-peak limiter with reported latency | M |

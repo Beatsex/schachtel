@@ -2,7 +2,7 @@
 
 Compiled 2026-12-05 from the user's screenshots of Serum 2's OSC, MIX, FX, MATRIX, GLOBAL, preset
 browser and wavetable editor pages. **Feature ideas only**: schachtel keeps its own design, names,
-layout and look (CLAUDE.md "Sound-design feature set"); nothing here copies Serum's art, assets or
+layout and look (docs/SOUND_DESIGN.md); nothing here copies Serum's art, assets or
 presets. Sound features that preset import needs are tracked in `docs/formats/GAPS.md`; this file
 is about the editor and workflow around them.
 

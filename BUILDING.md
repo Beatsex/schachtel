@@ -78,7 +78,7 @@ cargo bench -p schachtel-core --bench budgets
 ```
 
 Keep `cargo test` a debug build: the allocation checks only work there. More commands (formatting,
-license check, parameter generation, freeze test) are in [CLAUDE.md](CLAUDE.md) under "Commands".
+license check, parameter generation, freeze test) are in [docs/COMMANDS.md](docs/COMMANDS.md).
 
 ## Offline render
 

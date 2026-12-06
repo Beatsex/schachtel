@@ -19,12 +19,12 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
   `Signed-off-by: Your Name <you@example.com>`. Unsigned commits can't be merged.
 - **Clean-room.** Don't copy or translate code from Vital, Surge or PaulXStretch, and don't
   decompile or disassemble any plugin. Feature ideas are fine; the code must be your own. Details:
-  "Licensing (PaulXStretch)" and "Preset import" in [CLAUDE.md](CLAUDE.md).
+  "Legal (clean-room)" in [CLAUDE.md](CLAUDE.md) and [docs/IMPORT.md](docs/IMPORT.md).
 - **No third-party content.** No presets, wavetables or samples made by others (including those
   bundled with other synths) in the repo, tests or factory content. Test fixtures are synthetic
   files generated in the test.
 - **Real-time safety.** Nothing in the audio path allocates, locks, does file I/O, logs or panics.
-  See "Real-time rules" in [CLAUDE.md](CLAUDE.md).
+  See "Real-time" in [CLAUDE.md](CLAUDE.md).
 
 ## Compatibility freeze
 

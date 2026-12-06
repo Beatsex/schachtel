@@ -4,6 +4,14 @@ Goal: a sound-design UI on the level of today's best soft synths (in the class o
 
 ---
 
+## Non-negotiables (moved from CLAUDE.md)
+- Surfaces: the **Editor** — one web UI (`ui/editor/`) used in the plugin (webview), later in the standalone app and in M4L (`jweb` window) — plus, in the Live edition only, the 169 px device strip (see `docs/LIVE_EDITION.md`). The editor talks to its host only through one JSON message protocol (documented at the top of `ui/editor/editor.js`) with one bridge per front end (plugin `window.ipc`, browser mock `mock.js`, later Max).
+- In the plugin the host parameters are the source of truth: the editor changes them with begin/perform/end-edit gestures, so automation recording and undo work.
+- UI never touches the audio thread. Viz data: decimated (≤ 256 points), ≤ 30 Hz, only for visible displays. Closed editor = 0 CPU.
+- WCAG AA contrast; reduce-motion setting; keyboard-navigable editor. Design language: `DESIGN.md`.
+
+---
+
 ## 1. Principles
 
 1. **See what you hear.** Every engine shows what it is doing *right now*: the scanned wavetable frame, the grain cloud, the spectrum, the stretch playhead, each voice's MPE expression. No dead knobs.
@@ -16,7 +24,7 @@ Goal: a sound-design UI on the level of today's best soft synths (in the class o
 ---
 
 ## 2. Surfaces
-**The plugin is the main product**; the standalone app shares its build; the Max for Live device is the later "Live edition" (CLAUDE.md "Hosts & formats"). **One editor (`ui/`) serves all three**; only the bridge adapter differs. Build order for UI: plugin webview + mock bridge first (U0–U7 target the plugin), Max/jweb adapter and the device strip in the L-track. The device strip (2.1) exists only in the Live edition. In the plugin and standalone, the editor window opens directly and starts with a compact **performance header** (preset, macros, A/B, MPE, output) that mirrors the strip, so the strip's workflow exists everywhere. The standalone adds an audio/MIDI settings page.
+**The plugin is the main product**; the standalone app shares its build; the Max for Live device is the later "Live edition" (docs/ARCHITECTURE.md "Hosts & formats"). **One editor (`ui/`) serves all three**; only the bridge adapter differs. Build order for UI: plugin webview + mock bridge first (U0–U7 target the plugin), Max/jweb adapter and the device strip in the L-track. The device strip (2.1) exists only in the Live edition. In the plugin and standalone, the editor window opens directly and starts with a compact **performance header** (preset, macros, A/B, MPE, output) that mirrors the strip, so the strip's workflow exists everywhere. The standalone adds an audio/MIDI settings page.
 
 ### 2.1 Device strip (in Live's device chain, fixed height **169 px**, ~980 px wide)
 
@@ -82,7 +90,7 @@ Engine switch: a type tab per osc; switching crossfades audio (engine side) and 
 - **Envelope/LFO editors:** drawable multi-segment shapes with curve handles, tempo sync, retrigger modes, live playhead per voice.
 - **Macros:** name, color, range per assignment; "Learn" mode — move knobs while a macro is armed to assign.
 
-### 3.4b Sound-design depth (CLAUDE.md "Sound-design feature set")
+### 3.4b Sound-design depth (docs/SOUND_DESIGN.md)
 - **Slot counts:** 10 LFOs and 6 envelopes exist; the dock shows 4 + 4 and a "+" tab reveals the rest (also auto-revealed when an imported preset uses them). Import reports link "dropped" items to their GAPS.md row with a "planned" badge.
 - **Mod dock** (bottom of VOICE): tabs ENV 1–4, LFO 1–4, RANDOM, MACROS, MPE, each with a route count. LFO tabs show a toolbar: shape presets (Sine/Tri/Saw/Square/S&H/Random/Chaos/Custom), mode (Free/Trig/Env), rate + sync, grid, delay/rise, smooth; the graph is drawable with per-segment curve handles and a live playhead per voice.
 - **Osc rows:** two warp-mode buttons per wavetable osc; unison menu (1–16, stack).
@@ -102,7 +110,7 @@ Chain of cards (chorus, delay, reverb, later more) with bypass, mix, and a mini 
 - Browser: categories (Pad, Bass, Lead, Keys, Texture, FX, MPE), tags, favorites, search, author; preview on click (plays a short phrase through the device).
 - **A/B compare**, **undo/redo** (Live's undo for parameter changes; editor-local history for non-parameter edits), **Init**, **Randomize** with per-section locks and amount.
 - **Snapshots:** 4 snapshot slots per preset with a morph slider (performance feature, a macro target).
-- **Import:** "Import…" button and drop zone in BROWSE for Vital, Serum and Phase Plant presets and wavetable WAVs (formats as decided in the I0 spike — see CLAUDE.md "Preset import"); batch import of folders; an import report per file (mapped / approximated / dropped, with reasons); imported presets land in an "Imported" category tagged with their source format. Drop a wavetable WAV directly on an osc display to load it.
+- **Import:** "Import…" button and drop zone in BROWSE for Vital, Serum and Phase Plant presets and wavetable WAVs (formats as decided in the I0 spike — see docs/IMPORT.md); batch import of folders; an import report per file (mapped / approximated / dropped, with reasons); imported presets land in an "Imported" category tagged with their source format. Drop a wavetable WAV directly on an osc display to load it.
 - Presets are Live device presets (`.adv`) so they live in Live's browser; the editor's browser reads the same folder and adds tags/favorites in a sidecar JSON.
 
 ### 3.8 Onboarding & help
