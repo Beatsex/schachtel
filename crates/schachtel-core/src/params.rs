@@ -1271,6 +1271,11 @@ registry! {
     FxRevLoCut => float("fx_rev_locut", "FX Reverb Low Cut", "Rev LC", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz."),
     FxRevHiCut => float("fx_rev_hicut", "FX Reverb High Cut", "Rev HC", Unit::FreqHz, (1_000.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz."),
     FxRevWidth => float("fx_rev_width", "FX Reverb Width", "Rev Wid", Unit::Percent, (0.0, 2.0, 1.0, 1.0), SMOOTH, "Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide)."),
+    FxUtilInvL => boolean("fx_util_inv_l", "FX Utility Invert L", "Utl InL", false, "Utility: invert the polarity of the left channel."),
+    FxUtilInvR => boolean("fx_util_inv_r", "FX Utility Invert R", "Utl InR", false, "Utility: invert the polarity of the right channel."),
+    FxUtilHpf => float("fx_util_hpf", "FX Utility HPF", "Utl HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "Utility high-pass (12 dB/oct). Off at 20 Hz."),
+    FxUtilLpf => float("fx_util_lpf", "FX Utility LPF", "Utl LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "Utility low-pass (12 dB/oct). Off at 20 kHz."),
+    FxUtilPan => float("fx_util_pan", "FX Utility Pan", "Utl Pan", Unit::Pan, PAN, SMOOTH, "Utility balance: turns the opposite channel down."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1558,6 +1563,11 @@ registry! {
     Bus1RevLoCut => float("bus1_rev_locut", "Bus 1 Reverb Low Cut", "1Rev LC", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 1: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz."),
     Bus1RevHiCut => float("bus1_rev_hicut", "Bus 1 Reverb High Cut", "1Rev HC", Unit::FreqHz, (1_000.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 1: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz."),
     Bus1RevWidth => float("bus1_rev_width", "Bus 1 Reverb Width", "1Rev Wid", Unit::Percent, (0.0, 2.0, 1.0, 1.0), SMOOTH, "FX bus 1: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide)."),
+    Bus1UtilInvL => boolean("bus1_util_inv_l", "Bus 1 Utility Invert L", "1Utl InL", false, "FX bus 1: Utility: invert the polarity of the left channel."),
+    Bus1UtilInvR => boolean("bus1_util_inv_r", "Bus 1 Utility Invert R", "1Utl InR", false, "FX bus 1: Utility: invert the polarity of the right channel."),
+    Bus1UtilHpf => float("bus1_util_hpf", "Bus 1 Utility HPF", "1Utl HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 1: Utility high-pass (12 dB/oct). Off at 20 Hz."),
+    Bus1UtilLpf => float("bus1_util_lpf", "Bus 1 Utility LPF", "1Utl LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 1: Utility low-pass (12 dB/oct). Off at 20 kHz."),
+    Bus1UtilPan => float("bus1_util_pan", "Bus 1 Utility Pan", "1Utl Pan", Unit::Pan, PAN, SMOOTH, "FX bus 1: Utility balance: turns the opposite channel down."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1728,6 +1738,11 @@ registry! {
     Bus2RevLoCut => float("bus2_rev_locut", "Bus 2 Reverb Low Cut", "2Rev LC", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 2: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz."),
     Bus2RevHiCut => float("bus2_rev_hicut", "Bus 2 Reverb High Cut", "2Rev HC", Unit::FreqHz, (1_000.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 2: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz."),
     Bus2RevWidth => float("bus2_rev_width", "Bus 2 Reverb Width", "2Rev Wid", Unit::Percent, (0.0, 2.0, 1.0, 1.0), SMOOTH, "FX bus 2: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide)."),
+    Bus2UtilInvL => boolean("bus2_util_inv_l", "Bus 2 Utility Invert L", "2Utl InL", false, "FX bus 2: Utility: invert the polarity of the left channel."),
+    Bus2UtilInvR => boolean("bus2_util_inv_r", "Bus 2 Utility Invert R", "2Utl InR", false, "FX bus 2: Utility: invert the polarity of the right channel."),
+    Bus2UtilHpf => float("bus2_util_hpf", "Bus 2 Utility HPF", "2Utl HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 2: Utility high-pass (12 dB/oct). Off at 20 Hz."),
+    Bus2UtilLpf => float("bus2_util_lpf", "Bus 2 Utility LPF", "2Utl LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 2: Utility low-pass (12 dB/oct). Off at 20 kHz."),
+    Bus2UtilPan => float("bus2_util_pan", "Bus 2 Utility Pan", "2Utl Pan", Unit::Pan, PAN, SMOOTH, "FX bus 2: Utility balance: turns the opposite channel down."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1801,8 +1816,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_rev_width`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxRevWidth as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_util_pan`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxUtilPan as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];

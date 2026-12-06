@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-921 parameters.
+936 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -491,6 +491,11 @@ never changes. Ranges and defaults are shown in display units.
 | FX Reverb Low Cut | `fx_rev_locut` | 20.0 Hz to 2.00 kHz | 20.0 Hz | Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz. |
 | FX Reverb High Cut | `fx_rev_hicut` | 1.00 kHz to 20.00 kHz | 20.00 kHz | Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz. |
 | FX Reverb Width | `fx_rev_width` | 0 % to 200 % | 100 % | Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide). |
+| FX Utility Invert L | `fx_util_inv_l` | Off, On | Off | Utility: invert the polarity of the left channel. |
+| FX Utility Invert R | `fx_util_inv_r` | Off, On | Off | Utility: invert the polarity of the right channel. |
+| FX Utility HPF | `fx_util_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | Utility high-pass (12 dB/oct). Off at 20 Hz. |
+| FX Utility LPF | `fx_util_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | Utility low-pass (12 dB/oct). Off at 20 kHz. |
+| FX Utility Pan | `fx_util_pan` | L100 to R100 | C | Utility balance: turns the opposite channel down. |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -735,6 +740,11 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Reverb Low Cut | `bus1_rev_locut` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 1: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz. |
 | Bus 1 Reverb High Cut | `bus1_rev_hicut` | 1.00 kHz to 20.00 kHz | 20.00 kHz | FX bus 1: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz. |
 | Bus 1 Reverb Width | `bus1_rev_width` | 0 % to 200 % | 100 % | FX bus 1: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide). |
+| Bus 1 Utility Invert L | `bus1_util_inv_l` | Off, On | Off | FX bus 1: Utility: invert the polarity of the left channel. |
+| Bus 1 Utility Invert R | `bus1_util_inv_r` | Off, On | Off | FX bus 1: Utility: invert the polarity of the right channel. |
+| Bus 1 Utility HPF | `bus1_util_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 1: Utility high-pass (12 dB/oct). Off at 20 Hz. |
+| Bus 1 Utility LPF | `bus1_util_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 1: Utility low-pass (12 dB/oct). Off at 20 kHz. |
+| Bus 1 Utility Pan | `bus1_util_pan` | L100 to R100 | C | FX bus 1: Utility balance: turns the opposite channel down. |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -902,6 +912,11 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Reverb Low Cut | `bus2_rev_locut` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 2: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz. |
 | Bus 2 Reverb High Cut | `bus2_rev_hicut` | 1.00 kHz to 20.00 kHz | 20.00 kHz | FX bus 2: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz. |
 | Bus 2 Reverb Width | `bus2_rev_width` | 0 % to 200 % | 100 % | FX bus 2: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide). |
+| Bus 2 Utility Invert L | `bus2_util_inv_l` | Off, On | Off | FX bus 2: Utility: invert the polarity of the left channel. |
+| Bus 2 Utility Invert R | `bus2_util_inv_r` | Off, On | Off | FX bus 2: Utility: invert the polarity of the right channel. |
+| Bus 2 Utility HPF | `bus2_util_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 2: Utility high-pass (12 dB/oct). Off at 20 Hz. |
+| Bus 2 Utility LPF | `bus2_util_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 2: Utility low-pass (12 dB/oct). Off at 20 kHz. |
+| Bus 2 Utility Pan | `bus2_util_pan` | L100 to R100 | C | FX bus 2: Utility balance: turns the opposite channel down. |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |

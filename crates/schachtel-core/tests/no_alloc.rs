@@ -526,6 +526,33 @@ fn reverb_models_allocate_nothing() {
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
 
+/// Utility polarity, high/low-pass and balance (#70), incl. filter toggles.
+#[test]
+fn utility_filters_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [(Pid::FxUtilOn, 1.0), (Pid::FxUtilInvL, 1.0), (Pid::FxUtilPan, -0.4), (Pid::FxUtilLpf, 3_000.0)] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..40 {
+            if block % 10 == 0 {
+                s.set_param(Pid::FxUtilHpf, if block % 20 == 0 { 400.0 } else { 20.0 });
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
 /// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
 #[test]
 fn bus_routing_and_direct_out_allocate_nothing() {

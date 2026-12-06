@@ -484,6 +484,11 @@ param fx_rev_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param fx_rev_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
 param fx_rev_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
 param fx_rev_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param fx_util_inv_l = bool default=false
+param fx_util_inv_r = bool default=false
+param fx_util_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param fx_util_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param fx_util_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
 param arp_on = bool default=false
 param arp_mode = enum options=["Up", "Down", "Up-Down", "As Played", "Random", "Chord"] default=0
 param arp_rate = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
@@ -728,6 +733,11 @@ param bus1_rev_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param bus1_rev_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
 param bus1_rev_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
 param bus1_rev_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus1_util_inv_l = bool default=false
+param bus1_util_inv_r = bool default=false
+param bus1_util_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus1_util_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus1_util_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
@@ -895,6 +905,11 @@ param bus2_rev_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param bus2_rev_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
 param bus2_rev_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
 param bus2_rev_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus2_util_inv_l = bool default=false
+param bus2_util_inv_r = bool default=false
+param bus2_util_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus2_util_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus2_util_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0

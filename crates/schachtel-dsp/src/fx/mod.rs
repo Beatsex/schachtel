@@ -3,6 +3,7 @@
 
 pub mod comp;
 pub mod convolve;
+pub mod cut;
 pub mod delay;
 pub mod distortion;
 pub mod eq;

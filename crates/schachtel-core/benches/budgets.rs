@@ -487,6 +487,25 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Utility filters (#70): invert, HPF + LPF, balance.
+        name: "16v x 3 wt osc + FX: utility invert, HPF, LPF, pan",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxUtilOn, 1.0),
+                (Pid::FxUtilInvL, 1.0),
+                (Pid::FxUtilHpf, 120.0),
+                (Pid::FxUtilLpf, 8_000.0),
+                (Pid::FxUtilPan, 0.3),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,

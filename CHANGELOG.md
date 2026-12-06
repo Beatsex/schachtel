@@ -20,6 +20,8 @@ marked **(sound)**.
   modulation), Diffusion, Low Cut, High Cut and Width. Switching the type fades the wet signal out
   and back in (the old tail is cleared). Classic at its defaults sounds exactly as before. Serum 2
   reverb types are imported.
+- Utility: polarity invert for L and R, high-pass and low-pass (12 dB/oct, off at the end stops)
+  and a balance pan. Toggles ramp over one block, so they don't click.
 
 ## [0.2.0] - unreleased
 

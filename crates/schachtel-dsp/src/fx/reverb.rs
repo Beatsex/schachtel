@@ -1,7 +1,8 @@
 //! 8-channel Hadamard FDN algorithmic stereo Reverb with input diffusion, pre-delay, damping,
 //! model types (FDN presets), wet low/high cut and stereo width.
 
-use std::f32::consts::{PI, TAU};
+use super::cut::StereoCut;
+use std::f32::consts::TAU;
 
 /// Reverb model: a preset of FDN delay scale, diffusion, tail modulation and damping.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -96,52 +97,6 @@ impl Default for ReverbParams {
     }
 }
 
-/// Stereo 2-pole TPT SVF (Butterworth) used for the wet low/high cut.
-#[derive(Clone, Copy, Debug, Default)]
-struct CutSvf {
-    ic1: [f32; 2],
-    ic2: [f32; 2],
-}
-
-impl CutSvf {
-    /// One sample of channel `ch`; returns `(low-pass, high-pass)`.
-    #[inline]
-    fn tick(&mut self, ch: usize, x: f32, c: (f32, f32, f32)) -> (f32, f32) {
-        let (a1, a2, a3) = c;
-        let v3 = x - self.ic2[ch];
-        let v1 = a1 * self.ic1[ch] + a2 * v3;
-        let v2 = self.ic2[ch] + a2 * self.ic1[ch] + a3 * v3;
-        self.ic1[ch] = 2.0 * v1 - self.ic1[ch];
-        self.ic2[ch] = 2.0 * v2 - self.ic2[ch];
-        (v2, x - std::f32::consts::SQRT_2 * v1 - v2)
-    }
-
-    fn flush(&mut self) {
-        for v in self.ic1.iter_mut().chain(self.ic2.iter_mut()) {
-            if v.abs() < 1e-24 {
-                *v = 0.0;
-            }
-        }
-    }
-}
-
-/// Per-sample crossfade `(start, step)` from bypass (0) to filtered (1) for a cut toggle.
-fn cut_fade(was: bool, on: bool, inv_len: f32) -> (f32, f32) {
-    match (was, on) {
-        (false, true) => (0.0, inv_len),
-        (true, false) => (1.0, -inv_len),
-        _ => (if on { 1.0 } else { 0.0 }, 0.0),
-    }
-}
-
-/// Butterworth SVF coefficients at `fc` Hz.
-fn cut_coefs(fc: f32, sr: f32) -> (f32, f32, f32) {
-    let g = (PI * fc.min(0.45 * sr) / sr).tan();
-    let a1 = 1.0 / (1.0 + g * (g + std::f32::consts::SQRT_2));
-    let a2 = g * a1;
-    (a1, a2, g * a2)
-}
-
 const FDN_LINES: usize = 8;
 /// Mutually prime delay lengths at 48 kHz (in samples, ~23..67 ms).
 const BASE_DELAYS_48K: [usize; FDN_LINES] = [1103, 1327, 1559, 1811, 2087, 2383, 2749, 3191];
@@ -202,15 +157,12 @@ pub struct Reverb {
     fdn: [Ring; FDN_LINES],
     lp: [f32; FDN_LINES],
     lfo_phase: f32,
-    lo_cut: CutSvf,
-    hi_cut: CutSvf,
+    lo_cut: StereoCut,
+    hi_cut: StereoCut,
     /// Model the FDN currently runs (a change dips the wet signal first).
     kind: ReverbType,
     /// Wet gain of the model-switch dip (`0..1`).
     kind_gain: f32,
-    /// Cut on/off state of the previous block (a toggle crossfades over one block).
-    lo_was: bool,
-    hi_was: bool,
 }
 
 impl Default for Reverb {
@@ -239,12 +191,10 @@ impl Reverb {
             fdn,
             lp: [0.0; FDN_LINES],
             lfo_phase: 0.0,
-            lo_cut: CutSvf::default(),
-            hi_cut: CutSvf::default(),
+            lo_cut: StereoCut::new(false),
+            hi_cut: StereoCut::new(true),
             kind: ReverbType::Classic,
             kind_gain: 1.0,
-            lo_was: false,
-            hi_was: false,
         }
     }
 
@@ -265,8 +215,8 @@ impl Reverb {
         }
         self.lp = [0.0; FDN_LINES];
         self.lfo_phase = 0.0;
-        self.lo_cut = CutSvf::default();
-        self.hi_cut = CutSvf::default();
+        self.lo_cut.reset();
+        self.hi_cut.reset();
         self.kind_gain = 1.0;
     }
 
@@ -318,19 +268,9 @@ impl Reverb {
         let diff_d_l: [usize; 4] = std::array::from_fn(|i| ((DIFF_DELAYS_48K[i] as f32 * scale) as usize).max(8));
         let diff_d_r: [usize; 4] = std::array::from_fn(|i| diff_d_l[i] + 11);
         let lfo_inc = mod_hz / self.sr;
-        let lo_on = p.lo_cut_hz > 20.5;
-        let hi_on = p.hi_cut_hz < 19_999.0;
-        // A cut that switches on starts from a neutral state and crossfades in over this block.
-        if lo_on && !self.lo_was {
-            self.lo_cut = CutSvf::default();
-        }
-        let hi_prime = hi_on && !self.hi_was;
-        let (lo_run, hi_run) = (lo_on || self.lo_was, hi_on || self.hi_was);
-        let lo_c = if lo_run { cut_coefs(p.lo_cut_hz.clamp(20.0, 2000.0), self.sr) } else { (0.0, 0.0, 0.0) };
-        let hi_c = if hi_run { cut_coefs(p.hi_cut_hz.clamp(1000.0, 20_000.0), self.sr) } else { (0.0, 0.0, 0.0) };
-        let inv_len = 1.0 / l.len().max(1) as f32;
-        let (lo_t0, lo_dt) = cut_fade(self.lo_was, lo_on, inv_len);
-        let (hi_t0, hi_dt) = cut_fade(self.hi_was, hi_on, inv_len);
+        // Cuts switch on/off with a one-block crossfade.
+        let lo_run = self.lo_cut.begin(p.lo_cut_hz > 20.5, p.lo_cut_hz.clamp(20.0, 2000.0), self.sr, l.len());
+        let hi_run = self.hi_cut.begin(p.hi_cut_hz < 19_999.0, p.hi_cut_hz.clamp(1000.0, 20_000.0), self.sr, l.len());
         let width = p.width.clamp(0.0, 2.0);
         let wide = width != 1.0;
         // Model LFO as a rotating phasor (no sin per sample), re-seeded from the phase each block.
@@ -339,7 +279,6 @@ impl Reverb {
         } else {
             ((0.0, 0.0), (0.0, 1.0))
         };
-        let mut n = 0.0f32;
 
         for (sl, sr_s) in l.iter_mut().zip(r.iter_mut()) {
             let (in_l, in_r) = (*sl, *sr_s);
@@ -414,20 +353,11 @@ impl Reverb {
             let mut wl = 0.35 * (x[0] - x[2] + x[4] - x[6]);
             let mut wr = 0.35 * (x[1] - x[3] + x[5] - x[7]);
             if lo_run {
-                let t = lo_t0 + lo_dt * n;
-                wl += t * (self.lo_cut.tick(0, wl, lo_c).1 - wl);
-                wr += t * (self.lo_cut.tick(1, wr, lo_c).1 - wr);
+                (wl, wr) = self.lo_cut.tick(wl, wr);
             }
             if hi_run {
-                if hi_prime && n == 0.0 {
-                    // Low-pass DC steady state for the current sample: no step at turn-on.
-                    self.hi_cut = CutSvf { ic1: [0.0; 2], ic2: [wl, wr] };
-                }
-                let t = hi_t0 + hi_dt * n;
-                wl += t * (self.hi_cut.tick(0, wl, hi_c).0 - wl);
-                wr += t * (self.hi_cut.tick(1, wr, hi_c).0 - wr);
+                (wl, wr) = self.hi_cut.tick(wl, wr);
             }
-            n += 1.0;
             if wide {
                 let (m, sd) = (0.5 * (wl + wr), 0.5 * (wl - wr) * width);
                 wl = m + sd;
@@ -445,14 +375,13 @@ impl Reverb {
             *sl = dry * in_l + mix * wl;
             *sr_s = dry * in_r + mix * wr;
         }
-        (self.lo_was, self.hi_was) = (lo_on, hi_on);
         for v in &mut self.lp {
             if v.abs() < 1e-24 {
                 *v = 0.0;
             }
         }
-        self.lo_cut.flush();
-        self.hi_cut.flush();
+        self.lo_cut.end();
+        self.hi_cut.end();
     }
 }
 
@@ -575,12 +504,30 @@ mod tests {
     }
 
     #[test]
+    // Hashes depend on the platform's libm (sin/exp/powf), so they are pinned on Linux x86-64 only.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     fn classic_defaults_render_bit_exact_as_before() {
         // Hashes rendered by the reverb before models existed (commit 144cc26).
         assert_eq!(golden(ReverbParams::default()), 0x7ebb_3d9c_a9e3_0b2a);
         let big =
             ReverbParams { size: 1.0, decay_s: 6.0, damp_hz: 3000.0, predelay_s: 0.05, mix: 0.8, ..Default::default() };
         assert_eq!(golden(big), 0x4afa_d1e2_3a8e_90c4);
+    }
+
+    #[test]
+    // Hashes depend on the platform's libm (sin/exp/powf), so they are pinned on Linux x86-64 only.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn model_and_cut_path_render_is_pinned() {
+        // Pins the model path with both cuts and width on (rendered at #70's cut refactor).
+        let p = ReverbParams {
+            kind: ReverbType::Hall,
+            spin: 0.8,
+            lo_cut_hz: 300.0,
+            hi_cut_hz: 6000.0,
+            width: 1.4,
+            ..Default::default()
+        };
+        assert_eq!(golden(p), 0x217b_36d4_f710_bdaa);
     }
 
     /// Largest sample step of a steady 220 Hz tone through the reverb in blocks 140..170, with

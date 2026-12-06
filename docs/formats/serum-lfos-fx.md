@@ -261,7 +261,7 @@ matrix targets, main rack only.
 | Splitter L/H, M/S | **HAVE** (#67: per-band bypass `<rack>_split_byp_a/b/c`; each module picks its lane with `<rack>_<module>_lane` = Main/A/B/C; also L/R which Serum lacks). Importer: splitter keys not identified yet, so imports drop it | import keys; sub-rack import = assign following slots to lanes | S |
 | **Splitter L/M/H** | **HAVE** (#67: mode `Low/Mid/High`, second LR4 crossover `<rack>_split_freq2`, lane C gain `<rack>_split_c`; sum is allpass-flat). Importer: keys not identified yet | import keys | M |
 | More than one splitter per rack, nested | MISSING | follows the multi-instance decision | L |
-| Utility | APPROX (gain, width, mono bass) | polarity L/R, LPF, HPF, pan | S |
+| Utility | HAVE (#70: gain, width, mono bass, polarity L/R, HPF, LPF, balance pan) | importer: Serum 2 Utility type integer and keys unknown | — |
 | FX rate sync (chorus / flanger / phaser) | **HAVE** (#66: `<rack>_chr/flg/phs_sync` + `_div`, same 15 divisions as the delay, free-running at the tempo-derived rate). Importer: the preset keys of the FX BPM/Hz switch and division are not identified yet (needs a diff preset), so imports stay on Hz | import keys | S |
 
 ## 3. Filters addendum (only what `serum-filters.md` does not already say)

@@ -3304,6 +3304,10 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             width: (v(Pid::FxUtilWidth) + m.get(ModTarget::FxUtilWidth)).clamp(0.0, 2.0),
             mono_bass_hz: v(Pid::FxUtilMono),
             mix: v(Pid::FxUtilMix),
+            invert: [v(Pid::FxUtilInvL) >= 0.5, v(Pid::FxUtilInvR) >= 0.5],
+            hpf_hz: v(Pid::FxUtilHpf),
+            lpf_hz: v(Pid::FxUtilLpf),
+            pan: v(Pid::FxUtilPan),
         },
         splitter: SplitterParams {
             mode: SplitMode::from_index(v(Pid::FxSplitMode) as u32),
