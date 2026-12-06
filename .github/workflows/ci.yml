@@ -7,6 +7,8 @@ name: CI
 #   manual `workflow_dispatch`.
 # - Windows (2x), macOS (10x), and Linux benchmarks (~8 min) run only on `v*` tags or when opted in
 #   via `workflow_dispatch`, and only after `linux` passes.
+# - A `v*` tag also packages the Linux zip and, once linux/windows/macos pass, `release` attaches
+#   the installer + both zips to a draft GitHub Release. Nothing of this runs on branch pushes or PRs.
 on:
   push:
     branches: [main]
@@ -96,6 +98,27 @@ jobs:
       - name: Build standalone
         if: github.event_name != 'pull_request'
         run: cargo build -p schachtel-plugin --release --bin schachtel-standalone
+
+      # Tags only: unofficial Linux zip (CLAP, no editor), reusing the CLAP bundled above.
+      - name: Package Linux zip
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          command -v zip >/dev/null || sudo apt-get install -y zip
+          scripts/package_linux.sh --skip-build
+          zip=$(ls target/dist/schachtel-*-linux-x86_64-unofficial-no-editor.zip)
+          listing=$(unzip -l "$zip")
+          echo "$listing"
+          for f in schachtel.clap LICENSE THIRD_PARTY_NOTICES.txt README-UNOFFICIAL.txt; do
+            echo "$listing" | grep -q "no-editor/$f" || { echo "::error::$f missing from $zip"; exit 1; }
+          done
+
+      - name: Upload schachtel-linux-zip
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: schachtel-linux-zip
+          retention-days: 7
+          path: target/dist/schachtel-*-linux-x86_64-unofficial-no-editor.zip
 
       - name: Install clap-validator
         if: github.event_name != 'pull_request'
@@ -219,6 +242,15 @@ jobs:
             target/release/schachtel-standalone.exe
             target/release/schachtel-import.exe
 
+      # Tags only: the installer alone, for the release job (a failed upload must fail the release).
+      - name: Upload schachtel-windows-installer
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: schachtel-windows-installer
+          retention-days: 7
+          path: target/installer/schachtel-setup-*-x86_64.exe
+
   macos:
     needs: linux
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.macos)
@@ -279,10 +311,64 @@ jobs:
             target/bundled/schachtel.vst3
             target/bundled/schachtel.component
 
+      # On tags the release job needs this zip, so a failed upload must fail the build.
       - name: Upload schachtel-macos-beta zip
         uses: actions/upload-artifact@v4
-        continue-on-error: true
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         with:
           name: schachtel-macos-beta
           retention-days: 7
           path: target/dist/schachtel-*-macos-beta.zip
+
+  # Tags only: attach the three artifacts to a draft GitHub Release (created or updated; the owner
+  # publishes it by hand). Needs all platform jobs, so a red build never reaches a release.
+  release:
+    needs: [linux, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: schachtel-{windows-installer,macos-beta,linux-zip}
+          merge-multiple: true
+
+      # The Windows installer is an Inno Setup exe that unzip cannot list: the windows job's
+      # "Installer ships the license notices" step installs it and asserts LICENSE.txt and
+      # THIRD_PARTY_NOTICES.txt landed, and fails the build (and so this job) otherwise.
+      - name: Check the artifacts and their notices
+        run: |
+          ls -l artifacts
+          exes=(artifacts/schachtel-setup-*-x86_64.exe)
+          if [ "${#exes[@]}" != 1 ] || [ ! -f "${exes[0]}" ]; then echo "::error::expected exactly one Windows installer"; exit 1; fi
+          for pattern in macos-beta linux-x86_64-unofficial-no-editor; do
+            zips=(artifacts/schachtel-*-"$pattern".zip)
+            if [ "${#zips[@]}" != 1 ] || [ ! -f "${zips[0]}" ]; then echo "::error::expected exactly one $pattern zip"; exit 1; fi
+            listing=$(unzip -l "${zips[0]}")
+            echo "$listing" | grep -q "/THIRD_PARTY_NOTICES.txt" || { echo "::error::notices missing from ${zips[0]}"; exit 1; }
+            echo "$listing" | grep -q "/LICENSE" || { echo "::error::LICENSE missing from ${zips[0]}"; exit 1; }
+          done
+
+      - name: Create or update the draft release
+        run: |
+          # A tag with a hyphen (v0.2.0-rc.1) is a prerelease.
+          prerelease=false
+          case "$TAG" in *-*) prerelease=true ;; esac
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+            if [ "$draft" != "true" ]; then
+              echo "::error::release $TAG is already published; not touching it"
+              exit 1
+            fi
+            gh release upload "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease="$prerelease"
+          else
+            gh release create "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "schachtel $TAG" --generate-notes --prerelease="$prerelease"
+          fi

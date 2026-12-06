@@ -38,7 +38,7 @@ crates/
   schachtel-import/   # preset/wavetable importers (Vital, Serum 2, WAV tables) -> Patch + ImportReport
   schachtel-max/      # (L-track, not created yet) median wrapper -> schachtel~ external
 tools/gen-params/     # generates the plugin param declarations (and later the live.* specs) from the registry
-tools/gen-notices/    # generates the third-party notices the Windows installer and the macOS beta zip ship
+tools/gen-notices/    # generates the third-party notices the Windows installer, the macOS beta zip and the Linux zip ship
 vendor/nih-plug/      # patched nih-plug (see SCHACHTEL_PATCHES.md)
 wrapper/              # clap-wrapper CMake project for VST3/AU
 ui/editor/            # web editor: plain HTML/JS on the design system; dev.html = browser mock, e2e.mjs = Playwright checks
@@ -193,7 +193,8 @@ Users can open presets from other synths and get the closest schachtel patch plu
 - Licenses: `cargo deny check licenses bans` (config `deny.toml`; install once with `cargo install --locked cargo-deny`). Fails on a license not compatible with GPL-3.0-or-later or on nih-plug's GPL `vst3-sys`
 - Bench: `cargo bench -p schachtel-core --bench budgets [-- "<row filter>"]` (budget rows; prints a CPU-% summary table at the end). Container speed drifts between sessions and restarts, so before/after numbers come from alternating base/HEAD runs in one session, never from numbers recorded earlier.
 - Regenerate plugin params and the user reference `docs/PARAMETERS.md` after changing the registry: `cargo run -p gen-params` (a test fails if either generated file is stale)
-- Regenerate the third-party notices after any dependency change: `cargo run -p gen-notices` writes both `installer/windows/THIRD_PARTY_NOTICES.txt` and `installer/macos/THIRD_PARTY_NOTICES.txt` (a test fails if either is stale; see `docs/LICENSES.md`)
+- Regenerate the third-party notices after any dependency change: `cargo run -p gen-notices` writes `installer/{windows,macos,linux}/THIRD_PARTY_NOTICES.txt` (a test fails if any is stale; see `docs/LICENSES.md`)
+- Release: pushing a `v*` tag runs the `release` job in `ci.yml`, which attaches the Windows installer, the macOS beta zip and the unofficial Linux zip (`scripts/package_linux.sh`, notices in `installer/linux/`) to a draft GitHub Release
 - macOS beta zip (macOS only; after `scripts/wrap_clap.sh` and the release builds): `scripts/package_macos.sh [--skip-build]` → `target/dist/schachtel-<version>-macos-beta.zip` (ad-hoc signed, with `installer/macos/install.command`)
 - Compatibility freeze: `crates/schachtel-plugin/tests/freeze.rs` compares every parameter's ID, range/step/skew, options and default plus the CLAP/VST3/AU ids against `tests/freeze.snapshot`. Re-bless only for an allowed change (new parameter, or anything before the v0.2.0 tag): `SCHACHTEL_BLESS_FREEZE=1 cargo test -p schachtel-plugin --test freeze`
 - Render a patch offline: `cargo run -p schachtel-render --release -- --patch p.schachtel --notes notes.json --out out.wav` (re-bless golden files: `SCHACHTEL_BLESS=1 cargo test -p schachtel-render`)

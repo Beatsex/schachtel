@@ -33,9 +33,11 @@ AudioUnitSDK (Apache-2.0, `installer/licenses/audiounitsdk-LICENSE.txt`). The Wi
 file and `LICENSE.txt` (the GPL) in the install folder; the zip carries `THIRD_PARTY_NOTICES.txt` and `LICENSE`.
 The macOS list is the union of the `aarch64-apple-darwin` and `x86_64-apple-darwin` dependency sets
 (the universal binary targets both; e.g. `safe_arch` is x86_64 only).
+`installer/linux/THIRD_PARTY_NOTICES.txt` (unofficial Linux zip, `scripts/package_linux.sh`) covers the
+CLAP only (`schachtel-plugin` on `x86_64-unknown-linux-gnu`): Rust std, fundsp and the fonts, no wrapper SDKs.
 
-- Regenerate after any dependency change: `cargo run -p gen-notices` (writes both files). The test
-  `tools/gen-notices/tests/up_to_date.rs` fails while either committed file is stale.
+- Regenerate after any dependency change: `cargo run -p gen-notices` (writes all three files). The test
+  `tools/gen-notices/tests/up_to_date.rs` fails while any committed file is stale.
 - Texts come from the crate sources Cargo downloaded. Texts that aren't there (crates that ship no
   license file, the SDKs fetched by CMake, the Rust standard library) live in `installer/licenses/`;
   a crate without a license file makes the generator fail until its text is added there.
@@ -44,4 +46,4 @@ The macOS list is the union of the `aarch64-apple-darwin` and `x86_64-apple-darw
   (upstream `LICENSE`), and `block` 0.1.6, whose repository has no license file at all (Cargo.toml
   says MIT); it uses the MIT text of the same author's `objc` crate until upstream publishes one.
 - The Windows CI job installs the built installer into a temp folder and checks both files; the macOS
-  CI job checks the zip's file list.
+  and Linux CI jobs check their zip's file list, and the tag `release` job checks both zips again.

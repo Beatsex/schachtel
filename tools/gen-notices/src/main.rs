@@ -1,4 +1,4 @@
-//! `cargo run -p gen-notices`: rewrite the third-party notices files (Windows and macOS) from Cargo.lock.
+//! `cargo run -p gen-notices`: rewrite the third-party notices files (Windows, macOS and Linux) from Cargo.lock.
 
 fn main() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");

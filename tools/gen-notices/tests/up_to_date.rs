@@ -39,3 +39,14 @@ fn notices_name_the_required_components() {
     }
     assert!(!mac.contains("WebView2"), "macOS notices must not list the Windows-only WebView2 SDK");
 }
+
+#[test]
+fn linux_notices_cover_the_clap_only() {
+    let linux = gen_notices::generate(&root(), &gen_notices::LINUX).unwrap();
+    for needle in ["nih_plug ", "ISC License", "Rust standard library", "Geist font", "SIL OPEN FONT LICENSE"] {
+        assert!(linux.contains(needle), "Linux notices lack {needle:?}");
+    }
+    for absent in ["WebView2", "clap-wrapper", "VST3 SDK", "AudioUnitSDK"] {
+        assert!(!linux.contains(absent), "Linux notices must not list {absent:?} (not in the CLAP)");
+    }
+}

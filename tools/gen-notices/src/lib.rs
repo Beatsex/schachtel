@@ -1,5 +1,5 @@
-//! Third-party notices for the Windows installer and the macOS beta package: every crate compiled
-//! into the shipped binaries (`schachtel-plugin` and `schachtel-import`, normal dependencies, versions
+//! Third-party notices for the Windows installer, the macOS beta package and the Linux CLAP zip: every
+//! crate compiled into the shipped binaries (`schachtel-plugin` and, except on Linux, `schachtel-import`, normal dependencies, versions
 //! from Cargo.lock; macOS = union of the aarch64 and x86_64 targets) with its license texts, plus the
 //! components that don't come from Cargo (clap-wrapper, CLAP, VST3, AudioUnit and WebView2 SDKs, the
 //! Rust standard library, adapted fundsp code, fonts).
@@ -19,6 +19,7 @@ use serde_json::Value;
 pub enum Os {
     Windows,
     MacOs,
+    Linux,
 }
 
 /// One generated notices file.
@@ -28,6 +29,8 @@ pub struct Platform {
     pub path: &'static str,
     /// Rust targets whose dependency sets are merged.
     targets: &'static [&'static str],
+    /// Workspace packages whose dependencies are listed.
+    shipped: &'static [&'static str],
     /// First line of the file.
     title: &'static str,
     /// Name of the GPL file shipped next to the notices.
@@ -39,6 +42,7 @@ pub const WINDOWS: Platform = Platform {
     os: Os::Windows,
     path: "installer/windows/THIRD_PARTY_NOTICES.txt",
     targets: &["x86_64-pc-windows-msvc"],
+    shipped: &SHIPPED,
     title: "Windows x64",
     license_file: "LICENSE.txt",
 };
@@ -48,14 +52,25 @@ pub const MACOS: Platform = Platform {
     os: Os::MacOs,
     path: "installer/macos/THIRD_PARTY_NOTICES.txt",
     targets: &["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    shipped: &SHIPPED,
     title: "macOS arm64 + x86_64",
     license_file: "LICENSE",
 };
 
-/// Every notices file `cargo run -p gen-notices` writes.
-pub const PLATFORMS: [&Platform; 2] = [&WINDOWS, &MACOS];
+/// Notices for the unofficial Linux zip (x86_64, the CLAP only).
+pub const LINUX: Platform = Platform {
+    os: Os::Linux,
+    path: "installer/linux/THIRD_PARTY_NOTICES.txt",
+    targets: &["x86_64-unknown-linux-gnu"],
+    shipped: &["schachtel-plugin"],
+    title: "Linux x86_64 (CLAP)",
+    license_file: "LICENSE",
+};
 
-/// The binaries the installer ships.
+/// Every notices file `cargo run -p gen-notices` writes.
+pub const PLATFORMS: [&Platform; 3] = [&WINDOWS, &MACOS, &LINUX];
+
+/// The binaries the Windows installer and the macOS zip ship.
 const SHIPPED: [&str; 2] = ["schachtel-plugin", "schachtel-import"];
 
 /// Crates whose sources hold no license file: (crate, texts relative to the workspace root).
@@ -101,7 +116,7 @@ struct Extra {
 
 const EXTRAS: &[Extra] = &[
     Extra {
-        os: &[Os::Windows, Os::MacOs],
+        os: &[Os::Windows, Os::MacOs, Os::Linux],
         name: "Rust standard library",
         version: "",
         license: "MIT OR Apache-2.0",
@@ -150,28 +165,28 @@ const EXTRAS: &[Extra] = &[
         texts: &["installer/licenses/vst3sdk-LICENSE.txt"],
     },
     Extra {
-        os: &[Os::Windows, Os::MacOs],
+        os: &[Os::Windows, Os::MacOs, Os::Linux],
         name: "fundsp (adapted Moog ladder code)",
         version: "0.23",
         license: "MIT OR Apache-2.0",
         texts: &["installer/licenses/fundsp-LICENSE-MIT.txt", "installer/licenses/rust-LICENSE-APACHE.txt"],
     },
     Extra {
-        os: &[Os::Windows, Os::MacOs],
+        os: &[Os::Windows, Os::MacOs, Os::Linux],
         name: "Geist font",
         version: "",
         license: "OFL-1.1",
         texts: &["ui/editor/fonts/OFL-Geist.txt"],
     },
     Extra {
-        os: &[Os::Windows, Os::MacOs],
+        os: &[Os::Windows, Os::MacOs, Os::Linux],
         name: "Geist Mono font",
         version: "",
         license: "OFL-1.1",
         texts: &["ui/editor/fonts/OFL-GeistMono.txt"],
     },
     Extra {
-        os: &[Os::Windows, Os::MacOs],
+        os: &[Os::Windows, Os::MacOs, Os::Linux],
         name: "Instrument Serif font",
         version: "",
         license: "OFL-1.1",
@@ -226,7 +241,7 @@ fn cargo_metadata(root: &Path, target: &str) -> Result<Value, String> {
 
 /// The crates compiled into the shipped binaries (normal dependencies only), without the
 /// workspace's own crates.
-fn shipped_crates(root: &Path, meta: &Value) -> Result<Vec<Component>, String> {
+fn shipped_crates(root: &Path, meta: &Value, shipped: &[&str]) -> Result<Vec<Component>, String> {
     let packages: BTreeMap<&str, &Value> =
         meta["packages"].as_array().into_iter().flatten().filter_map(|p| Some((p["id"].as_str()?, p))).collect();
     let nodes: BTreeMap<&str, &Value> = meta["resolve"]["nodes"]
@@ -240,7 +255,7 @@ fn shipped_crates(root: &Path, meta: &Value) -> Result<Vec<Component>, String> {
 
     let mut stack: Vec<&str> = packages
         .iter()
-        .filter(|(_, p)| SHIPPED.contains(&p["name"].as_str().unwrap_or("")))
+        .filter(|(_, p)| shipped.contains(&p["name"].as_str().unwrap_or("")))
         .map(|(id, _)| *id)
         .collect();
     let mut seen = BTreeSet::new();
@@ -289,7 +304,7 @@ pub fn generate(root: &Path, platform: &Platform) -> Result<String, String> {
     let mut by_label: BTreeMap<String, Component> = BTreeMap::new();
     for target in platform.targets {
         let meta = cargo_metadata(root, target)?;
-        for c in shipped_crates(root, &meta)? {
+        for c in shipped_crates(root, &meta, platform.shipped)? {
             by_label.entry(c.label.clone()).or_insert(c);
         }
     }
