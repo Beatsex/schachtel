@@ -456,6 +456,21 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Distortion extras (#64): new shape, bias and the morph SVF before the drive.
+        name: "16v x 3 wt osc + FX: distortion Lin Fold + pre filter",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::FxDistOn, 1.0);
+            s.set_param(Pid::FxDistShape, 2.0);
+            s.set_param(Pid::FxDistBias, 0.2);
+            s.set_param(Pid::FxDistFlt, 1.0);
+            s.set_param(Pid::FxDistFltMorph, 0.5);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Filter module (#63): one stereo voice filter (Moog, 2× oversampled by drive) on the sum.
         name: "16v x 3 wt osc + FX: filter (Moog, drive)",
         budget_pct: 6.0,

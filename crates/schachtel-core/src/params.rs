@@ -1202,6 +1202,14 @@ registry! {
     FxFltDrive => float("fx_flt_drive", "FX Filter Drive", "FFl Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH, "Filter module pre-filter drive (0..24 dB)."),
     FxFltKeytrk => float("fx_flt_keytrk", "FX Filter Keytrack", "FFl Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Filter module cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     FxFltMix => float("fx_flt_mix", "FX Filter Mix", "FFl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Filter module dry/wet mix."),
+    // Distortion extras (#64), appended so the rack range stays contiguous.
+    FxDistShape => choice("fx_dist_shape", "FX Distortion Shape", "Dst Shp", FX_DIST_SHAPE_OPTIONS, 0, "Extra distortion shapes; Classic uses the Mode list, any other shape replaces it."),
+    FxDistBias => float("fx_dist_bias", "FX Distortion Bias", "Dst Bia", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH, "DC bias before the shaper (asymmetry; the offset is removed after)."),
+    FxDistFlt => choice("fx_dist_flt", "FX Distortion Filter", "Dst Flt", FX_DIST_FILTER_OPTIONS, 0, "Distortion filter position: off, before the drive or after the shaper."),
+    FxDistFltMorph => float("fx_dist_flt_morph", "FX Distortion Filter Morph", "Dst FMr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Distortion filter response: low-pass → band-pass → high-pass."),
+    FxDistFltFreq => float("fx_dist_flt_freq", "FX Distortion Filter Freq", "Dst FFq", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "Distortion filter cutoff (before keytrack)."),
+    FxDistFltRes => float("fx_dist_flt_res", "FX Distortion Filter Resonance", "Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "Distortion filter resonance (Q 0.5 … 10)."),
+    FxDistFltKeytrk => float("fx_dist_flt_keytrk", "FX Distortion Filter Keytrack", "Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1427,6 +1435,13 @@ registry! {
     Bus1FltDrive => float("bus1_flt_drive", "Bus 1 Filter Drive", "1FFl Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 1: filter module pre-filter drive (0..24 dB)."),
     Bus1FltKeytrk => float("bus1_flt_keytrk", "Bus 1 Filter Keytrack", "1FFl Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: filter module cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     Bus1FltMix => float("bus1_flt_mix", "Bus 1 Filter Mix", "1FFl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: filter module dry/wet mix, wet by default, as on a return."),
+    Bus1DistShape => choice("bus1_dist_shape", "Bus 1 Distortion Shape", "1Dst Shp", FX_DIST_SHAPE_OPTIONS, 0, "FX bus 1: extra distortion shapes; Classic uses the Mode list, any other shape replaces it."),
+    Bus1DistBias => float("bus1_dist_bias", "Bus 1 Distortion Bias", "1Dst Bia", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: dC bias before the shaper (asymmetry; the offset is removed after)."),
+    Bus1DistFlt => choice("bus1_dist_flt", "Bus 1 Distortion Filter", "1Dst Flt", FX_DIST_FILTER_OPTIONS, 0, "FX bus 1: distortion filter position: off, before the drive or after the shaper."),
+    Bus1DistFltMorph => float("bus1_dist_flt_morph", "Bus 1 Distortion Filter Morph", "1Dst FMr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: distortion filter response: low-pass → band-pass → high-pass."),
+    Bus1DistFltFreq => float("bus1_dist_flt_freq", "Bus 1 Distortion Filter Freq", "1Dst FFq", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "FX bus 1: distortion filter cutoff (before keytrack)."),
+    Bus1DistFltRes => float("bus1_dist_flt_res", "Bus 1 Distortion Filter Resonance", "1Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 1: distortion filter resonance (Q 0.5 … 10)."),
+    Bus1DistFltKeytrk => float("bus1_dist_flt_keytrk", "Bus 1 Distortion Filter Keytrack", "1Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1535,6 +1550,13 @@ registry! {
     Bus2FltDrive => float("bus2_flt_drive", "Bus 2 Filter Drive", "2FFl Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 2: filter module pre-filter drive (0..24 dB)."),
     Bus2FltKeytrk => float("bus2_flt_keytrk", "Bus 2 Filter Keytrack", "2FFl Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: filter module cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     Bus2FltMix => float("bus2_flt_mix", "Bus 2 Filter Mix", "2FFl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: filter module dry/wet mix, wet by default, as on a return."),
+    Bus2DistShape => choice("bus2_dist_shape", "Bus 2 Distortion Shape", "2Dst Shp", FX_DIST_SHAPE_OPTIONS, 0, "FX bus 2: extra distortion shapes; Classic uses the Mode list, any other shape replaces it."),
+    Bus2DistBias => float("bus2_dist_bias", "Bus 2 Distortion Bias", "2Dst Bia", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: dC bias before the shaper (asymmetry; the offset is removed after)."),
+    Bus2DistFlt => choice("bus2_dist_flt", "Bus 2 Distortion Filter", "2Dst Flt", FX_DIST_FILTER_OPTIONS, 0, "FX bus 2: distortion filter position: off, before the drive or after the shaper."),
+    Bus2DistFltMorph => float("bus2_dist_flt_morph", "Bus 2 Distortion Filter Morph", "2Dst FMr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: distortion filter response: low-pass → band-pass → high-pass."),
+    Bus2DistFltFreq => float("bus2_dist_flt_freq", "Bus 2 Distortion Filter Freq", "2Dst FFq", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "FX bus 2: distortion filter cutoff (before keytrack)."),
+    Bus2DistFltRes => float("bus2_dist_flt_res", "Bus 2 Distortion Filter Resonance", "2Dst FRs", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 2: distortion filter resonance (Q 0.5 … 10)."),
+    Bus2DistFltKeytrk => float("bus2_dist_flt_keytrk", "Bus 2 Distortion Filter Keytrack", "2Dst FKy", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1555,7 +1577,7 @@ registry! {
 }
 
 /// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_flt_mix`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltMix as usize;
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxDistFltKeytrk as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1575,6 +1597,13 @@ pub const FX_COMP_MODE_OPTIONS: &[&str] = &["Compress", "Limit"];
 
 /// Distortion mode names (`fx_dist_mode`).
 pub const FX_DIST_OPTIONS: &[&str] = &["Tube", "Soft", "Hard", "Diode", "Fold", "Crush"];
+
+/// Extra distortion shapes (`fx_dist_shape`, #64); "Classic" uses `fx_dist_mode`.
+pub const FX_DIST_SHAPE_OPTIONS: &[&str] =
+    &["Classic", "Diode 2", "Lin Fold", "Zero-Sq", "Asym", "Rectify", "Overdrive"];
+
+/// Distortion filter positions (`fx_dist_flt`).
+pub const FX_DIST_FILTER_OPTIONS: &[&str] = &["Off", "Pre", "Post"];
 
 /// Delay mode names (`fx_dly_mode`).
 pub const FX_DELAY_OPTIONS: &[&str] = &["Stereo", "Ping-Pong", "Tape"];

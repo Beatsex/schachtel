@@ -9,9 +9,9 @@ use std::sync::Arc;
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::filter::{Channels, FilterParams, FilterSlope, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
-    ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FilterFxParams,
-    FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams, IrPreset,
-    MultibandParams, PhaserParams, PreparedIr, ReverbParams, SplitMode, SplitterParams, UtilityParams,
+    ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistFilterPos, DistMode, DistParams, DistShape,
+    EqParams, FilterFxParams, FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams,
+    IrPreset, MultibandParams, PhaserParams, PreparedIr, ReverbParams, SplitMode, SplitterParams, UtilityParams,
     DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
@@ -2901,6 +2901,12 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             drive_db: (v(Pid::FxDistDrive) + m.get(ModTarget::FxDistDrive) * 18.0).clamp(0.0, 36.0),
             tone_hz: v(Pid::FxDistTone),
             mix: (v(Pid::FxDistMix) + m.get(ModTarget::FxDistMix)).clamp(0.0, 1.0),
+            shape: DistShape::from_index(v(Pid::FxDistShape) as u32),
+            bias: v(Pid::FxDistBias),
+            filter: DistFilterPos::from_index(v(Pid::FxDistFlt) as u32),
+            filter_morph: v(Pid::FxDistFltMorph),
+            filter_hz: keytracked(v(Pid::FxDistFltFreq), v(Pid::FxDistFltKeytrk), note),
+            filter_res: v(Pid::FxDistFltRes),
         },
         mb: MultibandParams {
             amount: (v(Pid::FxMbAmt) + m.get(ModTarget::FxMbAmt)).clamp(0.0, 1.0),
@@ -3005,13 +3011,17 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
         },
         filter: FilterFxParams {
             kind: FilterType::from_index(v(Pid::FxFltType) as u32),
-            cutoff_hz: (v(Pid::FxFltCutoff) * fast_exp2((note - 60.0) / 12.0 * v(Pid::FxFltKeytrk)))
-                .clamp(20.0, 20_000.0),
+            cutoff_hz: keytracked(v(Pid::FxFltCutoff), v(Pid::FxFltKeytrk), note),
             res: v(Pid::FxFltRes),
             drive_db: v(Pid::FxFltDrive),
             mix: v(Pid::FxFltMix),
         },
     }
+}
+
+/// `hz` moved by `keytrk` (0..1) of the distance from C4 to the MIDI `note`, clamped to 20..20k.
+fn keytracked(hz: f32, keytrk: f32, note: f32) -> f32 {
+    (hz * fast_exp2((note - 60.0) / 12.0 * keytrk)).clamp(20.0, 20_000.0)
 }
 
 /// Length of the bus-return delay line (covers the Compressor's lookahead up to 192 kHz).

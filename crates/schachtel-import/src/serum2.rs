@@ -43,6 +43,29 @@ pub fn serum2_warp_mode(menu: &str) -> (f32, MappingStatus) {
     }
 }
 
+/// Map a Serum 2 distortion mode string (`kSoftClip`, `kDiode1`, …) to schachtel's
+/// (`fx_dist_mode`, `fx_dist_shape`, status). Unknown strings fall back to Tube, approximated.
+pub fn serum2_dist_mode(mode: &str) -> (f32, f32, MappingStatus) {
+    use MappingStatus::{Approximated as A, Mapped as M};
+    let m = mode.to_ascii_lowercase();
+    let m = m.trim_start_matches('k');
+    match m {
+        s if s.contains("diode2") || s.contains("diode_2") => (0.0, 1.0, M),
+        s if s.contains("diode") => (3.0, 0.0, M),
+        s if s.contains("linfold") || s.contains("lin_fold") || s.contains("linearfold") => (0.0, 2.0, M),
+        s if s.contains("fold") => (4.0, 0.0, M),
+        s if s.contains("zero") => (0.0, 3.0, M),
+        s if s.contains("asym") => (0.0, 4.0, A),
+        s if s.contains("rectif") => (0.0, 5.0, M),
+        s if s.contains("overdrive") => (0.0, 6.0, A),
+        s if s.contains("soft") => (1.0, 0.0, M),
+        s if s.contains("hard") => (2.0, 0.0, M),
+        s if s.contains("down") || s.contains("bit") || s.contains("crush") => (5.0, 0.0, A),
+        s if s.contains("tube") => (0.0, 0.0, M),
+        _ => (0.0, 0.0, A),
+    }
+}
+
 /// Map a Serum 2 filter `kParamType` string to schachtel's `flt*_type` and `flt*_slope` indices.
 pub fn serum2_filter_type(code: &str) -> (f32, f32, MappingStatus) {
     use MappingStatus::{Approximated as A, Mapped as M};
@@ -760,15 +783,11 @@ pub fn import_serum2(
                             set_p!("FXDistortion.drive", Pid::FxDistDrive, db, MappingStatus::Mapped, "drive");
                         }
                         if let Some(mode_s) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamType")) {
-                            let m = match mode_s.to_ascii_lowercase().as_str() {
-                                s if s.contains("soft") => 1.0,
-                                s if s.contains("hard") => 2.0,
-                                s if s.contains("diode") || s.contains("asym") => 3.0,
-                                s if s.contains("fold") || s.contains("sine") => 4.0,
-                                s if s.contains("down") || s.contains("bit") || s.contains("crush") => 5.0,
-                                _ => 0.0,
-                            };
-                            set_p!("FXDistortion.mode", Pid::FxDistMode, m, MappingStatus::Mapped, mode_s);
+                            let (mode, shape, st) = serum2_dist_mode(mode_s);
+                            set_p!("FXDistortion.mode", Pid::FxDistMode, mode, st, mode_s);
+                            if shape > 0.0 {
+                                set_p!("FXDistortion.shape", Pid::FxDistShape, shape, st, mode_s);
+                            }
                         }
                         Some(FxModuleId::Distortion)
                     }
@@ -1333,6 +1352,28 @@ pub fn md5_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod filter_type_tests {
     use super::*;
+
+    #[test]
+    fn serum2_distortion_modes_map_to_mode_and_shape() {
+        use MappingStatus::{Approximated as A, Mapped as M};
+        for (code, want) in [
+            ("kSoftClip", (1.0, 0.0, M)),
+            ("kHardClip", (2.0, 0.0, M)),
+            ("kDiode1", (3.0, 0.0, M)),
+            ("kDiode2", (0.0, 1.0, M)),
+            ("kLinFold", (0.0, 2.0, M)),
+            ("kSinFold", (4.0, 0.0, M)),
+            ("kZeroSquare", (0.0, 3.0, M)),
+            ("kAsym", (0.0, 4.0, A)),
+            ("kRectify", (0.0, 5.0, M)),
+            ("kOverdrive", (0.0, 6.0, A)),
+            ("kDownsample", (5.0, 0.0, A)),
+            ("kTube", (0.0, 0.0, M)),
+            ("kSomethingNew", (0.0, 0.0, A)),
+        ] {
+            assert_eq!(serum2_dist_mode(code), want, "{code}");
+        }
+    }
 
     #[test]
     fn serum2_filter_codes_map_to_the_nearest_type() {

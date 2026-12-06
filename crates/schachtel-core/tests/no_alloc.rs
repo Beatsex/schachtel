@@ -318,6 +318,9 @@ fn fx_rack_process_allocates_nothing() {
     s.set_param(Pid::FxCompOn, 1.0);
     s.set_param(Pid::FxCompMode, 1.0);
     s.set_param(Pid::FxFltOn, 1.0);
+    s.set_param(Pid::FxDistShape, 2.0); // Lin Fold
+    s.set_param(Pid::FxDistBias, 0.3);
+    s.set_param(Pid::FxDistFlt, 1.0); // Pre
     s.set_param(Pid::FxFltType, 12.0); // Moog
     s.set_param(Pid::FxFltDrive, 12.0); // 2× oversampled path
     s.set_param(Pid::FxFltKeytrk, 1.0);
@@ -342,6 +345,7 @@ fn fx_rack_process_allocates_nothing() {
             } else if block == 35 {
                 s.set_param(Pid::FxCompMode, 0.0);
                 s.queue_midi(0, [0x90, 72, 110]); // keytrack jump
+                s.set_param(Pid::FxDistFlt, 2.0); // Pre → Post
             }
             s.process(&mut l, &mut r);
             for &x in l.iter().chain(r.iter()) {

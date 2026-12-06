@@ -249,9 +249,9 @@ matrix targets, main rack only.
 | Compressor multiband (X-LOW/X-HIGH, BELOW, thresh/ratio/att/rel, L/M/H) | APPROX (fixed OTT crossovers 88 Hz / 2.5 kHz; amount, time, up/down, band gains, in/out) | expose crossovers + threshold/ratio as new params; OTT stays the default voicing | M |
 | Convolve | APPROX (4 built-in IRs, tone, mix) | user IR load (core sample loader, IR prepared on the worker thread as today), embed via `blobs`; SIZE (resample IR off-thread), ATTACK/DECAY/DAMP (IR envelope + lowpass, re-prepare off-thread), PRE-DLY, IR GAIN; ϕ MIN (cepstral min-phase off-thread) | M |
 | Delay | APPROX (one time / sync division, feedback, lowpass damp, Stereo / Ping-Pong / Tape) | separate L/R time + offset scalar, LINK, **Tap->Delay** mode, band-pass (freq + Q) in the loop; HQ = interpolation choice | S–M |
-| Distortion modes | APPROX (6: Tube, Soft, Hard, Diode, Fold, Crush; ADAA) | add Diode 2, Lin vs Sin Fold, Zero-Square, Asym, Rectify, Overdrive as a **new** `fx_dist_mode2`-style param (choice list frozen later); Downsample ≈ Crush (rate only) | M |
+| Distortion modes | **HAVE** (#64: `fx_dist_mode` 6 classic + `fx_dist_shape` Diode 2, Lin Fold, Zero-Square, Asym, Rectify, Overdrive; Sin Fold = Fold; Downsample ≈ Crush, Asym/Overdrive APPROX until A/B) | Serum's exact curves need an A/B | S |
 | Distortion X-Shaper (+ Asym) | **MISSING** | two drawn transfer curves (reuse route-curve points) baked to LUTs, DRIVE crossfades; ADAA not possible on arbitrary LUT → oversample | M–L |
-| Distortion pre/post filter (LP↔BP↔HP morph, Q, keytrack), DC bias | APPROX (fixed post lowpass "tone") | SVF with morph (the morph-SVF from `serum-filters.md` §6 serves both) | S |
+| Distortion pre/post filter (LP↔BP↔HP morph, Q, keytrack), DC bias | **HAVE** (#64: `fx_dist_flt` Off/Pre/Post, morph, freq, Q, keytrack; `fx_dist_bias`). Importer: filter/bias keys not identified yet (diff preset) | import keys | S |
 | Equalizer | APPROX (4 fixed bands: low shelf, 2 peaks, high shelf; no Q; no HP/LP) | Q per band + band-type switch on the outer bands (shelf / peak / pass) as new params; Serum's 2 bands map to our outer bands | S |
 | **Filter FX** | **HAVE** (#63: `StereoFilter` in a rack module, keytrack from the last note; importer maps type 8) | slope choice, mod-matrix targets | S |
 | Flanger | APPROX (no sync, no stereo phase) | BPM sync + L/R LFO phase offset | S |
@@ -291,7 +291,7 @@ matrix targets, main rack only.
 
 From reading `crates/schachtel-import/src/serum2.rs` against this note:
 - `Rossler` is reported **Mapped** to our Lorenz chaos — should be Approximated until Rössler exists.
-- Distortion `Asym` → Diode and other unknown modes → Tube are reported **Mapped** — should be Approximated.
+- Distortion modes map via `serum2_dist_mode` (mode + shape); unknown strings → Tube, Approximated.
 - Delay `Tap->Delay` (string not seen yet) would fall to Stereo silently; report it.
 - Duplicate FX instances overwrite each other without a report entry.
 - `FXComp` in Single mode is mapped to the OTT multiband.
