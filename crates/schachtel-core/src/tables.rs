@@ -313,28 +313,31 @@ fn read_wav(path: &Path) -> Result<(Vec<f32>, usize, u32), String> {
     Ok((w.samples, w.channels, w.sample_rate))
 }
 
-/// Read a WAV wavetable. With a Serum-style `clm ` chunk the file is cut into frames of the size
-/// it names (resampled to 2048, up to 256 frames, a partial last frame dropped). Without one:
-/// frames of 2048 samples (up to 256), or a single cycle of any length up to 8192 samples
-/// (resampled to 2048 by FFT). Multichannel files use the first channel.
+/// Read a WAV wavetable. The frame size comes from, in this order: a Serum-style `clm ` chunk, a
+/// sidecar `<name>.txt` / `FolderInfo.txt` (`[N]` on line 1), frames of 2048 samples (up to 256),
+/// a single cycle of up to 8192 samples, else one period found by pitch analysis ("pitch average").
+/// Frames are resampled to 2048, at most 256 are kept and a partial last frame is dropped.
+/// Multichannel files use the first channel.
 pub fn load_wav(path: &Path) -> Result<Wavetable, String> {
     let w = crate::wav::read(path)?;
     let mono: Vec<f32> = w.samples.iter().step_by(w.channels).copied().collect();
     let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    match w.clm {
-        Some(clm) if mono.len() >= clm.frame_size && clm.frame_size != FRAME_SIZE => {
-            let n = (mono.len() / clm.frame_size).min(MAX_FRAMES);
+    let named = w.clm.map(|c| c.frame_size).or_else(|| crate::cycles::sidecar_frame_size(path));
+    match named {
+        Some(fs) if mono.len() >= fs => {
+            let n = (mono.len() / fs).min(MAX_FRAMES);
             let mut flat = Vec::with_capacity(n * FRAME_SIZE);
-            for f in mono.chunks_exact(clm.frame_size).take(n) {
+            for f in mono.chunks_exact(fs).take(n) {
                 flat.extend_from_slice(&crate::wav::resample_frame_to_2048(f));
             }
             Wavetable::from_samples(&name, &flat).map_err(|e| e.to_string())
         }
-        Some(clm) if mono.len() >= clm.frame_size => {
-            let n = (mono.len() / FRAME_SIZE).min(MAX_FRAMES);
-            table_from_samples(&name, &mono[..n * FRAME_SIZE])
-        }
-        _ => table_from_samples(&name, &mono),
+        _ => table_from_samples(&name, &mono).or_else(|e| {
+            match crate::cycles::pitch_average_frames(&mono, w.sample_rate as f32) {
+                Some((flat, _)) => Wavetable::from_samples(&name, &flat).map_err(|e| e.to_string()),
+                None => Err(format!("{e}, and no steady pitch was found to cut it into cycles")),
+            }
+        }),
     }
 }
 

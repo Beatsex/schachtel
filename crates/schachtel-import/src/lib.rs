@@ -140,6 +140,37 @@ impl ImportReport {
     }
 }
 
+/// Import a WAV wavetable; `frame_size_hint` (e.g. from a sidecar file) applies when the file has
+/// no `clm ` chunk.
+fn import_wav(
+    bytes: &[u8],
+    file_name: &str,
+    export_dir: Option<&Path>,
+    frame_size_hint: Option<usize>,
+) -> Result<(Patch, ImportReport), ImportError> {
+    let wt = wavetable::read_wavetable_wav(bytes, frame_size_hint)?;
+    let mut patch = Patch::default();
+    let stem = Path::new(file_name).file_stem().and_then(|s| s.to_str()).unwrap_or("Imported Wavetable");
+    patch.meta.name = stem.to_string();
+    patch.meta.comment =
+        format!("Imported wavetable ({} frames, source frame size {}).", wt.frames.len(), wt.source_frame_size);
+    let mut report = ImportReport::new(ImportFormat::WavetableWav, stem);
+    if let Some(dir) = export_dir {
+        std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
+        let out_path = dir.join(format!("{stem}.wav"));
+        wavetable::write_wavetable_wav(&out_path, &wt.frames)?;
+        patch.blobs.wavetables[0] = schachtel_core::TableRef::File { path: out_path };
+    }
+    report.push(
+        "wav_frames",
+        Some("osc1_wavetable"),
+        MappingStatus::Mapped,
+        format!("{} frames resampled from {} -> 2048 samples", wt.frames.len(), wt.source_frame_size),
+    );
+    push_clm_flags(&mut report, &wt);
+    Ok((patch, report))
+}
+
 /// Report what the `clm ` flags of an imported table ask for that schachtel does differently.
 fn push_clm_flags(report: &mut ImportReport, wt: &ImportedWavetable) {
     match wt.interpolation {
@@ -156,6 +187,17 @@ fn push_clm_flags(report: &mut ImportReport, wt: &ImportedWavetable) {
             format!("the table asks for spectral morphing between frames (mode {m}); schachtel crossfades by position"),
         ),
         _ => {}
+    }
+    if wt.pitch_average {
+        report.push(
+            "wav_pitch_average",
+            Some("osc1_wavetable"),
+            MappingStatus::Approximated,
+            format!(
+                "no frame size in the file: cut into cycles of {} samples found by pitch analysis",
+                wt.source_frame_size
+            ),
+        );
     }
     if wt.factory {
         report.push(
@@ -177,6 +219,10 @@ pub fn import(bytes: &[u8], file_name: &str) -> Result<(Patch, ImportReport), Im
 pub fn import_file(path: &Path, export_dir: Option<&Path>) -> Result<(Patch, ImportReport), ImportError> {
     let bytes = std::fs::read(path).map_err(|e| ImportError::Io(e.to_string()))?;
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("imported");
+    if name.to_ascii_lowercase().ends_with(".wav") {
+        // A Serum-style `<name>.txt` / `FolderInfo.txt` next to the file names the cycle length.
+        return import_wav(&bytes, name, export_dir, schachtel_core::cycles::sidecar_frame_size(path));
+    }
     import_with_dir(&bytes, name, export_dir)
 }
 
@@ -195,27 +241,7 @@ pub fn import_with_dir(
         return serum2::import_serum2(bytes, file_name, export_dir);
     }
     if lower.ends_with(".wav") {
-        let wt = wavetable::read_wavetable_wav(bytes, None)?;
-        let mut patch = Patch::default();
-        let stem = Path::new(file_name).file_stem().and_then(|s| s.to_str()).unwrap_or("Imported Wavetable");
-        patch.meta.name = stem.to_string();
-        patch.meta.comment =
-            format!("Imported wavetable ({} frames, source frame size {}).", wt.frames.len(), wt.source_frame_size);
-        let mut report = ImportReport::new(ImportFormat::WavetableWav, stem);
-        if let Some(dir) = export_dir {
-            std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-            let out_path = dir.join(format!("{stem}.wav"));
-            wavetable::write_wavetable_wav(&out_path, &wt.frames)?;
-            patch.blobs.wavetables[0] = schachtel_core::TableRef::File { path: out_path };
-        }
-        report.push(
-            "wav_frames",
-            Some("osc1_wavetable"),
-            MappingStatus::Mapped,
-            format!("{} frames resampled from {} -> 2048 samples", wt.frames.len(), wt.source_frame_size),
-        );
-        push_clm_flags(&mut report, &wt);
-        return Ok((patch, report));
+        return import_wav(bytes, file_name, export_dir, None);
     }
     Err(ImportError::UnsupportedFormat(format!("unrecognized extension for '{file_name}'")))
 }

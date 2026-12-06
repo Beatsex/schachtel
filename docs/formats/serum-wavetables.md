@@ -287,7 +287,10 @@ Gaps:
    flag `1` sounds like Serum in our engine anyway, because we crossfade by position. With flag `0` (Serum steps between frames) or `2–4`
    (spectral), ours crossfades → APPROX. Read the flag into `ImportedWavetable`, report it, and for 2–4 consider building
    spectral in-between frames or enabling `Spec Morph`. The same applies to `interpolateAfterLoad` in Serum 2 presets.
-2. **Plain WAVs not at 2048 per cycle** get sliced at 2048 anyway. Probe: three 1349-sample cycles → 1 wrong frame.
+2. *(Dec 2026: done — `schachtel_core::cycles` reads `<name>.txt` / `FolderInfo.txt` line 1 and otherwise cuts at one
+   period found by autocorrelation (20–2000 Hz, fractional), in the plugin's loader and in the importer, which reports it
+   as APPROX. `[no interp]` is ignored. The Dynamic Pitch, Frequency Estimation and FFT modes are still missing.)*
+   Was: **Plain WAVs not at 2048 per cycle** get sliced at 2048 anyway. Probe: three 1349-sample cycles → 1 wrong frame.
    Serum would run pitch analysis. Offer `audio_to_wt` as a fallback (or as an import choice) when there is no `clm ` and the
    length is not a multiple of 2048 or the pitch doesn't fit, and support the sidecar `[N]` / `FolderInfo.txt` convention (cheap).
 3. **Fixed Dec 2026:** `schachtel_core::wav` walks the chunks itself and hands hound only `fmt ` + `data`; the plugin's

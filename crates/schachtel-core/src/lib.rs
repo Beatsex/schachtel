@@ -1,6 +1,7 @@
 //! Host-agnostic schachtel synthesizer. Owns everything audible and every parameter; front ends
 //! (CLAP/standalone, later Max for Live) are thin adapters over [`Synth`].
 
+pub mod cycles;
 pub mod expression;
 pub mod mod_matrix;
 pub mod params;

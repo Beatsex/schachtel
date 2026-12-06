@@ -473,3 +473,33 @@ fn clm_flags_reach_the_import_report() {
     let (_, report) = import(&bytes, "step.wav").unwrap();
     assert!(report.items.iter().any(|i| i.source == "clm_interpolation"));
 }
+
+#[test]
+fn plain_wav_off_the_2048_grid_is_cut_by_pitch_or_sidecar() {
+    // Eight cycles of 1349 samples (no `clm `): used to come out as wrongly sliced 2048 frames.
+    let period = 1349usize;
+    let src: Vec<f32> = (0..period * 8)
+        .map(|i| {
+            let ph = i as f32 / period as f32 * std::f32::consts::TAU;
+            0.6 * ph.sin() + 0.3 * (3.0 * ph).sin()
+        })
+        .collect();
+    let bytes = make_wav_bytes(&src, 32, true, None);
+    let wt = read_wavetable_wav(&bytes, None).unwrap();
+    assert!(wt.pitch_average);
+    assert_eq!(wt.source_frame_size, period);
+    assert!((6..=8).contains(&wt.frames.len()), "{} frames", wt.frames.len());
+    let (_, report) = import(&bytes, "cycles.wav").unwrap();
+    assert!(report.items.iter().any(|i| i.source == "wav_pitch_average"));
+
+    // A sidecar `<name>.txt` wins over pitch analysis.
+    let dir = std::env::temp_dir().join(format!("schachtel-sidecar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("cycles.wav");
+    std::fs::write(&wav, &bytes).unwrap();
+    std::fs::write(dir.join("cycles.txt"), "[2698]\n").unwrap();
+    let (patch, _) = schachtel_import::import_file(&wav, None).unwrap();
+    assert!(patch.meta.comment.contains("4 frames, source frame size 2698"), "{}", patch.meta.comment);
+    assert_eq!(schachtel_core::tables::load_wav(&wav).unwrap().num_frames(), 4);
+    let _ = std::fs::remove_dir_all(&dir);
+}
