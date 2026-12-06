@@ -1,8 +1,8 @@
-//! Third-party notices for the Windows installer: every crate compiled into the shipped binaries
-//! (`schachtel-plugin` and `schachtel-import`, normal dependencies, Windows x64 target, versions
-//! from Cargo.lock) with its license texts, plus the components that don't come from Cargo
-//! (clap-wrapper, CLAP, VST3 and WebView2 SDKs, the Rust standard library, adapted fundsp code,
-//! fonts).
+//! Third-party notices for the Windows installer and the macOS beta package: every crate compiled
+//! into the shipped binaries (`schachtel-plugin` and `schachtel-import`, normal dependencies, versions
+//! from Cargo.lock; macOS = union of the aarch64 and x86_64 targets) with its license texts, plus the
+//! components that don't come from Cargo (clap-wrapper, CLAP, VST3, AudioUnit and WebView2 SDKs, the
+//! Rust standard library, adapted fundsp code, fonts).
 //!
 //! License texts come from the crate sources Cargo downloaded (`LICENSE*`, `LICENCE*`, `COPYING*`,
 //! `NOTICE*`, `UNLICENSE*`); crates that ship none use the text named in `CRATE_TEXTS`.
@@ -14,26 +14,84 @@ use std::process::Command;
 
 use serde_json::Value;
 
-/// The generated file, relative to the workspace root.
-pub const NOTICES_PATH: &str = "installer/windows/THIRD_PARTY_NOTICES.txt";
+/// Which OS a notices file is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Os {
+    Windows,
+    MacOs,
+}
+
+/// One generated notices file.
+pub struct Platform {
+    pub os: Os,
+    /// The generated file, relative to the workspace root.
+    pub path: &'static str,
+    /// Rust targets whose dependency sets are merged.
+    targets: &'static [&'static str],
+    /// First line of the file.
+    title: &'static str,
+    /// Name of the GPL file shipped next to the notices.
+    license_file: &'static str,
+}
+
+/// Notices for the Windows installer (Windows x64).
+pub const WINDOWS: Platform = Platform {
+    os: Os::Windows,
+    path: "installer/windows/THIRD_PARTY_NOTICES.txt",
+    targets: &["x86_64-pc-windows-msvc"],
+    title: "Windows x64",
+    license_file: "LICENSE.txt",
+};
+
+/// Notices for the macOS beta zip (universal: arm64 + x86_64).
+pub const MACOS: Platform = Platform {
+    os: Os::MacOs,
+    path: "installer/macos/THIRD_PARTY_NOTICES.txt",
+    targets: &["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    title: "macOS arm64 + x86_64",
+    license_file: "LICENSE",
+};
+
+/// Every notices file `cargo run -p gen-notices` writes.
+pub const PLATFORMS: [&Platform; 2] = [&WINDOWS, &MACOS];
 
 /// The binaries the installer ships.
 const SHIPPED: [&str; 2] = ["schachtel-plugin", "schachtel-import"];
 
-/// The installer's target.
-const TARGET: &str = "x86_64-pc-windows-msvc";
+/// Crates whose sources hold no license file: (crate, texts relative to the workspace root).
+/// `block` ships no license anywhere (its repository has none either); it uses the MIT text of
+/// the same author's `objc` crate.
+const CRATE_TEXTS: &[(&str, &[&str])] = &[
+    ("dasp_sample", &["installer/licenses/crates/dasp_sample.txt"]),
+    ("nih_plug_derive", &["vendor/nih-plug/LICENSE"]),
+    ("webview2-com", &["installer/licenses/crates/webview2-com.txt"]),
+    ("webview2-com-macros", &["installer/licenses/crates/webview2-com.txt"]),
+    ("webview2-com-sys", &["installer/licenses/crates/webview2-com.txt"]),
+    ("block", &["installer/licenses/crates/block.txt"]),
+    ("malloc_buf", &["installer/licenses/crates/malloc_buf.txt"]),
+    // objc2 family: objc2, block2, objc2-foundation, objc2-encode are MIT only ...
+    ("objc2", &["installer/licenses/crates/objc2-MIT.txt"]),
+    ("block2", &["installer/licenses/crates/objc2-MIT.txt"]),
+    ("objc2-foundation", &["installer/licenses/crates/objc2-MIT.txt"]),
+    ("objc2-encode", &["installer/licenses/crates/objc2-MIT.txt"]),
+    // ... the others are Zlib OR Apache-2.0 OR MIT.
+    ("objc2-app-kit", OBJC2_TRIO),
+    ("objc2-core-foundation", OBJC2_TRIO),
+    ("objc2-exception-helper", OBJC2_TRIO),
+    ("objc2-web-kit", OBJC2_TRIO),
+    ("dispatch2", OBJC2_TRIO),
+];
 
-/// Crates whose sources hold no license file: (crate, text relative to the workspace root).
-const CRATE_TEXTS: &[(&str, &str)] = &[
-    ("dasp_sample", "installer/licenses/crates/dasp_sample.txt"),
-    ("nih_plug_derive", "vendor/nih-plug/LICENSE"),
-    ("webview2-com", "installer/licenses/crates/webview2-com.txt"),
-    ("webview2-com-macros", "installer/licenses/crates/webview2-com.txt"),
-    ("webview2-com-sys", "installer/licenses/crates/webview2-com.txt"),
+const OBJC2_TRIO: &[&str] = &[
+    "installer/licenses/crates/objc2-ZLIB.txt",
+    "installer/licenses/crates/objc2-APACHE.txt",
+    "installer/licenses/crates/objc2-MIT.txt",
 ];
 
 /// A component that doesn't come from Cargo.
 struct Extra {
+    /// Platforms that ship it.
+    os: &'static [Os],
     name: &'static str,
     version: &'static str,
     license: &'static str,
@@ -43,34 +101,77 @@ struct Extra {
 
 const EXTRAS: &[Extra] = &[
     Extra {
+        os: &[Os::Windows, Os::MacOs],
         name: "Rust standard library",
         version: "",
         license: "MIT OR Apache-2.0",
         texts: &["installer/licenses/rust-LICENSE-MIT.txt", "installer/licenses/rust-LICENSE-APACHE.txt"],
     },
     Extra {
+        os: &[Os::Windows],
         name: "clap-wrapper (VST3 wrapper)",
         version: "c3a2531",
         license: "MIT",
         texts: &["installer/licenses/clap-wrapper-LICENSE.txt"],
     },
     Extra {
+        os: &[Os::MacOs],
+        name: "clap-wrapper (VST3 + AUv2 wrapper)",
+        version: "c3a2531",
+        license: "MIT",
+        texts: &["installer/licenses/clap-wrapper-LICENSE.txt"],
+    },
+    Extra {
+        os: &[Os::MacOs],
+        name: "Apple AudioUnitSDK (AUv2 wrapper)",
+        version: "",
+        license: "Apache-2.0",
+        texts: &["installer/licenses/audiounitsdk-LICENSE.txt"],
+    },
+    Extra {
+        os: &[Os::Windows],
         name: "Microsoft WebView2 SDK loader (linked by webview2-com-sys)",
         version: "",
         license: "BSD-3-Clause",
         texts: &["installer/licenses/webview2-sdk-LICENSE.txt", "installer/licenses/webview2-sdk-NOTICE.txt"],
     },
-    Extra { name: "CLAP SDK", version: "1.2.10", license: "MIT", texts: &["installer/licenses/clap-LICENSE.txt"] },
-    Extra { name: "VST3 SDK", version: "3.8.0", license: "MIT", texts: &["installer/licenses/vst3sdk-LICENSE.txt"] },
     Extra {
+        os: &[Os::Windows, Os::MacOs],
+        name: "CLAP SDK",
+        version: "1.2.10",
+        license: "MIT",
+        texts: &["installer/licenses/clap-LICENSE.txt"],
+    },
+    Extra {
+        os: &[Os::Windows, Os::MacOs],
+        name: "VST3 SDK",
+        version: "3.8.0",
+        license: "MIT",
+        texts: &["installer/licenses/vst3sdk-LICENSE.txt"],
+    },
+    Extra {
+        os: &[Os::Windows, Os::MacOs],
         name: "fundsp (adapted Moog ladder code)",
         version: "0.23",
         license: "MIT OR Apache-2.0",
         texts: &["installer/licenses/fundsp-LICENSE-MIT.txt", "installer/licenses/rust-LICENSE-APACHE.txt"],
     },
-    Extra { name: "Geist font", version: "", license: "OFL-1.1", texts: &["ui/editor/fonts/OFL-Geist.txt"] },
-    Extra { name: "Geist Mono font", version: "", license: "OFL-1.1", texts: &["ui/editor/fonts/OFL-GeistMono.txt"] },
     Extra {
+        os: &[Os::Windows, Os::MacOs],
+        name: "Geist font",
+        version: "",
+        license: "OFL-1.1",
+        texts: &["ui/editor/fonts/OFL-Geist.txt"],
+    },
+    Extra {
+        os: &[Os::Windows, Os::MacOs],
+        name: "Geist Mono font",
+        version: "",
+        license: "OFL-1.1",
+        texts: &["ui/editor/fonts/OFL-GeistMono.txt"],
+    },
+    Extra {
+        os: &[Os::Windows, Os::MacOs],
         name: "Instrument Serif font",
         version: "",
         license: "OFL-1.1",
@@ -110,11 +211,11 @@ fn crate_texts(dir: &Path) -> Result<Vec<String>, String> {
     files.iter().map(|p| read(p)).collect()
 }
 
-fn cargo_metadata(root: &Path) -> Result<Value, String> {
+fn cargo_metadata(root: &Path, target: &str) -> Result<Value, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let out = Command::new(cargo)
         .current_dir(root)
-        .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET])
+        .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target])
         .output()
         .map_err(|e| format!("cargo metadata: {e}"))?;
     if !out.status.success() {
@@ -164,7 +265,11 @@ fn shipped_crates(root: &Path, meta: &Value) -> Result<Vec<Component>, String> {
         let mut texts = crate_texts(&dir)?;
         if texts.is_empty() {
             match CRATE_TEXTS.iter().find(|(n, _)| *n == name) {
-                Some((_, file)) => texts.push(read(&root.join(file))?),
+                Some((_, files)) => {
+                    for file in *files {
+                        texts.push(read(&root.join(file))?);
+                    }
+                }
                 None => {
                     return Err(format!(
                         "{name} ships no license file: add its text to installer/licenses/crates/ and CRATE_TEXTS"
@@ -179,11 +284,18 @@ fn shipped_crates(root: &Path, meta: &Value) -> Result<Vec<Component>, String> {
 }
 
 /// The full notices text.
-pub fn generate(root: &Path) -> Result<String, String> {
-    let meta = cargo_metadata(root)?;
-    let mut components = shipped_crates(root, &meta)?;
+pub fn generate(root: &Path, platform: &Platform) -> Result<String, String> {
+    // Union over the platform's targets, one entry per crate version.
+    let mut by_label: BTreeMap<String, Component> = BTreeMap::new();
+    for target in platform.targets {
+        let meta = cargo_metadata(root, target)?;
+        for c in shipped_crates(root, &meta)? {
+            by_label.entry(c.label.clone()).or_insert(c);
+        }
+    }
+    let mut components: Vec<Component> = by_label.into_values().collect();
     components.sort_by(|a, b| a.label.cmp(&b.label));
-    for e in EXTRAS {
+    for e in EXTRAS.iter().filter(|e| e.os.contains(&platform.os)) {
         let texts = e.texts.iter().map(|t| read(&root.join(t))).collect::<Result<_, _>>()?;
         let label = if e.version.is_empty() { e.name.to_string() } else { format!("{} {}", e.name, e.version) };
         components.push(Component { label, license: e.license.into(), texts });
@@ -204,8 +316,11 @@ pub fn generate(root: &Path) -> Result<String, String> {
 
     let rule = "=".repeat(78);
     let mut s = String::new();
-    s.push_str("schachtel: third-party notices (Windows x64)\n\n");
-    s.push_str("schachtel itself is licensed under GPL-3.0-or-later (see LICENSE.txt). It contains the\n");
+    s.push_str(&format!("schachtel: third-party notices ({})\n\n", platform.title));
+    s.push_str(&format!(
+        "schachtel itself is licensed under GPL-3.0-or-later (see {}). It contains the\n",
+        platform.license_file
+    ));
     s.push_str("components below, under their own licenses. Generated by `cargo run -p gen-notices`\n");
     s.push_str("from Cargo.lock; do not edit by hand.\n\n");
     s.push_str(&rule);

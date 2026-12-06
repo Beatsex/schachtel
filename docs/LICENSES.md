@@ -22,17 +22,26 @@
 
 Validation tools (not shipped): clap-validator (MIT), pluginval (GPLv3, run as an external program only).
 
-## Notices shipped with the Windows installer
+## Notices shipped with the installers
 
-`installer/windows/THIRD_PARTY_NOTICES.txt` lists every crate compiled into the shipped binaries
-(`schachtel-plugin`, `schachtel-import`; Windows x64; versions from `Cargo.lock`) with its license
-texts, plus clap-wrapper, the CLAP, VST3 and WebView2 SDKs, the Rust standard library, the adapted fundsp
-code and the three fonts. The installer puts it and `LICENSE.txt` (the GPL) in the install folder.
+`installer/windows/THIRD_PARTY_NOTICES.txt` (Windows installer) and `installer/macos/THIRD_PARTY_NOTICES.txt`
+(macOS beta zip, `scripts/package_macos.sh`) list every crate compiled into the shipped binaries
+(`schachtel-plugin`, `schachtel-import`; versions from `Cargo.lock`) with its license texts, plus the
+components that don't come from Cargo: clap-wrapper, the CLAP and VST3 SDKs, the Rust standard library,
+the adapted fundsp code and the three fonts. Windows adds the WebView2 SDK; macOS adds the Apple
+AudioUnitSDK (Apache-2.0, `installer/licenses/audiounitsdk-LICENSE.txt`). The Windows installer puts the
+file and `LICENSE.txt` (the GPL) in the install folder; the zip carries `THIRD_PARTY_NOTICES.txt` and `LICENSE`.
+The macOS list is the union of the `aarch64-apple-darwin` and `x86_64-apple-darwin` dependency sets
+(the universal binary targets both; e.g. `safe_arch` is x86_64 only).
 
-- Regenerate after any dependency change: `cargo run -p gen-notices`. The test
-  `tools/gen-notices/tests/up_to_date.rs` fails while the committed file is stale.
+- Regenerate after any dependency change: `cargo run -p gen-notices` (writes both files). The test
+  `tools/gen-notices/tests/up_to_date.rs` fails while either committed file is stale.
 - Texts come from the crate sources Cargo downloaded. Texts that aren't there (crates that ship no
   license file, the SDKs fetched by CMake, the Rust standard library) live in `installer/licenses/`;
   a crate without a license file makes the generator fail until its text is added there.
-- The Windows CI job installs the built installer into a temp folder and checks both files.
-- AudioUnitSDK (Apache-2.0) is macOS-only and not in the Windows notices.
+  The macOS-only crates without a file: the `objc2` family (texts from the upstream repository
+  `madsmtm/objc2`, files `LICENSE-MIT/ZLIB/APACHE.txt`; copyright line there reads 2026), `malloc_buf`
+  (upstream `LICENSE`), and `block` 0.1.6, whose repository has no license file at all (Cargo.toml
+  says MIT); it uses the MIT text of the same author's `objc` crate until upstream publishes one.
+- The Windows CI job installs the built installer into a temp folder and checks both files; the macOS
+  CI job checks the zip's file list.

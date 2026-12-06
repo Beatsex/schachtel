@@ -242,6 +242,30 @@ jobs:
           killall -9 AudioComponentRegistrar || true
           auval -v aumu Scht Btsx
 
+      - name: shellcheck (macOS packaging scripts)
+        run: |
+          command -v shellcheck >/dev/null || brew install shellcheck
+          shellcheck scripts/package_macos.sh installer/macos/install.command
+
+      - name: Standalone + importer (release)
+        run: |
+          cargo build -p schachtel-plugin --release --bin schachtel-standalone
+          cargo build -p schachtel-import --release --bin schachtel-import
+
+      # Ad-hoc signs every bundle and binary, then zips them with the install script and the notices.
+      - name: Package macOS beta zip
+        run: scripts/package_macos.sh --skip-build
+
+      - name: Check the zip contents
+        run: |
+          zip=$(ls target/dist/schachtel-*-macos-beta.zip)
+          listing=$(unzip -l "$zip")
+          echo "$listing"
+          for f in LICENSE THIRD_PARTY_NOTICES.txt install.command README-BETA.txt \
+                   schachtel.clap schachtel.vst3 schachtel.component schachtel.app schachtel-import; do
+            echo "$listing" | grep -q "macos-beta/$f" || { echo "::error::$f missing from $zip"; exit 1; }
+          done
+
       # Artifact storage is a small account-wide quota: keep uploads short-lived, and a full quota must
       # not turn a green build red.
       - name: Upload schachtel-macos-arm64-unsigned
@@ -254,3 +278,11 @@ jobs:
             target/bundled/schachtel.clap
             target/bundled/schachtel.vst3
             target/bundled/schachtel.component
+
+      - name: Upload schachtel-macos-beta zip
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: schachtel-macos-beta
+          retention-days: 7
+          path: target/dist/schachtel-*-macos-beta.zip
