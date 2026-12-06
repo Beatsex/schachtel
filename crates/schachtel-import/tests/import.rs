@@ -358,6 +358,12 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                         ("kUIParamMixOrGain".into(), CborValue::Float(60.0)),
                         ("kParamHighGain".into(), CborValue::Float(4.0)),
                     ]),
+                    CborValue::Map(vec![
+                        ("type".into(), CborValue::Int(8)), // Filter fourth
+                        ("kParamType".into(), CborValue::Text("H12".into())),
+                        ("kParamFreq".into(), CborValue::Float(0.5)),
+                        ("kParamReso".into(), CborValue::Float(40.0)),
+                    ]),
                 ]),
             )]),
         ),
@@ -407,6 +413,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(patch.blobs.fx_order[0], "reverb");
     assert_eq!(patch.blobs.fx_order[1], "distortion");
     assert_eq!(patch.blobs.fx_order[2], "multiband");
+    assert_eq!(patch.blobs.fx_order[3], "filter");
     assert!(matches!(patch.blobs.wavetables[0], schachtel_core::TableRef::File { .. }));
     assert!(report.dropped >= 1, "LFO9 (index 8) should be reported as dropped");
 
@@ -418,6 +425,10 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(synth.param(Pid::FxDistMode), 2.0); // HardClip
     assert_eq!(synth.param(Pid::FxDistDrive), 18.0);
     assert_eq!(synth.param(Pid::FxMbHigh), 4.0);
+    assert_eq!(synth.param(Pid::FxFltOn), 1.0);
+    assert_eq!(synth.param(Pid::FxFltType), 3.0); // H12 → SVF HP 12
+    assert!((synth.param(Pid::FxFltCutoff) - 632.5).abs() < 1.0); // 20 · 1000^0.5
+    assert!((synth.param(Pid::FxFltRes) - 0.4).abs() < 1e-6);
     synth.queue_midi(0, [0x90, 60, 110]);
     let mut l = vec![0.0f32; 128];
     let mut r = vec![0.0f32; 128];

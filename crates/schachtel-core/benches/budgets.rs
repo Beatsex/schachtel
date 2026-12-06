@@ -456,6 +456,22 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Filter module (#63): one stereo voice filter (Moog, 2× oversampled by drive) on the sum.
+        name: "16v x 3 wt osc + FX: filter (Moog, drive)",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            let mut order = schachtel_core::DEFAULT_FX_ORDER;
+            order[0] = schachtel_core::FxModuleId::Filter;
+            s.set_fx_order(order);
+            s.set_param(Pid::FxFltOn, 1.0);
+            s.set_param(Pid::FxFltType, 12.0);
+            s.set_param(Pid::FxFltDrive, 12.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same + both FX buses (same 5 FX, sends from 3 oscs)",
         budget_pct: 17.0,
         setup: |s| {

@@ -253,7 +253,7 @@ matrix targets, main rack only.
 | Distortion X-Shaper (+ Asym) | **MISSING** | two drawn transfer curves (reuse route-curve points) baked to LUTs, DRIVE crossfades; ADAA not possible on arbitrary LUT → oversample | M–L |
 | Distortion pre/post filter (LP↔BP↔HP morph, Q, keytrack), DC bias | APPROX (fixed post lowpass "tone") | SVF with morph (the morph-SVF from `serum-filters.md` §6 serves both) | S |
 | Equalizer | APPROX (4 fixed bands: low shelf, 2 peaks, high shelf; no Q; no HP/LP) | Q per band + band-type switch on the outer bands (shelf / peak / pass) as new params; Serum's 2 bands map to our outer bands | S |
-| **Filter FX** | **MISSING** (GAPS: PLANNED M5d; importer drops type 8) | reuse `StereoFilter` in a rack module, keytrack from last note | M |
+| **Filter FX** | **HAVE** (#63: `StereoFilter` in a rack module, keytrack from the last note; importer maps type 8) | slope choice, mod-matrix targets | S |
 | Flanger | APPROX (no sync, no stereo phase) | BPM sync + L/R LFO phase offset | S |
 | Hyper / Dimension | HAVE (Retrig MISSING) | Retrig flag resets voice phases on note-on | S |
 | Phaser | APPROX (fixed 8 stages, no sync, no stereo phase, no stage spread) | POLES (stage count), DEPTH 2 (stage spread), sync, stereo phase | S |
@@ -295,7 +295,7 @@ From reading `crates/schachtel-import/src/serum2.rs` against this note:
 - Delay `Tap->Delay` (string not seen yet) would fall to Stereo silently; report it.
 - Duplicate FX instances overwrite each other without a report entry.
 - `FXComp` in Single mode is mapped to the OTT multiband.
-- `FXRack1/2`, Filter FX (type 8), and types > 9 are dropped (types > 9 with a report entry).
+- `FXRack1/2` and types > 9 are dropped (types > 9 with a report entry).
 - LFO MONO, direction, loopback, swing, 10x, host anchor are not read (keys not identified yet).
 
 ## 5. Open / unverified — needs the user's Serum 2 screenshots or diff presets

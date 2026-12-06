@@ -2312,7 +2312,7 @@
   }
 
   // ---- FX racks: the main rack plus two FX buses, 10 slots each, top → bottom (M5d, M5f) ----------
-  // Each rack keeps one list of all 14 modules: the first 10 are the rack (sent to the host as
+  // Each rack keeps one list of all 15 modules: the first 10 are the rack (sent to the host as
   // `fx-order` with its `rack` number), the rest are spare (not processed). Moving a module across
   // the line swaps it in. A bus rack mirrors the main rack's markup with `busN_` parameters.
   var FX_MODULES = [
@@ -2320,7 +2320,8 @@
     ['chorus', 'Chorus', 'chr_on'], ['flanger', 'Flanger', 'flg_on'], ['phaser', 'Phaser', 'phs_on'],
     ['delay', 'Delay', 'dly_on'], ['reverb', 'Reverb', 'rev_on'], ['convolve', 'Convolve', 'conv_on'],
     ['utility', 'Utility', 'util_on'], ['freq_shift', 'Freq Shifter', 'fsh_on'], ['splitter', 'Splitter', 'split_on'],
-    ['hyper_dim', 'Hyper / Dim', 'hyp_on'], ['comp', 'Compressor', 'comp_on']
+    ['hyper_dim', 'Hyper / Dim', 'hyp_on'], ['comp', 'Compressor', 'comp_on'],
+    ['filter', 'Filter', 'flt_on']
   ];
   var FX_SLOTS = 10;
   var FX_IDS = FX_MODULES.map(function (m) { return m[0]; });
@@ -2329,7 +2330,7 @@
     'Bus 1 adds its rack in parallel: turn up the sends above, then the return',
     'Bus 2 adds its rack in parallel: turn up the sends above, then the return'
   ];
-  // One state per rack: list = all 14 ids (first 10 = rack, matching the core's DEFAULT_FX_ORDER).
+  // One state per rack: list = all 15 ids (first 10 = rack, matching the core's DEFAULT_FX_ORDER).
   var fxRacks = [0, 1, 2].map(function (r) {
     return {
       r: r, root: $('.fx-rack[data-rack="' + r + '"]'), list: FX_IDS.slice(), rows: {}, sel: 'distortion',

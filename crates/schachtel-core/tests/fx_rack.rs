@@ -240,3 +240,43 @@ fn compressor_in_the_rack_limits_and_reports_its_latency() {
     }
     assert_eq!(s.latency_samples(), 0);
 }
+
+/// HF share of a render: energy of the first difference over the signal energy.
+fn brightness(s: &mut Synth) -> f32 {
+    s.queue_midi(0, [0x90, 48, 110]);
+    let (mut l, mut r) = (vec![0.0f32; 128], vec![0.0f32; 128]);
+    let (mut e, mut d, mut prev) = (0.0f64, 0.0f64, 0.0f32);
+    for _ in 0..100 {
+        s.process(&mut l, &mut r);
+        for &x in &l {
+            assert!(x.is_finite());
+            e += (x * x) as f64;
+            d += ((x - prev) * (x - prev)) as f64;
+            prev = x;
+        }
+    }
+    (d / e.max(1e-12)) as f32
+}
+
+#[test]
+fn filter_module_in_the_rack_darkens_and_keytracks() {
+    let make = |on: bool, keytrk: f32| {
+        let mut s = Synth::new();
+        s.prepare(SR, 128);
+        s.set_param(Pid::Osc1Pos, 0.5);
+        let mut order = DEFAULT_FX_ORDER;
+        order[FX_SLOTS - 1] = FxModuleId::Filter;
+        s.set_fx_order(order);
+        s.set_param(Pid::FxFltOn, if on { 1.0 } else { 0.0 });
+        s.set_param(Pid::FxFltType, 2.0); // SVF LP 24
+        s.set_param(Pid::FxFltCutoff, 300.0);
+        s.set_param(Pid::FxFltKeytrk, keytrk);
+        s
+    };
+    let dry = brightness(&mut make(false, 0.0));
+    let wet = brightness(&mut make(true, 0.0));
+    assert!(wet < dry * 0.2, "LP 300 Hz should darken: dry {dry}, wet {wet}");
+    // C3 (48) with full keytrack sits an octave below C4, so the cutoff halves: darker still.
+    let tracked = brightness(&mut make(true, 1.0));
+    assert!(tracked < wet * 0.8, "keytrack: wet {wet}, tracked {tracked}");
+}

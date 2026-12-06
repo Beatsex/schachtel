@@ -9,9 +9,10 @@ use std::sync::Arc;
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::filter::{Channels, FilterParams, FilterSlope, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
-    ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FlangerParams,
-    FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams, IrPreset, MultibandParams, PhaserParams,
-    PreparedIr, ReverbParams, SplitMode, SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
+    ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistMode, DistParams, EqParams, FilterFxParams,
+    FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams, IrPreset,
+    MultibandParams, PhaserParams, PreparedIr, ReverbParams, SplitMode, SplitterParams, UtilityParams,
+    DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
 use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoMode, LfoParams, LfoShape};
@@ -2667,7 +2668,7 @@ impl Synth {
             } else {
                 ModOffsets::default()
             };
-            let fx_p = rack_params(&val_i, 0, &fx_mod, bpm as f32);
+            let fx_p = rack_params(&val_i, 0, &fx_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0));
             self.fx_rack.process(out_l, out_r, &fx_p);
         }
 
@@ -2684,7 +2685,7 @@ impl Synth {
             }
             bus_ran = true;
             let off = BUS_FX_BASE[b] - FX_RACK_PARAMS.start();
-            let p = rack_params(&val_i, off, &zero_mod, bpm as f32);
+            let p = rack_params(&val_i, off, &zero_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0));
             let [bl, br] = &mut self.bus_acc[b];
             let (bl, br) = (&mut bl[..len], &mut br[..len]);
             self.bus_racks[b].process(bl, br, &p);
@@ -2791,12 +2792,14 @@ fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize) -> [bool; FxModuleId::C
         on(Pid::FxSplitOn),
         on(Pid::FxHypOn),
         on(Pid::FxCompOn),
+        on(Pid::FxFltOn),
     ]
 }
 
 /// One FX rack's parameters for this block (`off` as in [`rack_enabled`]); `m` = matrix offsets,
-/// which reach the main rack only (the buses get zeros).
-fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32) -> FxRackParams {
+/// which reach the main rack only (the buses get zeros); `note` = last played MIDI note (Filter
+/// keytrack, 60 when none).
+fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32, note: f32) -> FxRackParams {
     let v = |p: Pid| val(p as usize + off);
     FxRackParams {
         enabled: rack_enabled(val, off),
@@ -2906,6 +2909,14 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             release_s: v(Pid::FxCompRelease),
             gain_db: v(Pid::FxCompGain),
             mix: v(Pid::FxCompMix),
+        },
+        filter: FilterFxParams {
+            kind: FilterType::from_index(v(Pid::FxFltType) as u32),
+            cutoff_hz: (v(Pid::FxFltCutoff) * fast_exp2((note - 60.0) / 12.0 * v(Pid::FxFltKeytrk)))
+                .clamp(20.0, 20_000.0),
+            res: v(Pid::FxFltRes),
+            drive_db: v(Pid::FxFltDrive),
+            mix: v(Pid::FxFltMix),
         },
     }
 }

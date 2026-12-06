@@ -902,6 +902,30 @@ pub fn import_serum2(
                         }
                         Some(FxModuleId::Eq4)
                     }
+                    8 => {
+                        set_p!("FXRack0.FXFilter", Pid::FxFltOn, 1.0, MappingStatus::Mapped, "FX Filter");
+                        if let Some(m) = mix {
+                            set_p!("FXFilter.mix", Pid::FxFltMix, m, MappingStatus::Mapped, "mix");
+                        }
+                        if let Some(code) = fx_str(fx, "kParamType") {
+                            let (ft, slope, st) = serum2_filter_type(code);
+                            // The FX filter has no slope control: a non-native slope is approximated.
+                            let st = if slope > 0.0 { MappingStatus::Approximated } else { st };
+                            set_p!("FXFilter.type", Pid::FxFltType, ft, st, code);
+                        }
+                        if let Some(f) = fx_f32(fx, "kParamFreq") {
+                            let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
+                            set_p!("FXFilter.freq", Pid::FxFltCutoff, hz, MappingStatus::Approximated, "cutoff");
+                        }
+                        if let Some(r) = fx_f32(fx, "kParamReso") {
+                            let res = if r > 1.0 { r / 100.0 } else { r };
+                            set_p!("FXFilter.reso", Pid::FxFltRes, res, MappingStatus::Mapped, "resonance");
+                        }
+                        if let Some(d) = fx_f32(fx, "kParamDrive") {
+                            set_p!("FXFilter.drive", Pid::FxFltDrive, d * 24.0, MappingStatus::Approximated, "drive");
+                        }
+                        Some(FxModuleId::Filter)
+                    }
                     9 => {
                         set_p!("FXRack0.FXHyperD", Pid::FxHypOn, 1.0, MappingStatus::Mapped, "FX Hyper / Dimension");
                         if let Some(hmix) = fx_f32(fx, "kParamHyperMix").or(mix) {

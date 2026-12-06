@@ -16,7 +16,7 @@ Additional rows from the 13-file analysis:
 | Spectral osc warps (`kSpectralShift`, warp 1/2) | APPROX: our Spectral engine has bin shift but no warp slots; the importer does not read `SpectralOsc` settings yet (see `serum-spectral.md`) | M4 |
 | Filter types `MgL6` / `MgL12` (ladder-style 6/12 dB), `CombN`, `H12`, `B24`, `N12` | HAVE (ladder, comb, SVF types; 6/12/18/24 dB via `flt*_slope`, Dec 2026) | M5b |
 | Serum 2 filter types beyond ours: MG Ladder (clean), **Acid Ladder** (diode), EQ filters (Low/Band/High EQ 6/12), Multi/dual SVF | **HAVE:** Moog ladder type (#58, no MG Ladder import yet: Serum 2 key unknown). Acid/diode ladder type (#59, no Acid Ladder import yet). **PLANNED:** low/high shelf + bell with gain (#60), dual/multi SVF (#61); further types in `serum-filters.md` | M5b |
-| **Filter as an FX module** (`FXFilter`, type 8) | **PLANNED:** "Filter" FX module (same filter code as the voice filters) | M5d |
+| **Filter as an FX module** (`FXFilter`, type 8) | **HAVE:** "Filter" FX module (#63, every voice-filter type, cutoff/res/drive/keytrack/mix; importer maps type, cutoff, resonance, drive, mix; slopes other than native → APPROX) | M5d |
 | Distortion modes `kDownsample`, `kZeroSquare` | **PLANNED:** add to the distortion module (soft/hard clip, diode, tube already planned) | M5d |
 | Osc `kParamScanRate` (sample/table scan speed, modulatable) | **PLANNED:** scan rate per osc (auto-advance position) | M5c |
 | Unison `kDetuneRandom`, phase memory per voice, initial phase as mod target | **PLANNED:** detune distribution modes (even/random), phase memory option, initial phase target | M5c |

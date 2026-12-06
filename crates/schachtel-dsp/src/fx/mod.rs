@@ -6,6 +6,7 @@ pub mod convolve;
 pub mod delay;
 pub mod distortion;
 pub mod eq;
+pub mod filter_fx;
 pub mod freq_shift;
 pub mod hyper_dim;
 pub mod modulation;
@@ -23,6 +24,7 @@ pub use convolve::{Convolve, ConvolveParams, IrPreset, PreparedIr, PART_SIZE as 
 pub use delay::{Delay, DelayMode, DelayParams};
 pub use distortion::{DistMode, DistParams, Distortion};
 pub use eq::{Eq4, EqParams};
+pub use filter_fx::{FilterFx, FilterFxParams};
 pub use freq_shift::{FreqShiftParams, FreqShifter};
 pub use hyper_dim::{HyperDimParams, HyperDimension};
 pub use modulation::{Chorus, ChorusParams, Flanger, FlangerParams, Phaser, PhaserParams};
@@ -52,11 +54,12 @@ pub enum FxModuleId {
     Splitter = 11,
     HyperDim = 12,
     Comp = 13,
+    Filter = 14,
 }
 
 impl FxModuleId {
     /// Total number of distinct module types.
-    pub const COUNT: usize = 14;
+    pub const COUNT: usize = 15;
 
     /// Stable string identifier for patch serialization (`fx_order`).
     pub const fn id(self) -> &'static str {
@@ -75,6 +78,7 @@ impl FxModuleId {
             Self::Splitter => "splitter",
             Self::HyperDim => "hyper_dim",
             Self::Comp => "comp",
+            Self::Filter => "filter",
         }
     }
 
@@ -95,6 +99,7 @@ impl FxModuleId {
             "splitter" => Some(Self::Splitter),
             "hyper_dim" => Some(Self::HyperDim),
             "comp" => Some(Self::Comp),
+            "filter" => Some(Self::Filter),
             _ => None,
         }
     }
@@ -145,6 +150,7 @@ pub struct FxRackParams {
     pub splitter: SplitterParams,
     pub hyper_dim: HyperDimParams,
     pub comp: CompParams,
+    pub filter: FilterFxParams,
 }
 
 impl FxRackParams {
@@ -191,6 +197,9 @@ pub struct FxRack {
     splitter: Splitter,
     hyper_dim: HyperDimension,
     comp: Compressor,
+    filter: FilterFx,
+    /// The Filter module ran in the last processed block (false → it fades in from a reset).
+    filter_ran: bool,
 }
 
 impl Default for FxRack {
@@ -225,6 +234,8 @@ impl FxRack {
             splitter: Splitter::new(sr),
             hyper_dim: HyperDimension::new(sr),
             comp: Compressor::new(sr),
+            filter: FilterFx::new(sr),
+            filter_ran: false,
         }
     }
 
@@ -258,6 +269,7 @@ impl FxRack {
         self.splitter.prepare(self.sr);
         self.hyper_dim.prepare(self.sr);
         self.comp.prepare(self.sr);
+        self.filter.prepare(self.sr);
         self.reset();
     }
 
@@ -277,6 +289,7 @@ impl FxRack {
         self.splitter.reset();
         self.hyper_dim.reset();
         self.comp.reset();
+        self.filter.reset();
         self.reorder_state = ReorderState::Idle;
         self.reorder_gain = 1.0;
     }
@@ -327,6 +340,8 @@ impl FxRack {
         if len == 0 {
             return;
         }
+        let filter_ran = self.filter_ran;
+        self.filter_ran = false;
         if self.reorder_state == ReorderState::Idle && !p.any_enabled(&self.order) {
             return;
         }
@@ -352,6 +367,13 @@ impl FxRack {
             let comp = mod_id == FxModuleId::Comp;
             if !p.enabled[mod_id as usize] && !comp {
                 continue;
+            }
+            if mod_id == FxModuleId::Filter {
+                // Switched on or back in the rack: start clean and fade in, never replay old state.
+                if !filter_ran {
+                    self.filter.reset();
+                }
+                self.filter_ran = true;
             }
             if mod_id == FxModuleId::Splitter {
                 if split_active {
@@ -453,6 +475,7 @@ impl FxRack {
             FxModuleId::Splitter => {}
             FxModuleId::HyperDim => self.hyper_dim.process(l, r, p.hyper_dim),
             FxModuleId::Comp => self.comp.process(l, r, p.comp, p.enabled[FxModuleId::Comp as usize]),
+            FxModuleId::Filter => self.filter.process(l, r, p.filter),
         }
     }
 }

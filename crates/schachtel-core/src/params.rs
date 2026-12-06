@@ -1195,6 +1195,13 @@ registry! {
     FxCompRelease => float("fx_comp_release", "FX Compressor Release", "Cmp Rel", Unit::Seconds, (0.01, 1.0, 0.15, 0.35), SMOOTH, "Release time."),
     FxCompGain => float("fx_comp_gain", "FX Compressor Gain", "Cmp Gn", Unit::Db, (0.0, 36.0, 0.0, 1.0), SMOOTH, "Make-up gain in dB (after the compressor; drives into the limiter)."),
     FxCompMix => float("fx_comp_mix", "FX Compressor Mix", "Cmp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Dry/wet mix."),
+    FxFltOn => boolean("fx_flt_on", "FX Filter On", "FFl On", false, "Enable the filter module (every voice-filter type on the summed signal)."),
+    FxFltType => choice("fx_flt_type", "FX Filter Type", "FFl Typ", FILTER_TYPE_OPTIONS, 1, "Filter module algorithm (same list as the voice filters)."),
+    FxFltCutoff => float("fx_flt_cutoff", "FX Filter Cutoff", "FFl Cut", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "Filter module cutoff frequency (before keytrack)."),
+    FxFltRes => float("fx_flt_res", "FX Filter Resonance", "FFl Res", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "Filter module resonance."),
+    FxFltDrive => float("fx_flt_drive", "FX Filter Drive", "FFl Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH, "Filter module pre-filter drive (0..24 dB)."),
+    FxFltKeytrk => float("fx_flt_keytrk", "FX Filter Keytrack", "FFl Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Filter module cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
+    FxFltMix => float("fx_flt_mix", "FX Filter Mix", "FFl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Filter module dry/wet mix."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1413,6 +1420,13 @@ registry! {
     Bus1CompRelease => float("bus1_comp_release", "Bus 1 Compressor Release", "1Cmp Rel", Unit::Seconds, (0.01, 1.0, 0.15, 0.35), SMOOTH, "FX bus 1: release time."),
     Bus1CompGain => float("bus1_comp_gain", "Bus 1 Compressor Gain", "1Cmp Gn", Unit::Db, (0.0, 36.0, 0.0, 1.0), SMOOTH, "FX bus 1: make-up gain in dB (after the compressor; drives into the limiter)."),
     Bus1CompMix => float("bus1_comp_mix", "Bus 1 Compressor Mix", "1Cmp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: dry/wet mix, wet by default, as on a return."),
+    Bus1FltOn => boolean("bus1_flt_on", "Bus 1 Filter On", "1FFl On", false, "FX bus 1: enable the filter module (every voice-filter type on the summed signal)."),
+    Bus1FltType => choice("bus1_flt_type", "Bus 1 Filter Type", "1FFl Typ", FILTER_TYPE_OPTIONS, 1, "FX bus 1: filter module algorithm (same list as the voice filters)."),
+    Bus1FltCutoff => float("bus1_flt_cutoff", "Bus 1 Filter Cutoff", "1FFl Cut", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "FX bus 1: filter module cutoff frequency (before keytrack)."),
+    Bus1FltRes => float("bus1_flt_res", "Bus 1 Filter Resonance", "1FFl Res", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 1: filter module resonance."),
+    Bus1FltDrive => float("bus1_flt_drive", "Bus 1 Filter Drive", "1FFl Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 1: filter module pre-filter drive (0..24 dB)."),
+    Bus1FltKeytrk => float("bus1_flt_keytrk", "Bus 1 Filter Keytrack", "1FFl Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: filter module cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
+    Bus1FltMix => float("bus1_flt_mix", "Bus 1 Filter Mix", "1FFl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: filter module dry/wet mix, wet by default, as on a return."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1514,6 +1528,13 @@ registry! {
     Bus2CompRelease => float("bus2_comp_release", "Bus 2 Compressor Release", "2Cmp Rel", Unit::Seconds, (0.01, 1.0, 0.15, 0.35), SMOOTH, "FX bus 2: release time."),
     Bus2CompGain => float("bus2_comp_gain", "Bus 2 Compressor Gain", "2Cmp Gn", Unit::Db, (0.0, 36.0, 0.0, 1.0), SMOOTH, "FX bus 2: make-up gain in dB (after the compressor; drives into the limiter)."),
     Bus2CompMix => float("bus2_comp_mix", "Bus 2 Compressor Mix", "2Cmp Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: dry/wet mix, wet by default, as on a return."),
+    Bus2FltOn => boolean("bus2_flt_on", "Bus 2 Filter On", "2FFl On", false, "FX bus 2: enable the filter module (every voice-filter type on the summed signal)."),
+    Bus2FltType => choice("bus2_flt_type", "Bus 2 Filter Type", "2FFl Typ", FILTER_TYPE_OPTIONS, 1, "FX bus 2: filter module algorithm (same list as the voice filters)."),
+    Bus2FltCutoff => float("bus2_flt_cutoff", "Bus 2 Filter Cutoff", "2FFl Cut", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), SMOOTH, "FX bus 2: filter module cutoff frequency (before keytrack)."),
+    Bus2FltRes => float("bus2_flt_res", "Bus 2 Filter Resonance", "2FFl Res", Unit::Percent, (0.0, 1.0, 0.2, 1.0), SMOOTH, "FX bus 2: filter module resonance."),
+    Bus2FltDrive => float("bus2_flt_drive", "Bus 2 Filter Drive", "2FFl Drv", Unit::Db, (0.0, 24.0, 0.0, 1.0), SMOOTH, "FX bus 2: filter module pre-filter drive (0..24 dB)."),
+    Bus2FltKeytrk => float("bus2_flt_keytrk", "Bus 2 Filter Keytrack", "2FFl Key", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: filter module cutoff tracking of the last played note, relative to C4 (MIDI 60)."),
+    Bus2FltMix => float("bus2_flt_mix", "Bus 2 Filter Mix", "2FFl Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: filter module dry/wet mix, wet by default, as on a return."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1533,8 +1554,8 @@ registry! {
         "Filter 2 fat: saturation inside the resonance loop of the ladder and SVF types; tames the resonance and thickens it with harmonics."),
 }
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_comp_mix`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxCompMix as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_flt_mix`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFltMix as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
