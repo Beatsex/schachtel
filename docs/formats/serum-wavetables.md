@@ -282,14 +282,16 @@ What it handles now (code read + [PROBE]):
   built-in fallback (`serum2.rs`).
 
 Gaps:
-1. **Flags ignored.** The interpolation flag (0 none / 1 crossfade / 2–4 spectral) is never read. A 4-frame Serum table with
+1. **Flags ignored.** *(Dec 2026: now read by the shared reader `schachtel_core::wav` and reported by the importer as
+   APPROX for 0 and 2–4, plus a "keep local" note for factory tables; the sound still crossfades.)* The interpolation flag (0 none / 1 crossfade / 2–4 spectral) is never read. A 4-frame Serum table with
    flag `1` sounds like Serum in our engine anyway, because we crossfade by position. With flag `0` (Serum steps between frames) or `2–4`
    (spectral), ours crossfades → APPROX. Read the flag into `ImportedWavetable`, report it, and for 2–4 consider building
    spectral in-between frames or enabling `Spec Morph`. The same applies to `interpolateAfterLoad` in Serum 2 presets.
 2. **Plain WAVs not at 2048 per cycle** get sliced at 2048 anyway. Probe: three 1349-sample cycles → 1 wrong frame.
    Serum would run pitch analysis. Offer `audio_to_wt` as a fallback (or as an import choice) when there is no `clm ` and the
    length is not a multiple of 2048 or the pitch doesn't fit, and support the sidecar `[N]` / `FolderInfo.txt` convention (cheap).
-3. **Odd-length `clm ` chunk before `data` fails** [PROBE]: a 9-byte `clm ` text (padded per RIFF) makes `hound` 3.5.1
+3. **Fixed Dec 2026:** `schachtel_core::wav` walks the chunks itself and hands hound only `fmt ` + `data`; the plugin's
+   loader now also honours the `clm ` frame size. Was: **odd-length `clm ` chunk before `data` fails** [PROBE]: a 9-byte `clm ` text (padded per RIFF) makes `hound` 3.5.1
    return "Failed to read enough bytes". The same chunk after `data` works. Real Serum (48 bytes) and Vital (40 bytes)
    strings are even-length, so this is a robustness edge case only: hound does not skip the pad byte of unknown chunks.
    A fix would be to decode PCM ourselves or strip unknown chunks before handing the bytes to hound.

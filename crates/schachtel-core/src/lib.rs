@@ -8,6 +8,7 @@ pub mod patch;
 pub mod synth;
 pub mod tables;
 pub mod transport;
+pub mod wav;
 pub mod zones;
 
 pub use expression::{VoiceExpr, ZoneMode};

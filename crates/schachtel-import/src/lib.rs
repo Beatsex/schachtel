@@ -140,6 +140,33 @@ impl ImportReport {
     }
 }
 
+/// Report what the `clm ` flags of an imported table ask for that schachtel does differently.
+fn push_clm_flags(report: &mut ImportReport, wt: &ImportedWavetable) {
+    match wt.interpolation {
+        Some(0) if wt.frames.len() > 1 => report.push(
+            "clm_interpolation",
+            Some("osc1_pos"),
+            MappingStatus::Approximated,
+            "the table asks to step between frames without interpolation; schachtel crossfades by position",
+        ),
+        Some(m @ 2..=4) if wt.frames.len() > 1 => report.push(
+            "clm_interpolation",
+            Some("osc1_pos"),
+            MappingStatus::Approximated,
+            format!("the table asks for spectral morphing between frames (mode {m}); schachtel crossfades by position"),
+        ),
+        _ => {}
+    }
+    if wt.factory {
+        report.push(
+            "clm_factory",
+            None::<&str>,
+            MappingStatus::Mapped,
+            "marked as a Serum factory table: keep it on this computer and don't share it with presets",
+        );
+    }
+}
+
 /// Import a preset file from raw bytes without writing embedded wavetables to disk.
 pub fn import(bytes: &[u8], file_name: &str) -> Result<(Patch, ImportReport), ImportError> {
     import_with_dir(bytes, file_name, None)
@@ -187,6 +214,7 @@ pub fn import_with_dir(
             MappingStatus::Mapped,
             format!("{} frames resampled from {} -> 2048 samples", wt.frames.len(), wt.source_frame_size),
         );
+        push_clm_flags(&mut report, &wt);
         return Ok((patch, report));
     }
     Err(ImportError::UnsupportedFormat(format!("unrecognized extension for '{file_name}'")))

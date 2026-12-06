@@ -432,3 +432,44 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert!(peak > 0.01 && peak < 2.0, "imported Serum 2 patch peak={peak}");
     let _ = std::fs::remove_dir_all(&export_dir);
 }
+
+/// Insert a `clm ` chunk with `text` right before the `data` chunk of a hound-written WAV.
+fn with_clm_before_data(bytes: &[u8], text: &[u8]) -> Vec<u8> {
+    let at = bytes.windows(4).position(|w| w == b"data").unwrap();
+    let mut out = bytes[..at].to_vec();
+    out.extend_from_slice(b"clm ");
+    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    out.extend_from_slice(text);
+    if text.len() % 2 == 1 {
+        out.push(0);
+    }
+    out.extend_from_slice(&bytes[at..]);
+    let riff_size = (out.len() - 8) as u32;
+    out[4..8].copy_from_slice(&riff_size.to_le_bytes());
+    out
+}
+
+#[test]
+fn clm_flags_reach_the_import_report() {
+    let src: Vec<f32> = (0..4096).map(|i| (i as f32 / 1024.0 * std::f32::consts::TAU).sin()).collect();
+    let plain = make_wav_bytes(&src, 32, true, None);
+
+    // Odd-length chunk before `data`: spectral morph (2) on a factory table, 1024-sample frames.
+    let bytes = with_clm_before_data(&plain, b"<!>1024 21");
+    let wt = read_wavetable_wav(&bytes, None).unwrap();
+    assert_eq!((wt.frames.len(), wt.interpolation, wt.factory), (4, Some(2), true));
+    let (_, report) = import(&bytes, "spec.wav").unwrap();
+    let item = |id: &str| report.items.iter().find(|i| i.source == id).cloned();
+    assert_eq!(item("clm_interpolation").unwrap().status, MappingStatus::Approximated);
+    assert!(item("clm_factory").is_some());
+
+    // Crossfade (1), not factory: nothing extra to report.
+    let bytes = with_clm_before_data(&plain, b"<!>1024 10000000");
+    let (_, report) = import(&bytes, "xfade.wav").unwrap();
+    assert!(report.items.iter().all(|i| !i.source.starts_with("clm_")));
+
+    // Step (0) is approximated as well.
+    let bytes = with_clm_before_data(&plain, b"<!>1024 00000000");
+    let (_, report) = import(&bytes, "step.wav").unwrap();
+    assert!(report.items.iter().any(|i| i.source == "clm_interpolation"));
+}

@@ -309,27 +309,33 @@ pub fn load_sample_wav(path: &Path) -> Result<SampleData, String> {
 
 /// Interleaved f32 samples, channel count and sample rate of a WAV file.
 fn read_wav(path: &Path) -> Result<(Vec<f32>, usize, u32), String> {
-    let mut reader = hound::WavReader::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let spec = reader.spec();
-    let ch = spec.channels.max(1) as usize;
-    let interleaved: Vec<f32> = match spec.sample_format {
-        hound::SampleFormat::Float => reader.samples::<f32>().collect::<Result<_, _>>(),
-        hound::SampleFormat::Int => {
-            let scale = 1.0 / (1u64 << (spec.bits_per_sample.clamp(1, 32) - 1)) as f32;
-            reader.samples::<i32>().map(|s| s.map(|v| v as f32 * scale)).collect::<Result<_, _>>()
-        }
-    }
-    .map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok((interleaved, ch, spec.sample_rate))
+    let w = crate::wav::read(path)?;
+    Ok((w.samples, w.channels, w.sample_rate))
 }
 
-/// Read a WAV wavetable: frames of 2048 samples (up to 256), or a single cycle of any length up to
-/// 8192 samples (resampled to 2048 by FFT). Multichannel files use the first channel.
+/// Read a WAV wavetable. With a Serum-style `clm ` chunk the file is cut into frames of the size
+/// it names (resampled to 2048, up to 256 frames, a partial last frame dropped). Without one:
+/// frames of 2048 samples (up to 256), or a single cycle of any length up to 8192 samples
+/// (resampled to 2048 by FFT). Multichannel files use the first channel.
 pub fn load_wav(path: &Path) -> Result<Wavetable, String> {
-    let (interleaved, ch, _) = read_wav(path)?;
-    let mono: Vec<f32> = interleaved.iter().step_by(ch).copied().collect();
+    let w = crate::wav::read(path)?;
+    let mono: Vec<f32> = w.samples.iter().step_by(w.channels).copied().collect();
     let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    table_from_samples(&name, &mono)
+    match w.clm {
+        Some(clm) if mono.len() >= clm.frame_size && clm.frame_size != FRAME_SIZE => {
+            let n = (mono.len() / clm.frame_size).min(MAX_FRAMES);
+            let mut flat = Vec::with_capacity(n * FRAME_SIZE);
+            for f in mono.chunks_exact(clm.frame_size).take(n) {
+                flat.extend_from_slice(&crate::wav::resample_frame_to_2048(f));
+            }
+            Wavetable::from_samples(&name, &flat).map_err(|e| e.to_string())
+        }
+        Some(clm) if mono.len() >= clm.frame_size => {
+            let n = (mono.len() / FRAME_SIZE).min(MAX_FRAMES);
+            table_from_samples(&name, &mono[..n * FRAME_SIZE])
+        }
+        _ => table_from_samples(&name, &mono),
+    }
 }
 
 /// Build a table from mono samples (see [`load_wav`] for the accepted layouts).
