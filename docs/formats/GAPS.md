@@ -27,7 +27,7 @@ Additional rows from the 13-file analysis:
 Rows from the first sample:
 | Feature in source | schachtel | Milestone / note |
 |---|---|---|
-| 10 LFOs incl. Lorenz/Rössler chaos | **HAVE after change:** 10 LFO slots (UI shows 4, "+" adds more) | M5a |
+| 10 LFOs incl. Lorenz/Rössler chaos | **APPROX:** 8 LFO slots in code (`NUM_LFOS = 8`), Rössler imported as Lorenz; LFO 9–10 dropped on import. Details: `serum-lfos-fx.md` | M5a |
 | 4 envelopes | HAVE (6 slots) | M5a |
 | 8 macros, 64 mod slots | HAVE | M5a |
 | Wavetable osc: table pos, warp menu (PWM, Quantize, …), unison + stack | HAVE (warp list grows to cover every Serum/Vital warp name found) | M5c |
