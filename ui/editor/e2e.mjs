@@ -40,7 +40,11 @@ try {
 
     check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `${theme}: theme applied from host`);
     // Sub and Noise share one header: Noise's On button shows only on the NSE tab.
-    const hidden = await page.$$eval('[data-param]', (els) => els.filter((e) => e.hidden && e.id !== 'aux-on-noise').map((e) => e.dataset.param));
+    // Filter FAT and Gain share one slot: EQ types (Low/High Shelf, Bell) show Gain, others FAT.
+    const swap = /^flt[12]_(fat|gain)$/;
+    const hidden = await page.$$eval('[data-param]', (els, re) => els.filter((e) => e.hidden && e.id !== 'aux-on-noise' && !new RegExp(re).test(e.dataset.param)).map((e) => e.dataset.param), swap.source);
+    const swapShown = await page.$$eval('[data-param]', (els) => ['1', '2'].map((n) => els.filter((e) => (e.dataset.param === 'flt' + n + '_fat' || e.dataset.param === 'flt' + n + '_gain') && !e.hidden).length));
+    check(swapShown.every((c) => c === 1), `${theme}: exactly one of filter FAT / Gain shown per filter (${swapShown.join(', ')})`);
     check(hidden.length === 0, `${theme}: every control bound (unbound: ${hidden.join(', ') || 'none'})`);
 
     if (theme === 'dark') {

@@ -698,15 +698,15 @@
     out += '<line class="vp-cut" x1="' + cx.toFixed(1) + '" y1="0" x2="' + cx.toFixed(1) + '" y2="' + H + '"/>';
 
     // Moog, Acid and the EQ types: FAT and the slope have no effect, so dim them.
-    // Gain only acts on Low Shelf / High Shelf / Bell.
     var moog = ty === 12 || ty === 13;
     var eq = ty >= 14 && ty <= 16;
     var fatK = $('[data-param=flt' + n + '_fat]');
     var slopeL = $('[data-param=flt' + n + '_slope]');
     var gainK = $('[data-param=flt' + n + '_gain]');
-    if (fatK) fatK.classList.toggle('is-inert', moog || eq);
+    // FAT and Gain share one grid slot: EQ types show Gain, all others FAT.
+    if (fatK) { fatK.classList.toggle('is-inert', moog); fatK.hidden = eq; }
     if (slopeL && slopeL.parentElement) slopeL.parentElement.classList.toggle('is-inert', moog || eq);
-    if (gainK) gainK.classList.toggle('is-inert', !eq);
+    if (gainK) gainK.hidden = !eq;
     var gainDb = -24 + 48 * paramVal('flt' + n + '_gain', 0.5);
     if (moog) ty = 0; // both drawn like the 24 dB ladder
 
