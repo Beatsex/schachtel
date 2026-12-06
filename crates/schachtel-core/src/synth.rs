@@ -385,6 +385,11 @@ pub struct Synth {
     flt_split: bool,
     /// Gain of the filtered signal while Split switches: down to 0, switch, back up (click-free).
     split_dip: LinearSmoother,
+    /// FM mode in use per carrier (Osc 1–3). Follows `oscN_fm_mode` through `mode_dip`.
+    fm_mode: [FmMode; 3],
+    /// Scale of the routes into each carrier while its FM mode switches: down to 0, switch,
+    /// back up, so a PM/FM offset or AM gain never jumps.
+    mode_dip: [LinearSmoother; 3],
     /// Safety peak limiter on the final output (after master gain and FX).
     out_limiter: OutputLimiter,
     /// No voice sounded since the last reset or idle block: parameter switches need no fade.
@@ -477,6 +482,8 @@ impl Synth {
             flt_on: [LinearSmoother::new(0.0); 2],
             flt_split: false,
             split_dip: LinearSmoother::new(1.0),
+            fm_mode: [FmMode::Pm; 3],
+            mode_dip: [LinearSmoother::new(1.0); 3],
             out_limiter: OutputLimiter::default(),
             was_idle: true,
             grid: 0,
@@ -671,6 +678,7 @@ impl Synth {
         }
         self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
         self.split_dip.reset(1.0);
+        self.reset_fm_modes();
         self.out_limiter.reset();
         self.was_idle = true;
         self.events.len = 0;
@@ -684,6 +692,14 @@ impl Synth {
     fn source_on_flags(&self) -> [f32; 5] {
         let on = |p: Pid| if self.values[p as usize] >= 0.5 { 1.0 } else { 0.0 };
         [on(Pid::Osc1On), on(Pid::Osc2On), on(Pid::Osc3On), on(Pid::SubOn), on(Pid::NoiseOn)]
+    }
+
+    /// Take the FM modes from the current parameter values at once (no voice sounds).
+    fn reset_fm_modes(&mut self) {
+        for (dst, pid) in FM_MODE_PIDS.iter().enumerate() {
+            self.fm_mode[dst] = FmMode::from_index(self.values[*pid as usize] as u32);
+            self.mode_dip[dst].reset(1.0);
+        }
     }
 
     /// Target on-gains (1/0) of Filter 1 and Filter 2 from the current parameter values.
@@ -1114,6 +1130,7 @@ impl Synth {
             }
             self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
             self.split_dip.reset(1.0);
+            self.reset_fm_modes();
             self.out_limiter.reset();
             self.was_idle = true;
             // Controllers moved while nothing sounds apply at once to the next note.
@@ -1645,6 +1662,38 @@ impl Synth {
         }
         let (dip0, dip1) = self.split_dip.advance(len as u32);
         let split_dip = (dip0 < 1.0 || dip1 < 1.0).then_some([dip0, dip1]);
+        // Switching a carrier's FM mode while its routes play dips their amounts to 0 over half
+        // the source fade, switches, and fades back in (the same amounts mean a phase offset in
+        // PM/FM and a gain in AM, so a hard switch would step). No cost while not switching.
+        let mut mode_dip = [[1.0f32; 2]; 3];
+        for (dst, md) in mode_dip.iter_mut().enumerate() {
+            let target = FmMode::from_index(val(FM_MODE_PIDS[dst]) as u32);
+            let pending = target != self.fm_mode[dst] || self.mode_dip[dst].value() < 1.0;
+            // Routes into `dst`: its FM route parameters (filter sources only while that filter
+            // runs) and the mod-matrix targets that add to them per voice.
+            let routed = pending
+                && (FM_ROUTES.iter().any(|r| {
+                    r.dst == dst
+                        && ramp(r.pid) != [0.0, 0.0]
+                        && SRC_FLT.iter().position(|&s| s == r.src).is_none_or(|f| flt_active[f])
+                }) || FM_MOD_TARGETS.iter().any(|&(t, _, d)| d == dst && self.mod_matrix.targets(t)));
+            let dip = &mut self.mode_dip[dst];
+            if self.was_idle || !routed {
+                self.fm_mode[dst] = target;
+                dip.reset(1.0);
+            } else if target != self.fm_mode[dst] {
+                if dip.value() <= 0.0 {
+                    self.fm_mode[dst] = target;
+                    dip.set_target(1.0, flt_fade / 2);
+                } else {
+                    dip.set_target(0.0, flt_fade / 2);
+                }
+            } else if dip.target() < 1.0 {
+                dip.set_target(1.0, flt_fade / 2);
+            }
+            let (d0, d1) = dip.advance(len as u32);
+            *md = [d0, d1];
+        }
         let flt_split = self.flt_split;
         self.was_idle = false;
         let flt_parallel = !flt_split && val(Pid::FltRouting) >= 0.5;
@@ -1683,6 +1732,10 @@ impl Synth {
                 }
                 a = [a[0] * flt_on_ramp[f][0], a[1] * flt_on_ramp[f][1]];
             }
+            let md = mode_dip[r.dst];
+            if md != [1.0, 1.0] {
+                a = [a[0] * md[0], a[1] * md[1]];
+            }
             if a[0] != 0.0 || a[1] != 0.0 {
                 fm.amt[r.src][r.dst] = a;
                 fm.used[r.src] = true;
@@ -1692,9 +1745,8 @@ impl Synth {
                 fm.interleave |= r.src < 3 && r.src <= r.dst;
             }
         }
-        for (m, pid) in fm.mode.iter_mut().zip(FM_MODE_PIDS) {
-            *m = FmMode::from_index(val(pid) as u32);
-        }
+        fm.mode = self.fm_mode;
+        fm.dip = mode_dip;
         fm.sync = sync;
         if sync[1] || sync[2] {
             fm.any = true;
@@ -2065,17 +2117,16 @@ impl Synth {
                     }
                     // FM matrix modulation targets.
                     let mut fm_modded = false;
-                    for &(tgt, src_i, dst_i) in &[
-                        (ModTarget::Fm2To1, 1usize, 0usize),
-                        (ModTarget::Fm3To1, 2, 0),
-                        (ModTarget::Fm3To2, 2, 1),
-                        (ModTarget::Fm1Fb, 0, 0),
-                    ] {
+                    for &(tgt, src_i, dst_i) in &FM_MOD_TARGETS {
                         let d0 = m0.get(tgt);
                         let d1 = m1.get(tgt);
                         if d0 != 0.0 || d1 != 0.0 {
-                            fm.amt[src_i][dst_i][0] = (fm.amt[src_i][dst_i][0] + d0).clamp(0.0, 1.0);
-                            fm.amt[src_i][dst_i][1] = (fm.amt[src_i][dst_i][1] + d1).clamp(0.0, 1.0);
+                            // The base amount already carries the mode-switch dip; scale the
+                            // offset and the range by it too (= clamp(base + offset) · dip).
+                            let [p0, p1] = fm.dip[dst_i];
+                            let a = &mut fm.amt[src_i][dst_i];
+                            a[0] = (a[0] + d0 * p0).clamp(0.0, p0);
+                            a[1] = (a[1] + d1 * p1).clamp(0.0, p1);
                             if fm.amt[src_i][dst_i][0] != 0.0 || fm.amt[src_i][dst_i][1] != 0.0 {
                                 fm.used[src_i] = true;
                                 fm.any = true;
@@ -3208,7 +3259,13 @@ struct FmBlock {
     /// Osc slot is hard-synced to Osc 1.
     sync: [bool; 3],
     mode: [FmMode; 3],
+    /// Mode-switch dip per carrier (start, end), already applied to `amt`.
+    dip: [[f32; 2]; 3],
 }
+
+/// Mod-matrix targets that add to an FM route amount: (target, modulator, carrier).
+const FM_MOD_TARGETS: [(ModTarget, usize, usize); 4] =
+    [(ModTarget::Fm2To1, 1, 0), (ModTarget::Fm3To1, 2, 0), (ModTarget::Fm3To2, 2, 1), (ModTarget::Fm1Fb, 0, 0)];
 
 impl FmBlock {
     /// The routes as heard by a voice whose slots marked in `sampler` play the sampler: those

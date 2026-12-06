@@ -1257,6 +1257,11 @@ impl ModMatrix {
         &self.routes[..self.len]
     }
 
+    /// True if any unmuted route with a non-zero amount modulates `target`.
+    pub fn targets(&self, target: ModTarget) -> bool {
+        self.routes().iter().any(|r| r.dst == target && !r.muted && r.amount != 0.0)
+    }
+
     /// Number of active, unmuted routes with non-zero amount.
     #[inline]
     pub fn active_count(&self) -> usize {

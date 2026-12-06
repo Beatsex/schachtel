@@ -1,7 +1,8 @@
 //! FM / PM / AM tests (CLAUDE.md "4a"): amount 0 is bit-identical, sine → sine sidebands follow
-//! the Bessel functions, AM at depth 1 is a ring modulator, switching FM off never clicks.
+//! the Bessel functions, AM at depth 1 is a ring modulator, switching FM off or between modes
+//! never clicks.
 
-use schachtel_core::{Pid, Synth};
+use schachtel_core::{ModRoute, ModSource, ModTarget, Pid, Synth};
 use schachtel_dsp::spectrum::bh_magnitudes;
 use schachtel_dsp::wavetable::{basic_shapes, FRAME_SIZE};
 
@@ -142,6 +143,91 @@ fn switching_between_pm_and_fm_mode_does_not_click() {
         let worst = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
         assert!(worst < typical * 1.5, "mode {mode}: step {worst} vs typical {typical}");
     }
+}
+
+/// Largest second difference in `x`: a click (a step in level or slope) shows up here far
+/// above the smooth signal around it.
+fn max_curve(x: &[f32]) -> f32 {
+    x.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0f32, f32::max)
+}
+
+/// Switch a carrier's FM mode mid-note through `switches` (mode, samples rendered after the
+/// switch; short holds switch again mid-fade): the curvature after every switch stays near the
+/// steady state of the modes involved (the route amounts dip instead of the level stepping).
+fn assert_mode_switch_is_click_free(setup: impl Fn(&mut Synth), mode_pid: Pid, switches: &[(f32, usize)]) {
+    let mut s = synth();
+    setup(&mut s);
+    s.prepare(SR, BLOCK);
+    note_on(&mut s);
+    render(&mut s, 9600);
+    // Steady state of each mode involved.
+    let mut typical = 0.0f32;
+    for &(mode, _) in switches {
+        s.set_param(mode_pid, mode);
+        typical = typical.max(max_curve(&render(&mut s, 4800)[2400..]));
+    }
+    // The last two samples before a switch belong to the window that sees it.
+    let mut x = render(&mut s, 2400)[2398..].to_vec();
+    for &(mode, hold) in switches {
+        s.set_param(mode_pid, mode);
+        x.extend(render(&mut s, hold));
+    }
+    let worst = max_curve(&x);
+    assert!(worst < typical * 1.2, "{switches:?}: curvature {worst} vs steady {typical}");
+}
+
+/// Osc 2 (a fifth up) modulates Osc 1 by 0.6.
+fn pm_2_to_1(s: &mut Synth) {
+    with_modulator(s);
+    s.set_param(Pid::Fm2To1, 0.6);
+}
+
+/// PM → AM → PM → AM → FM → AM → PM; uneven holds move each switch to another point of the
+/// modulator's cycle.
+const AM_SWITCHES: [(f32, usize); 6] = [(2.0, 2423), (0.0, 2446), (2.0, 2469), (1.0, 2492), (2.0, 2515), (0.0, 2538)];
+
+#[test]
+fn switching_into_and_out_of_am_does_not_click() {
+    assert_mode_switch_is_click_free(pm_2_to_1, Pid::Osc1FmMode, &AM_SWITCHES);
+}
+
+#[test]
+fn switching_into_and_out_of_am_does_not_click_per_sample() {
+    // Osc 2 self-feedback forces the per-sample path.
+    let setup = |s: &mut Synth| {
+        pm_2_to_1(s);
+        s.set_param(Pid::Fb2, 0.05);
+    };
+    assert_mode_switch_is_click_free(setup, Pid::Osc1FmMode, &AM_SWITCHES);
+}
+
+#[test]
+fn switching_mode_of_a_mod_matrix_fm_route_does_not_click() {
+    // The FM 2>1 knob stays at 0; only Macro 1 through the matrix drives the route.
+    let setup = |s: &mut Synth| {
+        with_modulator(s);
+        s.set_param(Pid::Macro1, 0.6);
+        s.set_mod_routes(&[ModRoute::new(ModSource::Macro1, ModTarget::Fm2To1, 1.0)]);
+    };
+    assert_mode_switch_is_click_free(setup, Pid::Osc1FmMode, &AM_SWITCHES);
+}
+
+#[test]
+fn switching_osc2_mode_does_not_click() {
+    let setup = |s: &mut Synth| {
+        s.set_param(Pid::Osc1On, 0.0);
+        s.set_param(Pid::Osc2On, 1.0);
+        s.set_param(Pid::Osc3Semi, 7.0);
+        s.set_param(Pid::Fm3To2, 0.6);
+    };
+    assert_mode_switch_is_click_free(setup, Pid::Osc2FmMode, &AM_SWITCHES);
+}
+
+#[test]
+fn switching_mode_again_mid_fade_does_not_click() {
+    // Back and forth within the 2.5 ms dip, then to a third mode mid-dip.
+    let switches = [(2.0, 60), (0.0, 60), (2.0, 2400), (1.0, 50), (2.0, 2400)];
+    assert_mode_switch_is_click_free(pm_2_to_1, Pid::Osc1FmMode, &switches);
 }
 
 #[test]
