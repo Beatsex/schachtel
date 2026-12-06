@@ -226,6 +226,113 @@ fn bad_table_files_report_errors() {
     assert!(s.table_loader().load_blocking(0, TableRef::File { path: dir.join("garbage.wav") }).is_err());
 }
 
+#[test]
+fn dropped_audio_imports_as_wavetables_in_every_mode() {
+    use schachtel_core::WtImport;
+    let dir = tmp_dir("import-modes");
+    // 110 Hz tone with three harmonics, 1 s.
+    let sr = 48_000.0f32;
+    let tone: Vec<f32> = (0..48_000)
+        .map(|i| {
+            let ph = std::f32::consts::TAU * 110.0 * i as f32 / sr;
+            0.5 * ph.sin() + 0.25 * (2.0 * ph).sin() + 0.1 * (3.0 * ph).sin()
+        })
+        .collect();
+    let path = dir.join("tone.wav");
+    write_wav(&path, &tone);
+    let mut s = new_synth();
+    let loader = s.table_loader();
+    for import in [
+        WtImport::PitchAverage,
+        WtImport::PitchFollow,
+        WtImport::ZeroSnap,
+        WtImport::Fft { size: 512 },
+        WtImport::Fft { size: 2048 },
+        WtImport::FrameSize { samples: 436 },
+    ] {
+        loader.load_blocking(1, TableRef::Import { path: path.clone(), import }).unwrap();
+        s.install_pending_tables();
+        assert!(s.table(1).num_frames() > 10, "{import:?}: {} frames", s.table(1).num_frames());
+        assert_eq!(s.table(1).name(), "tone");
+        let (out, _) = render(&mut s, &[(0usize, 0x90u8, 57u8, 100u8)], 4800);
+        assert!(out.iter().all(|v| v.is_finite()) && out.iter().any(|v| v.abs() > 1e-3), "{import:?} renders");
+    }
+    // Several short files: one single-cycle frame each.
+    let a: Vec<f32> = (0..600).map(|i| if i < 300 { 0.8 } else { -0.8 }).collect();
+    let b: Vec<f32> = (0..600).map(|i| (i as f32 / 300.0) - 1.0).collect();
+    let (pa, pb) = (dir.join("sq.wav"), dir.join("saw.wav"));
+    write_wav(&pa, &a);
+    write_wav(&pb, &b);
+    loader.load_blocking(2, TableRef::Cycles { paths: vec![pa, pb] }).unwrap();
+    s.install_pending_tables();
+    assert_eq!(s.table(2).num_frames(), 2);
+    // Silence has no pitch and no spectrum: an error, not a panic.
+    let quiet = dir.join("quiet.wav");
+    write_wav(&quiet, &vec![0.0; 20_000]);
+    assert!(loader.load_blocking(0, TableRef::Import { path: quiet.clone(), import: WtImport::PitchFollow }).is_err());
+    assert!(loader.load_blocking(0, TableRef::Import { path: quiet, import: WtImport::Fft { size: 1024 } }).is_err());
+}
+
+#[test]
+fn import_and_cycles_table_refs_round_trip_through_presets() {
+    use schachtel_core::{Patch, WtImport};
+    let mut p = Patch::default();
+    p.blobs.wavetables[0] = TableRef::Import { path: "/x/vox.flac".into(), import: WtImport::Fft { size: 1024 } };
+    p.blobs.wavetables[1] = TableRef::Cycles { paths: vec!["/x/a.wav".into(), "/x/b.aif".into()] };
+    p.blobs.wavetables[2] = TableRef::Import { path: "/x/bass.wav".into(), import: WtImport::PitchFollow };
+    let back = Patch::from_json(&p.to_json()).unwrap();
+    assert_eq!(back.blobs.wavetables, p.blobs.wavetables);
+}
+
+#[test]
+fn crafted_table_sources_fail_cleanly_and_unknown_kinds_load() {
+    use schachtel_core::{Patch, WtImport};
+    let dir = tmp_dir("crafted");
+    let path = dir.join("tone.wav");
+    let tone: Vec<f32> = (0..20_000).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+    write_wav(&path, &tone);
+    let s = new_synth();
+    let loader = s.table_loader();
+    for import in [WtImport::FrameSize { samples: 0 }, WtImport::FrameSize { samples: 1_000_000 }] {
+        assert!(loader.load_blocking(0, TableRef::Import { path: path.clone(), import }).is_err(), "{import:?}");
+    }
+    // A crafted FFT size is clamped to a power of two in range, never a panic.
+    for size in [0, 300, 1 << 30] {
+        let _ = loader.load_blocking(0, TableRef::Import { path: path.clone(), import: WtImport::Fft { size } });
+    }
+    assert!(loader.load_blocking(0, TableRef::Cycles { paths: vec![] }).is_err());
+    // The worker survives all of that.
+    assert!(loader.load_blocking(0, TableRef::File { path }).is_ok());
+    // A table kind from a newer version loads as the default table instead of failing the preset.
+    let mut p = Patch::default();
+    p.blobs.wavetables[1] = TableRef::Builtin { name: "Basic Shapes".into() };
+    let json = p.to_json().replacen(r#""kind": "builtin""#, r#""kind": "from_the_future""#, 1);
+    let back = Patch::from_json(&json).unwrap();
+    assert!(back.blobs.wavetables.contains(&TableRef::Unknown));
+    assert!(loader.load_blocking(1, TableRef::Unknown).is_ok());
+}
+
+#[test]
+fn pitch_follow_survives_a_fade_out_tail() {
+    use schachtel_core::WtImport;
+    let dir = tmp_dir("fade");
+    let sr = 48_000.0f32;
+    // 0.5 s of a 220 Hz tone, then a 1 s fade to silence and a low-passed hum.
+    let s: Vec<f32> = (0..72_000)
+        .map(|i| {
+            let ph = std::f32::consts::TAU * 220.0 * i as f32 / sr;
+            let env = if i < 24_000 { 1.0 } else { (1.0 - (i - 24_000) as f32 / 48_000.0).max(0.0).powi(3) };
+            env * (0.6 * ph.sin() + 0.2 * (2.0 * ph).sin())
+        })
+        .collect();
+    let path = dir.join("fade.wav");
+    write_wav(&path, &s);
+    let mut syn = new_synth();
+    syn.table_loader().load_blocking(0, TableRef::Import { path, import: WtImport::PitchFollow }).unwrap();
+    syn.install_pending_tables();
+    assert!(syn.table(0).num_frames() > 50);
+}
+
 /// Peak frequency via parabolic interpolation on a Blackman-Harris spectrum.
 fn peak_hz(x: &[f32]) -> f64 {
     let m = bh_magnitudes(x);

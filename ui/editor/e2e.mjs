@@ -180,6 +180,30 @@ try {
       await page.waitForTimeout(100);
       check((await smpBox.locator('.sample-name').textContent()) === 'kick.wav' && !(await smpBox.evaluate((b) => b.classList.contains('err'))), 'a valid WAV drop afterwards loads as before');
 
+      // A drop on a wavetable osc shows import zones; the zone under the pointer picks the mode.
+      const wtViz = page.locator('.mod-viz[data-drop-slot="0"]');
+      await wtViz.dispatchEvent('dragover');
+      await page.waitForTimeout(50);
+      check(await wtViz.locator('.wt-drop').isVisible(), 'a wavetable osc shows drop zones while dragging');
+      check((await wtViz.locator('.wt-drop-zone').count()) === 10, 'ten drop zones (import modes + engines)');
+      await wtViz.locator('.wt-drop-zone[data-wt-mode="pitch_follow"]').dispatchEvent('dragover');
+      check(await wtViz.locator('.wt-drop-zone[data-wt-mode="pitch_follow"]').evaluate((z) => z.classList.contains('on')), 'the zone under the pointer lights up');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      const wtSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wavetable-file').at(-1));
+      check(wtSent && wtSent.slot === 0 && wtSent.mode === 'pitch_follow', 'a wavetable drop sends the zone\'s import mode');
+      check(!(await wtViz.locator('.wt-drop').isVisible()), 'drop zones hide after the drop');
+      // The "Spectral" zone loads the file as a sample and switches the engine.
+      await wtViz.dispatchEvent('dragover');
+      await wtViz.locator('.wt-drop-zone[data-wt-mode="as:3"]').dispatchEvent('dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      const asSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'sample').at(-1));
+      const ty = await page.evaluate(() => { const p = window.schachtel.param('osc1_type'); return Math.round(p.v * 4); });
+      check(asSent && asSent.slot === 0 && ty === 3, 'the Spectral zone loads a sample into a Spectral osc');
+      await page.selectOption('select[data-param="osc1_type"]', '0');
+      await page.waitForTimeout(100);
+
       // Multi-zone drop + zone list dialog: open, edit root/tune, remove one zone, close.
       await page.evaluate(() => {
         window.SCHACHTEL_MOCK_DROP = [

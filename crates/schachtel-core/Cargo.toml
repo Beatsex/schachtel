@@ -12,6 +12,7 @@ schachtel-engines.workspace = true
 realfft.workspace = true
 rtrb.workspace = true
 hound.workspace = true
+symphonia.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

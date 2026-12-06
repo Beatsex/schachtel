@@ -12,6 +12,16 @@ marked **(sound)**.
 - Sub oscillator: Rounded Rect and 25 % Pulse waveforms, octave range -4..+4, continuous Coarse
   (±24 semitones, also a mod-matrix target "Sub Pitch"), pitch source Osc 1 or the played note,
   start phase, and phase modes Retrigger / Contiguous / Random. Existing presets sound the same.
+- Drop audio on a wavetable oscillator to load it as a wavetable. Drop zones on the display pick
+  how it is cut into frames: Auto, Pitch avg, Pitch follow (tracks vibrato and bends), Zero snap,
+  Single cycles (one frame per file), FFT 512 / 2048 (spectral import), or load it as a sample and
+  switch the oscillator to Sampler, Granular or Spectral.
+- Samples and wavetables load from AIFF, FLAC, MP3 and Ogg Vorbis as well as WAV.
+
+### Fixed
+
+- **(sound)** Wavetable files whose single cycles are longer than 2048 samples are now resampled
+  in the frequency domain, so high harmonics no longer fold back as aliasing.
 
 ## [0.2.0] - unreleased
 

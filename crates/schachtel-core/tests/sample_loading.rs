@@ -1,5 +1,5 @@
-//! The sample loader's errors: other audio formats get a typed "unsupported format" error naming
-//! the format, and truncated or mislabelled files fail with an error instead of panicking.
+//! The sample loader's errors: formats we don't decode get a typed "unsupported format" error
+//! naming the format, and truncated or mislabelled files fail with an error instead of panicking.
 
 use std::path::PathBuf;
 
@@ -56,11 +56,9 @@ fn other_audio_formats_are_named() {
 #[test]
 fn unsupported_formats_get_a_typed_error_even_with_a_wav_name() {
     for (name, bytes, format) in [
-        ("loop.aif", AIFF, "AIFF"),
-        ("loop.flac", FLAC, "FLAC"),
+        ("song.m4a", b"\0\0\0\x20ftypM4A \0\0\0\0".as_slice(), "MP4/M4A"),
         // Mislabelled: the name says WAV, the bytes don't.
-        ("renamed.wav", AIFF, "AIFF"),
-        ("renamed2.wav", FLAC, "FLAC"),
+        ("renamed.wav", b"\0\0\0\x20ftypM4A \0\0\0\0".as_slice(), "MP4/M4A"),
         ("notes.wav", b"just some text".as_slice(), "unknown"),
     ] {
         let p = tmp(name, bytes);
@@ -70,8 +68,20 @@ fn unsupported_formats_get_a_typed_error_even_with_a_wav_name() {
                 e => panic!("{name}: expected UnsupportedFormat, got {e:?}"),
             }
             let text = err.to_string();
-            assert!(text.contains("please use WAV"), "{name}: {text}");
+            assert!(text.contains("please use WAV, AIFF, FLAC"), "{name}: {text}");
             assert!(text.contains(name), "{name}: message names the file: {text}");
+        }
+    }
+}
+
+#[test]
+fn broken_aiff_flac_mp3_and_ogg_fail_without_panicking() {
+    // Headers only, no audio: decoded formats, but unreadable.
+    for (name, bytes) in [("loop.aif", AIFF), ("loop.flac", FLAC), ("x.mp3", MP3), ("x.ogg", OGG), ("r.wav", AIFF)] {
+        let p = tmp(name, bytes);
+        match load_sample_wav(&p) {
+            Err(SampleError::Unreadable { .. }) => {}
+            other => panic!("{name}: expected Unreadable, got {other:?}"),
         }
     }
 }
