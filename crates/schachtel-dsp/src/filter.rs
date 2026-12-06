@@ -7,8 +7,9 @@
 //! - `CombPos`, `CombNeg`: fractional Hermite feedback comb filters (cutoff = fundamental Hz)
 //! - `Formant`: 3 parallel TPT bandpass resonators morphing across vowels A → E → I → O → U
 //! - `Phaser`: 6-stage TPT allpass network with feedback
-//! - `Moog`: 4-pole Moog ladder after fundsp's `Moog` node (unit-delay feedback, saturating last
-//!   pole); classic behaviour: the passband drops as resonance rises
+//! - `Moog`: 4-pole transistor ladder (coefficients after fundsp's `Moog` node, unity-gain stages,
+//!   tanh saturation in the input pair and every stage after Huovilainen's model); classic
+//!   behaviour: the passband drops as resonance rises, loud input bends cutoff and resonance
 //! - `AcidDiode`: 4-pole TPT diode ladder (coupled RC stages, 303-style): softer knee than
 //!   `LadderLp`, resonance peak above the stage cutoff, rings long but doesn't self-oscillate
 //!
@@ -55,7 +56,7 @@ pub enum FilterType {
     Formant,
     /// 6-stage TPT allpass phaser filter with resonant feedback.
     Phaser,
-    /// 4-pole Moog ladder lowpass (after fundsp) (24 dB/oct; passband drops with resonance, self-oscillates).
+    /// 4-pole analog-style Moog ladder lowpass (24 dB/oct; saturating stages, passband drops with resonance, self-oscillates in tune).
     Moog,
     /// 4-pole TPT diode ladder lowpass (303-style coupled stages; rings, no self-oscillation).
     /// The cutoff is where the resonance peaks; at res 0 it is much darker than `LadderLp`
@@ -1273,7 +1274,9 @@ impl StereoFilter {
             FilterType::Moog => {
                 // Coefficients at block start and end (one `sin` each), linear per-sample ramps.
                 let fc_max = sr * 0.45;
-                let fc = |hz: f32| moog_tune(if hz.is_finite() { hz.clamp(16.0, fc_max) } else { 1000.0 }, sr);
+                // Clamp after tuning too: the tuned cutoff stays below 0.45·sr (no ringing Nyquist mode).
+                let fc =
+                    |hz: f32| moog_tune(if hz.is_finite() { hz.clamp(16.0, fc_max) } else { 1000.0 }, sr).min(fc_max);
                 let q0 = res0.clamp(0.0, 0.995);
                 let q1 = res1.clamp(0.0, 0.995);
                 let cl0 = MoogCoefs::new(fc(p.cutoff_hz[0]), q0, sr);
@@ -1285,19 +1288,28 @@ impl StereoFilter {
                 };
                 let (dl, dr) = (cl0.step_to(cl1, inv_n), cr0.step_to(cr1, inv_n));
                 let (mut cl, mut cr, mut drv, mut mix) = (cl0, cr0, d0, mix0);
+                let (mk0, mk1) = (d0.sqrt().recip(), d1.sqrt().recip());
+                let (mut drv_makeup, dmk) = (mk0, (mk1 - mk0) * inv_n);
                 for i in 0..n {
                     for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
                         if skipped::<L, R>(ch) {
                             continue;
                         }
                         let dry = *sample_ref;
-                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
-                        let y = self.moog[ch].tick(x, c);
+                        // Drive is plain gain into the ladder: its own input pair and stages
+                        // saturate (ladder overdrive, not a clipper in front), with half the gain
+                        // made up after it.
+                        let y = if drive_active {
+                            self.moog[ch].tick(dry * drv, c) * drv_makeup
+                        } else {
+                            self.moog[ch].tick(dry, c)
+                        };
                         *sample_ref = dry + (y - dry) * mix;
                     }
                     cl.add(dl);
                     cr.add(dr);
                     drv += dd;
+                    drv_makeup += dmk;
                     mix += dmix;
                 }
                 for m in &mut self.moog {
@@ -1454,7 +1466,8 @@ impl DiodeCoefs {
     }
 }
 
-/// Moog ladder coefficients: one-pole gain `p`, pole feedback `k`, resonance `rez`.
+/// Moog ladder coefficients: stage input gain `p` (scaled to unity DC gain per stage), pole
+/// feedback `k`, resonance `rez` (total loop gain).
 #[derive(Clone, Copy, Debug, Default)]
 struct MoogCoefs {
     p: f32,
@@ -1470,7 +1483,13 @@ impl MoogCoefs {
         let k = 2.0 * (c * PI * 0.5).sin() - 1.0;
         let t1 = (1.0 - p) * 1.386_249;
         let t2 = 12.0 + t1 * t1;
-        Self { p, k, rez: q * (t2 + 6.0 * t1) / (t2 - 6.0 * t1) }
+        let rez = q * (t2 + 6.0 * t1) / (t2 - 6.0 * t1);
+        // Each stage `s = (x + x')·p − k·s` has DC gain g = 2p / (1 + k). Feed it (1 + k) / 2
+        // instead, so every stage passes DC at unity (same pole, so the tuning holds) and the
+        // saturators see the real signal level; the loop gain g⁴ moves into `rez`.
+        let g = 2.0 * p / (1.0 + k);
+        let g2 = g * g;
+        Self { p: 0.5 * (1.0 + k), k, rez: rez * g2 * g2 }
     }
 
     /// Per-sample step from `self` to `to` over a block (`inv_n` = 1 / block length).
@@ -1486,44 +1505,61 @@ impl MoogCoefs {
     }
 }
 
-/// One channel of the Moog ladder: four one-pole stages with a one-sample feedback path and a
-/// saturating last stage. Structure and coefficient formulas adapted from fundsp's `Moog` node
-/// (MIT/Apache-2.0, see docs/LICENSES.md); the last stage uses `2·fast_tanh(u/2)` for +6 dB
-/// headroom like `LadderLp`.
+/// One channel of the Moog ladder: four saturating one-pole stages with a one-sample feedback
+/// path. Coefficient formulas adapted from fundsp's `Moog` node (MIT/Apache-2.0, see
+/// docs/LICENSES.md).
 #[derive(Clone, Copy, Debug, Default)]
 struct MoogLadder {
     s: [f32; 4],
-    /// Previous stage inputs (input, s0, s1, s2).
+    /// `sat` of each stage state, as of the last sample.
+    ts: [f32; 4],
+    /// Previous saturated stage inputs (input pair, ts0, ts1, ts2).
     px: [f32; 4],
 }
 
+/// Transistor-pair saturation of the ladder: a tanh-like cubic soft clip, `3·(v − v³/3)` with
+/// `v = u/3` clamped to ±1 (unity slope at small signals, limit ±2, slope in `[0, 1]`, no division).
+#[inline(always)]
+fn moog_sat(u: f32) -> f32 {
+    let v = (u * (1.0 / 3.0)).clamp(-1.0, 1.0);
+    3.0 * v - v * v * v
+}
+
 impl MoogLadder {
+    /// Analog-style ladder step (after Huovilainen's model of the transistor ladder, written from
+    /// the paper): every stage moves by `h·(mean(sat(in), sat(in')) − sat(state))`, and the input
+    /// differential pair saturates `x − rez·s3`. Small signals see exactly the linear ladder
+    /// (same poles, same tuning); loud ones bend the cutoff and compress the resonance like the
+    /// hardware, while each stage still passes DC at unity.
     #[inline(always)]
     fn tick(&mut self, input: f32, c: MoogCoefs) -> f32 {
-        let x = input - c.rez * self.s[3];
-        let s0 = (x + self.px[0]) * c.p - c.k * self.s[0];
-        let s1 = (s0 + self.px[1]) * c.p - c.k * self.s[1];
-        let s2 = (s1 + self.px[2]) * c.p - c.k * self.s[2];
-        let s3 = 2.0 * fast_tanh(0.5 * ((s2 + self.px[3]) * c.p - c.k * self.s[3]));
-        self.s = [s0, s1, s2, s3];
-        self.px = [x, s0, s1, s2];
-        s3
+        let h = 2.0 * c.p;
+        let mut u = moog_sat(input - c.rez * self.s[3]);
+        for i in 0..4 {
+            let s = self.s[i] + h * (0.5 * (u + self.px[i]) - self.ts[i]);
+            self.px[i] = u;
+            self.s[i] = s;
+            u = moog_sat(s);
+            self.ts[i] = u;
+        }
+        self.ts[3]
     }
 
     fn flush(&mut self) {
-        for v in self.s.iter_mut().chain(self.px.iter_mut()) {
-            *v = flush_tiny(*v);
+        for v in self.s.iter_mut().chain(self.px.iter_mut()).chain(self.ts.iter_mut()) {
+            *v = if v.is_finite() { flush_tiny(*v) } else { 0.0 };
         }
     }
 }
 
-/// The Moog ladder resonates ~2 semitones above its cutoff at low frequencies (less towards
-/// Nyquist). Scale the cutoff so the resonance peak, and self-oscillation, sit on the asked
-/// frequency: ratio fitted to measurements at res 0.995, `c = 2·fc / sr`.
+/// The ladder self-oscillates ~0.7 semitones below its nominal cutoff (more towards Nyquist).
+/// Scale the cutoff so the resonance peak, and self-oscillation, sit on the asked frequency:
+/// ratio fitted to measurements at res 0.995 (within 2 cents up to `c = 0.4`, extrapolated above),
+/// `c = 2·fc / sr`.
 #[inline(always)]
 fn moog_tune(fc: f32, sr: f32) -> f32 {
-    let c = (2.0 * fc / sr).min(0.3);
-    fc / (1.122 - 0.625 * c + 0.782 * c * c)
+    let c = (2.0 * fc / sr).min(0.4);
+    fc / (0.961_307 + c * (-0.016_262 + c * (-0.701_859 + c * 1.514_813)))
 }
 
 /// Whether channel `ch` (0 = left, 1 = right) is left out of a `run::<L, R>` pass.

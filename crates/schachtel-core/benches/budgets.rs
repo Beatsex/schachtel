@@ -341,7 +341,7 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
-        // Moog ladder (#58, adapted from fundsp): ramped coefficients, fast tanh on the last pole.
+        // Moog ladder (#58, coefficients after fundsp): ramped coefficients, analog-style tanh in every stage.
         name: "16v x 3 wt osc, filter 1 Moog",
         budget_pct: 15.0,
         setup: |s| {
