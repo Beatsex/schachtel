@@ -338,7 +338,7 @@ Done (all Linux-container verified; DAW listening test by the user still open fo
 
 Open, by milestone:
 - **M1:** FTZ/DAZ only inside nih-plug's wrapper; one mipmap per octave; macOS/Windows bundles.
-- **M1c:** bend ramp cut short when a MIDI event splits the control block; CC 120/123 act on all voices, not per member channel; lift lost for a note released while waiting for a steal fade; CLAP note expressions → P4; Live 12 tuning → L1.
+- **M1c:** CC 120/123 act on all voices, not per member channel; CLAP note expressions → P4; Live 12 tuning → L1.
 - **M1b:** one feedback/upward route makes the whole voice per-sample (render only the involved oscs); sync could split block renders instead of stepping; sync master ignores Osc 1's unison/FM; no DC blocker; sub osc as carrier; 2× OS stays on until note end; at 2× oscs lag sub/noise ~1.8 samples; at 44.1 kHz the 2× passband ends at 18.5 kHz.
 - **M2:** AIFF/FLAC (symphonia); M4L `buffer~` (L1).
 - **M4:** streaming cross-osc vocode/morph latency (`SPECTRAL_LATENCY`).

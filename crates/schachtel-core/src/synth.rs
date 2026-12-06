@@ -211,6 +211,13 @@ struct VoiceDsp {
     pressure: f32,
     /// Release velocity of the note-off, 0..1.
     lift: f32,
+    /// Lift of the pending note's key-up while this voice fades out for it (steal).
+    pending_lift: f32,
+    /// Pitch expression the ramp heads for, its change per sample, and samples left: a new
+    /// value ramps over one control block however the block is split by other events.
+    pitch_target: f32,
+    pitch_step: f32,
+    pitch_left: u32,
     /// Phase offset (radians) applied by FM/PM at the last sample, per osc slot. In FM mode it
     /// is also the integrator state (kept in [-π, π)).
     last_off: [f64; 3],
@@ -274,6 +281,10 @@ impl Default for VoiceDsp {
             slide: 0.5,
             pressure: 0.0,
             lift: LIFT_NEUTRAL,
+            pending_lift: LIFT_NEUTRAL,
+            pitch_target: 0.0,
+            pitch_step: 0.0,
+            pitch_left: 0,
             last_off: [0.0; 3],
             last_mode: [None; 3],
             fm_prev: [0.0; 3],
@@ -1360,17 +1371,28 @@ impl Synth {
             }
             // The voice fades out (from wherever an earlier steal left it), then starts the
             // pending note: see the lifecycle step in `render_block`.
-            NoteOnResult::Steal(_) => {}
+            NoteOnResult::Steal(v) => self.dsp[v].pending_lift = LIFT_NEUTRAL,
         }
     }
 
     fn dispatch_note_off(&mut self, channel: u8, note: u8, velocity: u8) {
+        // Release velocity 0 ("not sent", common in hosts) and 64 (the MIDI default, also what a
+        // note-on with velocity 0 becomes) are neutral.
+        let lift = if velocity == 0 || velocity == 64 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
+        // A key released while its note waits for a steal fade: keep its lift for the release.
+        if !self.sustain {
+            let waiting = self.voices.voices().iter().position(|v| {
+                v.state == VoiceState::Stealing
+                    && v.pending.is_some_and(|p| p.channel == channel && p.note == note && !p.released && !p.sustained)
+            });
+            if let Some(v) = waiting {
+                self.dsp[v].pending_lift = lift;
+            }
+        }
         match self.voices.note_off_ex(channel, note, self.sustain) {
             NoteOffAction::None => {}
             NoteOffAction::Release(v) => {
-                // Release velocity 0 ("not sent", common in hosts) and 64 (the MIDI default, also
-                // what a note-on with velocity 0 becomes) are neutral.
-                self.dsp[v].lift = if velocity == 0 || velocity == 64 { LIFT_NEUTRAL } else { velocity as f32 / 127.0 };
+                self.dsp[v].lift = lift;
                 self.release_voice(v);
             }
             NoteOffAction::ReturnTo { voice: v, note: prev_note, velocity: prev_vel, retrigger, .. } => {
@@ -1430,6 +1452,8 @@ impl Synth {
         let d = &mut self.dsp[v];
         // Expression that arrived before the note-on applies from the first sample.
         d.pitch = ex.pitch;
+        d.pitch_target = ex.pitch;
+        d.pitch_left = 0;
         d.slide = ex.slide;
         d.pressure = ex.pressure;
         d.lift = LIFT_NEUTRAL;
@@ -1891,8 +1915,20 @@ impl Synth {
             } else {
                 self.expr.voice(info.channel, info.note)
             };
-            let (ep0, ep1) = (d.pitch, ex.pitch);
-            d.pitch = ep1;
+            let ep0 = d.pitch;
+            if ex.pitch != d.pitch_target {
+                d.pitch_target = ex.pitch;
+                d.pitch_left = CONTROL_BLOCK as u32;
+                d.pitch_step = (ex.pitch - d.pitch) / CONTROL_BLOCK as f32;
+            }
+            if d.pitch_left as usize <= len {
+                d.pitch = d.pitch_target;
+                d.pitch_left = 0;
+            } else {
+                d.pitch += d.pitch_step * len as f32;
+                d.pitch_left -= len as u32;
+            }
+            let ep1 = d.pitch;
             let base_note = info.note as f32;
             let g0 = d.glide_note;
             if d.glide_step != 0.0 && !stealing {
@@ -2819,6 +2855,7 @@ impl Synth {
                             self.start_voice(v, p.note, p.velocity);
                             self.start_glide(v, p.note as f32, true, false);
                             if p.released {
+                                self.dsp[v].lift = self.dsp[v].pending_lift;
                                 self.release_voice(v);
                             }
                         }

@@ -248,3 +248,47 @@ fn fourteen_bit_bend_sweep_is_monotonic_and_click_free() {
     let bound = amp * 2.0 * std::f32::consts::PI * 2.0 * 220.0 / SR;
     assert!(max_step <= bound * 1.05, "step {max_step} > bound {bound}");
 }
+
+#[test]
+fn dense_midi_does_not_cut_the_bend_ramp_short() {
+    // One jump of +7 st, then events that only split the control blocks (poly aftertouch on a
+    // key nobody plays) on the next 32 samples: the pitch must glide exactly as without them.
+    // Non-MPE (master bend) and MPE (member channel 2, a second bend mid-ramp).
+    for mpe in [false, true] {
+        let run = |dense: bool| {
+            let mut s = synth(mpe);
+            s.set_param(Pid::BendRange, 12.0);
+            s.prepare(SR, BLOCK);
+            let ch = if mpe { 1 } else { 0 };
+            let range = if mpe { 48.0 } else { 12.0 };
+            let mut ev: Vec<Ev> = vec![(0, [0x90 | ch, 57, 100]), (4_800, bend(ch, 7.0, range).0)];
+            if mpe {
+                ev.push((4_816, bend(ch, 3.0, range).0));
+            }
+            if dense {
+                ev.extend((1..32).filter(|i| *i != 16).map(|i| (4_800 + i, [0xA0, 99, i as u8])));
+            }
+            render(&mut s, &ev, 9_600)
+        };
+        let (sparse, dense) = (run(false), run(true));
+        // Split blocks interpolate the frequency piecewise, so a small rounding difference is
+        // left (≈ 0.0015); a ramp completed within the first split sample differs by ≈ 0.02.
+        let diff = sparse.iter().zip(&dense).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+        assert!(diff < 0.003, "mpe {mpe}: the extra events changed the bend: max difference {diff}");
+    }
+}
+
+#[test]
+fn lift_reaches_a_note_released_during_its_steal_fade() {
+    let tail = |lift: u8| {
+        let mut s = synth(false);
+        s.set_param(Pid::LiftAmt, 1.0);
+        s.set_param(Pid::VoiceLimit, 1.0);
+        s.prepare(SR, BLOCK);
+        // Note 60 steals the only voice; its key goes up while the old note still fades (~2 ms).
+        let ev = [(0, [0x90, 57, 100]), (4_800, [0x90, 60, 100]), (4_830, [0x80, 60, lift])];
+        rms(&render(&mut s, &ev, 48_000)[12_000..24_000])
+    };
+    let (fast, neutral, slow) = (tail(127), tail(64), tail(1));
+    assert!(fast < neutral * 0.5 && neutral < slow * 0.5, "fast {fast} neutral {neutral} slow {slow}");
+}
