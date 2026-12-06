@@ -503,3 +503,20 @@ fn plain_wav_off_the_2048_grid_is_cut_by_pitch_or_sidecar() {
     assert_eq!(schachtel_core::tables::load_wav(&wav).unwrap().num_frames(), 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn exported_tables_carry_a_clm_chunk() {
+    let mut frames = vec![[0.0f32; 2048]; 3];
+    for (k, f) in frames.iter_mut().enumerate() {
+        for (i, v) in f.iter_mut().enumerate() {
+            *v = ((k + 1) as f32 * i as f32 / 2048.0 * std::f32::consts::TAU).sin() * 0.5;
+        }
+    }
+    let bytes = schachtel_import::wavetable::wavetable_wav_bytes(&frames);
+    let w = schachtel_core::wav::decode(&bytes).unwrap();
+    assert_eq!(w.clm, Some(schachtel_core::wav::Clm { frame_size: 2048, interpolation: Some(1), factory: false }));
+    let back = read_wavetable_wav(&bytes, None).unwrap();
+    assert_eq!(back.frames, frames);
+    // hound (and so most other readers) still opens it.
+    assert_eq!(hound::WavReader::new(Cursor::new(&bytes)).unwrap().duration(), 3 * 2048);
+}

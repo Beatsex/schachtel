@@ -268,7 +268,7 @@ caveat under Sources: it may have come in a later 1.x release).
 | Drawing tools on a grid, formula parser (`x w y z in sel rand q`) | None | Own design. A small expression evaluator (time or bin domain) is cheap and self-contained. Never on the audio thread |
 | Process items (normalize each/same, DC, fades, filter, blur across bins/frames, set spectra/phases from other osc) | `from_samples` always normalizes the whole table to peak 1 | Most are a few lines on frame arrays or spectra. Note: Serum does **not** auto-normalize, so a table with frame-to-frame level changes loses them in our loader |
 | Import modes (pitch follow, zero snap, pitch average, frequency estimation, FFT slices), fixed size by number/note, sidecar `.txt` | `audio_to_wt.rs`: one autocorrelation pitch-average mode with zero-crossing snap, DC removal, **per-frame** normalization. Not reachable from the WAV import path | Matches Serum's "Pitch Average" + zero snap. Missing: dynamic pitch follow, FFT-slice import (INNOVATIONS item 5 "spectral slices"), a manual samples-per-cycle field |
-| Export as 16/32-bit WAV with `clm ` | `write_wavetable_wav` writes 32-bit float, 48 kHz, **no `clm `** | Add an optional `clm ` chunk (`<!>2048 1…` for crossfade) so Serum, Vital and others read our exports with the right frame size |
+| Export as 16/32-bit WAV with `clm ` | `write_wavetable_wav` writes 32-bit float, 48 kHz, **with** `clm ` `<!>2048 10000000 wavetable (schachtel)` (Dec 2026) | Done; 16-bit export not offered |
 | Stereo import: L → A/C, R → B | Reader downmixes to mono | Fine for us. Report it, or offer "left / right / mid" |
 
 ### Importer (`crates/schachtel-import/src/wavetable.rs`)

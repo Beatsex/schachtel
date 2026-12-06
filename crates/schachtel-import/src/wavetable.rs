@@ -93,19 +93,38 @@ pub fn read_wavetable_wav(bytes: &[u8], frame_size_hint: Option<usize>) -> Resul
     Ok(ImportedWavetable { frames, source_frame_size, ..base })
 }
 
-/// Write resampled 2048-sample frames as a standard 32-bit float mono WAV loadable by `TableLoader`.
+/// Write 2048-sample frames as a mono 32-bit float WAV with a Serum-style `clm ` chunk (frame size
+/// 2048, crossfade interpolation, not a factory table), so other wavetable synths cut it right.
 pub fn write_wavetable_wav(path: &Path, frames: &[[f32; FRAME_SIZE]]) -> Result<(), ImportError> {
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: 48_000,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
-    };
-    let mut writer = hound::WavWriter::create(path, spec).map_err(|e| ImportError::Io(e.to_string()))?;
-    for frame in frames {
-        for &s in frame {
-            writer.write_sample(s).map_err(|e| ImportError::Io(e.to_string()))?;
-        }
+    std::fs::write(path, wavetable_wav_bytes(frames)).map_err(|e| ImportError::Io(e.to_string()))
+}
+
+/// The bytes [`write_wavetable_wav`] writes.
+pub fn wavetable_wav_bytes(frames: &[[f32; FRAME_SIZE]]) -> Vec<u8> {
+    const RATE: u32 = 48_000;
+    const CLM: &[u8] = b"<!>2048 10000000 wavetable (schachtel)";
+    let data_len = frames.len() * FRAME_SIZE * 4;
+    let clm_pad = CLM.len() & 1;
+    let riff_len = 4 + (8 + 16) + (8 + CLM.len() + clm_pad) + (8 + data_len);
+    let mut b = Vec::with_capacity(8 + riff_len);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(riff_len as u32).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+    b.extend_from_slice(&1u16.to_le_bytes()); // mono
+    b.extend_from_slice(&RATE.to_le_bytes());
+    b.extend_from_slice(&(RATE * 4).to_le_bytes());
+    b.extend_from_slice(&4u16.to_le_bytes());
+    b.extend_from_slice(&32u16.to_le_bytes());
+    b.extend_from_slice(b"clm ");
+    b.extend_from_slice(&(CLM.len() as u32).to_le_bytes());
+    b.extend_from_slice(CLM);
+    b.resize(b.len() + clm_pad, 0);
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&(data_len as u32).to_le_bytes());
+    for s in frames.iter().flatten() {
+        b.extend_from_slice(&s.to_le_bytes());
     }
-    writer.finalize().map_err(|e| ImportError::Io(e.to_string()))
+    b
 }
