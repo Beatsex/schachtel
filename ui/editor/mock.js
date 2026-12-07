@@ -217,6 +217,9 @@
           mockTables.slots[m.slot] = m.name;
           recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
           break;
+        case 'wt-export':
+          recv({ t: 'wt-exported', slot: m.slot, ok: true, path: 'Documents/schachtel/Wavetables/' + (m.name || 'Edited') + '.wav' });
+          break;
         case 'fx-order':
           var rk = m.rack || 0;
           if (rk >= 0 && rk < 3) mockFxOrder[rk] = (m.order || []).slice(0, 10);

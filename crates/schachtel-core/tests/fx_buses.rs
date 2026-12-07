@@ -209,3 +209,190 @@ fn bus_returns_are_delayed_with_the_main_rack_compressor() {
     let err = (2000..plain.len()).map(|i| (delayed[i] - plain[i - lat]).abs()).fold(0.0f32, f32::max);
     assert!(err < 1e-4, "output is not the plain output delayed: max error {err}");
 }
+
+fn rms(x: &[f32]) -> f32 {
+    (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+}
+
+/// Steady-state RMS of a held note (blocks 20..40).
+fn held(setup: impl Fn(&mut Synth)) -> f32 {
+    let out = run(&mut synth(setup), 40, 0);
+    rms(&out[BLOCK * 20..])
+}
+
+/// Utility at -24 dB in the main rack: whatever passes the main rack drops by 24 dB.
+fn main_rack_cut(s: &mut Synth) {
+    s.set_param(Pid::FxUtilOn, 1.0);
+    s.set_param(Pid::FxUtilGain, -24.0);
+}
+
+#[test]
+fn filter_sends_feed_the_bus_post_filter() {
+    // Osc 1 → Filter 1 (open low-pass); the main output muted by the main rack, so only the bus
+    // return (Out = after the main rack) is heard.
+    let base = |s: &mut Synth| {
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1Cutoff, 20_000.0);
+        main_rack_cut(s);
+    };
+    let none = held(base);
+    let sent = held(|s| {
+        base(s);
+        s.set_param(Pid::Bus1SendFlt1, 1.0);
+    });
+    let other_filter = held(|s| {
+        base(s);
+        s.set_param(Pid::Bus1SendFlt2, 1.0); // Filter 2 is off: nothing to send
+    });
+    assert!(sent > 8.0 * none, "filter send must reach the bus: {sent} vs {none}");
+    assert!((other_filter - none).abs() < 1e-6, "an off filter sends nothing");
+    // A filter send costs nothing while it is 0.
+    assert_eq!(
+        run(&mut synth(base), 20, 5),
+        run(
+            &mut synth(|s| {
+                base(s);
+                s.set_param(Pid::Bus2SendFlt1, 0.0);
+            }),
+            20,
+            5
+        )
+    );
+}
+
+/// RMS of what bus routing adds to a held note: the render with `send` set minus the render
+/// without it (the dry path and the Utility in the racks are linear, so this isolates the bus).
+fn bus_part(send: Pid, setup: impl Fn(&mut Synth)) -> f32 {
+    let with = run(
+        &mut synth(|s| {
+            setup(s);
+            s.set_param(send, 1.0);
+        }),
+        40,
+        0,
+    );
+    let without = run(&mut synth(&setup), 40, 0);
+    let d: Vec<f32> = with.iter().zip(&without).map(|(a, b)| a - b).collect();
+    rms(&d[BLOCK * 20..])
+}
+
+#[test]
+fn bus_output_routes_out_main_fx_or_other_bus() {
+    let out = bus_part(Pid::Bus1SendOsc1, main_rack_cut);
+    let main_fx = bus_part(Pid::Bus1SendOsc1, |s| {
+        main_rack_cut(s);
+        s.set_param(Pid::Bus1Out, 1.0);
+    });
+    let db = |x: f32| 20.0 * (x / out).log10();
+    assert!((db(main_fx) + 24.0).abs() < 0.5, "Main FX runs the return through the main rack: {:.2} dB", db(main_fx));
+    // Bus 1 → bus 2 with Utility -24 dB on bus 2: the return drops by 24 dB.
+    let via_bus2 = bus_part(Pid::Bus1SendOsc1, |s| {
+        main_rack_cut(s);
+        s.set_param(Pid::Bus1Out, 2.0);
+        s.set_param(Pid::Bus2UtilOn, 1.0);
+        s.set_param(Pid::Bus2UtilGain, -24.0);
+    });
+    assert!((db(via_bus2) + 24.0).abs() < 0.5, "bus 1 → bus 2 → out: {:.2} dB", db(via_bus2));
+    // Bus 2 → bus 1 (bus 2 runs first), bus 1 with Utility -24 dB.
+    let via_bus1 = bus_part(Pid::Bus2SendOsc1, |s| {
+        main_rack_cut(s);
+        s.set_param(Pid::Bus2Out, 2.0);
+        s.set_param(Pid::Bus1UtilOn, 1.0);
+        s.set_param(Pid::Bus1UtilGain, -24.0);
+    });
+    assert!((db(via_bus1) + 24.0).abs() < 0.5, "bus 2 → bus 1 → out: {:.2} dB", db(via_bus1));
+    // Both pointing at each other: no loop; bus 1 returns to Out, so this equals bus 2 → bus 1.
+    let both = bus_part(Pid::Bus2SendOsc1, |s| {
+        main_rack_cut(s);
+        s.set_param(Pid::Bus1Out, 2.0);
+        s.set_param(Pid::Bus2Out, 2.0);
+        s.set_param(Pid::Bus1UtilOn, 1.0);
+        s.set_param(Pid::Bus1UtilGain, -24.0);
+    });
+    assert!((both - via_bus1).abs() <= 1e-6 * via_bus1, "{both} vs {via_bus1}");
+}
+
+#[test]
+fn direct_out_skips_the_fx_rack() {
+    let base = |s: &mut Synth| {
+        s.set_param(Pid::Osc1Flt, 3.0); // Direct
+        main_rack_cut(s);
+    };
+    let through_fx = held(base);
+    let direct = held(|s| {
+        base(s);
+        s.set_param(Pid::DirectOut, 1.0);
+    });
+    let dry = held(|_| {});
+    assert!(direct > 8.0 * through_fx, "Direct Out must skip the main rack: {direct} vs {through_fx}");
+    assert!((direct / dry - 1.0).abs() < 1e-3, "Direct Out = the dry osc: {direct} vs {dry}");
+    // With a filter running, non-Direct sources still pass the rack.
+    let mixed = held(|s| {
+        base(s);
+        s.set_param(Pid::DirectOut, 1.0);
+        s.set_param(Pid::Osc1Flt, 0.0); // back to F1
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1Cutoff, 20_000.0);
+    });
+    assert!(mixed < 0.2 * dry);
+}
+
+#[test]
+fn direct_out_keeps_both_routed_sources_with_filters_off_in_parallel() {
+    let base = |s: &mut Synth| {
+        s.set_param(Pid::FltRouting, 1.0); // Parallel
+        s.set_param(Pid::Osc1Flt, 3.0); // Direct
+        s.set_param(Pid::Osc2On, 1.0);
+        s.set_param(Pid::Osc2Flt, 2.0); // Both
+        s.set_param(Pid::Osc2Semi, 7.0);
+    };
+    let off = held(base);
+    let on = held(|s| {
+        base(s);
+        s.set_param(Pid::DirectOut, 1.0);
+    });
+    assert!((on / off - 1.0).abs() < 1e-4, "clean rack: Direct Out must not change the sum ({on} vs {off})");
+}
+
+/// Largest sample step in the left channel over blocks `from..to`.
+fn max_step(x: &[f32], from: usize, to: usize) -> f32 {
+    x[BLOCK * from..BLOCK * to].windows(2).fold(0.0f32, |a, w| a.max((w[1] - w[0]).abs()))
+}
+
+/// Hold a low sine, switch `p` to `v` at block 30 while the main rack cuts 24 dB; returns
+/// (largest step around the switch, largest step in steady state before or after it).
+fn switch_steps(setup: impl Fn(&mut Synth), p: Pid, v: f32) -> (f32, f32) {
+    let mut s = synth(|s| {
+        s.set_param(Pid::Osc1Pos, 0.0); // sine
+        main_rack_cut(s);
+        setup(s);
+    });
+    let (mut l, mut r) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
+    let mut out = Vec::new();
+    s.queue_midi(0, [0x90, 48, 100]);
+    for b in 0..50 {
+        if b == 30 {
+            s.set_param(p, v);
+        }
+        s.process(&mut l, &mut r);
+        out.extend_from_slice(&l);
+    }
+    (max_step(&out, 29, 36), max_step(&out, 20, 29).max(max_step(&out, 40, 50)))
+}
+
+#[test]
+fn switching_direct_out_and_bus_routes_is_click_free() {
+    let (sw, steady) = switch_steps(|s| s.set_param(Pid::Osc1Flt, 3.0), Pid::DirectOut, 1.0);
+    assert!(sw < 1.2 * steady, "Direct Out switch steps: {sw} vs steady {steady}");
+    let (sw, steady) = switch_steps(|s| s.set_param(Pid::Bus1SendOsc1, 1.0), Pid::Bus1Out, 1.0);
+    assert!(sw < 1.2 * steady, "bus route switch steps: {sw} vs steady {steady}");
+    let (sw, steady) = switch_steps(
+        |s| {
+            s.set_param(Pid::Flt1Cutoff, 400.0);
+            s.set_param(Pid::Bus1SendFlt1, 1.0);
+        },
+        Pid::Flt1On,
+        1.0,
+    );
+    assert!(sw < 1.2 * steady, "filter on with a filter send steps: {sw} vs steady {steady}");
+}

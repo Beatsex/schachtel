@@ -367,7 +367,7 @@ param fx_phs_freq = float min=100.0 max=6000.0 step=none skew=0.3 default=900.0
 param fx_phs_fb = float min=-0.9 max=0.9 step=none skew=1.0 default=0.5
 param fx_phs_mix = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param fx_dly_on = bool default=false
-param fx_dly_mode = enum options=["Stereo", "Ping-Pong", "Tape"] default=0
+param fx_dly_mode = enum options=["Stereo", "Ping-Pong", "Tape", "Tap > Delay"] default=0
 param fx_dly_sync = bool default=true
 param fx_dly_time = float min=0.005 max=2.0 step=none skew=0.35 default=0.375
 param fx_dly_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=6
@@ -478,6 +478,41 @@ param fx_phs_depth2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param fx_chr_delay2 = float min=0.0 max=0.03 step=none skew=1.0 default=0.0
 param fx_chr_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
 param fx_chr_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param fx_rev_type = enum options=["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"] default=0
+param fx_rev_spin = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_rev_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_rev_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param fx_rev_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
+param fx_rev_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param fx_util_inv_l = bool default=false
+param fx_util_inv_r = bool default=false
+param fx_util_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param fx_util_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param fx_util_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_eq_lo_type = enum options=["Shelf", "Peak", "High-pass"] default=0
+param fx_eq_lo_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param fx_eq_m1_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param fx_eq_m2_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param fx_eq_hi_type = enum options=["Shelf", "Peak", "Low-pass"] default=0
+param fx_eq_hi_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param fx_dly_link = bool default=true
+param fx_dly_off_l = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param fx_dly_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param fx_dly_bp = bool default=false
+param fx_dly_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
+param fx_dly_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param fx_fsh_dir = enum options=["Same", "Opposite"] default=0
+param fx_fsh_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_fsh_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param fx_fsh_sync = bool default=false
+param fx_fsh_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param fx_fsh_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_fsh_retrig = bool default=false
+param fx_conv_pre = float min=0.0 max=0.25 step=none skew=0.5 default=0.0
+param fx_conv_attack = float min=0.0 max=1.0 step=none skew=0.5 default=0.0
+param fx_conv_decay = float min=0.05 max=1.0 step=none skew=1.0 default=1.0
+param fx_conv_damp = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_conv_gain = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
 param arp_on = bool default=false
 param arp_mode = enum options=["Up", "Down", "Up-Down", "As Played", "Random", "Chord"] default=0
 param arp_rate = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
@@ -605,7 +640,7 @@ param bus1_phs_freq = float min=100.0 max=6000.0 step=none skew=0.3 default=900.
 param bus1_phs_fb = float min=-0.9 max=0.9 step=none skew=1.0 default=0.5
 param bus1_phs_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param bus1_dly_on = bool default=false
-param bus1_dly_mode = enum options=["Stereo", "Ping-Pong", "Tape"] default=0
+param bus1_dly_mode = enum options=["Stereo", "Ping-Pong", "Tape", "Tap > Delay"] default=0
 param bus1_dly_sync = bool default=true
 param bus1_dly_time = float min=0.005 max=2.0 step=none skew=0.35 default=0.375
 param bus1_dly_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=6
@@ -716,6 +751,41 @@ param bus1_phs_depth2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_chr_delay2 = float min=0.0 max=0.03 step=none skew=1.0 default=0.0
 param bus1_chr_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
 param bus1_chr_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus1_rev_type = enum options=["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"] default=0
+param bus1_rev_spin = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_rev_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_rev_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus1_rev_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus1_rev_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus1_util_inv_l = bool default=false
+param bus1_util_inv_r = bool default=false
+param bus1_util_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus1_util_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus1_util_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_eq_lo_type = enum options=["Shelf", "Peak", "High-pass"] default=0
+param bus1_eq_lo_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus1_eq_m1_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus1_eq_m2_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus1_eq_hi_type = enum options=["Shelf", "Peak", "Low-pass"] default=0
+param bus1_eq_hi_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus1_dly_link = bool default=true
+param bus1_dly_off_l = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus1_dly_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus1_dly_bp = bool default=false
+param bus1_dly_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
+param bus1_dly_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param bus1_fsh_dir = enum options=["Same", "Opposite"] default=0
+param bus1_fsh_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_fsh_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param bus1_fsh_sync = bool default=false
+param bus1_fsh_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_fsh_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_fsh_retrig = bool default=false
+param bus1_conv_pre = float min=0.0 max=0.25 step=none skew=0.5 default=0.0
+param bus1_conv_attack = float min=0.0 max=1.0 step=none skew=0.5 default=0.0
+param bus1_conv_decay = float min=0.05 max=1.0 step=none skew=1.0 default=1.0
+param bus1_conv_damp = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_conv_gain = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
 param bus1_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
@@ -766,7 +836,7 @@ param bus2_phs_freq = float min=100.0 max=6000.0 step=none skew=0.3 default=900.
 param bus2_phs_fb = float min=-0.9 max=0.9 step=none skew=1.0 default=0.5
 param bus2_phs_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param bus2_dly_on = bool default=false
-param bus2_dly_mode = enum options=["Stereo", "Ping-Pong", "Tape"] default=0
+param bus2_dly_mode = enum options=["Stereo", "Ping-Pong", "Tape", "Tap > Delay"] default=0
 param bus2_dly_sync = bool default=true
 param bus2_dly_time = float min=0.005 max=2.0 step=none skew=0.35 default=0.375
 param bus2_dly_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=6
@@ -877,6 +947,41 @@ param bus2_phs_depth2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_chr_delay2 = float min=0.0 max=0.03 step=none skew=1.0 default=0.0
 param bus2_chr_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
 param bus2_chr_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus2_rev_type = enum options=["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"] default=0
+param bus2_rev_spin = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_rev_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_rev_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus2_rev_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus2_rev_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus2_util_inv_l = bool default=false
+param bus2_util_inv_r = bool default=false
+param bus2_util_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus2_util_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus2_util_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_eq_lo_type = enum options=["Shelf", "Peak", "High-pass"] default=0
+param bus2_eq_lo_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus2_eq_m1_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus2_eq_m2_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus2_eq_hi_type = enum options=["Shelf", "Peak", "Low-pass"] default=0
+param bus2_eq_hi_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus2_dly_link = bool default=true
+param bus2_dly_off_l = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus2_dly_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus2_dly_bp = bool default=false
+param bus2_dly_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
+param bus2_dly_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param bus2_fsh_dir = enum options=["Same", "Opposite"] default=0
+param bus2_fsh_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_fsh_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param bus2_fsh_sync = bool default=false
+param bus2_fsh_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_fsh_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_fsh_retrig = bool default=false
+param bus2_conv_pre = float min=0.0 max=0.25 step=none skew=0.5 default=0.0
+param bus2_conv_attack = float min=0.0 max=1.0 step=none skew=0.5 default=0.0
+param bus2_conv_decay = float min=0.05 max=1.0 step=none skew=1.0 default=1.0
+param bus2_conv_damp = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_conv_gain = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
 param bus2_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
@@ -899,6 +1004,460 @@ param sub_coarse = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
 param sub_track = enum options=["Osc 1", "Note"] default=0
 param sub_phase = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param sub_phase_mode = enum options=["Retrigger", "Contiguous", "Random"] default=0
+param direct_out = bool default=false
+param bus1_send_flt1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_send_flt2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_out = enum options=["Out", "Main FX", "Other Bus"] default=0
+param bus2_send_flt1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_send_flt2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_out = enum options=["Out", "Main FX", "Other Bus"] default=0
+param fx_dist2_on = bool default=false
+param fx_dist2_mode = enum options=["Tube", "Soft", "Hard", "Diode", "Fold", "Crush"] default=0
+param fx_dist2_drive = float min=0.0 max=36.0 step=none skew=1.0 default=12.0
+param fx_dist2_tone = float min=200.0 max=16000.0 step=none skew=0.25 default=12000.0
+param fx_dist2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_mb2_on = bool default=false
+param fx_mb2_amt = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_mb2_time = float min=0.1 max=4.0 step=none skew=0.5 default=1.0
+param fx_mb2_low = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_mb2_mid = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_mb2_high = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_mb2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_mb2_up = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_mb2_down = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_mb2_in = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param fx_mb2_out = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param fx_eq2_on = bool default=false
+param fx_eq2_lo_freq = float min=40.0 max=500.0 step=none skew=0.35 default=120.0
+param fx_eq2_lo_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param fx_eq2_m1_freq = float min=200.0 max=4000.0 step=none skew=0.35 default=600.0
+param fx_eq2_m1_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param fx_eq2_m2_freq = float min=800.0 max=10000.0 step=none skew=0.35 default=2500.0
+param fx_eq2_m2_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param fx_eq2_hi_freq = float min=2000.0 max=16000.0 step=none skew=0.35 default=8000.0
+param fx_eq2_hi_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param fx_eq2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_chr2_on = bool default=false
+param fx_chr2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.8
+param fx_chr2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.45
+param fx_chr2_delay = float min=0.002 max=0.03 step=none skew=1.0 default=0.012
+param fx_chr2_fb = float min=-0.85 max=0.85 step=none skew=1.0 default=0.15
+param fx_chr2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_flg2_on = bool default=false
+param fx_flg2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.4
+param fx_flg2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.65
+param fx_flg2_fb = float min=-0.95 max=0.95 step=none skew=1.0 default=0.5
+param fx_flg2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_phs2_on = bool default=false
+param fx_phs2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.5
+param fx_phs2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.7
+param fx_phs2_freq = float min=100.0 max=6000.0 step=none skew=0.3 default=900.0
+param fx_phs2_fb = float min=-0.9 max=0.9 step=none skew=1.0 default=0.5
+param fx_phs2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_dly2_on = bool default=false
+param fx_dly2_mode = enum options=["Stereo", "Ping-Pong", "Tape", "Tap > Delay"] default=0
+param fx_dly2_sync = bool default=true
+param fx_dly2_time = float min=0.005 max=2.0 step=none skew=0.35 default=0.375
+param fx_dly2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=6
+param fx_dly2_fb = float min=0.0 max=0.95 step=none skew=1.0 default=0.4
+param fx_dly2_damp = float min=500.0 max=18000.0 step=none skew=0.3 default=6000.0
+param fx_dly2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=0.35
+param fx_rev2_on = bool default=false
+param fx_rev2_size = float min=0.1 max=1.0 step=none skew=1.0 default=0.65
+param fx_rev2_decay = float min=0.2 max=15.0 step=none skew=0.35 default=2.5
+param fx_rev2_damp = float min=1000.0 max=18000.0 step=none skew=0.3 default=6500.0
+param fx_rev2_pre = float min=0.0 max=0.1 step=none skew=0.5 default=0.015
+param fx_rev2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=0.3
+param fx_fsh2_on = bool default=false
+param fx_fsh2_hz = float min=-1000.0 max=1000.0 step=none skew=1.0 default=0.0
+param fx_fsh2_fine = float min=-10.0 max=10.0 step=none skew=1.0 default=0.0
+param fx_fsh2_fb = float min=-0.85 max=0.85 step=none skew=1.0 default=0.0
+param fx_fsh2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_util2_on = bool default=false
+param fx_util2_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param fx_util2_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param fx_util2_mono = float min=0.0 max=400.0 step=none skew=1.0 default=0.0
+param fx_util2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_flt2_on = bool default=false
+param fx_flt2_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=1
+param fx_flt2_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param fx_flt2_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
+param fx_flt2_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
+param fx_flt2_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_flt2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_dist2_shape = enum options=["Classic", "Diode 2", "Lin Fold", "Zero-Sq", "Asym", "Rectify", "Overdrive"] default=0
+param fx_dist2_bias = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_dist2_flt = enum options=["Off", "Pre", "Post"] default=0
+param fx_dist2_flt_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_dist2_flt_freq = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param fx_dist2_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
+param fx_dist2_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_flt2_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param fx_flt2_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param fx_flt2_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param fx_dist2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_mb2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_eq2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_chr2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_flg2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_phs2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_dly2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_rev2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_fsh2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_util2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_flt2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_chr2_sync = bool default=false
+param fx_chr2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param fx_flg2_sync = bool default=false
+param fx_flg2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param fx_phs2_sync = bool default=false
+param fx_phs2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param fx_dist2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_mb2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_eq2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_chr2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_flg2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_phs2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_dly2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_rev2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_fsh2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_util2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_flt2_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_flg2_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_phs2_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_phs2_poles = enum options=["2", "4", "6", "8", "10", "12"] default=3
+param fx_phs2_depth2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_chr2_delay2 = float min=0.0 max=0.03 step=none skew=1.0 default=0.0
+param fx_chr2_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param fx_chr2_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param fx_rev2_type = enum options=["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"] default=0
+param fx_rev2_spin = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_rev2_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_rev2_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param fx_rev2_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
+param fx_rev2_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param fx_util2_inv_l = bool default=false
+param fx_util2_inv_r = bool default=false
+param fx_util2_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param fx_util2_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param fx_util2_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_eq2_lo_type = enum options=["Shelf", "Peak", "High-pass"] default=0
+param fx_eq2_lo_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param fx_eq2_m1_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param fx_eq2_m2_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param fx_eq2_hi_type = enum options=["Shelf", "Peak", "Low-pass"] default=0
+param fx_eq2_hi_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param fx_dly2_link = bool default=true
+param fx_dly2_off_l = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param fx_dly2_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param fx_dly2_bp = bool default=false
+param fx_dly2_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
+param fx_dly2_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param fx_fsh2_dir = enum options=["Same", "Opposite"] default=0
+param fx_fsh2_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_fsh2_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param fx_fsh2_sync = bool default=false
+param fx_fsh2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param fx_fsh2_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_fsh2_retrig = bool default=false
+param bus1_dist2_on = bool default=false
+param bus1_dist2_mode = enum options=["Tube", "Soft", "Hard", "Diode", "Fold", "Crush"] default=0
+param bus1_dist2_drive = float min=0.0 max=36.0 step=none skew=1.0 default=12.0
+param bus1_dist2_tone = float min=200.0 max=16000.0 step=none skew=0.25 default=12000.0
+param bus1_dist2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_mb2_on = bool default=false
+param bus1_mb2_amt = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_mb2_time = float min=0.1 max=4.0 step=none skew=0.5 default=1.0
+param bus1_mb2_low = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_mb2_mid = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_mb2_high = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_mb2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_mb2_up = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_mb2_down = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_mb2_in = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus1_mb2_out = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus1_eq2_on = bool default=false
+param bus1_eq2_lo_freq = float min=40.0 max=500.0 step=none skew=0.35 default=120.0
+param bus1_eq2_lo_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus1_eq2_m1_freq = float min=200.0 max=4000.0 step=none skew=0.35 default=600.0
+param bus1_eq2_m1_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus1_eq2_m2_freq = float min=800.0 max=10000.0 step=none skew=0.35 default=2500.0
+param bus1_eq2_m2_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus1_eq2_hi_freq = float min=2000.0 max=16000.0 step=none skew=0.35 default=8000.0
+param bus1_eq2_hi_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus1_eq2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_chr2_on = bool default=false
+param bus1_chr2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.8
+param bus1_chr2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.45
+param bus1_chr2_delay = float min=0.002 max=0.03 step=none skew=1.0 default=0.012
+param bus1_chr2_fb = float min=-0.85 max=0.85 step=none skew=1.0 default=0.15
+param bus1_chr2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_flg2_on = bool default=false
+param bus1_flg2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.4
+param bus1_flg2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.65
+param bus1_flg2_fb = float min=-0.95 max=0.95 step=none skew=1.0 default=0.5
+param bus1_flg2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_phs2_on = bool default=false
+param bus1_phs2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.5
+param bus1_phs2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.7
+param bus1_phs2_freq = float min=100.0 max=6000.0 step=none skew=0.3 default=900.0
+param bus1_phs2_fb = float min=-0.9 max=0.9 step=none skew=1.0 default=0.5
+param bus1_phs2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_dly2_on = bool default=false
+param bus1_dly2_mode = enum options=["Stereo", "Ping-Pong", "Tape", "Tap > Delay"] default=0
+param bus1_dly2_sync = bool default=true
+param bus1_dly2_time = float min=0.005 max=2.0 step=none skew=0.35 default=0.375
+param bus1_dly2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=6
+param bus1_dly2_fb = float min=0.0 max=0.95 step=none skew=1.0 default=0.4
+param bus1_dly2_damp = float min=500.0 max=18000.0 step=none skew=0.3 default=6000.0
+param bus1_dly2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_rev2_on = bool default=false
+param bus1_rev2_size = float min=0.1 max=1.0 step=none skew=1.0 default=0.65
+param bus1_rev2_decay = float min=0.2 max=15.0 step=none skew=0.35 default=2.5
+param bus1_rev2_damp = float min=1000.0 max=18000.0 step=none skew=0.3 default=6500.0
+param bus1_rev2_pre = float min=0.0 max=0.1 step=none skew=0.5 default=0.015
+param bus1_rev2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_fsh2_on = bool default=false
+param bus1_fsh2_hz = float min=-1000.0 max=1000.0 step=none skew=1.0 default=0.0
+param bus1_fsh2_fine = float min=-10.0 max=10.0 step=none skew=1.0 default=0.0
+param bus1_fsh2_fb = float min=-0.85 max=0.85 step=none skew=1.0 default=0.0
+param bus1_fsh2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_util2_on = bool default=false
+param bus1_util2_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus1_util2_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus1_util2_mono = float min=0.0 max=400.0 step=none skew=1.0 default=0.0
+param bus1_util2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_flt2_on = bool default=false
+param bus1_flt2_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=1
+param bus1_flt2_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param bus1_flt2_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
+param bus1_flt2_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
+param bus1_flt2_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_flt2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_dist2_shape = enum options=["Classic", "Diode 2", "Lin Fold", "Zero-Sq", "Asym", "Rectify", "Overdrive"] default=0
+param bus1_dist2_bias = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_dist2_flt = enum options=["Off", "Pre", "Post"] default=0
+param bus1_dist2_flt_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_dist2_flt_freq = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param bus1_dist2_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
+param bus1_dist2_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_flt2_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus1_flt2_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param bus1_flt2_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param bus1_dist2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_mb2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_eq2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_chr2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_flg2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_phs2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_dly2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_rev2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_fsh2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_util2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_flt2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_chr2_sync = bool default=false
+param bus1_chr2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_flg2_sync = bool default=false
+param bus1_flg2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_phs2_sync = bool default=false
+param bus1_phs2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_dist2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_mb2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_eq2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_chr2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_flg2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_phs2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_dly2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_rev2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_fsh2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_util2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_flt2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_flg2_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_phs2_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_phs2_poles = enum options=["2", "4", "6", "8", "10", "12"] default=3
+param bus1_phs2_depth2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_chr2_delay2 = float min=0.0 max=0.03 step=none skew=1.0 default=0.0
+param bus1_chr2_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus1_chr2_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus1_rev2_type = enum options=["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"] default=0
+param bus1_rev2_spin = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_rev2_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_rev2_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus1_rev2_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus1_rev2_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus1_util2_inv_l = bool default=false
+param bus1_util2_inv_r = bool default=false
+param bus1_util2_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus1_util2_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus1_util2_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_eq2_lo_type = enum options=["Shelf", "Peak", "High-pass"] default=0
+param bus1_eq2_lo_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus1_eq2_m1_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus1_eq2_m2_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus1_eq2_hi_type = enum options=["Shelf", "Peak", "Low-pass"] default=0
+param bus1_eq2_hi_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus1_dly2_link = bool default=true
+param bus1_dly2_off_l = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus1_dly2_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus1_dly2_bp = bool default=false
+param bus1_dly2_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
+param bus1_dly2_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param bus1_fsh2_dir = enum options=["Same", "Opposite"] default=0
+param bus1_fsh2_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_fsh2_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param bus1_fsh2_sync = bool default=false
+param bus1_fsh2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_fsh2_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_fsh2_retrig = bool default=false
+param bus2_dist2_on = bool default=false
+param bus2_dist2_mode = enum options=["Tube", "Soft", "Hard", "Diode", "Fold", "Crush"] default=0
+param bus2_dist2_drive = float min=0.0 max=36.0 step=none skew=1.0 default=12.0
+param bus2_dist2_tone = float min=200.0 max=16000.0 step=none skew=0.25 default=12000.0
+param bus2_dist2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_mb2_on = bool default=false
+param bus2_mb2_amt = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_mb2_time = float min=0.1 max=4.0 step=none skew=0.5 default=1.0
+param bus2_mb2_low = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_mb2_mid = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_mb2_high = float min=-12.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_mb2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_mb2_up = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_mb2_down = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_mb2_in = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus2_mb2_out = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus2_eq2_on = bool default=false
+param bus2_eq2_lo_freq = float min=40.0 max=500.0 step=none skew=0.35 default=120.0
+param bus2_eq2_lo_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus2_eq2_m1_freq = float min=200.0 max=4000.0 step=none skew=0.35 default=600.0
+param bus2_eq2_m1_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus2_eq2_m2_freq = float min=800.0 max=10000.0 step=none skew=0.35 default=2500.0
+param bus2_eq2_m2_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus2_eq2_hi_freq = float min=2000.0 max=16000.0 step=none skew=0.35 default=8000.0
+param bus2_eq2_hi_gain = float min=-18.0 max=18.0 step=none skew=1.0 default=0.0
+param bus2_eq2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_chr2_on = bool default=false
+param bus2_chr2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.8
+param bus2_chr2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.45
+param bus2_chr2_delay = float min=0.002 max=0.03 step=none skew=1.0 default=0.012
+param bus2_chr2_fb = float min=-0.85 max=0.85 step=none skew=1.0 default=0.15
+param bus2_chr2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_flg2_on = bool default=false
+param bus2_flg2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.4
+param bus2_flg2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.65
+param bus2_flg2_fb = float min=-0.95 max=0.95 step=none skew=1.0 default=0.5
+param bus2_flg2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_phs2_on = bool default=false
+param bus2_phs2_rate = float min=0.05 max=10.0 step=none skew=0.3 default=0.5
+param bus2_phs2_depth = float min=0.0 max=1.0 step=none skew=1.0 default=0.7
+param bus2_phs2_freq = float min=100.0 max=6000.0 step=none skew=0.3 default=900.0
+param bus2_phs2_fb = float min=-0.9 max=0.9 step=none skew=1.0 default=0.5
+param bus2_phs2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_dly2_on = bool default=false
+param bus2_dly2_mode = enum options=["Stereo", "Ping-Pong", "Tape", "Tap > Delay"] default=0
+param bus2_dly2_sync = bool default=true
+param bus2_dly2_time = float min=0.005 max=2.0 step=none skew=0.35 default=0.375
+param bus2_dly2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=6
+param bus2_dly2_fb = float min=0.0 max=0.95 step=none skew=1.0 default=0.4
+param bus2_dly2_damp = float min=500.0 max=18000.0 step=none skew=0.3 default=6000.0
+param bus2_dly2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_rev2_on = bool default=false
+param bus2_rev2_size = float min=0.1 max=1.0 step=none skew=1.0 default=0.65
+param bus2_rev2_decay = float min=0.2 max=15.0 step=none skew=0.35 default=2.5
+param bus2_rev2_damp = float min=1000.0 max=18000.0 step=none skew=0.3 default=6500.0
+param bus2_rev2_pre = float min=0.0 max=0.1 step=none skew=0.5 default=0.015
+param bus2_rev2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_fsh2_on = bool default=false
+param bus2_fsh2_hz = float min=-1000.0 max=1000.0 step=none skew=1.0 default=0.0
+param bus2_fsh2_fine = float min=-10.0 max=10.0 step=none skew=1.0 default=0.0
+param bus2_fsh2_fb = float min=-0.85 max=0.85 step=none skew=1.0 default=0.0
+param bus2_fsh2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_util2_on = bool default=false
+param bus2_util2_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus2_util2_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus2_util2_mono = float min=0.0 max=400.0 step=none skew=1.0 default=0.0
+param bus2_util2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_flt2_on = bool default=false
+param bus2_flt2_type = enum options=["Ladder LP", "SVF LP 12", "SVF LP 24", "SVF HP 12", "SVF HP 24", "SVF BP 12", "SVF Notch", "SVF Peak", "Comb +", "Comb -", "Formant", "Phaser", "Moog", "Acid", "Low Shelf", "High Shelf", "Bell", "Dual"] default=1
+param bus2_flt2_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param bus2_flt2_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
+param bus2_flt2_drive = float min=0.0 max=24.0 step=none skew=1.0 default=0.0
+param bus2_flt2_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_flt2_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_dist2_shape = enum options=["Classic", "Diode 2", "Lin Fold", "Zero-Sq", "Asym", "Rectify", "Overdrive"] default=0
+param bus2_dist2_bias = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_dist2_flt = enum options=["Off", "Pre", "Post"] default=0
+param bus2_dist2_flt_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_dist2_flt_freq = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param bus2_dist2_flt_res = float min=0.0 max=1.0 step=none skew=1.0 default=0.2
+param bus2_dist2_flt_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_flt2_gain = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param bus2_flt2_pair = enum options=["Lo/Hi", "Lo/Bd", "Lo/Pk", "Lo/Nt", "Hi/Bd", "Hi/Pk", "Hi/Nt", "Bd/Pk", "Bd/Nt", "Pk/Pk", "Pk/Nt", "Nt/Nt"] default=0
+param bus2_flt2_offset = float min=-48.0 max=48.0 step=none skew=1.0 default=-12.0
+param bus2_dist2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_mb2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_eq2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_chr2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_flg2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_phs2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_dly2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_rev2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_fsh2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_util2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_flt2_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_chr2_sync = bool default=false
+param bus2_chr2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_flg2_sync = bool default=false
+param bus2_flg2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_phs2_sync = bool default=false
+param bus2_phs2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_dist2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_mb2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_eq2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_chr2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_flg2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_phs2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_dly2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_rev2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_fsh2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_util2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_flt2_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_flg2_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_phs2_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_phs2_poles = enum options=["2", "4", "6", "8", "10", "12"] default=3
+param bus2_phs2_depth2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_chr2_delay2 = float min=0.0 max=0.03 step=none skew=1.0 default=0.0
+param bus2_chr2_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus2_chr2_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus2_rev2_type = enum options=["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"] default=0
+param bus2_rev2_spin = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_rev2_diff = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_rev2_locut = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus2_rev2_hicut = float min=1000.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus2_rev2_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
+param bus2_util2_inv_l = bool default=false
+param bus2_util2_inv_r = bool default=false
+param bus2_util2_hpf = float min=20.0 max=2000.0 step=none skew=0.3 default=20.0
+param bus2_util2_lpf = float min=200.0 max=20000.0 step=none skew=0.3 default=20000.0
+param bus2_util2_pan = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_eq2_lo_type = enum options=["Shelf", "Peak", "High-pass"] default=0
+param bus2_eq2_lo_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus2_eq2_m1_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus2_eq2_m2_q = float min=0.1 max=10.0 step=none skew=0.35 default=1.0
+param bus2_eq2_hi_type = enum options=["Shelf", "Peak", "Low-pass"] default=0
+param bus2_eq2_hi_q = float min=0.1 max=10.0 step=none skew=0.35 default=0.70710677
+param bus2_dly2_link = bool default=true
+param bus2_dly2_off_l = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus2_dly2_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
+param bus2_dly2_bp = bool default=false
+param bus2_dly2_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
+param bus2_dly2_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param bus2_fsh2_dir = enum options=["Same", "Opposite"] default=0
+param bus2_fsh2_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_fsh2_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param bus2_fsh2_sync = bool default=false
+param bus2_fsh2_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_fsh2_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_fsh2_retrig = bool default=false
 param osc1_gr_shape = enum options=["Classic", "Welch", "Blackman-Harris", "Sinc", "Triangle", "Trapezoid", "Exp Dec", "Exp Dec Rev"] default=0
 param osc1_gr_win_amt = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param osc1_gr_win_amt_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0

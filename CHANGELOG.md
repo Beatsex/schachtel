@@ -12,6 +12,34 @@ marked **(sound)**.
 - Sub oscillator: Rounded Rect and 25 % Pulse waveforms, octave range -4..+4, continuous Coarse
   (±24 semitones, also a mod-matrix target "Sub Pitch"), pitch source Osc 1 or the played note,
   start phase, and phase modes Retrigger / Contiguous / Random. Existing presets sound the same.
+- FX buses: sends from the Filter 1 / Filter 2 outputs, and an output choice per bus (Out after the
+  main rack as before, into the Main FX rack, or into the other bus).
+- Direct Out (Mix page, OUT strip): sources routed to Direct skip the FX rack as well as the
+  filters.
+- Reverb: model types Plate, Hall, Vintage, Swirl and Cavern next to Classic, plus Spin (tail
+  modulation), Diffusion, Low Cut, High Cut and Width. Switching the type fades the wet signal out
+  and back in (the old tail is cleared). Classic at its defaults sounds exactly as before. Serum 2
+  reverb types are imported.
+- Utility: polarity invert for L and R, high-pass and low-pass (12 dB/oct, off at the end stops)
+  and a balance pan. Toggles ramp over one block, so they don't click.
+- EQ: Q per band, and the outer bands switch between shelf, peak and pass (high-pass on the low
+  band, low-pass on the high band). A type change crossfades over 10 ms. Existing presets sound
+  the same.
+- Delay: separate left/right time scale (Offset L/R) with Link, a band-pass inside the loop, and
+  a new mode "Tap > Delay" (a single tap at the left time feeding a repeating delay at the right
+  time). Switches fade over 10 ms. Existing presets sound the same.
+- Frequency shifter: Balance (from the shift as set to its mirror, both sidebands in between),
+  Opposite direction for the right channel, a delay (free or synced, up to 1 s) with Blur inside
+  the feedback loop for shifting echoes, and Retrig per note. Existing presets sound the same.
+- Convolve: Pre-Delay (up to 250 ms), Attack (fade-in of the IR), Decay (fade-out, 100 % = none),
+  Damp (highs die away faster along the IR) and IR Gain. Shape changes crossfade and the
+  pre-delay glides, so changes don't click. Existing presets sound the same.
+- FX racks: a second instance of Distortion, Multiband, EQ, Chorus, Flanger, Phaser, Delay,
+  Reverb, Frequency Shifter, Utility and Filter, in the main rack and both buses (for example two
+  delays in series). Each has its own parameters (`fx_dly2_time`, `bus1_rev2_size`, …) and goes
+  into the rack order as `delay2`, `reverb2`, …. Modulation-matrix targets stay on the first
+  instance. Serum 2 presets with a repeated FX type import it into the second instance. An FX
+  order that lists a module twice is now rejected.
 - Drop audio on a wavetable oscillator to load it as a wavetable. Drop zones on the display pick
   how it is cut into frames: Auto, Pitch avg, Pitch follow (tracks vibrato and bends), Zero snap,
   Single cycles (one frame per file), FFT 512 / 2048 (spectral import), or load it as a sample and
@@ -30,13 +58,19 @@ marked **(sound)**.
   spectral filter (Low Pass, High Pass, Band Pass, Notch, Comb, Formant, or Wavetable, which uses
   the harmonics of the current wavetable frame as the filter curve) with cutoff, sharpness and mix.
   All new controls are on the Spectral engine's More page.
-- Wavetable editor (first part): EDIT next to the wavetable menu opens the osc's frames. Draw on the
-  wave (pencil or line), set harmonics 1-128 by dragging, add, remove and reorder frames, frame
-  operations (normalize, invert, reverse, basic shapes, smooth, zero phases), morph the first to the
-  last frame into N frames (crossfade or spectral), undo. APPLY embeds the table in the preset, so it
-  travels with it; older versions play the default table instead (and drop the embedded frames if
-  they save the preset again). An embedded table adds up to about 2.8 MB per oscillator to the
-  preset and to the DAW project.
+- Wavetable editor: EDIT next to the wavetable menu opens the osc's frames. Draw on the wave with
+  X/Y grid snap (pencil, line, sine, half/quarter sine, ramp up/down, smooth, noise, nudge), draw
+  harmonic levels and phases 1-128 (All / Odd / Even filter + harmonic ops: clear HF/LF, remove
+  fundamental, saw/square, randomize, progressive fade, octave shift), select frame ranges with
+  Shift+Click (copy/paste, delete, reduce/double, sort by centroid/peak/fundamental/RMS/reverse/shuffle),
+  evaluate formulas across frames (`x`, `z`, `y`, `q`, `N` with presets), apply single/range/all ops
+  (normalize, remove DC, invert, reverse, fade/x-fade edges, smooth, FFT low-pass, sample redux,
+  remove fundamental, zero phases, basic shapes, PWM table), morph (crossfade, spectral, spectral
+  zero-phase), undo, and export to 16-bit PCM or 32-bit float WAV with a `clm ` chunk in
+  `Documents/schachtel/Wavetables`. APPLY embeds the table in the preset, so it travels with it;
+  older versions play the default table instead (and drop the embedded frames if they save the
+  preset again). An embedded table adds up to about 2.8 MB per oscillator to the preset and to the
+  DAW project.
 - "WT" button on a loaded sample: cuts the oscillator's sample into a wavetable and switches the
   oscillator from Sampler, Granular or Spectral to Wavetable (multi-zone maps use the first zone).
 
@@ -45,6 +79,17 @@ marked **(sound)**.
 - **(sound)** The oscillator's Unison, Detune, Width, Stack, Curve and Blend now also apply to the
   Granular engine (one grain per unison voice). Presets that left Unison above 1 on a granular
   oscillator get thicker; set Unison to 1 for the old sound.
+
+### Changed
+
+- Delay: the delay lines are read with 4-point Hermite interpolation instead of linear, so
+  repeats keep their highs (a 10 kHz tone lost about 2 dB per repeat before) and time changes
+  sound cleaner. Ping-Pong, Tape and free-time delays in existing projects sound brighter.
+- **(sound)** FM / PM / AM: an oscillator that receives FM goes through a 5 Hz DC blocker, so
+  ratios like 1:2 in FM mode no longer leave an offset that pushes filters, distortion and the
+  limiter off-center. It keeps running for 0.5 s after the last route ends and then fades out
+  over 20 ms. Patches without FM routes are unchanged; FM patches lose their DC offset (and a
+  little level below ~20 Hz).
 
 ### Fixed
 

@@ -192,6 +192,63 @@ fn spectral_shrink(src: &[f32]) -> Option<[f32; FRAME_SIZE]> {
     Some(out)
 }
 
+/// Encode `samples` (`1..=256` frames of [`FRAME_SIZE`]) as a mono 44.1 kHz WAV with a `clm `
+/// chunk (`<!>2048 …`). Supports 16-bit PCM and 32-bit IEEE float.
+pub fn encode_wavetable(samples: &[f32], bits: u16, interpolation: u8) -> Result<Vec<u8>, String> {
+    let n = samples.len() / FRAME_SIZE;
+    if n == 0 || n > 256 || !samples.len().is_multiple_of(FRAME_SIZE) {
+        return Err(format!("wavetable export needs 1..=256 frames of {FRAME_SIZE} samples"));
+    }
+    let (fmt_tag, bytes_per_sample): (u16, usize) = match bits {
+        16 => (1, 2),
+        32 => (3, 4),
+        _ => return Err(format!("unsupported export bit depth: {bits} (use 16 or 32)")),
+    };
+    let sample_rate: u32 = 44_100;
+    let byte_rate = sample_rate * bytes_per_sample as u32;
+    let interp_digit = (interpolation.min(9) + b'0') as char;
+    let clm = format!("<!>{FRAME_SIZE:04} {interp_digit}0000000 wavetable (schachtel)");
+    let clm_bytes = clm.as_bytes();
+    let clm_pad = clm_bytes.len() & 1;
+    let data_bytes = samples.len() * bytes_per_sample;
+    let riff_body = 4 + (8 + 16) + (8 + clm_bytes.len() + clm_pad) + (8 + data_bytes);
+
+    let mut out = Vec::with_capacity(8 + riff_body);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(riff_body as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&fmt_tag.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&(bytes_per_sample as u16).to_le_bytes());
+    out.extend_from_slice(&bits.to_le_bytes());
+
+    out.extend_from_slice(b"clm ");
+    out.extend_from_slice(&(clm_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(clm_bytes);
+    if clm_pad == 1 {
+        out.push(0);
+    }
+
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data_bytes as u32).to_le_bytes());
+    if bits == 32 {
+        for &s in samples {
+            let v = if s.is_finite() { s } else { 0.0 };
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    } else {
+        for &s in samples {
+            let v = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+            let i = (v * 32_767.0).round() as i16;
+            out.extend_from_slice(&i.to_le_bytes());
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -292,5 +349,33 @@ pub(crate) mod tests {
             .map(|(i, &v)| (v - 0.5 * (TAU * i as f32 / FRAME_SIZE as f32).sin()).abs())
             .fold(0.0f32, f32::max);
         assert!(err < 1e-3, "harmonic 1500 must be dropped, not folded back (max error {err})");
+    }
+
+    #[test]
+    fn encode_wavetable_roundtrips_32f_and_16i_with_clm() {
+        use std::f32::consts::TAU;
+        let samples: Vec<f32> = (0..FRAME_SIZE * 2)
+            .map(|i| {
+                let f = (i / FRAME_SIZE + 1) as f32;
+                (TAU * f * (i % FRAME_SIZE) as f32 / FRAME_SIZE as f32).sin() * 0.8
+            })
+            .collect();
+        let bytes32 = encode_wavetable(&samples, 32, 1).unwrap();
+        let dec32 = decode(&bytes32).unwrap();
+        assert_eq!(dec32.channels, 1);
+        assert_eq!(dec32.sample_rate, 44_100);
+        assert_eq!(dec32.clm, Some(Clm { frame_size: FRAME_SIZE, interpolation: Some(1), factory: false }));
+        assert_eq!(dec32.samples, samples);
+
+        let bytes16 = encode_wavetable(&samples, 16, 2).unwrap();
+        let dec16 = decode(&bytes16).unwrap();
+        assert_eq!(dec16.clm, Some(Clm { frame_size: FRAME_SIZE, interpolation: Some(2), factory: false }));
+        assert_eq!(dec16.samples.len(), samples.len());
+        let max_err = dec16.samples.iter().zip(&samples).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(max_err < 1e-4, "16-bit PCM quantization error too high: {max_err}");
+
+        assert!(encode_wavetable(&[], 32, 1).is_err());
+        assert!(encode_wavetable(&[0.0; 100], 32, 1).is_err());
+        assert!(encode_wavetable(&samples, 24, 1).is_err());
     }
 }

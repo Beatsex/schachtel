@@ -78,10 +78,11 @@ fn onepole_coeff(fc: f32, sr: f32) -> f32 {
 
 /// Cubic Hermite interpolation on a power-of-two ring buffer at fractional delay `delay_samples`.
 #[inline]
-fn read_hermite(buf: &[f32], write_idx: usize, mask: usize, delay_samples: f32) -> f32 {
+pub(crate) fn read_hermite(buf: &[f32], write_idx: usize, mask: usize, delay_samples: f32) -> f32 {
     let max_d = (buf.len().saturating_sub(4)) as f32;
     let d = delay_samples.clamp(1.0, max_d);
-    let di = d.floor() as usize;
+    // Truncation = floor here (d >= 1) and avoids a `floorf` call on baseline x86-64.
+    let di = d as usize;
     let frac = d - di as f32;
     let i0 = write_idx.wrapping_sub(di);
     let xm1 = buf[i0.wrapping_add(1) & mask];

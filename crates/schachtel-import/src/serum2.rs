@@ -66,6 +66,36 @@ pub fn serum2_dist_mode(mode: &str) -> (f32, f32, MappingStatus) {
     }
 }
 
+/// Map a Serum 2 reverb `kParamType` string (`kHall`, …) to (`fx_rev_type` index, status).
+/// Only `kHall` is seen in saved presets; the other strings follow the same pattern.
+pub fn serum2_reverb_type(t: &str) -> (f32, MappingStatus) {
+    use MappingStatus::{Approximated as A, Mapped as M};
+    match t.to_ascii_lowercase().trim_start_matches('k') {
+        "plate" => (1.0, A),
+        "hall" => (2.0, M),
+        "vintage" => (3.0, A),
+        "nitrous" => (4.0, A),
+        "basin" => (5.0, A),
+        _ => (1.0, A),
+    }
+}
+
+/// Map a Serum 2 EQ band-type string to the `fx_eq_{lo,hi}_type` index (shelf 0, peak 1, pass 2)
+/// for the low (`high == false`) or high band. A pass the band can't do (a low-pass on the low
+/// band) is `None`.
+pub fn serum2_eq_band_type(t: &str, high: bool) -> Option<f32> {
+    let t = t.to_ascii_lowercase();
+    let hp = t.contains("highpass") || t.contains("high_pass") || t.contains("lowcut") || t.contains("low_cut");
+    let lp = t.contains("lowpass") || t.contains("low_pass") || t.contains("highcut") || t.contains("high_cut");
+    if t.contains("peak") || t.contains("bell") {
+        Some(1.0)
+    } else if hp || lp {
+        (if high { lp } else { hp }).then_some(2.0)
+    } else {
+        Some(0.0)
+    }
+}
+
 /// Serum's Multi dual-SVF codes (LH … NN), in `flt*_pair` option order.
 const DUAL_CODES: [&str; 12] = ["LH", "LB", "LP", "LN", "HB", "HP", "HN", "BP", "BN", "PP", "PN", "NN"];
 
@@ -806,6 +836,10 @@ pub fn import_serum2(
                 if !enabled {
                     continue;
                 }
+                // A repeated type maps to its second instance (#71): map as usual, then move what
+                // this entry wrote over to the second instance's parameters (see below).
+                let before = patch.params.clone();
+                let mark = report.items.len();
                 let mix = fx_f32(fx, "kUIParamMixOrGain")
                     .or_else(|| fx_f32(fx, "kParamWet"))
                     .or_else(|| fx_f32(fx, "kParamMix"))
@@ -892,6 +926,7 @@ pub fn import_serum2(
                             let dm = match mode_s.to_ascii_lowercase().as_str() {
                                 s if s.contains("ping") => 1.0,
                                 s if s.contains("tape") => 2.0,
+                                s if s.contains("tap") => 3.0,
                                 _ => 0.0,
                             };
                             set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
@@ -933,9 +968,36 @@ pub fn import_serum2(
                             let sec = if dc <= 1.0 { 0.2 + dc * 12.0 } else { dc };
                             set_p!("FXReverb.decay", Pid::FxRevDecay, sec, MappingStatus::Mapped, "decay");
                         }
-                        if let Some(hc) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamDamp")) {
-                            let hz = if hc <= 1.0 { 1000.0 + (1.0 - hc) * 15000.0 } else { hc };
+                        if let Some(dm) = fx_f32(fx, "kParamDamp") {
+                            let hz = if dm <= 1.0 { 1000.0 + (1.0 - dm) * 15000.0 } else { dm };
                             set_p!("FXReverb.damp", Pid::FxRevDamp, hz, MappingStatus::Mapped, "damp");
+                        }
+                        if let Some(t) = fx_str(fx, "kParamType") {
+                            let (ty, st) = serum2_reverb_type(t);
+                            set_p!("FXReverb.type", Pid::FxRevType, ty, st, t);
+                        }
+                        // Cut keys and units are unverified (no saved preset sets them yet).
+                        let cut_hz = |v: f32| if v > 1.0 { v } else { 20.0 * 1000.0f32.powf(v.clamp(0.0, 1.0)) };
+                        if let Some(lc) = fx_f32(fx, "kParamLowCut") {
+                            set_p!(
+                                "FXReverb.locut",
+                                Pid::FxRevLoCut,
+                                cut_hz(lc),
+                                MappingStatus::Approximated,
+                                "low cut"
+                            );
+                        }
+                        if let Some(hc) = fx_f32(fx, "kParamHighCut") {
+                            set_p!(
+                                "FXReverb.hicut",
+                                Pid::FxRevHiCut,
+                                cut_hz(hc),
+                                MappingStatus::Approximated,
+                                "high cut"
+                            );
+                        }
+                        if let Some(w) = fx_f32(fx, "kParamWidth") {
+                            set_p!("FXReverb.width", Pid::FxRevWidth, norm01(w), MappingStatus::Approximated, "width");
                         }
                         if let Some(pre) = fx_f32(fx, "kParamPreDelay") {
                             let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
@@ -956,6 +1018,29 @@ pub fn import_serum2(
                         }
                         if let Some(f) = fx_f32(fx, "kParamHighFreq") {
                             set_p!("FXEQ.hi_freq", Pid::FxEqHiFreq, f, MappingStatus::Mapped, "high freq");
+                        }
+                        // Q and band-type keys are unverified (no saved preset sets them yet).
+                        for (key, pid, what) in
+                            [("kParamLowQ", Pid::FxEqLoQ, "low Q"), ("kParamHighQ", Pid::FxEqHiQ, "high Q")]
+                        {
+                            if let Some(q) = fx_f32(fx, key) {
+                                set_p!("FXEQ.q", pid, q.clamp(0.1, 10.0), MappingStatus::Approximated, what);
+                            }
+                        }
+                        for (key, pid, high) in
+                            [("kParamLowType", Pid::FxEqLoType, false), ("kParamHighType", Pid::FxEqHiType, true)]
+                        {
+                            if let Some(t) = fx_str(fx, key) {
+                                match serum2_eq_band_type(t, high) {
+                                    Some(v) => set_p!("FXEQ.type", pid, v, MappingStatus::Approximated, t),
+                                    None => report.push(
+                                        "FXEQ.type",
+                                        None::<&str>,
+                                        MappingStatus::Dropped,
+                                        "pass direction the band can't do",
+                                    ),
+                                }
+                            }
                         }
                         Some(FxModuleId::Eq4)
                     }
@@ -1042,18 +1127,28 @@ pub fn import_serum2(
                         None
                     }
                 };
+                let mapped_id = match mapped_id {
+                    Some(id) if order.contains(&id) => {
+                        second_instance(&mut patch.params, &before, mark, id, &order, ty, &mut report)
+                    }
+                    other => other,
+                };
                 if let Some(id) = mapped_id {
                     // Module output LEVEL. Key name and unit are unverified (no diff preset yet):
                     // a value <= 1 is read as linear gain, a larger one as dB.
                     if let Some(lv) = fx_f32(fx, "kParamLevel") {
                         let db = if lv <= 1.0 { 20.0 * lv.max(1e-4).log10() } else { lv };
-                        set_p!(
-                            "FX.kParamLevel",
-                            schachtel_core::params::FX_LEVEL_PIDS[id as usize],
-                            db.clamp(-36.0, 12.0),
-                            MappingStatus::Approximated,
-                            "FX level (key unverified)",
-                        );
+                        let first = schachtel_core::params::FX_LEVEL_PIDS[id.first_instance() as usize];
+                        let level = if id.is_second() { fx2_pid(first) } else { Some(first) };
+                        if let Some(level) = level {
+                            set_p!(
+                                "FX.kParamLevel",
+                                level,
+                                db.clamp(-36.0, 12.0),
+                                MappingStatus::Approximated,
+                                "FX level (key unverified)",
+                            );
+                        }
                     }
                     if !order.contains(&id) && order.len() < FX_SLOTS {
                         order.push(id);
@@ -1094,6 +1189,56 @@ pub fn import_serum2(
     }
 
     Ok((patch, report))
+}
+
+/// The second instance's copy of rack parameter `pid` (`fx_<tag>_x` → `fx_<tag>2_x`), if any.
+fn fx2_pid(pid: Pid) -> Option<Pid> {
+    let (tag, rest) = pid.spec().id.strip_prefix("fx_")?.split_once('_')?;
+    Pid::from_id(&format!("fx_{tag}2_{rest}"))
+}
+
+/// A Serum 2 FX entry repeated a module type that is already in `order`. Moves the parameters
+/// the entry just wrote (the report items from `mark` on name them) to the type's second
+/// instance and restores the first instance from `before`; returns the second instance's id. A type without a free second instance
+/// is dropped (restored and reported) instead of overwriting the first.
+fn second_instance(
+    params: &mut std::collections::BTreeMap<String, f32>,
+    before: &std::collections::BTreeMap<String, f32>,
+    mark: usize,
+    id: FxModuleId,
+    order: &[FxModuleId],
+    ty: i64,
+    report: &mut ImportReport,
+) -> Option<FxModuleId> {
+    let Some(id2) = id.second_instance().filter(|m| !order.contains(m)) else {
+        *params = before.clone();
+        report.push(
+            format!("FXRack0.type({ty})"),
+            None::<&str>,
+            MappingStatus::Dropped,
+            "another instance of an FX type that has no free instance left",
+        );
+        return None;
+    };
+    let written: Vec<String> = report.items[mark..].iter().filter_map(|it| it.target.clone()).collect();
+    for key in written {
+        let (Some(pid2), Some(&v)) = (Pid::from_id(&key).and_then(fx2_pid), params.get(&key)) else { continue };
+        params.insert(pid2.spec().id.to_string(), v);
+        if let Some(it) = report.items[mark..].iter_mut().find(|it| it.target.as_deref() == Some(key.as_str())) {
+            it.target = Some(pid2.spec().id.to_string());
+        }
+        match before.get(&key) {
+            Some(&old) => params.insert(key, old),
+            None => params.remove(&key),
+        };
+    }
+    report.push(
+        format!("FXRack0.type({ty})"),
+        Some(id2.id()),
+        MappingStatus::Mapped,
+        "second instance of this FX type",
+    );
+    Some(id2)
 }
 
 fn fx_f32(fx: &CborValue, key: &str) -> Option<f32> {
@@ -1405,6 +1550,36 @@ pub fn md5_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod filter_type_tests {
     use super::*;
+
+    #[test]
+    fn serum2_eq_band_types_map_to_shelf_peak_pass() {
+        for (t, high, want) in [
+            ("kLowShelf", false, Some(0.0)),
+            ("kPeak", true, Some(1.0)),
+            ("kHighPass", false, Some(2.0)),
+            ("kLowCut", false, Some(2.0)),
+            ("kLowPass", true, Some(2.0)),
+            ("kLowPass", false, None),
+            ("kHighPass", true, None),
+        ] {
+            assert_eq!(serum2_eq_band_type(t, high), want, "{t} high={high}");
+        }
+    }
+
+    #[test]
+    fn serum2_reverb_types_map_to_our_models() {
+        use MappingStatus::{Approximated as A, Mapped as M};
+        for (code, want) in [
+            ("kPlate", (1.0, A)),
+            ("kHall", (2.0, M)),
+            ("kVintage", (3.0, A)),
+            ("kNitrous", (4.0, A)),
+            ("kBasin", (5.0, A)),
+            ("kSomethingNew", (1.0, A)),
+        ] {
+            assert_eq!(serum2_reverb_type(code), want, "{code}");
+        }
+    }
 
     #[test]
     fn serum2_distortion_modes_map_to_mode_and_shape() {

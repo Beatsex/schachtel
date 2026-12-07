@@ -510,6 +510,183 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Reverb model path (#69): modulated, interpolated lines + both cuts + width.
+        name: "16v x 3 wt osc + FX: reverb Swirl, spin, cuts, width",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxRevOn, 1.0),
+                (Pid::FxRevType, 4.0),
+                (Pid::FxRevSpin, 1.0),
+                (Pid::FxRevLoCut, 300.0),
+                (Pid::FxRevHiCut, 6_000.0),
+                (Pid::FxRevWidth, 1.6),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Utility filters (#70): invert, HPF + LPF, balance.
+        name: "16v x 3 wt osc + FX: utility invert, HPF, LPF, pan",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxUtilOn, 1.0),
+                (Pid::FxUtilInvL, 1.0),
+                (Pid::FxUtilHpf, 120.0),
+                (Pid::FxUtilLpf, 8_000.0),
+                (Pid::FxUtilPan, 0.3),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // EQ band types and Q (#70): low high-pass Q 8, high peak, narrow mids.
+        name: "16v x 3 wt osc + FX: EQ lo HP Q8, hi peak, mids Q",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxEqOn, 1.0),
+                (Pid::FxEqLoType, 2.0),
+                (Pid::FxEqLoQ, 8.0),
+                (Pid::FxEqHiType, 1.0),
+                (Pid::FxEqHiGain, 6.0),
+                (Pid::FxEqM1Gain, -6.0),
+                (Pid::FxEqM1Q, 4.0),
+                (Pid::FxEqM2Gain, 4.0),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Delay extensions (#70): unlinked L/R times + band-pass in the loop.
+        name: "16v x 3 wt osc + FX: delay L/R offsets, band-pass",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxDlyOn, 1.0), (Pid::FxDlyLink, 0.0), (Pid::FxDlyOffR, 1.5), (Pid::FxDlyBp, 1.0)] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Freq shifter extensions (#70): both sidebands, opposite stereo, 120 ms feedback delay, blur.
+        name: "16v x 3 wt osc + FX: freq shifter delay, balance, blur",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxFshOn, 1.0),
+                (Pid::FxFshHz, 80.0),
+                (Pid::FxFshFb, 0.5),
+                (Pid::FxFshBal, 0.5),
+                (Pid::FxFshDir, 1.0),
+                (Pid::FxFshDelay, 0.12),
+                (Pid::FxFshBlur, 0.5),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Plain frequency shifter (shift + feedback), the path older presets use.
+        name: "16v x 3 wt osc + FX: freq shifter plain",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxFshOn, 1.0), (Pid::FxFshHz, 80.0), (Pid::FxFshFb, 0.5)] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Convolve, default and shaped (#70): attack + decay + damp + pre-delay.
+        name: "16v x 3 wt osc + FX: convolve",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::FxConvOn, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve attack, decay, damp, pre-delay",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxConvOn, 1.0),
+                (Pid::FxConvAttack, 0.05),
+                (Pid::FxConvDecay, 0.6),
+                (Pid::FxConvDamp, 0.5),
+                (Pid::FxConvPre, 0.03),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve Hall",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::FxConvOn, 1.0);
+            s.set_param(Pid::FxConvIr, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve Hall, damp",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxConvOn, 1.0), (Pid::FxConvIr, 2.0), (Pid::FxConvDamp, 0.5)] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Second instances (#71): two delays and two distortions in the main rack.
+        name: "16v x 3 wt osc + FX: dist + dist2, delay + delay2",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxDistOn, 1.0), (Pid::FxDist2On, 1.0), (Pid::FxDlyOn, 1.0), (Pid::FxDly2On, 1.0)] {
+                s.set_param(p, v);
+            }
+            let mut order = schachtel_core::DEFAULT_FX_ORDER;
+            order[1] = schachtel_core::FxModuleId::Distortion2;
+            order[8] = schachtel_core::FxModuleId::Delay2;
+            s.set_fx_order(order);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,
@@ -552,6 +729,27 @@ const ROWS: &[Row] = &[
             s.set_param(Pid::FxFltOn, 1.0);
             s.set_param(Pid::FxFltType, 12.0);
             s.set_param(Pid::FxFltDrive, 12.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Bus routing (#68): filter 1 sends into bus 1 (delay) → bus 2 (reverb) → main FX (chorus).
+        name: "16v x 3 wt osc + filter 1 send, bus 1 > bus 2 > main FX",
+        budget_pct: 12.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::Flt1On, 1.0),
+                (Pid::Bus1SendFlt1, 0.5),
+                (Pid::Bus1Out, 2.0),
+                (Pid::Bus2Out, 1.0),
+                (Pid::Bus1DlyOn, 1.0),
+                (Pid::Bus2RevOn, 1.0),
+                (Pid::FxChrOn, 1.0),
+            ] {
+                s.set_param(p, v);
+            }
         },
         notes: 16,
         mpe: false,

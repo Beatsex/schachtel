@@ -235,33 +235,33 @@ matrix targets, main rack only.
 |---|---|---|---|
 | 3 racks (main + 2 buses) | HAVE | importer: map `FXRack1/2` (send key names need diff presets) | S |
 | Source → bus sends | HAVE (osc/sub/noise, pre-filter) | — | — |
-| **Filter → bus sends** | MISSING | post-filter send taps (bus inputs already exist) | S |
-| **Bus → other bus / Direct**, main/direct levels | MISSING (buses return to main only) | fixed routing choice per bus; guard against loops (bus 2 → bus 1 only, or one-block delay) | S–M |
-| **Direct out (bypass filters + FX)** | APPROX (our Direct bypasses filters only; COMPARE_SERUM2: GAP) | a direct sum added after the rack | S |
+| **Filter → bus sends** | **HAVE** (#68: `bus{1,2}_send_flt{1,2}`, post filter, follow the filter's on/off fade) | import keys | S |
+| **Bus → other bus / Direct**, main/direct levels | **HAVE** (#68: `bus{1,2}_out` = Out (after the main rack, the old behaviour) / Main FX (into the main rack) / Other Bus; both buses at each other → bus 1 returns to Out; route switches dip click-free). Main/Direct levels: APPROX (master gain only) | import keys | S–M |
+| **Direct out (bypass filters + FX)** | **HAVE** (#68/#86: global `direct_out` makes every source routed to Direct skip the FX rack too; off = old behaviour) | per-source choice if import needs it | S |
 | ENV 1 off on Main/Direct ("free-running" source) | MISSING | per-source flag; voice ends after longest active envelope | S–M |
-| **Several instances of one FX type** | **MISSING** (importer: a second instance overwrites the first, no report entry) | short term: report duplicates as Dropped; long term: slot-generic parameters (10 slots × generic knobs) — a big registry design decision, best taken before the v0.2.0 freeze | L |
+| **Several instances of one FX type** | **APPROX** (#71: a second instance of 11 types per rack, `<module>2` in the order; Splitter, Hyper/Dim, Compressor, Convolve single; instance 2 is no matrix target). Importer: a repeated type maps to `<module>2`; a 3rd (or a 2nd of a single type) is reported as Dropped | main rack only (buses follow `FXRack1/2`); mod routes to instance 2 | — |
 | Per-module LEVEL (dB) | MISSING (mix only) | one gain param per module (×3 racks) | S |
 | Rack / module presets, bus lock, copy/paste bus | MISSING (UI) | editor work | M |
 | FX params as matrix targets | APPROX (22 main-rack targets; bus FX none — open in docs/STATUS.md M5f) | extend `ModTarget` per module as import demands | S each |
-| **Bode** | APPROX (Hilbert shifter: Hz, fine, feedback, mix) | add up/down channel split (DIR/WIDTH), a delay with sync inside the feedback loop, BALANCE, BLUR (modulated delay), Retrig | M |
+| **Bode** | HAVE (#70: Hilbert shifter with Hz, fine, feedback, Balance up↔down, Opposite right channel, synced feedback delay with Blur, Retrig) | importer: Bode type integer/keys unknown; RANGE and WIDTH not modelled | — |
 | Chorus | **HAVE** (#66: `<rack>_chr_delay2` second pair, `_chr_lpf` / `_chr_hpf` 12 dB/oct post filters on the wet signal, BPM sync). Importer: preset keys for DELAY 2 / LPF / HPF not identified yet (needs a diff preset) | import keys | S |
 | **Compressor (single-band) + Limit** | **HAVE** (#62: "Compressor" module, Compress / Limit; importer still maps every `FXComp` to the OTT multiband until the Single/Limit keys are known) | single-band RMS/peak compressor + true-peak limiter with reported latency | M |
 | Compressor multiband (X-LOW/X-HIGH, BELOW, thresh/ratio/att/rel, L/M/H) | APPROX (fixed OTT crossovers 88 Hz / 2.5 kHz; amount, time, up/down, band gains, in/out) | expose crossovers + threshold/ratio as new params; OTT stays the default voicing | M |
-| Convolve | APPROX (4 built-in IRs, tone, mix) | user IR load (core sample loader, IR prepared on the worker thread as today), embed via `blobs`; SIZE (resample IR off-thread), ATTACK/DECAY/DAMP (IR envelope + lowpass, re-prepare off-thread), PRE-DLY, IR GAIN; ϕ MIN (cepstral min-phase off-thread) | M |
-| Delay | APPROX (one time / sync division, feedback, lowpass damp, Stereo / Ping-Pong / Tape) | separate L/R time + offset scalar, LINK, **Tap->Delay** mode, band-pass (freq + Q) in the loop; HQ = interpolation choice | S–M |
+| Convolve | APPROX (4 built-in IRs, tone, mix; #70: PRE-DLY ≤ 250 ms (ms only), ATTACK, DECAY, DAMP as per-partition IR weights, IR GAIN) | user IR load (core sample loader, IR prepared on the worker thread as today), embed via `blobs`; SIZE (resample IR off-thread); ϕ MIN (cepstral min-phase off-thread); PRE-DLY BPM sync; importer: Convolve type integer/keys unknown | M |
+| Delay | HAVE (#70: time / division with L/R offset scalars + LINK, feedback, damp, band-pass freq + Q in the loop, Stereo / Ping-Pong / Tape / Tap > Delay; importer maps the mode) | HQ = interpolation choice; import of L/R offsets, LINK and BP freq/Q (keys unknown; Serum's FREQ maps to Damp today) | S |
 | Distortion modes | **HAVE** (#64: `fx_dist_mode` 6 classic + `fx_dist_shape` Diode 2, Lin Fold, Zero-Square, Asym, Rectify, Overdrive; Sin Fold = Fold; Downsample ≈ Crush, Asym/Overdrive APPROX until A/B) | Serum's exact curves need an A/B | S |
 | Distortion X-Shaper (+ Asym) | **MISSING** | two drawn transfer curves (reuse route-curve points) baked to LUTs, DRIVE crossfades; ADAA not possible on arbitrary LUT → oversample | M–L |
 | Distortion pre/post filter (LP↔BP↔HP morph, Q, keytrack), DC bias | **HAVE** (#64: `fx_dist_flt` Off/Pre/Post, morph, freq, Q, keytrack; `fx_dist_bias`). Importer: filter/bias keys not identified yet (diff preset) | import keys | S |
-| Equalizer | APPROX (4 fixed bands: low shelf, 2 peaks, high shelf; no Q; no HP/LP) | Q per band + band-type switch on the outer bands (shelf / peak / pass) as new params; Serum's 2 bands map to our outer bands | S |
+| Equalizer | HAVE (#70: 4 bands with Q each; outer bands shelf / peak / pass; Serum's 2 bands map to our outer bands) | Q / type preset keys **UNVERIFIED** (guessed `kParamLowQ`, `kParamLowType`, …) | — |
 | **Filter FX** | **HAVE** (#63: `StereoFilter` in a rack module, keytrack from the last note; importer maps type 8) | slope choice, mod-matrix targets | S |
 | Flanger | **HAVE** (#66: `<rack>_flg_stereo`, 0..180° as 0..100 %, default 90° = the old quadrature; BPM sync). Importer: PHASE key not identified yet | import key | S |
 | Hyper / Dimension | HAVE (Retrig MISSING) | Retrig flag resets voice phases on note-on | S |
 | Phaser | **HAVE** (#66: `<rack>_phs_poles` 2..12 stages, default 8; `_phs_depth2` stage spread, 100 % = 4 octaves fanned over the stages, 0 = old voicing; `_phs_stereo` 0..180°, default 90°; BPM sync). Importer: POLES / DEPTH 2 / PHASE keys not identified yet | import keys | S |
-| Reverb | APPROX (one 8-channel FDN: size, decay, damp, pre-delay, mix) | add LO CUT, HI CUT, WIDTH (S); model types as FDN presets + modulation (spin/chorus) and diffusion params (M); Nitrous modes **UNVERIFIED** in sound | S / M |
+| Reverb | HAVE (#69: 8-channel FDN with models Classic/Plate/Hall/Vintage/Swirl/Cavern, spin, diffusion, low/high cut, width; `kParamType` mapped, Nitrous→Swirl, Basin→Cavern) | Nitrous sub-modes (Space/Marble/…) not modelled; cut/width preset keys **UNVERIFIED** | — |
 | Splitter L/H, M/S | **HAVE** (#67: per-band bypass `<rack>_split_byp_a/b/c`; each module picks its lane with `<rack>_<module>_lane` = Main/A/B/C; also L/R which Serum lacks). Importer: splitter keys not identified yet, so imports drop it | import keys; sub-rack import = assign following slots to lanes | S |
 | **Splitter L/M/H** | **HAVE** (#67: mode `Low/Mid/High`, second LR4 crossover `<rack>_split_freq2`, lane C gain `<rack>_split_c`; sum is allpass-flat). Importer: keys not identified yet | import keys | M |
 | More than one splitter per rack, nested | MISSING | follows the multi-instance decision | L |
-| Utility | APPROX (gain, width, mono bass) | polarity L/R, LPF, HPF, pan | S |
+| Utility | HAVE (#70: gain, width, mono bass, polarity L/R, HPF, LPF, balance pan) | importer: Serum 2 Utility type integer and keys unknown | — |
 | FX rate sync (chorus / flanger / phaser) | **HAVE** (#66: `<rack>_chr/flg/phs_sync` + `_div`, same 15 divisions as the delay, free-running at the tempo-derived rate). Importer: the preset keys of the FX BPM/Hz switch and division are not identified yet (needs a diff preset), so imports stay on Hz | import keys | S |
 
 ## 3. Filters addendum (only what `serum-filters.md` does not already say)

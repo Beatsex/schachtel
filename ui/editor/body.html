@@ -69,39 +69,110 @@
       <input class="wte-name" id="wte-name" maxlength="64" aria-label="Wavetable name" value="Edited">
       <span class="grow"></span>
       <span class="body zones-hint" id="wte-status">Draw on the wave or the harmonics · Apply sends it to the osc</span>
+      <select class="flt-sel" id="wte-export" aria-label="Export wavetable as WAV">
+        <option value="">Export…</option>
+        <option value="all-32">WAV 32-bit float</option>
+        <option value="all-16">WAV 16-bit PCM</option>
+        <option value="sel-32">Selection 32-bit float</option>
+        <option value="sel-16">Selection 16-bit PCM</option>
+      </select>
       <button class="more-btn" id="wte-undo" title="Undo (Ctrl+Z)">UNDO</button>
       <button class="more-btn" id="wte-apply" title="Use this table on the osc (saved in the preset)">APPLY</button>
       <button class="ib" id="wte-close" aria-label="Close wavetable editor" title="Close">×</button>
     </div>
     <div class="wte-frames-row">
-      <div class="wte-frames" id="wte-frames" role="listbox" aria-label="Frames"></div>
+      <div class="wte-frames" id="wte-frames" role="listbox" aria-label="Frames (Shift+Click for range)"></div>
       <div class="wte-frame-ops">
-        <button class="more-btn" id="wte-add" title="Duplicate the selected frame after it">+ FRAME</button>
-        <button class="more-btn" id="wte-del" title="Remove the selected frame">− FRAME</button>
-        <button class="more-btn" id="wte-left" title="Move the selected frame left" aria-label="Move frame left">◀</button>
-        <button class="more-btn" id="wte-right" title="Move the selected frame right" aria-label="Move frame right">▶</button>
+        <button class="more-btn" id="wte-add" title="Duplicate the selected frame after it">+</button>
+        <button class="more-btn" id="wte-del" title="Remove selected frame(s)">−</button>
+        <button class="more-btn" id="wte-left" title="Move frame left" aria-label="Move frame left">◀</button>
+        <button class="more-btn" id="wte-right" title="Move frame right" aria-label="Move frame right">▶</button>
+        <button class="more-btn" id="wte-copy" title="Copy selected frame(s) (Ctrl+C)">COPY</button>
+        <button class="more-btn" id="wte-paste" title="Paste after selection (Ctrl+V)">PASTE</button>
+        <select class="flt-sel" id="wte-sort" aria-label="Sort frames">
+          <option value="">Sort…</option>
+          <option value="centroid">Centroid (dark → bright)</option>
+          <option value="peak">Peak harmonic</option>
+          <option value="fund">Fundamental weight</option>
+          <option value="rms">RMS level</option>
+          <option value="reverse">Reverse order</option>
+          <option value="shuffle">Shuffle</option>
+        </select>
       </div>
+    </div>
+    <div class="wte-formula-row">
+      <label class="cell-lbl" for="wte-formula">Formula</label>
+      <input class="wte-formula" id="wte-formula" spellcheck="false" autocomplete="off"
+             placeholder="sin(pi*x*(1+7*z))  — vars: x (-1..1), z (0..1), y (in), q (frame), N" aria-label="Wavetable formula">
+      <select class="flt-sel" id="wte-formula-pre" aria-label="Formula presets">
+        <option value="">Presets…</option>
+        <option value="sin(pi*x)">Sine</option>
+        <option value="sin(pi*x*(1+7*z))">Harmonic sweep</option>
+        <option value="tanh(sin(pi*x)*(1+12*z))">Drive morph</option>
+        <option value="x < (z*1.8-0.9) ? 1 : -1">PWM sweep</option>
+        <option value="sin(pi*x + 2*z*sin(2*pi*x))">FM morph</option>
+        <option value="(1-z)*sin(pi*x) + z*(2*abs(x)-1)">Sine → Tri</option>
+        <option value="y * cos(pi*x*z)">AM current wave</option>
+      </select>
+      <button class="more-btn" id="wte-formula-run" title="Evaluate formula (Enter)">RUN</button>
     </div>
     <div class="wte-main">
       <div class="wte-col">
         <div class="wte-tools">
           <span class="cell-lbl" id="wte-frame-lbl">Frame 1 / 1</span>
           <span class="grow"></span>
+          <select class="flt-sel" id="wte-scope" aria-label="Operation scope" title="Scope for Ops and Formula">
+            <option value="sel">Sel</option>
+            <option value="single">Frame</option>
+            <option value="all">All</option>
+          </select>
           <select class="flt-sel" id="wte-tool" aria-label="Draw tool">
             <option value="pencil">Pencil</option>
             <option value="line">Line</option>
+            <option value="sine">Sine</option>
+            <option value="half_sine">Half sine</option>
+            <option value="quarter_sine">Quarter sine</option>
+            <option value="ramp_up">Ramp up</option>
+            <option value="ramp_down">Ramp down</option>
+            <option value="smooth_draw">Smooth</option>
+            <option value="noise">Noise</option>
+            <option value="nudge">Nudge</option>
+          </select>
+          <select class="flt-sel" id="wte-gridx" aria-label="Horizontal grid snap" title="X grid snap">
+            <option value="0">X: Off</option>
+            <option value="4">X: 4</option>
+            <option value="8">X: 8</option>
+            <option value="16">X: 16</option>
+            <option value="32">X: 32</option>
+          </select>
+          <select class="flt-sel" id="wte-gridy" aria-label="Vertical grid snap" title="Y grid snap">
+            <option value="0">Y: Off</option>
+            <option value="2">Y: 2</option>
+            <option value="4">Y: 4</option>
+            <option value="8">Y: 8</option>
+            <option value="16">Y: 16</option>
           </select>
           <select class="flt-sel" id="wte-op" aria-label="Frame operation">
-            <option value="">Frame…</option>
+            <option value="">Ops…</option>
             <option value="normalize">Normalize</option>
+            <option value="remove_dc">Remove DC</option>
             <option value="invert">Invert</option>
             <option value="reverse">Reverse</option>
+            <option value="fade_edges">Fade edges</option>
+            <option value="xfade_edges">X-Fade edges</option>
+            <option value="smooth">Smooth</option>
+            <option value="fft_lp">FFT low-pass (32)</option>
+            <option value="redux">Sample redux</option>
+            <option value="remove_fund">Remove fundamental</option>
+            <option value="zero_phase">Zero phases</option>
             <option value="sine">Sine</option>
             <option value="saw">Saw</option>
             <option value="square">Square</option>
             <option value="triangle">Triangle</option>
-            <option value="smooth">Smooth</option>
-            <option value="zero_phase">Zero phases</option>
+            <option value="pwm_table">PWM table</option>
+            <option value="reduce_2">Reduce to ½</option>
+            <option value="reduce_4">Reduce to ¼</option>
+            <option value="double_2">Double frames (2×)</option>
           </select>
         </div>
         <canvas class="wte-wave" id="wte-wave" width="640" height="220" aria-label="Waveform of the selected frame"></canvas>
@@ -109,16 +180,39 @@
       <div class="wte-col">
         <div class="wte-tools">
           <span class="cell-lbl">Harmonics 1–128</span>
+          <select class="flt-sel" id="wte-harm-filter" aria-label="Harmonic draw filter" title="Draw filter">
+            <option value="all">All</option>
+            <option value="odd">Odd</option>
+            <option value="even">Even</option>
+          </select>
+          <select class="flt-sel" id="wte-harm-op" aria-label="Harmonic operation">
+            <option value="">Harm…</option>
+            <option value="clear_hf16">Clear HF (&gt;16)</option>
+            <option value="clear_hf32">Clear HF (&gt;32)</option>
+            <option value="clear_lf4">Clear LF (&lt;4)</option>
+            <option value="remove_fund">Remove fund.</option>
+            <option value="gen_saw">Generate Saw</option>
+            <option value="gen_square">Generate Square</option>
+            <option value="rand_low">Randomize 1–16</option>
+            <option value="rand_all">Randomize all</option>
+            <option value="rand_phase">Randomize phases</option>
+            <option value="zero_phase">Zero phases</option>
+            <option value="prog_fade">Progressive fade</option>
+            <option value="oct_up">Octave up</option>
+            <option value="oct_down">Octave down</option>
+          </select>
           <span class="grow"></span>
-          <label class="cell-lbl" for="wte-morph-n">Morph to</label>
+          <label class="cell-lbl" for="wte-morph-n">Morph</label>
           <input class="wte-num" id="wte-morph-n" type="number" min="2" max="256" value="16" aria-label="Frames after morph">
-          <select class="flt-sel" id="wte-morph" aria-label="Morph first to last frame">
+          <select class="flt-sel" id="wte-morph" aria-label="Morph frames">
             <option value="">Morph…</option>
             <option value="crossfade">Crossfade</option>
             <option value="spectral">Spectral</option>
+            <option value="spectral_zero">Spectral (0φ)</option>
           </select>
         </div>
-        <canvas class="wte-harm" id="wte-harm" width="640" height="220" aria-label="Harmonic levels of the selected frame"></canvas>
+        <canvas class="wte-harm" id="wte-harm" width="640" height="146" aria-label="Harmonic levels of the selected frame"></canvas>
+        <canvas class="wte-phase" id="wte-phase" width="640" height="68" aria-label="Harmonic phases of the selected frame"></canvas>
       </div>
     </div>
   </div>
@@ -1410,7 +1504,7 @@
         <section class="panel mix-strip" style="--sg-accent: var(--ink)" aria-label="Out channel">
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>OUT</span><span class="grow"></span></div>
           <div class="mix-body">
-            <span class="mix-route-gap"></span>
+            <button class="tog mix-route" data-param="direct_out" data-on-text="DIR OUT" data-off-text="DIR OUT" title="Direct Out: sources routed to Direct skip the FX rack too">DIR OUT</button>
             <span class="mix-pan-gap"></span>
             <div class="vfader" data-vfader data-param="gain" tabindex="0" role="slider" aria-label="Out gain"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Gain</span>
@@ -1561,14 +1655,20 @@
             <h3>4-Band EQ<span class="grow"></span><button class="tog" data-param="fx_eq_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_eq_lane" aria-label="4-Band EQ lane"></div></div>
             <div class="inline">
+              <select class="st-win-sel" data-select data-param="fx_eq_lo_type" aria-label="4-Band EQ low band type"></select>
               <div data-knob tabindex="0" data-param="fx_eq_lo_freq" data-label="Lo Frq"></div>
               <div data-knob tabindex="0" data-param="fx_eq_lo_gain" data-label="Lo Gn"></div>
+              <div data-knob tabindex="0" data-param="fx_eq_lo_q" data-label="Lo Q"></div>
               <div data-knob tabindex="0" data-param="fx_eq_m1_freq" data-label="M1 Frq"></div>
               <div data-knob tabindex="0" data-param="fx_eq_m1_gain" data-label="M1 Gn"></div>
+              <div data-knob tabindex="0" data-param="fx_eq_m1_q" data-label="M1 Q"></div>
               <div data-knob tabindex="0" data-param="fx_eq_m2_freq" data-label="M2 Frq"></div>
               <div data-knob tabindex="0" data-param="fx_eq_m2_gain" data-label="M2 Gn"></div>
+              <div data-knob tabindex="0" data-param="fx_eq_m2_q" data-label="M2 Q"></div>
+              <select class="st-win-sel" data-select data-param="fx_eq_hi_type" aria-label="4-Band EQ high band type"></select>
               <div data-knob tabindex="0" data-param="fx_eq_hi_freq" data-label="Hi Frq"></div>
               <div data-knob tabindex="0" data-param="fx_eq_hi_gain" data-label="Hi Gn"></div>
+              <div data-knob tabindex="0" data-param="fx_eq_hi_q" data-label="Hi Q"></div>
               <div data-knob tabindex="0" data-param="fx_eq_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="fx_eq_level" data-label="Level"></div>
             </div>
@@ -1625,8 +1725,14 @@
               <select class="st-win-sel" data-select data-param="fx_dly_mode" aria-label="Delay mode"></select>
               <select class="st-win-sel" data-select data-param="fx_dly_div" aria-label="Delay sync division"></select>
               <div data-knob tabindex="0" data-param="fx_dly_time" data-label="Time"></div>
+              <div data-knob tabindex="0" data-param="fx_dly_off_l" data-label="Ofs L"></div>
+              <button class="tog" data-param="fx_dly_link" data-on-text="Link" data-off-text="Link" title="Right time follows the left">Link</button>
+              <div data-knob tabindex="0" data-param="fx_dly_off_r" data-label="Ofs R"></div>
               <div data-knob tabindex="0" data-param="fx_dly_fb" data-label="Feedbk"></div>
               <div data-knob tabindex="0" data-param="fx_dly_damp" data-label="Damp"></div>
+              <button class="tog" data-param="fx_dly_bp" data-on-text="BP" data-off-text="BP" title="Band-pass the repeats inside the loop">BP</button>
+              <div data-knob tabindex="0" data-param="fx_dly_bp_freq" data-label="BP Frq"></div>
+              <div data-knob tabindex="0" data-param="fx_dly_bp_q" data-label="BP Q"></div>
               <div data-knob tabindex="0" data-param="fx_dly_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="fx_dly_level" data-label="Level"></div>
             </div>
@@ -1635,12 +1741,18 @@
             <h3>Reverb<span class="grow"></span><button class="tog" data-param="fx_rev_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_rev_lane" aria-label="Reverb lane"></div></div>
             <div class="inline">
+              <select class="st-win-sel" data-select data-param="fx_rev_type" aria-label="Reverb type"></select>
               <div data-knob tabindex="0" data-param="fx_rev_size" data-label="Size"></div>
               <div data-knob tabindex="0" data-param="fx_rev_decay" data-label="Decay"></div>
               <div data-knob tabindex="0" data-param="fx_rev_damp" data-label="Damp"></div>
               <div data-knob tabindex="0" data-param="fx_rev_pre" data-label="PreDly"></div>
               <div data-knob tabindex="0" data-param="fx_rev_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="fx_rev_level" data-label="Level"></div>
+              <div data-knob tabindex="0" data-param="fx_rev_spin" data-label="Spin"></div>
+              <div data-knob tabindex="0" data-param="fx_rev_diff" data-label="Diff"></div>
+              <div data-knob tabindex="0" data-param="fx_rev_locut" data-label="Lo Cut"></div>
+              <div data-knob tabindex="0" data-param="fx_rev_hicut" data-label="Hi Cut"></div>
+              <div data-knob tabindex="0" data-param="fx_rev_width" data-label="Width"></div>
             </div>
           </section>
           <section class="panel fx-panel" data-fx="convolve" data-on="fx_conv_on" aria-label="Convolve">
@@ -1649,6 +1761,11 @@
             <div class="inline">
               <select class="st-win-sel" data-select data-param="fx_conv_ir" aria-label="Convolve IR"></select>
               <div data-knob tabindex="0" data-param="fx_conv_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="fx_conv_pre" data-label="PreDly"></div>
+              <div data-knob tabindex="0" data-param="fx_conv_attack" data-label="Attack"></div>
+              <div data-knob tabindex="0" data-param="fx_conv_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="fx_conv_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="fx_conv_gain" data-label="IR Gn"></div>
               <div data-knob tabindex="0" data-param="fx_conv_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="fx_conv_level" data-label="Level"></div>
             </div>
@@ -1660,6 +1777,13 @@
               <div data-knob tabindex="0" data-param="fx_fsh_hz" data-label="Shift"></div>
               <div data-knob tabindex="0" data-param="fx_fsh_fine" data-label="Fine"></div>
               <div data-knob tabindex="0" data-param="fx_fsh_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="fx_fsh_bal" data-label="Balnce"></div>
+              <select class="st-win-sel" data-select data-param="fx_fsh_dir" aria-label="Frequency Shifter direction"></select>
+              <div data-knob tabindex="0" data-param="fx_fsh_delay" data-label="Delay"></div>
+              <button class="tog" data-param="fx_fsh_sync" data-on-text="Sync" data-off-text="Sync" title="Sync the feedback delay to tempo">Sync</button>
+              <select class="st-win-sel" data-select data-param="fx_fsh_div" aria-label="Frequency Shifter delay division"></select>
+              <div data-knob tabindex="0" data-param="fx_fsh_blur" data-label="Blur"></div>
+              <button class="tog" data-param="fx_fsh_retrig" data-on-text="Retrig" data-off-text="Retrig" title="Restart the shift oscillator on each note">Retrig</button>
               <div data-knob tabindex="0" data-param="fx_fsh_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="fx_fsh_level" data-label="Level"></div>
             </div>
@@ -1668,9 +1792,14 @@
             <h3>Utility<span class="grow"></span><button class="tog" data-param="fx_util_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_util_lane" aria-label="Utility lane"></div></div>
             <div class="inline">
+              <button class="tog" data-param="fx_util_inv_l" data-on-text="Ø L" data-off-text="Ø L" title="Invert the left channel's polarity">Ø L</button>
+              <button class="tog" data-param="fx_util_inv_r" data-on-text="Ø R" data-off-text="Ø R" title="Invert the right channel's polarity">Ø R</button>
+              <div data-knob tabindex="0" data-param="fx_util_hpf" data-label="HPF"></div>
+              <div data-knob tabindex="0" data-param="fx_util_lpf" data-label="LPF"></div>
               <div data-knob tabindex="0" data-param="fx_util_gain" data-label="Gain"></div>
               <div data-knob tabindex="0" data-param="fx_util_width" data-label="Width"></div>
               <div data-knob tabindex="0" data-param="fx_util_mono" data-label="MonoB"></div>
+              <div data-knob tabindex="0" data-param="fx_util_pan" data-label="Pan"></div>
               <div data-knob tabindex="0" data-param="fx_util_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="fx_util_level" data-label="Level"></div>
             </div>
@@ -1740,15 +1869,18 @@
       </div>
       <!-- /fx-rack 0 -->
       <section class="panel fx-bus-head" data-rack="1" hidden aria-label="Bus 1 sends and return">
-        <h3>Bus 1<span class="hint body">Sends from each source, before its filter</span><span class="grow"></span></h3>
+        <h3>Bus 1<span class="hint body">Sends from each source (before its filter) and from the filters</span><span class="grow"></span></h3>
         <div class="inline">
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-1)" data-param="bus1_send_osc1" data-label="Osc 1"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-2)" data-param="bus1_send_osc2" data-label="Osc 2"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-3)" data-param="bus1_send_osc3" data-label="Osc 3"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus1_send_sub" data-label="Sub"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus1_send_noise" data-label="Noise"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-1)" data-param="bus1_send_flt1" data-label="Flt 1" title="Filter 1 output, after the filter"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-2)" data-param="bus1_send_flt2" data-label="Flt 2" title="Filter 2 output, after the filter"></div>
           <span class="fx-bus-gap"></span>
           <div data-knob tabindex="0" data-param="bus1_level" data-label="Return"></div>
+          <select class="flt-sel" data-select data-param="bus1_out" aria-label="Bus 1 output" title="Where Bus 1 returns"></select>
         </div>
       </section>
       <!-- fx-rack 1: generated from fx-rack 0 (page.rs test checks it) -->
@@ -1804,14 +1936,20 @@
             <h3>4-Band EQ<span class="grow"></span><button class="tog" data-param="bus1_eq_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_eq_lane" aria-label="Bus 1 4-Band EQ lane"></div></div>
             <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_eq_lo_type" aria-label="Bus 1 4-Band EQ low band type"></select>
               <div data-knob tabindex="0" data-param="bus1_eq_lo_freq" data-label="Lo Frq"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_lo_gain" data-label="Lo Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_lo_q" data-label="Lo Q"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_m1_freq" data-label="M1 Frq"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_m1_gain" data-label="M1 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_m1_q" data-label="M1 Q"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_m2_freq" data-label="M2 Frq"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_m2_gain" data-label="M2 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_m2_q" data-label="M2 Q"></div>
+              <select class="st-win-sel" data-select data-param="bus1_eq_hi_type" aria-label="Bus 1 4-Band EQ high band type"></select>
               <div data-knob tabindex="0" data-param="bus1_eq_hi_freq" data-label="Hi Frq"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_hi_gain" data-label="Hi Gn"></div>
+              <div data-knob tabindex="0" data-param="bus1_eq_hi_q" data-label="Hi Q"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus1_eq_level" data-label="Level"></div>
             </div>
@@ -1868,8 +2006,14 @@
               <select class="st-win-sel" data-select data-param="bus1_dly_mode" aria-label="Bus 1 Delay mode"></select>
               <select class="st-win-sel" data-select data-param="bus1_dly_div" aria-label="Bus 1 Delay sync division"></select>
               <div data-knob tabindex="0" data-param="bus1_dly_time" data-label="Time"></div>
+              <div data-knob tabindex="0" data-param="bus1_dly_off_l" data-label="Ofs L"></div>
+              <button class="tog" data-param="bus1_dly_link" data-on-text="Link" data-off-text="Link" title="Right time follows the left">Link</button>
+              <div data-knob tabindex="0" data-param="bus1_dly_off_r" data-label="Ofs R"></div>
               <div data-knob tabindex="0" data-param="bus1_dly_fb" data-label="Feedbk"></div>
               <div data-knob tabindex="0" data-param="bus1_dly_damp" data-label="Damp"></div>
+              <button class="tog" data-param="bus1_dly_bp" data-on-text="BP" data-off-text="BP" title="Band-pass the repeats inside the loop">BP</button>
+              <div data-knob tabindex="0" data-param="bus1_dly_bp_freq" data-label="BP Frq"></div>
+              <div data-knob tabindex="0" data-param="bus1_dly_bp_q" data-label="BP Q"></div>
               <div data-knob tabindex="0" data-param="bus1_dly_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus1_dly_level" data-label="Level"></div>
             </div>
@@ -1878,12 +2022,18 @@
             <h3>Reverb<span class="grow"></span><button class="tog" data-param="bus1_rev_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_rev_lane" aria-label="Bus 1 Reverb lane"></div></div>
             <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_rev_type" aria-label="Bus 1 Reverb type"></select>
               <div data-knob tabindex="0" data-param="bus1_rev_size" data-label="Size"></div>
               <div data-knob tabindex="0" data-param="bus1_rev_decay" data-label="Decay"></div>
               <div data-knob tabindex="0" data-param="bus1_rev_damp" data-label="Damp"></div>
               <div data-knob tabindex="0" data-param="bus1_rev_pre" data-label="PreDly"></div>
               <div data-knob tabindex="0" data-param="bus1_rev_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus1_rev_level" data-label="Level"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_spin" data-label="Spin"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_diff" data-label="Diff"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_locut" data-label="Lo Cut"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_hicut" data-label="Hi Cut"></div>
+              <div data-knob tabindex="0" data-param="bus1_rev_width" data-label="Width"></div>
             </div>
           </section>
           <section class="panel fx-panel" data-fx="convolve" data-on="bus1_conv_on" aria-label="Bus 1 Convolve">
@@ -1892,6 +2042,11 @@
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus1_conv_ir" aria-label="Bus 1 Convolve IR"></select>
               <div data-knob tabindex="0" data-param="bus1_conv_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus1_conv_pre" data-label="PreDly"></div>
+              <div data-knob tabindex="0" data-param="bus1_conv_attack" data-label="Attack"></div>
+              <div data-knob tabindex="0" data-param="bus1_conv_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="bus1_conv_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus1_conv_gain" data-label="IR Gn"></div>
               <div data-knob tabindex="0" data-param="bus1_conv_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus1_conv_level" data-label="Level"></div>
             </div>
@@ -1903,6 +2058,13 @@
               <div data-knob tabindex="0" data-param="bus1_fsh_hz" data-label="Shift"></div>
               <div data-knob tabindex="0" data-param="bus1_fsh_fine" data-label="Fine"></div>
               <div data-knob tabindex="0" data-param="bus1_fsh_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus1_fsh_bal" data-label="Balnce"></div>
+              <select class="st-win-sel" data-select data-param="bus1_fsh_dir" aria-label="Bus 1 Frequency Shifter direction"></select>
+              <div data-knob tabindex="0" data-param="bus1_fsh_delay" data-label="Delay"></div>
+              <button class="tog" data-param="bus1_fsh_sync" data-on-text="Sync" data-off-text="Sync" title="Sync the feedback delay to tempo">Sync</button>
+              <select class="st-win-sel" data-select data-param="bus1_fsh_div" aria-label="Bus 1 Frequency Shifter delay division"></select>
+              <div data-knob tabindex="0" data-param="bus1_fsh_blur" data-label="Blur"></div>
+              <button class="tog" data-param="bus1_fsh_retrig" data-on-text="Retrig" data-off-text="Retrig" title="Restart the shift oscillator on each note">Retrig</button>
               <div data-knob tabindex="0" data-param="bus1_fsh_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus1_fsh_level" data-label="Level"></div>
             </div>
@@ -1911,9 +2073,14 @@
             <h3>Utility<span class="grow"></span><button class="tog" data-param="bus1_util_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_util_lane" aria-label="Bus 1 Utility lane"></div></div>
             <div class="inline">
+              <button class="tog" data-param="bus1_util_inv_l" data-on-text="Ø L" data-off-text="Ø L" title="Invert the left channel's polarity">Ø L</button>
+              <button class="tog" data-param="bus1_util_inv_r" data-on-text="Ø R" data-off-text="Ø R" title="Invert the right channel's polarity">Ø R</button>
+              <div data-knob tabindex="0" data-param="bus1_util_hpf" data-label="HPF"></div>
+              <div data-knob tabindex="0" data-param="bus1_util_lpf" data-label="LPF"></div>
               <div data-knob tabindex="0" data-param="bus1_util_gain" data-label="Gain"></div>
               <div data-knob tabindex="0" data-param="bus1_util_width" data-label="Width"></div>
               <div data-knob tabindex="0" data-param="bus1_util_mono" data-label="MonoB"></div>
+              <div data-knob tabindex="0" data-param="bus1_util_pan" data-label="Pan"></div>
               <div data-knob tabindex="0" data-param="bus1_util_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus1_util_level" data-label="Level"></div>
             </div>
@@ -1983,15 +2150,18 @@
       </div>
       <!-- /fx-rack 1 -->
       <section class="panel fx-bus-head" data-rack="2" hidden aria-label="Bus 2 sends and return">
-        <h3>Bus 2<span class="hint body">Sends from each source, before its filter</span><span class="grow"></span></h3>
+        <h3>Bus 2<span class="hint body">Sends from each source (before its filter) and from the filters</span><span class="grow"></span></h3>
         <div class="inline">
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-1)" data-param="bus2_send_osc1" data-label="Osc 1"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-2)" data-param="bus2_send_osc2" data-label="Osc 2"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--osc-3)" data-param="bus2_send_osc3" data-label="Osc 3"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus2_send_sub" data-label="Sub"></div>
           <div data-knob tabindex="0" style="--sg-accent: var(--sub)" data-param="bus2_send_noise" data-label="Noise"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-1)" data-param="bus2_send_flt1" data-label="Flt 1" title="Filter 1 output, after the filter"></div>
+          <div data-knob tabindex="0" style="--sg-accent: var(--flt-2)" data-param="bus2_send_flt2" data-label="Flt 2" title="Filter 2 output, after the filter"></div>
           <span class="fx-bus-gap"></span>
           <div data-knob tabindex="0" data-param="bus2_level" data-label="Return"></div>
+          <select class="flt-sel" data-select data-param="bus2_out" aria-label="Bus 2 output" title="Where Bus 2 returns"></select>
         </div>
       </section>
       <!-- fx-rack 2: generated from fx-rack 0 (page.rs test checks it) -->
@@ -2047,14 +2217,20 @@
             <h3>4-Band EQ<span class="grow"></span><button class="tog" data-param="bus2_eq_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_eq_lane" aria-label="Bus 2 4-Band EQ lane"></div></div>
             <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_eq_lo_type" aria-label="Bus 2 4-Band EQ low band type"></select>
               <div data-knob tabindex="0" data-param="bus2_eq_lo_freq" data-label="Lo Frq"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_lo_gain" data-label="Lo Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_lo_q" data-label="Lo Q"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_m1_freq" data-label="M1 Frq"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_m1_gain" data-label="M1 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_m1_q" data-label="M1 Q"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_m2_freq" data-label="M2 Frq"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_m2_gain" data-label="M2 Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_m2_q" data-label="M2 Q"></div>
+              <select class="st-win-sel" data-select data-param="bus2_eq_hi_type" aria-label="Bus 2 4-Band EQ high band type"></select>
               <div data-knob tabindex="0" data-param="bus2_eq_hi_freq" data-label="Hi Frq"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_hi_gain" data-label="Hi Gn"></div>
+              <div data-knob tabindex="0" data-param="bus2_eq_hi_q" data-label="Hi Q"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_eq_level" data-label="Level"></div>
             </div>
@@ -2111,8 +2287,14 @@
               <select class="st-win-sel" data-select data-param="bus2_dly_mode" aria-label="Bus 2 Delay mode"></select>
               <select class="st-win-sel" data-select data-param="bus2_dly_div" aria-label="Bus 2 Delay sync division"></select>
               <div data-knob tabindex="0" data-param="bus2_dly_time" data-label="Time"></div>
+              <div data-knob tabindex="0" data-param="bus2_dly_off_l" data-label="Ofs L"></div>
+              <button class="tog" data-param="bus2_dly_link" data-on-text="Link" data-off-text="Link" title="Right time follows the left">Link</button>
+              <div data-knob tabindex="0" data-param="bus2_dly_off_r" data-label="Ofs R"></div>
               <div data-knob tabindex="0" data-param="bus2_dly_fb" data-label="Feedbk"></div>
               <div data-knob tabindex="0" data-param="bus2_dly_damp" data-label="Damp"></div>
+              <button class="tog" data-param="bus2_dly_bp" data-on-text="BP" data-off-text="BP" title="Band-pass the repeats inside the loop">BP</button>
+              <div data-knob tabindex="0" data-param="bus2_dly_bp_freq" data-label="BP Frq"></div>
+              <div data-knob tabindex="0" data-param="bus2_dly_bp_q" data-label="BP Q"></div>
               <div data-knob tabindex="0" data-param="bus2_dly_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_dly_level" data-label="Level"></div>
             </div>
@@ -2121,12 +2303,18 @@
             <h3>Reverb<span class="grow"></span><button class="tog" data-param="bus2_rev_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_rev_lane" aria-label="Bus 2 Reverb lane"></div></div>
             <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_rev_type" aria-label="Bus 2 Reverb type"></select>
               <div data-knob tabindex="0" data-param="bus2_rev_size" data-label="Size"></div>
               <div data-knob tabindex="0" data-param="bus2_rev_decay" data-label="Decay"></div>
               <div data-knob tabindex="0" data-param="bus2_rev_damp" data-label="Damp"></div>
               <div data-knob tabindex="0" data-param="bus2_rev_pre" data-label="PreDly"></div>
               <div data-knob tabindex="0" data-param="bus2_rev_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_rev_level" data-label="Level"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_spin" data-label="Spin"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_diff" data-label="Diff"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_locut" data-label="Lo Cut"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_hicut" data-label="Hi Cut"></div>
+              <div data-knob tabindex="0" data-param="bus2_rev_width" data-label="Width"></div>
             </div>
           </section>
           <section class="panel fx-panel" data-fx="convolve" data-on="bus2_conv_on" aria-label="Bus 2 Convolve">
@@ -2135,6 +2323,11 @@
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus2_conv_ir" aria-label="Bus 2 Convolve IR"></select>
               <div data-knob tabindex="0" data-param="bus2_conv_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus2_conv_pre" data-label="PreDly"></div>
+              <div data-knob tabindex="0" data-param="bus2_conv_attack" data-label="Attack"></div>
+              <div data-knob tabindex="0" data-param="bus2_conv_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="bus2_conv_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus2_conv_gain" data-label="IR Gn"></div>
               <div data-knob tabindex="0" data-param="bus2_conv_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_conv_level" data-label="Level"></div>
             </div>
@@ -2146,6 +2339,13 @@
               <div data-knob tabindex="0" data-param="bus2_fsh_hz" data-label="Shift"></div>
               <div data-knob tabindex="0" data-param="bus2_fsh_fine" data-label="Fine"></div>
               <div data-knob tabindex="0" data-param="bus2_fsh_fb" data-label="Feedbk"></div>
+              <div data-knob tabindex="0" data-param="bus2_fsh_bal" data-label="Balnce"></div>
+              <select class="st-win-sel" data-select data-param="bus2_fsh_dir" aria-label="Bus 2 Frequency Shifter direction"></select>
+              <div data-knob tabindex="0" data-param="bus2_fsh_delay" data-label="Delay"></div>
+              <button class="tog" data-param="bus2_fsh_sync" data-on-text="Sync" data-off-text="Sync" title="Sync the feedback delay to tempo">Sync</button>
+              <select class="st-win-sel" data-select data-param="bus2_fsh_div" aria-label="Bus 2 Frequency Shifter delay division"></select>
+              <div data-knob tabindex="0" data-param="bus2_fsh_blur" data-label="Blur"></div>
+              <button class="tog" data-param="bus2_fsh_retrig" data-on-text="Retrig" data-off-text="Retrig" title="Restart the shift oscillator on each note">Retrig</button>
               <div data-knob tabindex="0" data-param="bus2_fsh_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_fsh_level" data-label="Level"></div>
             </div>
@@ -2154,9 +2354,14 @@
             <h3>Utility<span class="grow"></span><button class="tog" data-param="bus2_util_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_util_lane" aria-label="Bus 2 Utility lane"></div></div>
             <div class="inline">
+              <button class="tog" data-param="bus2_util_inv_l" data-on-text="Ø L" data-off-text="Ø L" title="Invert the left channel's polarity">Ø L</button>
+              <button class="tog" data-param="bus2_util_inv_r" data-on-text="Ø R" data-off-text="Ø R" title="Invert the right channel's polarity">Ø R</button>
+              <div data-knob tabindex="0" data-param="bus2_util_hpf" data-label="HPF"></div>
+              <div data-knob tabindex="0" data-param="bus2_util_lpf" data-label="LPF"></div>
               <div data-knob tabindex="0" data-param="bus2_util_gain" data-label="Gain"></div>
               <div data-knob tabindex="0" data-param="bus2_util_width" data-label="Width"></div>
               <div data-knob tabindex="0" data-param="bus2_util_mono" data-label="MonoB"></div>
+              <div data-knob tabindex="0" data-param="bus2_util_pan" data-label="Pan"></div>
               <div data-knob tabindex="0" data-param="bus2_util_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_util_level" data-label="Level"></div>
             </div>

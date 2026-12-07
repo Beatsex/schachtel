@@ -487,6 +487,285 @@ fn sub_osc_shapes_pitch_and_phase_modes_allocate_nothing() {
     assert!(peak > 0.01, "expected audible sub output, peak={peak}");
 }
 
+/// Reverb models, spin, diffusion, cuts and width (#69), incl. model switches mid-tail.
+#[test]
+fn reverb_models_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::FxRevOn, 1.0),
+        (Pid::FxRevMix, 0.6),
+        (Pid::FxRevSpin, 1.0),
+        (Pid::FxRevDiff, 0.9),
+        (Pid::FxRevLoCut, 300.0),
+        (Pid::FxRevHiCut, 6_000.0),
+        (Pid::FxRevWidth, 1.6),
+        (Pid::Bus1SendOsc1, 1.0),
+        (Pid::Bus1RevOn, 1.0),
+        (Pid::Bus1RevLoCut, 200.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..72 {
+            if block % 12 == 0 {
+                s.set_param(Pid::FxRevType, (block / 12) as f32);
+                s.set_param(Pid::Bus1RevType, (5 - block / 12) as f32);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+/// Utility polarity, high/low-pass and balance (#70), incl. filter toggles.
+#[test]
+fn utility_filters_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [(Pid::FxUtilOn, 1.0), (Pid::FxUtilInvL, 1.0), (Pid::FxUtilPan, -0.4), (Pid::FxUtilLpf, 3_000.0)] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..40 {
+            if block % 10 == 0 {
+                s.set_param(Pid::FxUtilHpf, if block % 20 == 0 { 400.0 } else { 20.0 });
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+/// EQ Q and outer band types (#70), incl. type changes mid-note (crossfade path).
+#[test]
+fn eq_band_types_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [(Pid::FxEqOn, 1.0), (Pid::FxEqLoGain, 6.0), (Pid::FxEqM1Q, 6.0), (Pid::FxEqHiQ, 3.0)] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..36 {
+            if block % 6 == 0 {
+                s.set_param(Pid::FxEqLoType, ((block / 6) % 3) as f32);
+                s.set_param(Pid::FxEqHiType, (2 - (block / 6) % 3) as f32);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+/// Delay offsets, link, band-pass and Tap > Delay (#70), incl. mode and link changes.
+#[test]
+fn delay_extensions_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in
+        [(Pid::FxDlyOn, 1.0), (Pid::FxDlySync, 0.0), (Pid::FxDlyTime, 0.05), (Pid::FxDlyOffR, 1.5), (Pid::FxDlyBp, 1.0)]
+    {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block % 8 == 0 {
+                s.set_param(Pid::FxDlyMode, ((block / 8) % 4) as f32);
+                s.set_param(Pid::FxDlyLink, ((block / 8) % 2) as f32);
+                s.set_param(Pid::FxDlyBp, ((block / 16) % 2) as f32);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+/// Freq shifter balance, opposite stereo, feedback delay with blur and retrig (#70).
+#[test]
+fn freq_shifter_extensions_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::FxFshOn, 1.0),
+        (Pid::FxFshHz, 120.0),
+        (Pid::FxFshFb, 0.5),
+        (Pid::FxFshBlur, 0.6),
+        (Pid::FxFshRetrig, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block % 8 == 0 {
+                s.queue_midi(0, [0x90, 60 + (block / 8) as u8, 110]);
+                s.set_param(Pid::FxFshDelay, if (block / 8) % 2 == 0 { 0.08 } else { 0.0 });
+                s.set_param(Pid::FxFshBal, ((block / 8) % 3) as f32 * 0.5);
+                s.set_param(Pid::FxFshDir, ((block / 16) % 2) as f32);
+                s.set_param(Pid::FxFshSync, ((block / 24) % 2) as f32);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+/// Convolve pre-delay, attack, decay, damp and IR gain (#70), incl. shape changes.
+#[test]
+fn convolve_shaping_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [(Pid::FxConvOn, 1.0), (Pid::FxConvPre, 0.05), (Pid::FxConvGain, -3.0)] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block % 8 == 0 {
+                let k = (block / 8) as f32;
+                s.set_param(Pid::FxConvDecay, 1.0 - 0.15 * k);
+                s.set_param(Pid::FxConvAttack, 0.05 * k);
+                s.set_param(Pid::FxConvDamp, 0.2 * k);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+/// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
+#[test]
+fn bus_routing_and_direct_out_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::Flt1On, 1.0),
+        (Pid::Bus1SendFlt1, 0.7),
+        (Pid::Bus2SendFlt2, 0.5),
+        (Pid::Flt2On, 1.0),
+        (Pid::Bus1Out, 2.0),
+        (Pid::Bus2Out, 1.0),
+        (Pid::Bus1DlyOn, 1.0),
+        (Pid::Bus2RevOn, 1.0),
+        (Pid::FxChrOn, 1.0),
+        (Pid::SubLevel, 0.5),
+        (Pid::SubFlt, 3.0),
+        (Pid::DirectOut, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..80 {
+            match block {
+                20 => s.set_param(Pid::Bus2Out, 2.0), // both at each other: loop guard
+                40 => s.queue_midi(0, [0x80, 60, 0]),
+                50 => s.set_param(Pid::DirectOut, 0.0),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+/// Second FX instances (#71): placed in both racks' orders mid-stream and processed.
+#[test]
+fn second_fx_instances_allocate_nothing() {
+    use schachtel_core::{FxModuleId, DEFAULT_FX_ORDER};
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::FxDlyOn, 1.0),
+        (Pid::FxDly2On, 1.0),
+        (Pid::FxDist2On, 1.0),
+        (Pid::FxFlt2On, 1.0),
+        (Pid::Bus1SendOsc1, 0.6),
+        (Pid::Bus1Rev2On, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut main = DEFAULT_FX_ORDER;
+    main[0] = FxModuleId::Distortion2;
+    main[8] = FxModuleId::Delay2;
+    main[9] = FxModuleId::Filter2;
+    let mut bus = DEFAULT_FX_ORDER;
+    bus[7] = FxModuleId::Reverb2;
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block == 8 {
+                s.set_fx_order(main);
+                s.set_bus_fx_order(0, bus);
+            }
+            if block == 30 {
+                s.set_fx_order(DEFAULT_FX_ORDER);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
 #[test]
 fn granular_serum_features_allocate_nothing() {
     let mut s = Synth::new();
