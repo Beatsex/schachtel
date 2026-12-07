@@ -738,7 +738,7 @@ pub struct GranularEngine {
     swap_left: u32,
     swap_len: u32,
     settings: GranularSettings,
-    windows: GrainWindows,
+    windows: Box<GrainWindows>,
     sample_rate: f32,
     /// Host tempo in BPM (synced density, length and scan).
     tempo_bpm: f32,
@@ -749,8 +749,10 @@ pub struct GranularEngine {
     norm_coef: f32,
     age_seq: u32,
     lanes: Lanes,
-    voices: [GranularVoice; MAX_VOICES],
-    grains: [Grain; MAX_GRAINS],
+    // Boxed: inline they made the engine (and so every `OscEngine`) ~68 KB, which overflowed
+    // the small stack a host may give the thread that creates the plugin.
+    voices: Box<[GranularVoice; MAX_VOICES]>,
+    grains: Box<[Grain; MAX_GRAINS]>,
     /// Bit `gi` set iff `grains[gi].active && grains[gi].voice == v`.
     voice_grains: [Mask; MAX_VOICES],
     /// Total active grains across all voices (`0..=MAX_GRAINS`).
@@ -770,7 +772,7 @@ impl GranularEngine {
             swap_left: 0,
             swap_len: 96,
             settings: GranularSettings::default(),
-            windows: GrainWindows::new(),
+            windows: Box::new(GrainWindows::new()),
             sample_rate: 48_000.0,
             tempo_bpm: 120.0,
             rate_scale: 1.0,
@@ -779,8 +781,8 @@ impl GranularEngine {
             norm_coef: 0.04,
             age_seq: 0,
             lanes: Lanes::new(),
-            voices: [GranularVoice::default(); MAX_VOICES],
-            grains: [Grain::default(); MAX_GRAINS],
+            voices: Box::new([GranularVoice::default(); MAX_VOICES]),
+            grains: Box::new([Grain::default(); MAX_GRAINS]),
             voice_grains: [Mask::EMPTY; MAX_VOICES],
             active_count: 0,
             snapshot: Box::new(GranularSnapshot::default()),
@@ -854,7 +856,7 @@ impl GranularEngine {
             self.active_count > 0 && self.grains.iter().any(|g| g.active && g.source == GranularSource::Sample);
         if !any_sample_grain {
             let old = std::mem::replace(&mut self.map, map);
-            for v in &mut self.voices {
+            for v in self.voices.iter_mut() {
                 if v.active {
                     v.zone = self.map.pick(v.note, v.vel) as u16;
                 }
@@ -863,7 +865,7 @@ impl GranularEngine {
         }
         self.next_map = Some(map);
         self.swap_left = self.swap_len;
-        for g in &mut self.grains {
+        for g in self.grains.iter_mut() {
             g.swap_faded = 0;
         }
         None
@@ -884,7 +886,7 @@ impl GranularEngine {
         }
         let next = self.next_map.take()?;
         let old = std::mem::replace(&mut self.map, next);
-        for v in &mut self.voices {
+        for v in self.voices.iter_mut() {
             if v.active {
                 v.zone = self.map.pick(v.note, v.vel) as u16;
             }
@@ -920,11 +922,11 @@ impl GranularEngine {
         let snap = &mut *self.snapshot;
         snap.voice_idx = v;
         snap.voice = self.voices[v];
-        snap.grains = self.grains;
+        snap.grains = *self.grains;
         snap.voice_grains = self.voice_grains;
         snap.active_count = self.active_count;
         snap.age_seq = self.age_seq;
-        for (dst, src) in snap.declick.iter_mut().zip(&self.voices) {
+        for (dst, src) in snap.declick.iter_mut().zip(self.voices.iter()) {
             *dst = (src.declick_l, src.declick_r);
         }
     }
@@ -933,7 +935,7 @@ impl GranularEngine {
     pub fn restore_voice_state(&mut self) {
         let snap = &*self.snapshot;
         self.voices[snap.voice_idx] = snap.voice;
-        self.grains = snap.grains;
+        *self.grains = snap.grains;
         self.voice_grains = snap.voice_grains;
         self.active_count = snap.active_count;
         self.age_seq = snap.age_seq;
@@ -1939,8 +1941,8 @@ impl Engine for GranularEngine {
     fn shift_phase(&mut self, _voice: usize, _radians: f64) {}
 
     fn reset(&mut self) {
-        self.voices = [GranularVoice::default(); MAX_VOICES];
-        for g in &mut self.grains {
+        *self.voices = [GranularVoice::default(); MAX_VOICES];
+        for g in self.grains.iter_mut() {
             g.active = false;
         }
         self.voice_grains = [Mask::EMPTY; MAX_VOICES];
