@@ -19,6 +19,8 @@ interface Window {
     param(id: string): any;
     [key: string]: any;
   };
+  /** Test hook: a copy of frame `i` in the open wavetable editor. */
+  schachtelWte?: (i: number) => number[] | null;
   // Browser mock only (mock.js, e2e.mjs).
   SCHACHTEL_MOCK_PARAMS: any[];
   SCHACHTEL_MOCK_LOG: SchachtelMsg[];

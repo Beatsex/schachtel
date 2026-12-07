@@ -63,6 +63,66 @@
     </div>
   </div>
 
+  <div class="sg-glass is-strong wte-box" id="wte-box" hidden role="dialog" aria-label="Wavetable editor">
+    <div class="zones-head">
+      <span class="title" id="wte-title">Osc 1 · Wavetable</span>
+      <input class="wte-name" id="wte-name" maxlength="64" aria-label="Wavetable name" value="Edited">
+      <span class="grow"></span>
+      <span class="body zones-hint" id="wte-status">Draw on the wave or the harmonics · Apply sends it to the osc</span>
+      <button class="more-btn" id="wte-undo" title="Undo (Ctrl+Z)">UNDO</button>
+      <button class="more-btn" id="wte-apply" title="Use this table on the osc (saved in the preset)">APPLY</button>
+      <button class="ib" id="wte-close" aria-label="Close wavetable editor" title="Close">×</button>
+    </div>
+    <div class="wte-frames-row">
+      <div class="wte-frames" id="wte-frames" role="listbox" aria-label="Frames"></div>
+      <div class="wte-frame-ops">
+        <button class="more-btn" id="wte-add" title="Duplicate the selected frame after it">+ FRAME</button>
+        <button class="more-btn" id="wte-del" title="Remove the selected frame">− FRAME</button>
+        <button class="more-btn" id="wte-left" title="Move the selected frame left" aria-label="Move frame left">◀</button>
+        <button class="more-btn" id="wte-right" title="Move the selected frame right" aria-label="Move frame right">▶</button>
+      </div>
+    </div>
+    <div class="wte-main">
+      <div class="wte-col">
+        <div class="wte-tools">
+          <span class="cell-lbl" id="wte-frame-lbl">Frame 1 / 1</span>
+          <span class="grow"></span>
+          <select class="flt-sel" id="wte-tool" aria-label="Draw tool">
+            <option value="pencil">Pencil</option>
+            <option value="line">Line</option>
+          </select>
+          <select class="flt-sel" id="wte-op" aria-label="Frame operation">
+            <option value="">Frame…</option>
+            <option value="normalize">Normalize</option>
+            <option value="invert">Invert</option>
+            <option value="reverse">Reverse</option>
+            <option value="sine">Sine</option>
+            <option value="saw">Saw</option>
+            <option value="square">Square</option>
+            <option value="triangle">Triangle</option>
+            <option value="smooth">Smooth</option>
+            <option value="zero_phase">Zero phases</option>
+          </select>
+        </div>
+        <canvas class="wte-wave" id="wte-wave" width="640" height="220" aria-label="Waveform of the selected frame"></canvas>
+      </div>
+      <div class="wte-col">
+        <div class="wte-tools">
+          <span class="cell-lbl">Harmonics 1–128</span>
+          <span class="grow"></span>
+          <label class="cell-lbl" for="wte-morph-n">Morph to</label>
+          <input class="wte-num" id="wte-morph-n" type="number" min="2" max="256" value="16" aria-label="Frames after morph">
+          <select class="flt-sel" id="wte-morph" aria-label="Morph first to last frame">
+            <option value="">Morph…</option>
+            <option value="crossfade">Crossfade</option>
+            <option value="spectral">Spectral</option>
+          </select>
+        </div>
+        <canvas class="wte-harm" id="wte-harm" width="640" height="220" aria-label="Harmonic levels of the selected frame"></canvas>
+      </div>
+    </div>
+  </div>
+
   <div class="sg-glass is-strong import-box" id="import-box" hidden role="dialog" aria-label="Import report">
     <div class="zones-head">
       <span class="title" id="import-title">Import Report</span>
@@ -173,6 +233,7 @@
               <span class="deck-tag" data-deck-tag="0">WAVETABLE</span>
               <div class="deck-act">
                 <select class="flt-sel wt-sel" data-wt-slot="0" data-engine="osc1_type" data-when="0" aria-label="Osc 1 wavetable" title="Osc 1 Wavetable"></select>
+                <button class="more-btn" data-wte="0" data-engine="osc1_type" data-when="0" title="Edit Osc 1's wavetable">EDIT</button>
                 <select class="flt-sel" data-select data-param="osc1_flt" aria-label="Osc 1 filter route" title="Osc 1 filter routing"></select>
                 <button class="more-btn" data-more="0" aria-pressed="false" title="Show secondary parameters">MORE</button>
                 <button class="more-btn" data-fm="0" aria-pressed="false" title="Show Osc 1's FM / PM / AM inputs">FM</button>
@@ -431,6 +492,7 @@
               <span class="deck-tag" data-deck-tag="1">WAVETABLE</span>
               <div class="deck-act">
                 <select class="flt-sel wt-sel" data-wt-slot="1" data-engine="osc2_type" data-when="0" aria-label="Osc 2 wavetable" title="Osc 2 Wavetable"></select>
+                <button class="more-btn" data-wte="1" data-engine="osc2_type" data-when="0" title="Edit Osc 2's wavetable">EDIT</button>
                 <select class="flt-sel" data-select data-param="osc2_flt" aria-label="Osc 2 filter route" title="Osc 2 filter routing"></select>
                 <button class="more-btn" data-more="1" aria-pressed="false" title="Show secondary parameters">MORE</button>
                 <button class="more-btn" data-fm="1" aria-pressed="false" title="Show Osc 2's FM / PM / AM inputs">FM</button>
@@ -689,6 +751,7 @@
               <span class="deck-tag" data-deck-tag="2">WAVETABLE</span>
               <div class="deck-act">
                 <select class="flt-sel wt-sel" data-wt-slot="2" data-engine="osc3_type" data-when="0" aria-label="Osc 3 wavetable" title="Osc 3 Wavetable"></select>
+                <button class="more-btn" data-wte="2" data-engine="osc3_type" data-when="0" title="Edit Osc 3's wavetable">EDIT</button>
                 <select class="flt-sel" data-select data-param="osc3_flt" aria-label="Osc 3 filter route" title="Osc 3 filter routing"></select>
                 <button class="more-btn" data-more="2" aria-pressed="false" title="Show secondary parameters">MORE</button>
                 <button class="more-btn" data-fm="2" aria-pressed="false" title="Show Osc 3's FM / PM / AM inputs">FM</button>

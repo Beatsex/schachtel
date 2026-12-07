@@ -166,6 +166,13 @@ fn convert(handle: RawWindowHandle) -> Option<rwh06::RawWindowHandle> {
     }
 }
 
+/// Frames of an osc's table that the wavetable editor asked for, being read on the worker.
+struct PendingFrames {
+    slot: usize,
+    name: String,
+    done: std::sync::mpsc::Receiver<Result<Vec<f32>, String>>,
+}
+
 /// A dropped wavetable on its way through the worker: saved in the plugin state (and named on the
 /// page) once it loads, reported on its osc if it fails.
 struct PendingTable {
@@ -188,6 +195,8 @@ struct Handler {
     outbox: Rc<RefCell<VecDeque<Value>>>,
     /// Dropped wavetables the worker is still building.
     pending_tables: Rc<RefCell<Vec<PendingTable>>>,
+    /// Wavetable editor frame requests the worker is still answering.
+    pending_frames: Rc<RefCell<Vec<PendingFrames>>>,
     params: Arc<SchachtelParams>,
     frame: u32,
     viz_seq: u32,
@@ -254,6 +263,26 @@ impl WindowHandler for Handler {
                     self.outbox.borrow_mut().push_back(json!({"t": "sample-error", "text": text, "slot": slot}))
                 }
             }
+        }
+        // Frames for the wavetable editor.
+        let mut frames_done = Vec::new();
+        self.pending_frames.borrow_mut().retain(|p| match p.done.try_recv() {
+            Ok(r) => {
+                frames_done.push((p.slot, p.name.clone(), r));
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
+        });
+        for (slot, name, result) in frames_done {
+            let msg = match result.and_then(|f| schachtel_core::tables::embed_samples(&name, &f)) {
+                Ok(schachtel_core::TableRef::Embedded { name, frames, data }) => {
+                    json!({"t": "wt-frames", "slot": slot, "name": name, "frames": frames, "data": data})
+                }
+                Ok(_) => continue,
+                Err(text) => json!({"t": "sample-error", "text": text, "slot": slot}),
+            };
+            self.outbox.borrow_mut().push_back(msg);
         }
         // Replies and the parameter list requested by the page.
         let queued: Vec<Value> = self.outbox.borrow_mut().drain(..).collect();
@@ -357,6 +386,7 @@ impl Editor for WebEditor {
             let dropped_preset: Rc<RefCell<Option<PathBuf>>> = Rc::default();
             // Dropped wavetables being built on the worker.
             let pending_tables: Rc<RefCell<Vec<PendingTable>>> = Rc::default();
+            let pending_frames: Rc<RefCell<Vec<PendingFrames>>> = Rc::default();
             let on_drop = {
                 let (outbox, dropped, dropped_preset) = (outbox.clone(), dropped.clone(), dropped_preset.clone());
                 move |e: wry::DragDropEvent| {
@@ -388,7 +418,7 @@ impl Editor for WebEditor {
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
                 let (dropped, dropped_preset) = (dropped.clone(), dropped_preset.clone());
-                let pending_tables = pending_tables.clone();
+                let (pending_tables, pending_frames) = (pending_tables.clone(), pending_frames.clone());
                 let (params, loader, viz) = (params.clone(), loader.clone(), viz_w.clone());
                 move |req: wry::http::Request<String>| {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
@@ -489,6 +519,39 @@ impl Editor for WebEditor {
                             // source and tells the page once it is built, or shows the error.
                             let done = loader.load(slot, src.clone());
                             pending_tables.borrow_mut().push(PendingTable { slot, source: src, switch, done });
+                        }
+                        // Wavetable editor: send osc `slot`'s frames (as it plays them) to the page.
+                        Some("wt-get") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let Some(source) = params.blobs.read().ok().map(|b| b.wavetables[slot].clone()) else {
+                                return;
+                            };
+                            let name = import_bridge::table_label(&source);
+                            let done = loader.table_samples(source);
+                            pending_frames.borrow_mut().push(PendingFrames { slot, name, done });
+                        }
+                        // Wavetable editor: the edited frames become osc `slot`'s table, embedded in
+                        // the preset. Built on the worker; saved once it plays (like a drop).
+                        Some("wt-set") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let (Some(frames), Some(data)) = (msg["frames"].as_u64(), msg["data"].as_str()) else {
+                                return;
+                            };
+                            // 256 frames × 2048 × 4 bytes in base64, plus padding.
+                            if frames == 0 || frames > 256 || data.len() > 256 * 2048 * 4 * 4 / 3 + 4 {
+                                let text = "The table is too large (at most 256 frames)";
+                                outbox.borrow_mut().push_back(json!({"t": "sample-error", "text": text, "slot": slot}));
+                                return;
+                            }
+                            let name: String = msg["name"].as_str().unwrap_or("Edited").chars().take(64).collect();
+                            let src =
+                                schachtel_core::TableRef::Embedded { name, frames: frames as u32, data: data.into() };
+                            let done = loader.load(slot, src.clone());
+                            pending_tables.borrow_mut().push(PendingTable { slot, source: src, switch: false, done });
                         }
                         // Give osc `slot` the dropped files (or remove its sample): saved in the
                         // persisted blobs, loaded now on the worker, installed at the next block.
@@ -781,6 +844,7 @@ impl Editor for WebEditor {
                 viz: viz_w,
                 outbox,
                 pending_tables,
+                pending_frames,
                 params: params_h,
                 frame: 0,
                 viz_seq: 0,

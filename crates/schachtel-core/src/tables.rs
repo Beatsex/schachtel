@@ -15,7 +15,7 @@ use realfft::num_complex::Complex;
 use realfft::RealFftPlanner;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use schachtel_dsp::sample::SampleData;
-use schachtel_dsp::wavetable::{Wavetable, FRAME_SIZE, MAX_FRAMES};
+use schachtel_dsp::wavetable::{Wavetable, FRAME_SIZE, GUARD_PRE, MAX_FRAMES};
 use schachtel_engines::{SampleMap, Zone};
 
 use crate::patch::{SampleSource, TableRef, WtImport};
@@ -53,6 +53,11 @@ enum Request {
         slot: usize,
         source: TableRef,
         done: Done,
+    },
+    /// The level-0 frames of `source` (wavetable editor); nothing goes to the audio thread.
+    Frames {
+        source: TableRef,
+        done: mpsc::Sender<Result<Vec<f32>, String>>,
     },
     /// `None` = no sample (silence).
     LoadSample {
@@ -136,6 +141,16 @@ impl TableLoader {
         rx
     }
 
+    /// The frames of `source` as `frames × 2048` samples, as the oscillator plays them (DC
+    /// removed, peak 1), built on the worker. For the wavetable editor.
+    pub fn table_samples(&self, source: TableRef) -> mpsc::Receiver<Result<Vec<f32>, String>> {
+        let (done, rx) = mpsc::channel();
+        if let Err(mpsc::SendError(Request::Frames { done, .. })) = self.tx.send(Request::Frames { source, done }) {
+            let _ = done.send(Err("table worker is not running".into()));
+        }
+        rx
+    }
+
     /// Fire-and-forget [`load_sample`](Self::load_sample) (never blocks).
     pub fn load_sample_detached(&self, slot: usize, source: Option<SampleSource>) {
         let _ = self.tx.send(Request::LoadSample { slot, source, done: None });
@@ -188,6 +203,9 @@ fn worker_loop(
                 Ok(table) => pending.push_back((TableMsg { slot, data: Payload::Table(table) }, done)),
                 Err(e) => fail(e, done),
             },
+            Ok(Request::Frames { source, done }) => {
+                let _ = done.send(guard(|| cache.get(&source)).map(|t| table_frames(&t)));
+            }
             Ok(Request::LoadSample { slot, source, done }) => {
                 // A newer request for the slot replaces any retry.
                 if let Some(r) = retry.get_mut(slot) {
@@ -328,6 +346,20 @@ impl TableCache {
                 self.imports.insert(key, Arc::downgrade(&t));
                 Ok(t)
             }
+            TableRef::Embedded { name, frames, data } => {
+                // Sizes first, so hostile data is refused before anything is decoded.
+                let n = *frames as usize;
+                if n == 0 || n > MAX_FRAMES || data.len() != (n * FRAME_SIZE * 4).div_ceil(3) * 4 {
+                    return Err(format!("embedded wavetable {name:?}: wrong size for {n} frames"));
+                }
+                let bytes = crate::b64::decode(data).ok_or("embedded wavetable: bad base64")?;
+                if bytes.len() != n * FRAME_SIZE * 4 {
+                    return Err(format!("embedded wavetable {name:?}: {} bytes for {n} frames", bytes.len()));
+                }
+                let samples: Vec<f32> =
+                    bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+                Wavetable::from_samples(name.clone(), &samples).map(Arc::new).map_err(|e| e.to_string())
+            }
             // Written by a newer version: play the default table rather than fail the preset.
             TableRef::Unknown => self.get(&TableRef::default()),
             TableRef::Cycles { paths } => {
@@ -352,6 +384,28 @@ impl TableCache {
         self.cycles.retain(|_, w| w.strong_count() > 0);
         self.samples.retain(|_, w| w.strong_count() > 0);
     }
+}
+
+/// The level-0 frames of `table`, concatenated (`frames × 2048`).
+pub fn table_frames(table: &Wavetable) -> Vec<f32> {
+    let mut out = Vec::with_capacity(table.num_frames() * FRAME_SIZE);
+    for fi in 0..table.num_frames() {
+        out.extend_from_slice(&table.frame(0, fi)[GUARD_PRE..GUARD_PRE + FRAME_SIZE]);
+    }
+    out
+}
+
+/// An embedded table source holding `samples` (`frames × 2048`, at most 256 frames).
+pub fn embed_samples(name: &str, samples: &[f32]) -> Result<TableRef, String> {
+    let n = samples.len() / FRAME_SIZE;
+    if n == 0 || n > MAX_FRAMES || !samples.len().is_multiple_of(FRAME_SIZE) {
+        return Err(format!("a wavetable needs 1..={MAX_FRAMES} frames of {FRAME_SIZE} samples"));
+    }
+    let mut bytes = Vec::with_capacity(samples.len() * 4);
+    for v in samples {
+        bytes.extend_from_slice(&(if v.is_finite() { *v } else { 0.0 }).to_le_bytes());
+    }
+    Ok(TableRef::Embedded { name: name.to_string(), frames: n as u32, data: crate::b64::encode(&bytes).into() })
 }
 
 /// Built-in table by name (allocates; off the audio thread).
