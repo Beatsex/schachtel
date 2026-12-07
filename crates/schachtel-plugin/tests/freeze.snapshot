@@ -501,6 +501,13 @@ param fx_dly_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
 param fx_dly_bp = bool default=false
 param fx_dly_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
 param fx_dly_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param fx_fsh_dir = enum options=["Same", "Opposite"] default=0
+param fx_fsh_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_fsh_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param fx_fsh_sync = bool default=false
+param fx_fsh_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param fx_fsh_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_fsh_retrig = bool default=false
 param arp_on = bool default=false
 param arp_mode = enum options=["Up", "Down", "Up-Down", "As Played", "Random", "Chord"] default=0
 param arp_rate = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=2
@@ -762,6 +769,13 @@ param bus1_dly_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
 param bus1_dly_bp = bool default=false
 param bus1_dly_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
 param bus1_dly_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param bus1_fsh_dir = enum options=["Same", "Opposite"] default=0
+param bus1_fsh_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_fsh_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param bus1_fsh_sync = bool default=false
+param bus1_fsh_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_fsh_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_fsh_retrig = bool default=false
 param bus1_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus1_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
@@ -946,6 +960,13 @@ param bus2_dly_off_r = float min=0.5 max=2.0 step=none skew=1.0 default=1.0
 param bus2_dly_bp = bool default=false
 param bus2_dly_bp_freq = float min=100.0 max=10000.0 step=none skew=0.3 default=1000.0
 param bus2_dly_bp_q = float min=0.5 max=10.0 step=none skew=0.35 default=1.0
+param bus2_fsh_dir = enum options=["Same", "Opposite"] default=0
+param bus2_fsh_bal = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_fsh_delay = float min=0.0 max=1.0 step=none skew=0.35 default=0.0
+param bus2_fsh_sync = bool default=false
+param bus2_fsh_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_fsh_blur = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_fsh_retrig = bool default=false
 param bus2_send_osc1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param bus2_send_osc3 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0

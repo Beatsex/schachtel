@@ -3025,7 +3025,8 @@ impl Synth {
             }
             bus_ran = true;
             let off = BUS_FX_BASE[b] - FX_RACK_PARAMS.start();
-            let p = rack_params(&val_i, off, &zero_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0));
+            let p =
+                rack_params(&val_i, off, &zero_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0), self.note_counter);
             let [bl, br] = &mut self.bus_acc[b];
             let (bl, br) = (&mut bl[..len], &mut br[..len]);
             self.bus_racks[b].process(bl, br, &p);
@@ -3095,7 +3096,8 @@ impl Synth {
             } else {
                 ModOffsets::default()
             };
-            let fx_p = rack_params(&val_i, 0, &fx_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0));
+            let fx_p =
+                rack_params(&val_i, 0, &fx_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0), self.note_counter);
             self.fx_rack.process(out_l, out_r, &fx_p);
         }
 
@@ -3190,7 +3192,14 @@ fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize) -> [bool; FxModuleId::C
 /// One FX rack's parameters for this block (`off` as in [`rack_enabled`]); `m` = matrix offsets,
 /// which reach the main rack only (the buses get zeros); `note` = last played MIDI note (Filter
 /// keytrack, 60 when none).
-fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32, note: f32) -> FxRackParams {
+fn rack_params(
+    val: &impl Fn(usize) -> f32,
+    off: usize,
+    m: &ModOffsets,
+    bpm: f32,
+    note: f32,
+    notes: u32,
+) -> FxRackParams {
     let v = |p: Pid| val(p as usize + off);
     FxRackParams {
         enabled: rack_enabled(val, off),
@@ -3305,6 +3314,15 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             fine_hz: v(Pid::FxFshFine),
             feedback: v(Pid::FxFshFb),
             mix: (v(Pid::FxFshMix) + m.get(ModTarget::FxFshMix)).clamp(0.0, 1.0),
+            opposite: v(Pid::FxFshDir) >= 0.5,
+            balance: v(Pid::FxFshBal),
+            delay_s: v(Pid::FxFshDelay),
+            sync: v(Pid::FxFshSync) >= 0.5,
+            div_idx: v(Pid::FxFshDiv) as usize,
+            bpm,
+            blur: v(Pid::FxFshBlur),
+            retrig: v(Pid::FxFshRetrig) >= 0.5,
+            note_count: notes,
         },
         utility: UtilityParams {
             gain_db: (v(Pid::FxUtilGain) + m.get(ModTarget::FxUtilGain) * 12.0).clamp(-24.0, 24.0),

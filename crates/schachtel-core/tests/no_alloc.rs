@@ -612,6 +612,42 @@ fn delay_extensions_allocate_nothing() {
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
 
+/// Freq shifter balance, opposite stereo, feedback delay with blur and retrig (#70).
+#[test]
+fn freq_shifter_extensions_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::FxFshOn, 1.0),
+        (Pid::FxFshHz, 120.0),
+        (Pid::FxFshFb, 0.5),
+        (Pid::FxFshBlur, 0.6),
+        (Pid::FxFshRetrig, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block % 8 == 0 {
+                s.queue_midi(0, [0x90, 60 + (block / 8) as u8, 110]);
+                s.set_param(Pid::FxFshDelay, if (block / 8) % 2 == 0 { 0.08 } else { 0.0 });
+                s.set_param(Pid::FxFshBal, ((block / 8) % 3) as f32 * 0.5);
+                s.set_param(Pid::FxFshDir, ((block / 16) % 2) as f32);
+                s.set_param(Pid::FxFshSync, ((block / 24) % 2) as f32);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
 /// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
 #[test]
 fn bus_routing_and_direct_out_allocate_nothing() {

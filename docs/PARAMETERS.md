@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-972 parameters.
+993 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -392,7 +392,7 @@ never changes. Ranges and defaults are shown in display units.
 | FX Convolve Tone | `fx_conv_tone` | 1.00 kHz to 18.00 kHz | 14.00 kHz | Post-convolution lowpass cutoff. |
 | FX Convolve Mix | `fx_conv_mix` | 0 % to 100 % | 35 % | Convolution dry/wet mix. |
 | FX Freq Shift On | `fx_fsh_on` | Off, On | Off | Enable Hilbert frequency shifter. |
-| FX Freq Shift Hz | `fx_fsh_hz` | -1000 Hz to +1000 Hz | +0 Hz | Coarse frequency shift in Hz. |
+| FX Freq Shift Hz | `fx_fsh_hz` | -1000 Hz to +1000 Hz | +0 Hz | Coarse frequency shift in Hz (positive moves the spectrum down; Balance 100 % mirrors it). |
 | FX Freq Shift Fine | `fx_fsh_fine` | -10 Hz to +10 Hz | +0 Hz | Fine frequency shift in Hz. |
 | FX Freq Shift Feedback | `fx_fsh_fb` | -85 % to 85 % | 0 % | Frequency shifter feedback. |
 | FX Freq Shift Mix | `fx_fsh_mix` | 0 % to 100 % | 100 % | Frequency shifter dry/wet mix. |
@@ -508,6 +508,13 @@ never changes. Ranges and defaults are shown in display units.
 | FX Delay Band-pass | `fx_dly_bp` | Off, On | Off | Delay: band-pass the repeats inside the loop. |
 | FX Delay BP Freq | `fx_dly_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | Delay band-pass centre frequency. |
 | FX Delay BP Q | `fx_dly_bp_q` | 0.50 to 10.00 | 1.00 | Delay band-pass Q (low = wide). |
+| FX Freq Shift Direction | `fx_fsh_dir` | Same, Opposite | Same | Frequency shifter stereo: both channels the same way, or the right one opposite. |
+| FX Freq Shift Balance | `fx_fsh_bal` | 0 % to 100 % | 0 % | Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands. |
+| FX Freq Shift Delay | `fx_fsh_delay` | 0.0 ms to 1.00 s | 0.0 ms | Frequency shifter delay in the feedback loop (pitched echoes). 0 = off. |
+| FX Freq Shift Delay Sync | `fx_fsh_sync` | Off, On | Off | Sync the frequency shifter delay to host tempo. |
+| FX Freq Shift Delay Div | `fx_fsh_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced frequency shifter delay (up to 1 s). |
+| FX Freq Shift Blur | `fx_fsh_blur` | 0 % to 100 % | 0 % | Frequency shifter wow on the feedback delay (up to 8 ms). |
+| FX Freq Shift Retrig | `fx_fsh_retrig` | Off, On | Off | Restart the frequency shifter oscillator on each note. |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -653,7 +660,7 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Convolve Tone | `bus1_conv_tone` | 1.00 kHz to 18.00 kHz | 14.00 kHz | FX bus 1: post-convolution lowpass cutoff. |
 | Bus 1 Convolve Mix | `bus1_conv_mix` | 0 % to 100 % | 100 % | FX bus 1: convolution dry/wet mix. Wet by default, as on a return. |
 | Bus 1 Freq Shift On | `bus1_fsh_on` | Off, On | Off | FX bus 1: enable Hilbert frequency shifter. |
-| Bus 1 Freq Shift Hz | `bus1_fsh_hz` | -1000 Hz to +1000 Hz | +0 Hz | FX bus 1: coarse frequency shift in Hz. |
+| Bus 1 Freq Shift Hz | `bus1_fsh_hz` | -1000 Hz to +1000 Hz | +0 Hz | FX bus 1: coarse frequency shift in Hz (positive moves the spectrum down). |
 | Bus 1 Freq Shift Fine | `bus1_fsh_fine` | -10 Hz to +10 Hz | +0 Hz | FX bus 1: fine frequency shift in Hz. |
 | Bus 1 Freq Shift Feedback | `bus1_fsh_fb` | -85 % to 85 % | 0 % | FX bus 1: frequency shifter feedback. |
 | Bus 1 Freq Shift Mix | `bus1_fsh_mix` | 0 % to 100 % | 100 % | FX bus 1: frequency shifter dry/wet mix. |
@@ -769,6 +776,13 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Delay Band-pass | `bus1_dly_bp` | Off, On | Off | FX bus 1: Delay: band-pass the repeats inside the loop. |
 | Bus 1 Delay BP Freq | `bus1_dly_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | FX bus 1: Delay band-pass centre frequency. |
 | Bus 1 Delay BP Q | `bus1_dly_bp_q` | 0.50 to 10.00 | 1.00 | FX bus 1: Delay band-pass Q (low = wide). |
+| Bus 1 Freq Shift Direction | `bus1_fsh_dir` | Same, Opposite | Same | FX bus 1: Frequency shifter stereo: both channels the same way, or the right one opposite. |
+| Bus 1 Freq Shift Balance | `bus1_fsh_bal` | 0 % to 100 % | 0 % | FX bus 1: Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands. |
+| Bus 1 Freq Shift Delay | `bus1_fsh_delay` | 0.0 ms to 1.00 s | 0.0 ms | FX bus 1: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off. |
+| Bus 1 Freq Shift Delay Sync | `bus1_fsh_sync` | Off, On | Off | FX bus 1: Sync the frequency shifter delay to host tempo. |
+| Bus 1 Freq Shift Delay Div | `bus1_fsh_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: Tempo-synced frequency shifter delay (up to 1 s). |
+| Bus 1 Freq Shift Blur | `bus1_fsh_blur` | 0 % to 100 % | 0 % | FX bus 1: Frequency shifter wow on the feedback delay (up to 8 ms). |
+| Bus 1 Freq Shift Retrig | `bus1_fsh_retrig` | Off, On | Off | FX bus 1: Restart the frequency shifter oscillator on each note. |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -837,7 +851,7 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Convolve Tone | `bus2_conv_tone` | 1.00 kHz to 18.00 kHz | 14.00 kHz | FX bus 2: post-convolution lowpass cutoff. |
 | Bus 2 Convolve Mix | `bus2_conv_mix` | 0 % to 100 % | 100 % | FX bus 2: convolution dry/wet mix. Wet by default, as on a return. |
 | Bus 2 Freq Shift On | `bus2_fsh_on` | Off, On | Off | FX bus 2: enable Hilbert frequency shifter. |
-| Bus 2 Freq Shift Hz | `bus2_fsh_hz` | -1000 Hz to +1000 Hz | +0 Hz | FX bus 2: coarse frequency shift in Hz. |
+| Bus 2 Freq Shift Hz | `bus2_fsh_hz` | -1000 Hz to +1000 Hz | +0 Hz | FX bus 2: coarse frequency shift in Hz (positive moves the spectrum down). |
 | Bus 2 Freq Shift Fine | `bus2_fsh_fine` | -10 Hz to +10 Hz | +0 Hz | FX bus 2: fine frequency shift in Hz. |
 | Bus 2 Freq Shift Feedback | `bus2_fsh_fb` | -85 % to 85 % | 0 % | FX bus 2: frequency shifter feedback. |
 | Bus 2 Freq Shift Mix | `bus2_fsh_mix` | 0 % to 100 % | 100 % | FX bus 2: frequency shifter dry/wet mix. |
@@ -953,6 +967,13 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Delay Band-pass | `bus2_dly_bp` | Off, On | Off | FX bus 2: Delay: band-pass the repeats inside the loop. |
 | Bus 2 Delay BP Freq | `bus2_dly_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | FX bus 2: Delay band-pass centre frequency. |
 | Bus 2 Delay BP Q | `bus2_dly_bp_q` | 0.50 to 10.00 | 1.00 | FX bus 2: Delay band-pass Q (low = wide). |
+| Bus 2 Freq Shift Direction | `bus2_fsh_dir` | Same, Opposite | Same | FX bus 2: Frequency shifter stereo: both channels the same way, or the right one opposite. |
+| Bus 2 Freq Shift Balance | `bus2_fsh_bal` | 0 % to 100 % | 0 % | FX bus 2: Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands. |
+| Bus 2 Freq Shift Delay | `bus2_fsh_delay` | 0.0 ms to 1.00 s | 0.0 ms | FX bus 2: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off. |
+| Bus 2 Freq Shift Delay Sync | `bus2_fsh_sync` | Off, On | Off | FX bus 2: Sync the frequency shifter delay to host tempo. |
+| Bus 2 Freq Shift Delay Div | `bus2_fsh_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: Tempo-synced frequency shifter delay (up to 1 s). |
+| Bus 2 Freq Shift Blur | `bus2_fsh_blur` | 0 % to 100 % | 0 % | FX bus 2: Frequency shifter wow on the feedback delay (up to 8 ms). |
+| Bus 2 Freq Shift Retrig | `bus2_fsh_retrig` | Off, On | Off | FX bus 2: Restart the frequency shifter oscillator on each note. |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |

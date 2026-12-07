@@ -541,6 +541,40 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Freq shifter extensions (#70): both sidebands, opposite stereo, 120 ms feedback delay, blur.
+        name: "16v x 3 wt osc + FX: freq shifter delay, balance, blur",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxFshOn, 1.0),
+                (Pid::FxFshHz, 80.0),
+                (Pid::FxFshFb, 0.5),
+                (Pid::FxFshBal, 0.5),
+                (Pid::FxFshDir, 1.0),
+                (Pid::FxFshDelay, 0.12),
+                (Pid::FxFshBlur, 0.5),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Plain frequency shifter (shift + feedback), the path older presets use.
+        name: "16v x 3 wt osc + FX: freq shifter plain",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxFshOn, 1.0), (Pid::FxFshHz, 80.0), (Pid::FxFshFb, 0.5)] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,

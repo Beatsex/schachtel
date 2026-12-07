@@ -1165,7 +1165,7 @@ registry! {
 
     // 10. Frequency Shifter (Hilbert)
     FxFshOn => boolean("fx_fsh_on", "FX Freq Shift On", "FSh On", false, "Enable Hilbert frequency shifter."),
-    FxFshHz => float("fx_fsh_hz", "FX Freq Shift Hz", "FSh Hz", Unit::ShiftHz, (-1_000.0, 1_000.0, 0.0, 1.0), SMOOTH, "Coarse frequency shift in Hz."),
+    FxFshHz => float("fx_fsh_hz", "FX Freq Shift Hz", "FSh Hz", Unit::ShiftHz, (-1_000.0, 1_000.0, 0.0, 1.0), SMOOTH, "Coarse frequency shift in Hz (positive moves the spectrum down; Balance 100 % mirrors it)."),
     FxFshFine => float("fx_fsh_fine", "FX Freq Shift Fine", "FSh Fin", Unit::ShiftHz, (-10.0, 10.0, 0.0, 1.0), SMOOTH, "Fine frequency shift in Hz."),
     FxFshFb => float("fx_fsh_fb", "FX Freq Shift Feedback", "FSh Fb", Unit::Percent, (-0.85, 0.85, 0.0, 1.0), SMOOTH, "Frequency shifter feedback."),
     FxFshMix => float("fx_fsh_mix", "FX Freq Shift Mix", "FSh Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Frequency shifter dry/wet mix."),
@@ -1288,6 +1288,13 @@ registry! {
     FxDlyBp => boolean("fx_dly_bp", "FX Delay Band-pass", "Dly BP", false, "Delay: band-pass the repeats inside the loop."),
     FxDlyBpFreq => float("fx_dly_bp_freq", "FX Delay BP Freq", "Dly BPF", Unit::FreqHz, (100.0, 10_000.0, 1_000.0, 0.3), SMOOTH, "Delay band-pass centre frequency."),
     FxDlyBpQ => float("fx_dly_bp_q", "FX Delay BP Q", "Dly BPQ", Unit::None, (0.5, 10.0, 1.0, 0.35), SMOOTH, "Delay band-pass Q (low = wide)."),
+    FxFshDir => choice("fx_fsh_dir", "FX Freq Shift Direction", "FSh Dir", FSH_DIR_OPTIONS, 0, "Frequency shifter stereo: both channels the same way, or the right one opposite."),
+    FxFshBal => float("fx_fsh_bal", "FX Freq Shift Balance", "FSh Bal", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands."),
+    FxFshDelay => float("fx_fsh_delay", "FX Freq Shift Delay", "FSh Dly", Unit::Seconds, (0.0, 1.0, 0.0, 0.35), SMOOTH, "Frequency shifter delay in the feedback loop (pitched echoes). 0 = off."),
+    FxFshSync => boolean("fx_fsh_sync", "FX Freq Shift Delay Sync", "FSh Snc", false, "Sync the frequency shifter delay to host tempo."),
+    FxFshDiv => choice("fx_fsh_div", "FX Freq Shift Delay Div", "FSh Div", LFO_DIV_OPTIONS, 8, "Tempo-synced frequency shifter delay (up to 1 s)."),
+    FxFshBlur => float("fx_fsh_blur", "FX Freq Shift Blur", "FSh Blr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Frequency shifter wow on the feedback delay (up to 8 ms)."),
+    FxFshRetrig => boolean("fx_fsh_retrig", "FX Freq Shift Retrig", "FSh Rtg", false, "Restart the frequency shifter oscillator on each note."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1476,7 +1483,7 @@ registry! {
     Bus1ConvTone => float("bus1_conv_tone", "Bus 1 Convolve Tone", "1Cnv Ton", Unit::FreqHz, (1_000.0, 18_000.0, 14_000.0, 0.3), SMOOTH, "FX bus 1: post-convolution lowpass cutoff."),
     Bus1ConvMix => float("bus1_conv_mix", "Bus 1 Convolve Mix", "1Cnv Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: convolution dry/wet mix. Wet by default, as on a return."),
     Bus1FshOn => boolean("bus1_fsh_on", "Bus 1 Freq Shift On", "1FSh On", false, "FX bus 1: enable Hilbert frequency shifter."),
-    Bus1FshHz => float("bus1_fsh_hz", "Bus 1 Freq Shift Hz", "1FSh Hz", Unit::ShiftHz, (-1_000.0, 1_000.0, 0.0, 1.0), SMOOTH, "FX bus 1: coarse frequency shift in Hz."),
+    Bus1FshHz => float("bus1_fsh_hz", "Bus 1 Freq Shift Hz", "1FSh Hz", Unit::ShiftHz, (-1_000.0, 1_000.0, 0.0, 1.0), SMOOTH, "FX bus 1: coarse frequency shift in Hz (positive moves the spectrum down)."),
     Bus1FshFine => float("bus1_fsh_fine", "Bus 1 Freq Shift Fine", "1FSh Fin", Unit::ShiftHz, (-10.0, 10.0, 0.0, 1.0), SMOOTH, "FX bus 1: fine frequency shift in Hz."),
     Bus1FshFb => float("bus1_fsh_fb", "Bus 1 Freq Shift Feedback", "1FSh Fb", Unit::Percent, (-0.85, 0.85, 0.0, 1.0), SMOOTH, "FX bus 1: frequency shifter feedback."),
     Bus1FshMix => float("bus1_fsh_mix", "Bus 1 Freq Shift Mix", "1FSh Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: frequency shifter dry/wet mix."),
@@ -1592,6 +1599,13 @@ registry! {
     Bus1DlyBp => boolean("bus1_dly_bp", "Bus 1 Delay Band-pass", "1Dly BP", false, "FX bus 1: Delay: band-pass the repeats inside the loop."),
     Bus1DlyBpFreq => float("bus1_dly_bp_freq", "Bus 1 Delay BP Freq", "1Dly BPF", Unit::FreqHz, (100.0, 10_000.0, 1_000.0, 0.3), SMOOTH, "FX bus 1: Delay band-pass centre frequency."),
     Bus1DlyBpQ => float("bus1_dly_bp_q", "Bus 1 Delay BP Q", "1Dly BPQ", Unit::None, (0.5, 10.0, 1.0, 0.35), SMOOTH, "FX bus 1: Delay band-pass Q (low = wide)."),
+    Bus1FshDir => choice("bus1_fsh_dir", "Bus 1 Freq Shift Direction", "1FSh Dir", FSH_DIR_OPTIONS, 0, "FX bus 1: Frequency shifter stereo: both channels the same way, or the right one opposite."),
+    Bus1FshBal => float("bus1_fsh_bal", "Bus 1 Freq Shift Balance", "1FSh Bal", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands."),
+    Bus1FshDelay => float("bus1_fsh_delay", "Bus 1 Freq Shift Delay", "1FSh Dly", Unit::Seconds, (0.0, 1.0, 0.0, 0.35), SMOOTH, "FX bus 1: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off."),
+    Bus1FshSync => boolean("bus1_fsh_sync", "Bus 1 Freq Shift Delay Sync", "1FSh Snc", false, "FX bus 1: Sync the frequency shifter delay to host tempo."),
+    Bus1FshDiv => choice("bus1_fsh_div", "Bus 1 Freq Shift Delay Div", "1FSh Div", LFO_DIV_OPTIONS, 8, "FX bus 1: Tempo-synced frequency shifter delay (up to 1 s)."),
+    Bus1FshBlur => float("bus1_fsh_blur", "Bus 1 Freq Shift Blur", "1FSh Blr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: Frequency shifter wow on the feedback delay (up to 8 ms)."),
+    Bus1FshRetrig => boolean("bus1_fsh_retrig", "Bus 1 Freq Shift Retrig", "1FSh Rtg", false, "FX bus 1: Restart the frequency shifter oscillator on each note."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1663,7 +1677,7 @@ registry! {
     Bus2ConvTone => float("bus2_conv_tone", "Bus 2 Convolve Tone", "2Cnv Ton", Unit::FreqHz, (1_000.0, 18_000.0, 14_000.0, 0.3), SMOOTH, "FX bus 2: post-convolution lowpass cutoff."),
     Bus2ConvMix => float("bus2_conv_mix", "Bus 2 Convolve Mix", "2Cnv Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: convolution dry/wet mix. Wet by default, as on a return."),
     Bus2FshOn => boolean("bus2_fsh_on", "Bus 2 Freq Shift On", "2FSh On", false, "FX bus 2: enable Hilbert frequency shifter."),
-    Bus2FshHz => float("bus2_fsh_hz", "Bus 2 Freq Shift Hz", "2FSh Hz", Unit::ShiftHz, (-1_000.0, 1_000.0, 0.0, 1.0), SMOOTH, "FX bus 2: coarse frequency shift in Hz."),
+    Bus2FshHz => float("bus2_fsh_hz", "Bus 2 Freq Shift Hz", "2FSh Hz", Unit::ShiftHz, (-1_000.0, 1_000.0, 0.0, 1.0), SMOOTH, "FX bus 2: coarse frequency shift in Hz (positive moves the spectrum down)."),
     Bus2FshFine => float("bus2_fsh_fine", "Bus 2 Freq Shift Fine", "2FSh Fin", Unit::ShiftHz, (-10.0, 10.0, 0.0, 1.0), SMOOTH, "FX bus 2: fine frequency shift in Hz."),
     Bus2FshFb => float("bus2_fsh_fb", "Bus 2 Freq Shift Feedback", "2FSh Fb", Unit::Percent, (-0.85, 0.85, 0.0, 1.0), SMOOTH, "FX bus 2: frequency shifter feedback."),
     Bus2FshMix => float("bus2_fsh_mix", "Bus 2 Freq Shift Mix", "2FSh Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: frequency shifter dry/wet mix."),
@@ -1779,6 +1793,13 @@ registry! {
     Bus2DlyBp => boolean("bus2_dly_bp", "Bus 2 Delay Band-pass", "2Dly BP", false, "FX bus 2: Delay: band-pass the repeats inside the loop."),
     Bus2DlyBpFreq => float("bus2_dly_bp_freq", "Bus 2 Delay BP Freq", "2Dly BPF", Unit::FreqHz, (100.0, 10_000.0, 1_000.0, 0.3), SMOOTH, "FX bus 2: Delay band-pass centre frequency."),
     Bus2DlyBpQ => float("bus2_dly_bp_q", "Bus 2 Delay BP Q", "2Dly BPQ", Unit::None, (0.5, 10.0, 1.0, 0.35), SMOOTH, "FX bus 2: Delay band-pass Q (low = wide)."),
+    Bus2FshDir => choice("bus2_fsh_dir", "Bus 2 Freq Shift Direction", "2FSh Dir", FSH_DIR_OPTIONS, 0, "FX bus 2: Frequency shifter stereo: both channels the same way, or the right one opposite."),
+    Bus2FshBal => float("bus2_fsh_bal", "Bus 2 Freq Shift Balance", "2FSh Bal", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands."),
+    Bus2FshDelay => float("bus2_fsh_delay", "Bus 2 Freq Shift Delay", "2FSh Dly", Unit::Seconds, (0.0, 1.0, 0.0, 0.35), SMOOTH, "FX bus 2: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off."),
+    Bus2FshSync => boolean("bus2_fsh_sync", "Bus 2 Freq Shift Delay Sync", "2FSh Snc", false, "FX bus 2: Sync the frequency shifter delay to host tempo."),
+    Bus2FshDiv => choice("bus2_fsh_div", "Bus 2 Freq Shift Delay Div", "2FSh Div", LFO_DIV_OPTIONS, 8, "FX bus 2: Tempo-synced frequency shifter delay (up to 1 s)."),
+    Bus2FshBlur => float("bus2_fsh_blur", "Bus 2 Freq Shift Blur", "2FSh Blr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: Frequency shifter wow on the feedback delay (up to 8 ms)."),
+    Bus2FshRetrig => boolean("bus2_fsh_retrig", "Bus 2 Freq Shift Retrig", "2FSh Rtg", false, "FX bus 2: Restart the frequency shifter oscillator on each note."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1852,8 +1873,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_dly_bp_q`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxDlyBpQ as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_fsh_retrig`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFshRetrig as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1869,6 +1890,8 @@ pub const BUS_FLT_SENDS: [[Pid; 2]; 2] =
     [[Pid::Bus1SendFlt1, Pid::Bus1SendFlt2], [Pid::Bus2SendFlt1, Pid::Bus2SendFlt2]];
 /// Output routing of each FX bus (`BUS_OUT_OPTIONS`).
 pub const BUS_OUTS: [Pid; 2] = [Pid::Bus1Out, Pid::Bus2Out];
+/// Frequency shifter stereo direction (#70).
+pub const FSH_DIR_OPTIONS: &[&str] = &["Same", "Opposite"];
 /// EQ low band types (#70).
 pub const EQ_LO_TYPE_OPTIONS: &[&str] = &["Shelf", "Peak", "High-pass"];
 /// EQ high band types (#70).

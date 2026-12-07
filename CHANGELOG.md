@@ -28,6 +28,9 @@ marked **(sound)**.
 - Delay: separate left/right time scale (Offset L/R) with Link, a band-pass inside the loop, and
   a new mode "Tap > Delay" (a single tap at the left time feeding a repeating delay at the right
   time). Switches fade over 10 ms. Existing presets sound the same.
+- Frequency shifter: Balance (from the shift as set to its mirror, both sidebands in between),
+  Opposite direction for the right channel, a delay (free or synced, up to 1 s) with Blur inside
+  the feedback loop for shifting echoes, and Retrig per note. Existing presets sound the same.
 
 ## [0.2.0] - unreleased
 
