@@ -627,6 +627,23 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Second instances (#71): two delays and two distortions in the main rack.
+        name: "16v x 3 wt osc + FX: dist + dist2, delay + delay2",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxDistOn, 1.0), (Pid::FxDist2On, 1.0), (Pid::FxDlyOn, 1.0), (Pid::FxDly2On, 1.0)] {
+                s.set_param(p, v);
+            }
+            let mut order = schachtel_core::DEFAULT_FX_ORDER;
+            order[1] = schachtel_core::FxModuleId::Distortion2;
+            order[8] = schachtel_core::FxModuleId::Delay2;
+            s.set_fx_order(order);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,

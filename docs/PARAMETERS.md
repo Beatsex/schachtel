@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1008 parameters.
+1455 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1018,3 +1018,450 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Send Filter 1 | `bus2_send_flt1` | 0 % to 100 % | 0 % | Filter 1 output send level into FX bus 2 (post filter, while Filter 1 runs). |
 | Bus 2 Send Filter 2 | `bus2_send_flt2` | 0 % to 100 % | 0 % | Filter 2 output send level into FX bus 2 (post filter, while Filter 2 runs). |
 | Bus 2 Output | `bus2_out` | Out, Main FX, Other Bus | Out | Where FX bus 2 returns: Out (after the main rack), Main FX (into the main rack) or Other Bus (into bus 1; when both buses point at each other, bus 1 returns to Out). |
+| FX Distortion 2 On | `fx_dist2_on` | Off, On | Off | Second instance: Enable FX Distortion. |
+| FX Distortion 2 Mode | `fx_dist2_mode` | Tube, Soft, Hard, Diode, Fold, Crush | Tube | Second instance: Distortion waveshaper algorithm (ADAA). |
+| FX Distortion 2 Drive | `fx_dist2_drive` | 0.0 dB to 36.0 dB | 12.0 dB | Second instance: Distortion input drive in dB. |
+| FX Distortion 2 Tone | `fx_dist2_tone` | 200 Hz to 16.00 kHz | 12.00 kHz | Second instance: Distortion post-shaper lowpass cutoff. |
+| FX Distortion 2 Mix | `fx_dist2_mix` | 0 % to 100 % | 100 % | Second instance: Distortion dry/wet mix. |
+| FX Multiband 2 On | `fx_mb2_on` | Off, On | Off | Second instance: Enable 3-band OTT multiband compressor (voiced after the classic OTT preset). |
+| FX Multiband 2 Amount | `fx_mb2_amt` | 0 % to 100 % | 50 % | Second instance: Upward/downward multiband compression depth. |
+| FX Multiband 2 Time | `fx_mb2_time` | 0.10 to 4.00 | 1.00 | Second instance: Attack/release time multiplier. |
+| FX Multiband 2 Low | `fx_mb2_low` | -12.0 dB to 12.0 dB | 0.0 dB | Second instance: Low band post-gain in dB. |
+| FX Multiband 2 Mid | `fx_mb2_mid` | -12.0 dB to 12.0 dB | 0.0 dB | Second instance: Mid band post-gain in dB. |
+| FX Multiband 2 High | `fx_mb2_high` | -12.0 dB to 12.0 dB | 0.0 dB | Second instance: High band post-gain in dB. |
+| FX Multiband 2 Mix | `fx_mb2_mix` | 0 % to 100 % | 100 % | Second instance: Multiband compressor dry/wet mix. |
+| FX Multiband 2 Upward | `fx_mb2_up` | 0 % to 100 % | 100 % | Second instance: Upward compression amount (lifts quiet parts), scaled by Amount. |
+| FX Multiband 2 Downward | `fx_mb2_down` | 0 % to 100 % | 100 % | Second instance: Downward compression amount (pushes loud parts down), scaled by Amount. |
+| FX Multiband 2 In Gain | `fx_mb2_in` | -24.0 dB to 24.0 dB | 0.0 dB | Second instance: Input gain in dB before the bands are compressed (drives them harder). |
+| FX Multiband 2 Out Gain | `fx_mb2_out` | -24.0 dB to 24.0 dB | 0.0 dB | Second instance: Output gain in dB after the bands are summed. |
+| FX EQ 2 On | `fx_eq2_on` | Off, On | Off | Second instance: Enable 4-band parametric EQ. |
+| FX EQ 2 Low Freq | `fx_eq2_lo_freq` | 40.0 Hz to 500 Hz | 120 Hz | Second instance: EQ low band frequency. |
+| FX EQ 2 Low Gain | `fx_eq2_lo_gain` | -18.0 dB to 18.0 dB | 0.0 dB | Second instance: EQ low band gain in dB (ignored in high-pass mode). |
+| FX EQ 2 Mid 1 Freq | `fx_eq2_m1_freq` | 200 Hz to 4.00 kHz | 600 Hz | Second instance: EQ mid 1 peak frequency. |
+| FX EQ 2 Mid 1 Gain | `fx_eq2_m1_gain` | -18.0 dB to 18.0 dB | 0.0 dB | Second instance: EQ mid 1 peak gain in dB. |
+| FX EQ 2 Mid 2 Freq | `fx_eq2_m2_freq` | 800 Hz to 10.00 kHz | 2.50 kHz | Second instance: EQ mid 2 peak frequency. |
+| FX EQ 2 Mid 2 Gain | `fx_eq2_m2_gain` | -18.0 dB to 18.0 dB | 0.0 dB | Second instance: EQ mid 2 peak gain in dB. |
+| FX EQ 2 High Freq | `fx_eq2_hi_freq` | 2.00 kHz to 16.00 kHz | 8.00 kHz | Second instance: EQ high band frequency. |
+| FX EQ 2 High Gain | `fx_eq2_hi_gain` | -18.0 dB to 18.0 dB | 0.0 dB | Second instance: EQ high band gain in dB (ignored in low-pass mode). |
+| FX EQ 2 Mix | `fx_eq2_mix` | 0 % to 100 % | 100 % | Second instance: EQ dry/wet mix. |
+| FX Chorus 2 On | `fx_chr2_on` | Off, On | Off | Second instance: Enable stereo Chorus. |
+| FX Chorus 2 Rate | `fx_chr2_rate` | 0.05 Hz to 10.0 Hz | 0.80 Hz | Second instance: Chorus LFO rate in Hz. |
+| FX Chorus 2 Depth | `fx_chr2_depth` | 0 % to 100 % | 45 % | Second instance: Chorus modulation depth. |
+| FX Chorus 2 Delay | `fx_chr2_delay` | 2.0 ms to 30.0 ms | 12.0 ms | Second instance: Chorus base delay time. |
+| FX Chorus 2 Feedback | `fx_chr2_fb` | -85 % to 85 % | 15 % | Second instance: Chorus feedback amount. |
+| FX Chorus 2 Mix | `fx_chr2_mix` | 0 % to 100 % | 50 % | Second instance: Chorus dry/wet mix. |
+| FX Flanger 2 On | `fx_flg2_on` | Off, On | Off | Second instance: Enable stereo Flanger. |
+| FX Flanger 2 Rate | `fx_flg2_rate` | 0.05 Hz to 10.0 Hz | 0.40 Hz | Second instance: Flanger LFO rate in Hz. |
+| FX Flanger 2 Depth | `fx_flg2_depth` | 0 % to 100 % | 65 % | Second instance: Flanger modulation depth. |
+| FX Flanger 2 Feedback | `fx_flg2_fb` | -95 % to 95 % | 50 % | Second instance: Flanger feedback amount. |
+| FX Flanger 2 Mix | `fx_flg2_mix` | 0 % to 100 % | 50 % | Second instance: Flanger dry/wet mix. |
+| FX Phaser 2 On | `fx_phs2_on` | Off, On | Off | Second instance: Enable 8-stage stereo Phaser. |
+| FX Phaser 2 Rate | `fx_phs2_rate` | 0.05 Hz to 10.0 Hz | 0.50 Hz | Second instance: Phaser LFO rate in Hz. |
+| FX Phaser 2 Depth | `fx_phs2_depth` | 0 % to 100 % | 70 % | Second instance: Phaser sweep depth. |
+| FX Phaser 2 Freq | `fx_phs2_freq` | 100 Hz to 6.00 kHz | 900 Hz | Second instance: Phaser center notch frequency. |
+| FX Phaser 2 Feedback | `fx_phs2_fb` | -90 % to 90 % | 50 % | Second instance: Phaser feedback amount. |
+| FX Phaser 2 Mix | `fx_phs2_mix` | 0 % to 100 % | 50 % | Second instance: Phaser dry/wet mix. |
+| FX Delay 2 On | `fx_dly2_on` | Off, On | Off | Second instance: Enable stereo/ping-pong/tape Delay. |
+| FX Delay 2 Mode | `fx_dly2_mode` | Stereo, Ping-Pong, Tape, Tap > Delay | Stereo | Second instance: Delay topology (Stereo, Ping-Pong, Tape, Tap > Delay). |
+| FX Delay 2 Sync | `fx_dly2_sync` | Off, On | On | Second instance: Sync delay time to host tempo. |
+| FX Delay 2 Time | `fx_dly2_time` | 5.0 ms to 2.00 s | 375.0 ms | Second instance: Free delay time in seconds. |
+| FX Delay 2 Div | `fx_dly2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/8D | Second instance: Tempo-synced delay musical division. |
+| FX Delay 2 Feedback | `fx_dly2_fb` | 0 % to 95 % | 40 % | Second instance: Delay feedback amount. |
+| FX Delay 2 Damp | `fx_dly2_damp` | 500 Hz to 18.00 kHz | 6.00 kHz | Second instance: Delay feedback lowpass cutoff. |
+| FX Delay 2 Mix | `fx_dly2_mix` | 0 % to 100 % | 35 % | Second instance: Delay dry/wet mix. |
+| FX Reverb 2 On | `fx_rev2_on` | Off, On | Off | Second instance: Enable algorithmic stereo Reverb. |
+| FX Reverb 2 Size | `fx_rev2_size` | 10 % to 100 % | 65 % | Second instance: Reverb room size. |
+| FX Reverb 2 Decay | `fx_rev2_decay` | 200.0 ms to 15.00 s | 2.50 s | Second instance: Reverb RT60 decay time in seconds. |
+| FX Reverb 2 Damp | `fx_rev2_damp` | 1.00 kHz to 18.00 kHz | 6.50 kHz | Second instance: Reverb high-frequency damping cutoff. |
+| FX Reverb 2 Pre-Delay | `fx_rev2_pre` | 0.0 ms to 100.0 ms | 15.0 ms | Second instance: Reverb pre-delay in seconds. |
+| FX Reverb 2 Mix | `fx_rev2_mix` | 0 % to 100 % | 30 % | Second instance: Reverb dry/wet mix. |
+| FX Freq Shift 2 On | `fx_fsh2_on` | Off, On | Off | Second instance: Enable Hilbert frequency shifter. |
+| FX Freq Shift 2 Hz | `fx_fsh2_hz` | -1000 Hz to +1000 Hz | +0 Hz | Second instance: Coarse frequency shift in Hz (positive moves the spectrum down; Balance 100 % mirrors it). |
+| FX Freq Shift 2 Fine | `fx_fsh2_fine` | -10 Hz to +10 Hz | +0 Hz | Second instance: Fine frequency shift in Hz. |
+| FX Freq Shift 2 Feedback | `fx_fsh2_fb` | -85 % to 85 % | 0 % | Second instance: Frequency shifter feedback. |
+| FX Freq Shift 2 Mix | `fx_fsh2_mix` | 0 % to 100 % | 100 % | Second instance: Frequency shifter dry/wet mix. |
+| FX Utility 2 On | `fx_util2_on` | Off, On | Off | Second instance: Enable stereo Utility. |
+| FX Utility 2 Gain | `fx_util2_gain` | -24.0 dB to 24.0 dB | 0.0 dB | Second instance: Utility gain in dB. |
+| FX Utility 2 Width | `fx_util2_width` | 0 % to 200 % | 100 % | Second instance: Utility stereo width (0% mono, 100% normal, 200% wide). |
+| FX Utility 2 Mono Bass | `fx_util2_mono` | 0.00 Hz to 400 Hz | 0.00 Hz | Second instance: High-pass Side channel below this frequency (0 = off). |
+| FX Utility 2 Mix | `fx_util2_mix` | 0 % to 100 % | 100 % | Second instance: Utility dry/wet mix. |
+| FX Filter 2 On | `fx_flt2_on` | Off, On | Off | Second instance: Enable the filter module (every voice-filter type on the summed signal). |
+| FX Filter 2 Type | `fx_flt2_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | SVF LP 12 | Second instance: Filter module algorithm (same list as the voice filters). |
+| FX Filter 2 Cutoff | `fx_flt2_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Second instance: Filter module cutoff frequency (before keytrack). |
+| FX Filter 2 Resonance | `fx_flt2_res` | 0 % to 100 % | 20 % | Second instance: Filter module resonance. |
+| FX Filter 2 Drive | `fx_flt2_drive` | 0.0 dB to 24.0 dB | 0.0 dB | Second instance: Filter module pre-filter drive (0..24 dB). |
+| FX Filter 2 Keytrack | `fx_flt2_keytrk` | 0 % to 100 % | 0 % | Second instance: Filter module cutoff tracking of the last played note, relative to C4 (MIDI 60). |
+| FX Filter 2 Mix | `fx_flt2_mix` | 0 % to 100 % | 100 % | Second instance: Filter module dry/wet mix. |
+| FX Distortion 2 Shape | `fx_dist2_shape` | Classic, Diode 2, Lin Fold, Zero-Sq, Asym, Rectify, Overdrive | Classic | Second instance: Extra distortion shapes; Classic uses the Mode list, any other shape replaces it. |
+| FX Distortion 2 Bias | `fx_dist2_bias` | -100 % to 100 % | 0 % | Second instance: DC bias before the shaper (asymmetry; the offset is removed after). |
+| FX Distortion 2 Filter | `fx_dist2_flt` | Off, Pre, Post | Off | Second instance: Distortion filter position: off, before the drive or after the shaper. |
+| FX Distortion 2 Filter Morph | `fx_dist2_flt_morph` | 0 % to 100 % | 0 % | Second instance: Distortion filter response: low-pass → band-pass → high-pass. |
+| FX Distortion 2 Filter Freq | `fx_dist2_flt_freq` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Second instance: Distortion filter cutoff (before keytrack). |
+| FX Distortion 2 Filter Resonance | `fx_dist2_flt_res` | 0 % to 100 % | 20 % | Second instance: Distortion filter resonance (Q 0.5 … 10). |
+| FX Distortion 2 Filter Keytrack | `fx_dist2_flt_keytrk` | 0 % to 100 % | 0 % | Second instance: Distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60). |
+| FX Filter 2 Gain | `fx_flt2_gain` | -24.0 dB to 24.0 dB | 0.0 dB | Second instance: Filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
+| FX Filter 2 Dual Pair | `fx_flt2_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | Second instance: Filter module Dual type: responses of the two serial SVF stages. |
+| FX Filter 2 Dual Offset | `fx_flt2_offset` | -48.00 st to 48.00 st | -12.00 st | Second instance: Filter module Dual type: second-stage cutoff in semitones from the cutoff. |
+| FX Distortion 2 Level | `fx_dist2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Distortion output level after its mix (dB). |
+| FX Multiband 2 Level | `fx_mb2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Multiband output level after its mix (dB). |
+| FX EQ 2 Level | `fx_eq2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: EQ output level after its mix (dB). |
+| FX Chorus 2 Level | `fx_chr2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Chorus output level after its mix (dB). |
+| FX Flanger 2 Level | `fx_flg2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Flanger output level after its mix (dB). |
+| FX Phaser 2 Level | `fx_phs2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Phaser output level after its mix (dB). |
+| FX Delay 2 Level | `fx_dly2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Delay output level after its mix (dB). |
+| FX Reverb 2 Level | `fx_rev2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Reverb output level after its mix (dB). |
+| FX Freq Shift 2 Level | `fx_fsh2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Freq Shift output level after its mix (dB). |
+| FX Utility 2 Level | `fx_util2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Utility output level after its mix (dB). |
+| FX Filter 2 Level | `fx_flt2_level` | -36.0 dB to 12.0 dB | 0.0 dB | Second instance: Filter output level after its mix (dB). |
+| FX Chorus 2 Sync | `fx_chr2_sync` | Off, On | Off | Second instance: Sync the Chorus LFO rate to host tempo. |
+| FX Chorus 2 Div | `fx_chr2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Second instance: Tempo-synced Chorus LFO division (one cycle per division). |
+| FX Flanger 2 Sync | `fx_flg2_sync` | Off, On | Off | Second instance: Sync the Flanger LFO rate to host tempo. |
+| FX Flanger 2 Div | `fx_flg2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Second instance: Tempo-synced Flanger LFO division (one cycle per division). |
+| FX Phaser 2 Sync | `fx_phs2_sync` | Off, On | Off | Second instance: Sync the Phaser LFO rate to host tempo. |
+| FX Phaser 2 Div | `fx_phs2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Second instance: Tempo-synced Phaser LFO division (one cycle per division). |
+| FX Distortion 2 Lane | `fx_dist2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Distortion runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Multiband 2 Lane | `fx_mb2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Multiband runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX EQ 2 Lane | `fx_eq2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the EQ runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Chorus 2 Lane | `fx_chr2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Chorus runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Flanger 2 Lane | `fx_flg2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Flanger runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Phaser 2 Lane | `fx_phs2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Phaser runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Delay 2 Lane | `fx_dly2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Delay runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Reverb 2 Lane | `fx_rev2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Reverb runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Freq Shifter 2 Lane | `fx_fsh2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Freq Shifter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Utility 2 Lane | `fx_util2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Utility runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Filter 2 Lane | `fx_flt2_lane` | Main, A, B, C | Main | Second instance: Splitter lane the Filter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Flanger 2 Stereo | `fx_flg2_stereo` | 0 % to 100 % | 50 % | Second instance: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| FX Phaser 2 Stereo | `fx_phs2_stereo` | 0 % to 100 % | 50 % | Second instance: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| FX Phaser 2 Poles | `fx_phs2_poles` | 2, 4, 6, 8, 10, 12 | 8 | Second instance: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
+| FX Phaser 2 Depth 2 | `fx_phs2_depth2` | 0 % to 100 % | 0 % | Second instance: Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages). |
+| FX Chorus 2 Delay 2 | `fx_chr2_delay2` | 0.0 ms to 30.0 ms | 0.0 ms | Second instance: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay. |
+| FX Chorus 2 LPF | `fx_chr2_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | Second instance: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz. |
+| FX Chorus 2 HPF | `fx_chr2_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | Second instance: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz. |
+| FX Reverb 2 Type | `fx_rev2_type` | Classic, Plate, Hall, Vintage, Swirl, Cavern | Classic | Second instance: Reverb model: Classic (the original), Plate, Hall, Vintage, Swirl, Cavern. |
+| FX Reverb 2 Spin | `fx_rev2_spin` | 0 % to 100 % | 50 % | Second instance: Reverb tail modulation (50 % = the model's own, 0 = none). |
+| FX Reverb 2 Diffusion | `fx_rev2_diff` | 0 % to 100 % | 50 % | Second instance: Reverb input diffusion (50 % = the model's own). |
+| FX Reverb 2 Low Cut | `fx_rev2_locut` | 20.0 Hz to 2.00 kHz | 20.0 Hz | Second instance: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz. |
+| FX Reverb 2 High Cut | `fx_rev2_hicut` | 1.00 kHz to 20.00 kHz | 20.00 kHz | Second instance: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz. |
+| FX Reverb 2 Width | `fx_rev2_width` | 0 % to 200 % | 100 % | Second instance: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide). |
+| FX Utility 2 Invert L | `fx_util2_inv_l` | Off, On | Off | Second instance: Utility: invert the polarity of the left channel. |
+| FX Utility 2 Invert R | `fx_util2_inv_r` | Off, On | Off | Second instance: Utility: invert the polarity of the right channel. |
+| FX Utility 2 HPF | `fx_util2_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | Second instance: Utility high-pass (12 dB/oct). Off at 20 Hz. |
+| FX Utility 2 LPF | `fx_util2_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | Second instance: Utility low-pass (12 dB/oct). Off at 20 kHz. |
+| FX Utility 2 Pan | `fx_util2_pan` | L100 to R100 | C | Second instance: Utility balance: turns the opposite channel down. |
+| FX EQ 2 Low Type | `fx_eq2_lo_type` | Shelf, Peak, High-pass | Shelf | Second instance: EQ low band type: shelf, peak or high-pass (gain ignored). |
+| FX EQ 2 Low Q | `fx_eq2_lo_q` | 0.10 to 10.00 | 0.71 | Second instance: EQ low band Q (shelf slope up to 2, peak width or pass resonance). |
+| FX EQ 2 Mid 1 Q | `fx_eq2_m1_q` | 0.10 to 10.00 | 1.00 | Second instance: EQ mid 1 peak Q. |
+| FX EQ 2 Mid 2 Q | `fx_eq2_m2_q` | 0.10 to 10.00 | 1.00 | Second instance: EQ mid 2 peak Q. |
+| FX EQ 2 High Type | `fx_eq2_hi_type` | Shelf, Peak, Low-pass | Shelf | Second instance: EQ high band type: shelf, peak or low-pass (gain ignored). |
+| FX EQ 2 High Q | `fx_eq2_hi_q` | 0.10 to 10.00 | 0.71 | Second instance: EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
+| FX Delay 2 Link | `fx_dly2_link` | Off, On | On | Second instance: Delay: the right time follows the left (Offset R is ignored). |
+| FX Delay 2 Offset L | `fx_dly2_off_l` | 0.50 to 2.00 | 1.00 | Second instance: Delay left time scale (x0.5..x2 of the time or division). |
+| FX Delay 2 Offset R | `fx_dly2_off_r` | 0.50 to 2.00 | 1.00 | Second instance: Delay right time scale (x0.5..x2) while Link is off. |
+| FX Delay 2 Band-pass | `fx_dly2_bp` | Off, On | Off | Second instance: Delay: band-pass the repeats inside the loop. |
+| FX Delay 2 BP Freq | `fx_dly2_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | Second instance: Delay band-pass centre frequency. |
+| FX Delay 2 BP Q | `fx_dly2_bp_q` | 0.50 to 10.00 | 1.00 | Second instance: Delay band-pass Q (low = wide). |
+| FX Freq Shift 2 Direction | `fx_fsh2_dir` | Same, Opposite | Same | Second instance: Frequency shifter stereo: both channels the same way, or the right one opposite. |
+| FX Freq Shift 2 Balance | `fx_fsh2_bal` | 0 % to 100 % | 0 % | Second instance: Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands. |
+| FX Freq Shift 2 Delay | `fx_fsh2_delay` | 0.0 ms to 1.00 s | 0.0 ms | Second instance: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off. |
+| FX Freq Shift 2 Delay Sync | `fx_fsh2_sync` | Off, On | Off | Second instance: Sync the frequency shifter delay to host tempo. |
+| FX Freq Shift 2 Delay Div | `fx_fsh2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Second instance: Tempo-synced frequency shifter delay (up to 1 s). |
+| FX Freq Shift 2 Blur | `fx_fsh2_blur` | 0 % to 100 % | 0 % | Second instance: Frequency shifter wow on the feedback delay (up to 8 ms). |
+| FX Freq Shift 2 Retrig | `fx_fsh2_retrig` | Off, On | Off | Second instance: Restart the frequency shifter oscillator on each note. |
+| Bus 1 Distortion 2 On | `bus1_dist2_on` | Off, On | Off | FX bus 1: second instance: enable FX Distortion. |
+| Bus 1 Distortion 2 Mode | `bus1_dist2_mode` | Tube, Soft, Hard, Diode, Fold, Crush | Tube | FX bus 1: second instance: distortion waveshaper algorithm (ADAA). |
+| Bus 1 Distortion 2 Drive | `bus1_dist2_drive` | 0.0 dB to 36.0 dB | 12.0 dB | FX bus 1: second instance: distortion input drive in dB. |
+| Bus 1 Distortion 2 Tone | `bus1_dist2_tone` | 200 Hz to 16.00 kHz | 12.00 kHz | FX bus 1: second instance: distortion post-shaper lowpass cutoff. |
+| Bus 1 Distortion 2 Mix | `bus1_dist2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: distortion dry/wet mix. |
+| Bus 1 Multiband 2 On | `bus1_mb2_on` | Off, On | Off | FX bus 1: second instance: enable 3-band OTT multiband compressor. |
+| Bus 1 Multiband 2 Amount | `bus1_mb2_amt` | 0 % to 100 % | 50 % | FX bus 1: second instance: upward/downward multiband compression depth. |
+| Bus 1 Multiband 2 Time | `bus1_mb2_time` | 0.10 to 4.00 | 1.00 | FX bus 1: second instance: attack/release time multiplier. |
+| Bus 1 Multiband 2 Low | `bus1_mb2_low` | -12.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: low band post-gain in dB. |
+| Bus 1 Multiband 2 Mid | `bus1_mb2_mid` | -12.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: mid band post-gain in dB. |
+| Bus 1 Multiband 2 High | `bus1_mb2_high` | -12.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: high band post-gain in dB. |
+| Bus 1 Multiband 2 Mix | `bus1_mb2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: multiband compressor dry/wet mix. |
+| Bus 1 Multiband 2 Upward | `bus1_mb2_up` | 0 % to 100 % | 100 % | FX bus 1: second instance: upward compression amount (lifts quiet parts), scaled by Amount. |
+| Bus 1 Multiband 2 Downward | `bus1_mb2_down` | 0 % to 100 % | 100 % | FX bus 1: second instance: downward compression amount (pushes loud parts down), scaled by Amount. |
+| Bus 1 Multiband 2 In Gain | `bus1_mb2_in` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 1: second instance: input gain in dB before the bands are compressed (drives them harder). |
+| Bus 1 Multiband 2 Out Gain | `bus1_mb2_out` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 1: second instance: output gain in dB after the bands are summed. |
+| Bus 1 EQ 2 On | `bus1_eq2_on` | Off, On | Off | FX bus 1: second instance: enable 4-band parametric EQ. |
+| Bus 1 EQ 2 Low Freq | `bus1_eq2_lo_freq` | 40.0 Hz to 500 Hz | 120 Hz | FX bus 1: second instance: EQ low shelf frequency. |
+| Bus 1 EQ 2 Low Gain | `bus1_eq2_lo_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 1: second instance: EQ low shelf gain in dB. |
+| Bus 1 EQ 2 Mid 1 Freq | `bus1_eq2_m1_freq` | 200 Hz to 4.00 kHz | 600 Hz | FX bus 1: second instance: EQ mid 1 peak frequency. |
+| Bus 1 EQ 2 Mid 1 Gain | `bus1_eq2_m1_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 1: second instance: EQ mid 1 peak gain in dB. |
+| Bus 1 EQ 2 Mid 2 Freq | `bus1_eq2_m2_freq` | 800 Hz to 10.00 kHz | 2.50 kHz | FX bus 1: second instance: EQ mid 2 peak frequency. |
+| Bus 1 EQ 2 Mid 2 Gain | `bus1_eq2_m2_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 1: second instance: EQ mid 2 peak gain in dB. |
+| Bus 1 EQ 2 High Freq | `bus1_eq2_hi_freq` | 2.00 kHz to 16.00 kHz | 8.00 kHz | FX bus 1: second instance: EQ high shelf frequency. |
+| Bus 1 EQ 2 High Gain | `bus1_eq2_hi_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 1: second instance: EQ high shelf gain in dB. |
+| Bus 1 EQ 2 Mix | `bus1_eq2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: EQ dry/wet mix. |
+| Bus 1 Chorus 2 On | `bus1_chr2_on` | Off, On | Off | FX bus 1: second instance: enable stereo Chorus. |
+| Bus 1 Chorus 2 Rate | `bus1_chr2_rate` | 0.05 Hz to 10.0 Hz | 0.80 Hz | FX bus 1: second instance: chorus LFO rate in Hz. |
+| Bus 1 Chorus 2 Depth | `bus1_chr2_depth` | 0 % to 100 % | 45 % | FX bus 1: second instance: chorus modulation depth. |
+| Bus 1 Chorus 2 Delay | `bus1_chr2_delay` | 2.0 ms to 30.0 ms | 12.0 ms | FX bus 1: second instance: chorus base delay time. |
+| Bus 1 Chorus 2 Feedback | `bus1_chr2_fb` | -85 % to 85 % | 15 % | FX bus 1: second instance: chorus feedback amount. |
+| Bus 1 Chorus 2 Mix | `bus1_chr2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: chorus dry/wet mix. Wet by default, as on a return. |
+| Bus 1 Flanger 2 On | `bus1_flg2_on` | Off, On | Off | FX bus 1: second instance: enable stereo Flanger. |
+| Bus 1 Flanger 2 Rate | `bus1_flg2_rate` | 0.05 Hz to 10.0 Hz | 0.40 Hz | FX bus 1: second instance: flanger LFO rate in Hz. |
+| Bus 1 Flanger 2 Depth | `bus1_flg2_depth` | 0 % to 100 % | 65 % | FX bus 1: second instance: flanger modulation depth. |
+| Bus 1 Flanger 2 Feedback | `bus1_flg2_fb` | -95 % to 95 % | 50 % | FX bus 1: second instance: flanger feedback amount. |
+| Bus 1 Flanger 2 Mix | `bus1_flg2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: flanger dry/wet mix. Wet by default, as on a return. |
+| Bus 1 Phaser 2 On | `bus1_phs2_on` | Off, On | Off | FX bus 1: second instance: enable 8-stage stereo Phaser. |
+| Bus 1 Phaser 2 Rate | `bus1_phs2_rate` | 0.05 Hz to 10.0 Hz | 0.50 Hz | FX bus 1: second instance: phaser LFO rate in Hz. |
+| Bus 1 Phaser 2 Depth | `bus1_phs2_depth` | 0 % to 100 % | 70 % | FX bus 1: second instance: phaser sweep depth. |
+| Bus 1 Phaser 2 Freq | `bus1_phs2_freq` | 100 Hz to 6.00 kHz | 900 Hz | FX bus 1: second instance: phaser center notch frequency. |
+| Bus 1 Phaser 2 Feedback | `bus1_phs2_fb` | -90 % to 90 % | 50 % | FX bus 1: second instance: phaser feedback amount. |
+| Bus 1 Phaser 2 Mix | `bus1_phs2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: phaser dry/wet mix. Wet by default, as on a return. |
+| Bus 1 Delay 2 On | `bus1_dly2_on` | Off, On | Off | FX bus 1: second instance: enable stereo/ping-pong/tape Delay. |
+| Bus 1 Delay 2 Mode | `bus1_dly2_mode` | Stereo, Ping-Pong, Tape, Tap > Delay | Stereo | FX bus 1: second instance: delay topology (Stereo, Ping-Pong, Tape, Tap > Delay). |
+| Bus 1 Delay 2 Sync | `bus1_dly2_sync` | Off, On | On | FX bus 1: second instance: sync delay time to host tempo. |
+| Bus 1 Delay 2 Time | `bus1_dly2_time` | 5.0 ms to 2.00 s | 375.0 ms | FX bus 1: second instance: free delay time in seconds. |
+| Bus 1 Delay 2 Div | `bus1_dly2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/8D | FX bus 1: second instance: tempo-synced delay musical division. |
+| Bus 1 Delay 2 Feedback | `bus1_dly2_fb` | 0 % to 95 % | 40 % | FX bus 1: second instance: delay feedback amount. |
+| Bus 1 Delay 2 Damp | `bus1_dly2_damp` | 500 Hz to 18.00 kHz | 6.00 kHz | FX bus 1: second instance: delay feedback lowpass cutoff. |
+| Bus 1 Delay 2 Mix | `bus1_dly2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: delay dry/wet mix. Wet by default, as on a return. |
+| Bus 1 Reverb 2 On | `bus1_rev2_on` | Off, On | Off | FX bus 1: second instance: enable algorithmic stereo Reverb. |
+| Bus 1 Reverb 2 Size | `bus1_rev2_size` | 10 % to 100 % | 65 % | FX bus 1: second instance: reverb room size. |
+| Bus 1 Reverb 2 Decay | `bus1_rev2_decay` | 200.0 ms to 15.00 s | 2.50 s | FX bus 1: second instance: reverb RT60 decay time in seconds. |
+| Bus 1 Reverb 2 Damp | `bus1_rev2_damp` | 1.00 kHz to 18.00 kHz | 6.50 kHz | FX bus 1: second instance: reverb high-frequency damping cutoff. |
+| Bus 1 Reverb 2 Pre-Delay | `bus1_rev2_pre` | 0.0 ms to 100.0 ms | 15.0 ms | FX bus 1: second instance: reverb pre-delay in seconds. |
+| Bus 1 Reverb 2 Mix | `bus1_rev2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: reverb dry/wet mix. Wet by default, as on a return. |
+| Bus 1 Freq Shift 2 On | `bus1_fsh2_on` | Off, On | Off | FX bus 1: second instance: enable Hilbert frequency shifter. |
+| Bus 1 Freq Shift 2 Hz | `bus1_fsh2_hz` | -1000 Hz to +1000 Hz | +0 Hz | FX bus 1: second instance: coarse frequency shift in Hz (positive moves the spectrum down). |
+| Bus 1 Freq Shift 2 Fine | `bus1_fsh2_fine` | -10 Hz to +10 Hz | +0 Hz | FX bus 1: second instance: fine frequency shift in Hz. |
+| Bus 1 Freq Shift 2 Feedback | `bus1_fsh2_fb` | -85 % to 85 % | 0 % | FX bus 1: second instance: frequency shifter feedback. |
+| Bus 1 Freq Shift 2 Mix | `bus1_fsh2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: frequency shifter dry/wet mix. |
+| Bus 1 Utility 2 On | `bus1_util2_on` | Off, On | Off | FX bus 1: second instance: enable stereo Utility. |
+| Bus 1 Utility 2 Gain | `bus1_util2_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 1: second instance: utility gain in dB. |
+| Bus 1 Utility 2 Width | `bus1_util2_width` | 0 % to 200 % | 100 % | FX bus 1: second instance: utility stereo width (0% mono, 100% normal, 200% wide). |
+| Bus 1 Utility 2 Mono Bass | `bus1_util2_mono` | 0.00 Hz to 400 Hz | 0.00 Hz | FX bus 1: second instance: high-pass Side channel below this frequency (0 = off). |
+| Bus 1 Utility 2 Mix | `bus1_util2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: utility dry/wet mix. |
+| Bus 1 Filter 2 On | `bus1_flt2_on` | Off, On | Off | FX bus 1: second instance: enable the filter module (every voice-filter type on the summed signal). |
+| Bus 1 Filter 2 Type | `bus1_flt2_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | SVF LP 12 | FX bus 1: second instance: filter module algorithm (same list as the voice filters). |
+| Bus 1 Filter 2 Cutoff | `bus1_flt2_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | FX bus 1: second instance: filter module cutoff frequency (before keytrack). |
+| Bus 1 Filter 2 Resonance | `bus1_flt2_res` | 0 % to 100 % | 20 % | FX bus 1: second instance: filter module resonance. |
+| Bus 1 Filter 2 Drive | `bus1_flt2_drive` | 0.0 dB to 24.0 dB | 0.0 dB | FX bus 1: second instance: filter module pre-filter drive (0..24 dB). |
+| Bus 1 Filter 2 Keytrack | `bus1_flt2_keytrk` | 0 % to 100 % | 0 % | FX bus 1: second instance: filter module cutoff tracking of the last played note, relative to C4 (MIDI 60). |
+| Bus 1 Filter 2 Mix | `bus1_flt2_mix` | 0 % to 100 % | 100 % | FX bus 1: second instance: filter module dry/wet mix, wet by default, as on a return. |
+| Bus 1 Distortion 2 Shape | `bus1_dist2_shape` | Classic, Diode 2, Lin Fold, Zero-Sq, Asym, Rectify, Overdrive | Classic | FX bus 1: second instance: extra distortion shapes; Classic uses the Mode list, any other shape replaces it. |
+| Bus 1 Distortion 2 Bias | `bus1_dist2_bias` | -100 % to 100 % | 0 % | FX bus 1: second instance: DC bias before the shaper (asymmetry; the offset is removed after). |
+| Bus 1 Distortion 2 Filter | `bus1_dist2_flt` | Off, Pre, Post | Off | FX bus 1: second instance: distortion filter position: off, before the drive or after the shaper. |
+| Bus 1 Distortion 2 Filter Morph | `bus1_dist2_flt_morph` | 0 % to 100 % | 0 % | FX bus 1: second instance: distortion filter response: low-pass → band-pass → high-pass. |
+| Bus 1 Distortion 2 Filter Freq | `bus1_dist2_flt_freq` | 20.0 Hz to 20.00 kHz | 1.00 kHz | FX bus 1: second instance: distortion filter cutoff (before keytrack). |
+| Bus 1 Distortion 2 Filter Resonance | `bus1_dist2_flt_res` | 0 % to 100 % | 20 % | FX bus 1: second instance: distortion filter resonance (Q 0.5 … 10). |
+| Bus 1 Distortion 2 Filter Keytrack | `bus1_dist2_flt_keytrk` | 0 % to 100 % | 0 % | FX bus 1: second instance: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60). |
+| Bus 1 Filter 2 Gain | `bus1_flt2_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 1: second instance: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
+| Bus 1 Filter 2 Dual Pair | `bus1_flt2_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | FX bus 1: second instance: filter module Dual type: responses of the two serial SVF stages. |
+| Bus 1 Filter 2 Dual Offset | `bus1_flt2_offset` | -48.00 st to 48.00 st | -12.00 st | FX bus 1: second instance: filter module Dual type: second-stage cutoff in semitones from the cutoff. |
+| Bus 1 Distortion 2 Level | `bus1_dist2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Distortion output level after its mix (dB). |
+| Bus 1 Multiband 2 Level | `bus1_mb2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Multiband output level after its mix (dB). |
+| Bus 1 EQ 2 Level | `bus1_eq2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: EQ output level after its mix (dB). |
+| Bus 1 Chorus 2 Level | `bus1_chr2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Chorus output level after its mix (dB). |
+| Bus 1 Flanger 2 Level | `bus1_flg2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Flanger output level after its mix (dB). |
+| Bus 1 Phaser 2 Level | `bus1_phs2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Phaser output level after its mix (dB). |
+| Bus 1 Delay 2 Level | `bus1_dly2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Delay output level after its mix (dB). |
+| Bus 1 Reverb 2 Level | `bus1_rev2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Reverb output level after its mix (dB). |
+| Bus 1 Freq Shift 2 Level | `bus1_fsh2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Freq Shift output level after its mix (dB). |
+| Bus 1 Utility 2 Level | `bus1_util2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Utility output level after its mix (dB). |
+| Bus 1 Filter 2 Level | `bus1_flt2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 1: second instance: Filter output level after its mix (dB). |
+| Bus 1 Chorus 2 Sync | `bus1_chr2_sync` | Off, On | Off | FX bus 1: second instance: sync the Chorus LFO rate to host tempo. |
+| Bus 1 Chorus 2 Div | `bus1_chr2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: second instance: tempo-synced Chorus LFO division (one cycle per division). |
+| Bus 1 Flanger 2 Sync | `bus1_flg2_sync` | Off, On | Off | FX bus 1: second instance: sync the Flanger LFO rate to host tempo. |
+| Bus 1 Flanger 2 Div | `bus1_flg2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: second instance: tempo-synced Flanger LFO division (one cycle per division). |
+| Bus 1 Phaser 2 Sync | `bus1_phs2_sync` | Off, On | Off | FX bus 1: second instance: sync the Phaser LFO rate to host tempo. |
+| Bus 1 Phaser 2 Div | `bus1_phs2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: second instance: tempo-synced Phaser LFO division (one cycle per division). |
+| Bus 1 Distortion 2 Lane | `bus1_dist2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Distortion runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Multiband 2 Lane | `bus1_mb2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Multiband runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 EQ 2 Lane | `bus1_eq2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the EQ runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Chorus 2 Lane | `bus1_chr2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Chorus runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Flanger 2 Lane | `bus1_flg2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Flanger runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Phaser 2 Lane | `bus1_phs2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Phaser runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Delay 2 Lane | `bus1_dly2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Delay runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Reverb 2 Lane | `bus1_rev2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Reverb runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Freq Shifter 2 Lane | `bus1_fsh2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Freq Shifter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Utility 2 Lane | `bus1_util2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Utility runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Filter 2 Lane | `bus1_flt2_lane` | Main, A, B, C | Main | FX bus 1: second instance: splitter lane the Filter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Flanger 2 Stereo | `bus1_flg2_stereo` | 0 % to 100 % | 50 % | FX bus 1: second instance: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 1 Phaser 2 Stereo | `bus1_phs2_stereo` | 0 % to 100 % | 50 % | FX bus 1: second instance: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 1 Phaser 2 Poles | `bus1_phs2_poles` | 2, 4, 6, 8, 10, 12 | 8 | FX bus 1: second instance: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
+| Bus 1 Phaser 2 Depth 2 | `bus1_phs2_depth2` | 0 % to 100 % | 0 % | FX bus 1: second instance: Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages). |
+| Bus 1 Chorus 2 Delay 2 | `bus1_chr2_delay2` | 0.0 ms to 30.0 ms | 0.0 ms | FX bus 1: second instance: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay. |
+| Bus 1 Chorus 2 LPF | `bus1_chr2_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 1: second instance: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz. |
+| Bus 1 Chorus 2 HPF | `bus1_chr2_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 1: second instance: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz. |
+| Bus 1 Reverb 2 Type | `bus1_rev2_type` | Classic, Plate, Hall, Vintage, Swirl, Cavern | Classic | FX bus 1: second instance: Reverb model: Classic (the original), Plate, Hall, Vintage, Swirl, Cavern. |
+| Bus 1 Reverb 2 Spin | `bus1_rev2_spin` | 0 % to 100 % | 50 % | FX bus 1: second instance: Reverb tail modulation (50 % = the model's own, 0 = none). |
+| Bus 1 Reverb 2 Diffusion | `bus1_rev2_diff` | 0 % to 100 % | 50 % | FX bus 1: second instance: Reverb input diffusion (50 % = the model's own). |
+| Bus 1 Reverb 2 Low Cut | `bus1_rev2_locut` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 1: second instance: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz. |
+| Bus 1 Reverb 2 High Cut | `bus1_rev2_hicut` | 1.00 kHz to 20.00 kHz | 20.00 kHz | FX bus 1: second instance: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz. |
+| Bus 1 Reverb 2 Width | `bus1_rev2_width` | 0 % to 200 % | 100 % | FX bus 1: second instance: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide). |
+| Bus 1 Utility 2 Invert L | `bus1_util2_inv_l` | Off, On | Off | FX bus 1: second instance: Utility: invert the polarity of the left channel. |
+| Bus 1 Utility 2 Invert R | `bus1_util2_inv_r` | Off, On | Off | FX bus 1: second instance: Utility: invert the polarity of the right channel. |
+| Bus 1 Utility 2 HPF | `bus1_util2_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 1: second instance: Utility high-pass (12 dB/oct). Off at 20 Hz. |
+| Bus 1 Utility 2 LPF | `bus1_util2_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 1: second instance: Utility low-pass (12 dB/oct). Off at 20 kHz. |
+| Bus 1 Utility 2 Pan | `bus1_util2_pan` | L100 to R100 | C | FX bus 1: second instance: Utility balance: turns the opposite channel down. |
+| Bus 1 EQ 2 Low Type | `bus1_eq2_lo_type` | Shelf, Peak, High-pass | Shelf | FX bus 1: second instance: EQ low band type: shelf, peak or high-pass (gain ignored). |
+| Bus 1 EQ 2 Low Q | `bus1_eq2_lo_q` | 0.10 to 10.00 | 0.71 | FX bus 1: second instance: EQ low band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 1 EQ 2 Mid 1 Q | `bus1_eq2_m1_q` | 0.10 to 10.00 | 1.00 | FX bus 1: second instance: EQ mid 1 peak Q. |
+| Bus 1 EQ 2 Mid 2 Q | `bus1_eq2_m2_q` | 0.10 to 10.00 | 1.00 | FX bus 1: second instance: EQ mid 2 peak Q. |
+| Bus 1 EQ 2 High Type | `bus1_eq2_hi_type` | Shelf, Peak, Low-pass | Shelf | FX bus 1: second instance: EQ high band type: shelf, peak or low-pass (gain ignored). |
+| Bus 1 EQ 2 High Q | `bus1_eq2_hi_q` | 0.10 to 10.00 | 0.71 | FX bus 1: second instance: EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 1 Delay 2 Link | `bus1_dly2_link` | Off, On | On | FX bus 1: second instance: Delay: the right time follows the left (Offset R is ignored). |
+| Bus 1 Delay 2 Offset L | `bus1_dly2_off_l` | 0.50 to 2.00 | 1.00 | FX bus 1: second instance: Delay left time scale (x0.5..x2 of the time or division). |
+| Bus 1 Delay 2 Offset R | `bus1_dly2_off_r` | 0.50 to 2.00 | 1.00 | FX bus 1: second instance: Delay right time scale (x0.5..x2) while Link is off. |
+| Bus 1 Delay 2 Band-pass | `bus1_dly2_bp` | Off, On | Off | FX bus 1: second instance: Delay: band-pass the repeats inside the loop. |
+| Bus 1 Delay 2 BP Freq | `bus1_dly2_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | FX bus 1: second instance: Delay band-pass centre frequency. |
+| Bus 1 Delay 2 BP Q | `bus1_dly2_bp_q` | 0.50 to 10.00 | 1.00 | FX bus 1: second instance: Delay band-pass Q (low = wide). |
+| Bus 1 Freq Shift 2 Direction | `bus1_fsh2_dir` | Same, Opposite | Same | FX bus 1: second instance: Frequency shifter stereo: both channels the same way, or the right one opposite. |
+| Bus 1 Freq Shift 2 Balance | `bus1_fsh2_bal` | 0 % to 100 % | 0 % | FX bus 1: second instance: Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands. |
+| Bus 1 Freq Shift 2 Delay | `bus1_fsh2_delay` | 0.0 ms to 1.00 s | 0.0 ms | FX bus 1: second instance: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off. |
+| Bus 1 Freq Shift 2 Delay Sync | `bus1_fsh2_sync` | Off, On | Off | FX bus 1: second instance: Sync the frequency shifter delay to host tempo. |
+| Bus 1 Freq Shift 2 Delay Div | `bus1_fsh2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: second instance: Tempo-synced frequency shifter delay (up to 1 s). |
+| Bus 1 Freq Shift 2 Blur | `bus1_fsh2_blur` | 0 % to 100 % | 0 % | FX bus 1: second instance: Frequency shifter wow on the feedback delay (up to 8 ms). |
+| Bus 1 Freq Shift 2 Retrig | `bus1_fsh2_retrig` | Off, On | Off | FX bus 1: second instance: Restart the frequency shifter oscillator on each note. |
+| Bus 2 Distortion 2 On | `bus2_dist2_on` | Off, On | Off | FX bus 2: second instance: enable FX Distortion. |
+| Bus 2 Distortion 2 Mode | `bus2_dist2_mode` | Tube, Soft, Hard, Diode, Fold, Crush | Tube | FX bus 2: second instance: distortion waveshaper algorithm (ADAA). |
+| Bus 2 Distortion 2 Drive | `bus2_dist2_drive` | 0.0 dB to 36.0 dB | 12.0 dB | FX bus 2: second instance: distortion input drive in dB. |
+| Bus 2 Distortion 2 Tone | `bus2_dist2_tone` | 200 Hz to 16.00 kHz | 12.00 kHz | FX bus 2: second instance: distortion post-shaper lowpass cutoff. |
+| Bus 2 Distortion 2 Mix | `bus2_dist2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: distortion dry/wet mix. |
+| Bus 2 Multiband 2 On | `bus2_mb2_on` | Off, On | Off | FX bus 2: second instance: enable 3-band OTT multiband compressor. |
+| Bus 2 Multiband 2 Amount | `bus2_mb2_amt` | 0 % to 100 % | 50 % | FX bus 2: second instance: upward/downward multiband compression depth. |
+| Bus 2 Multiband 2 Time | `bus2_mb2_time` | 0.10 to 4.00 | 1.00 | FX bus 2: second instance: attack/release time multiplier. |
+| Bus 2 Multiband 2 Low | `bus2_mb2_low` | -12.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: low band post-gain in dB. |
+| Bus 2 Multiband 2 Mid | `bus2_mb2_mid` | -12.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: mid band post-gain in dB. |
+| Bus 2 Multiband 2 High | `bus2_mb2_high` | -12.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: high band post-gain in dB. |
+| Bus 2 Multiband 2 Mix | `bus2_mb2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: multiband compressor dry/wet mix. |
+| Bus 2 Multiband 2 Upward | `bus2_mb2_up` | 0 % to 100 % | 100 % | FX bus 2: second instance: upward compression amount (lifts quiet parts), scaled by Amount. |
+| Bus 2 Multiband 2 Downward | `bus2_mb2_down` | 0 % to 100 % | 100 % | FX bus 2: second instance: downward compression amount (pushes loud parts down), scaled by Amount. |
+| Bus 2 Multiband 2 In Gain | `bus2_mb2_in` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 2: second instance: input gain in dB before the bands are compressed (drives them harder). |
+| Bus 2 Multiband 2 Out Gain | `bus2_mb2_out` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 2: second instance: output gain in dB after the bands are summed. |
+| Bus 2 EQ 2 On | `bus2_eq2_on` | Off, On | Off | FX bus 2: second instance: enable 4-band parametric EQ. |
+| Bus 2 EQ 2 Low Freq | `bus2_eq2_lo_freq` | 40.0 Hz to 500 Hz | 120 Hz | FX bus 2: second instance: EQ low shelf frequency. |
+| Bus 2 EQ 2 Low Gain | `bus2_eq2_lo_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 2: second instance: EQ low shelf gain in dB. |
+| Bus 2 EQ 2 Mid 1 Freq | `bus2_eq2_m1_freq` | 200 Hz to 4.00 kHz | 600 Hz | FX bus 2: second instance: EQ mid 1 peak frequency. |
+| Bus 2 EQ 2 Mid 1 Gain | `bus2_eq2_m1_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 2: second instance: EQ mid 1 peak gain in dB. |
+| Bus 2 EQ 2 Mid 2 Freq | `bus2_eq2_m2_freq` | 800 Hz to 10.00 kHz | 2.50 kHz | FX bus 2: second instance: EQ mid 2 peak frequency. |
+| Bus 2 EQ 2 Mid 2 Gain | `bus2_eq2_m2_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 2: second instance: EQ mid 2 peak gain in dB. |
+| Bus 2 EQ 2 High Freq | `bus2_eq2_hi_freq` | 2.00 kHz to 16.00 kHz | 8.00 kHz | FX bus 2: second instance: EQ high shelf frequency. |
+| Bus 2 EQ 2 High Gain | `bus2_eq2_hi_gain` | -18.0 dB to 18.0 dB | 0.0 dB | FX bus 2: second instance: EQ high shelf gain in dB. |
+| Bus 2 EQ 2 Mix | `bus2_eq2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: EQ dry/wet mix. |
+| Bus 2 Chorus 2 On | `bus2_chr2_on` | Off, On | Off | FX bus 2: second instance: enable stereo Chorus. |
+| Bus 2 Chorus 2 Rate | `bus2_chr2_rate` | 0.05 Hz to 10.0 Hz | 0.80 Hz | FX bus 2: second instance: chorus LFO rate in Hz. |
+| Bus 2 Chorus 2 Depth | `bus2_chr2_depth` | 0 % to 100 % | 45 % | FX bus 2: second instance: chorus modulation depth. |
+| Bus 2 Chorus 2 Delay | `bus2_chr2_delay` | 2.0 ms to 30.0 ms | 12.0 ms | FX bus 2: second instance: chorus base delay time. |
+| Bus 2 Chorus 2 Feedback | `bus2_chr2_fb` | -85 % to 85 % | 15 % | FX bus 2: second instance: chorus feedback amount. |
+| Bus 2 Chorus 2 Mix | `bus2_chr2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: chorus dry/wet mix. Wet by default, as on a return. |
+| Bus 2 Flanger 2 On | `bus2_flg2_on` | Off, On | Off | FX bus 2: second instance: enable stereo Flanger. |
+| Bus 2 Flanger 2 Rate | `bus2_flg2_rate` | 0.05 Hz to 10.0 Hz | 0.40 Hz | FX bus 2: second instance: flanger LFO rate in Hz. |
+| Bus 2 Flanger 2 Depth | `bus2_flg2_depth` | 0 % to 100 % | 65 % | FX bus 2: second instance: flanger modulation depth. |
+| Bus 2 Flanger 2 Feedback | `bus2_flg2_fb` | -95 % to 95 % | 50 % | FX bus 2: second instance: flanger feedback amount. |
+| Bus 2 Flanger 2 Mix | `bus2_flg2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: flanger dry/wet mix. Wet by default, as on a return. |
+| Bus 2 Phaser 2 On | `bus2_phs2_on` | Off, On | Off | FX bus 2: second instance: enable 8-stage stereo Phaser. |
+| Bus 2 Phaser 2 Rate | `bus2_phs2_rate` | 0.05 Hz to 10.0 Hz | 0.50 Hz | FX bus 2: second instance: phaser LFO rate in Hz. |
+| Bus 2 Phaser 2 Depth | `bus2_phs2_depth` | 0 % to 100 % | 70 % | FX bus 2: second instance: phaser sweep depth. |
+| Bus 2 Phaser 2 Freq | `bus2_phs2_freq` | 100 Hz to 6.00 kHz | 900 Hz | FX bus 2: second instance: phaser center notch frequency. |
+| Bus 2 Phaser 2 Feedback | `bus2_phs2_fb` | -90 % to 90 % | 50 % | FX bus 2: second instance: phaser feedback amount. |
+| Bus 2 Phaser 2 Mix | `bus2_phs2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: phaser dry/wet mix. Wet by default, as on a return. |
+| Bus 2 Delay 2 On | `bus2_dly2_on` | Off, On | Off | FX bus 2: second instance: enable stereo/ping-pong/tape Delay. |
+| Bus 2 Delay 2 Mode | `bus2_dly2_mode` | Stereo, Ping-Pong, Tape, Tap > Delay | Stereo | FX bus 2: second instance: delay topology (Stereo, Ping-Pong, Tape, Tap > Delay). |
+| Bus 2 Delay 2 Sync | `bus2_dly2_sync` | Off, On | On | FX bus 2: second instance: sync delay time to host tempo. |
+| Bus 2 Delay 2 Time | `bus2_dly2_time` | 5.0 ms to 2.00 s | 375.0 ms | FX bus 2: second instance: free delay time in seconds. |
+| Bus 2 Delay 2 Div | `bus2_dly2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/8D | FX bus 2: second instance: tempo-synced delay musical division. |
+| Bus 2 Delay 2 Feedback | `bus2_dly2_fb` | 0 % to 95 % | 40 % | FX bus 2: second instance: delay feedback amount. |
+| Bus 2 Delay 2 Damp | `bus2_dly2_damp` | 500 Hz to 18.00 kHz | 6.00 kHz | FX bus 2: second instance: delay feedback lowpass cutoff. |
+| Bus 2 Delay 2 Mix | `bus2_dly2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: delay dry/wet mix. Wet by default, as on a return. |
+| Bus 2 Reverb 2 On | `bus2_rev2_on` | Off, On | Off | FX bus 2: second instance: enable algorithmic stereo Reverb. |
+| Bus 2 Reverb 2 Size | `bus2_rev2_size` | 10 % to 100 % | 65 % | FX bus 2: second instance: reverb room size. |
+| Bus 2 Reverb 2 Decay | `bus2_rev2_decay` | 200.0 ms to 15.00 s | 2.50 s | FX bus 2: second instance: reverb RT60 decay time in seconds. |
+| Bus 2 Reverb 2 Damp | `bus2_rev2_damp` | 1.00 kHz to 18.00 kHz | 6.50 kHz | FX bus 2: second instance: reverb high-frequency damping cutoff. |
+| Bus 2 Reverb 2 Pre-Delay | `bus2_rev2_pre` | 0.0 ms to 100.0 ms | 15.0 ms | FX bus 2: second instance: reverb pre-delay in seconds. |
+| Bus 2 Reverb 2 Mix | `bus2_rev2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: reverb dry/wet mix. Wet by default, as on a return. |
+| Bus 2 Freq Shift 2 On | `bus2_fsh2_on` | Off, On | Off | FX bus 2: second instance: enable Hilbert frequency shifter. |
+| Bus 2 Freq Shift 2 Hz | `bus2_fsh2_hz` | -1000 Hz to +1000 Hz | +0 Hz | FX bus 2: second instance: coarse frequency shift in Hz (positive moves the spectrum down). |
+| Bus 2 Freq Shift 2 Fine | `bus2_fsh2_fine` | -10 Hz to +10 Hz | +0 Hz | FX bus 2: second instance: fine frequency shift in Hz. |
+| Bus 2 Freq Shift 2 Feedback | `bus2_fsh2_fb` | -85 % to 85 % | 0 % | FX bus 2: second instance: frequency shifter feedback. |
+| Bus 2 Freq Shift 2 Mix | `bus2_fsh2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: frequency shifter dry/wet mix. |
+| Bus 2 Utility 2 On | `bus2_util2_on` | Off, On | Off | FX bus 2: second instance: enable stereo Utility. |
+| Bus 2 Utility 2 Gain | `bus2_util2_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 2: second instance: utility gain in dB. |
+| Bus 2 Utility 2 Width | `bus2_util2_width` | 0 % to 200 % | 100 % | FX bus 2: second instance: utility stereo width (0% mono, 100% normal, 200% wide). |
+| Bus 2 Utility 2 Mono Bass | `bus2_util2_mono` | 0.00 Hz to 400 Hz | 0.00 Hz | FX bus 2: second instance: high-pass Side channel below this frequency (0 = off). |
+| Bus 2 Utility 2 Mix | `bus2_util2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: utility dry/wet mix. |
+| Bus 2 Filter 2 On | `bus2_flt2_on` | Off, On | Off | FX bus 2: second instance: enable the filter module (every voice-filter type on the summed signal). |
+| Bus 2 Filter 2 Type | `bus2_flt2_type` | Ladder LP, SVF LP 12, SVF LP 24, SVF HP 12, SVF HP 24, SVF BP 12, SVF Notch, SVF Peak, Comb +, Comb -, Formant, Phaser, Moog, Acid, Low Shelf, High Shelf, Bell, Dual | SVF LP 12 | FX bus 2: second instance: filter module algorithm (same list as the voice filters). |
+| Bus 2 Filter 2 Cutoff | `bus2_flt2_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | FX bus 2: second instance: filter module cutoff frequency (before keytrack). |
+| Bus 2 Filter 2 Resonance | `bus2_flt2_res` | 0 % to 100 % | 20 % | FX bus 2: second instance: filter module resonance. |
+| Bus 2 Filter 2 Drive | `bus2_flt2_drive` | 0.0 dB to 24.0 dB | 0.0 dB | FX bus 2: second instance: filter module pre-filter drive (0..24 dB). |
+| Bus 2 Filter 2 Keytrack | `bus2_flt2_keytrk` | 0 % to 100 % | 0 % | FX bus 2: second instance: filter module cutoff tracking of the last played note, relative to C4 (MIDI 60). |
+| Bus 2 Filter 2 Mix | `bus2_flt2_mix` | 0 % to 100 % | 100 % | FX bus 2: second instance: filter module dry/wet mix, wet by default, as on a return. |
+| Bus 2 Distortion 2 Shape | `bus2_dist2_shape` | Classic, Diode 2, Lin Fold, Zero-Sq, Asym, Rectify, Overdrive | Classic | FX bus 2: second instance: extra distortion shapes; Classic uses the Mode list, any other shape replaces it. |
+| Bus 2 Distortion 2 Bias | `bus2_dist2_bias` | -100 % to 100 % | 0 % | FX bus 2: second instance: DC bias before the shaper (asymmetry; the offset is removed after). |
+| Bus 2 Distortion 2 Filter | `bus2_dist2_flt` | Off, Pre, Post | Off | FX bus 2: second instance: distortion filter position: off, before the drive or after the shaper. |
+| Bus 2 Distortion 2 Filter Morph | `bus2_dist2_flt_morph` | 0 % to 100 % | 0 % | FX bus 2: second instance: distortion filter response: low-pass → band-pass → high-pass. |
+| Bus 2 Distortion 2 Filter Freq | `bus2_dist2_flt_freq` | 20.0 Hz to 20.00 kHz | 1.00 kHz | FX bus 2: second instance: distortion filter cutoff (before keytrack). |
+| Bus 2 Distortion 2 Filter Resonance | `bus2_dist2_flt_res` | 0 % to 100 % | 20 % | FX bus 2: second instance: distortion filter resonance (Q 0.5 … 10). |
+| Bus 2 Distortion 2 Filter Keytrack | `bus2_dist2_flt_keytrk` | 0 % to 100 % | 0 % | FX bus 2: second instance: distortion filter cutoff tracking of the last played note, relative to C4 (MIDI 60). |
+| Bus 2 Filter 2 Gain | `bus2_flt2_gain` | -24.0 dB to 24.0 dB | 0.0 dB | FX bus 2: second instance: filter module gain for the Low Shelf / High Shelf / Bell types (-24..24 dB). |
+| Bus 2 Filter 2 Dual Pair | `bus2_flt2_pair` | Lo/Hi, Lo/Bd, Lo/Pk, Lo/Nt, Hi/Bd, Hi/Pk, Hi/Nt, Bd/Pk, Bd/Nt, Pk/Pk, Pk/Nt, Nt/Nt | Lo/Hi | FX bus 2: second instance: filter module Dual type: responses of the two serial SVF stages. |
+| Bus 2 Filter 2 Dual Offset | `bus2_flt2_offset` | -48.00 st to 48.00 st | -12.00 st | FX bus 2: second instance: filter module Dual type: second-stage cutoff in semitones from the cutoff. |
+| Bus 2 Distortion 2 Level | `bus2_dist2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Distortion output level after its mix (dB). |
+| Bus 2 Multiband 2 Level | `bus2_mb2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Multiband output level after its mix (dB). |
+| Bus 2 EQ 2 Level | `bus2_eq2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: EQ output level after its mix (dB). |
+| Bus 2 Chorus 2 Level | `bus2_chr2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Chorus output level after its mix (dB). |
+| Bus 2 Flanger 2 Level | `bus2_flg2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Flanger output level after its mix (dB). |
+| Bus 2 Phaser 2 Level | `bus2_phs2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Phaser output level after its mix (dB). |
+| Bus 2 Delay 2 Level | `bus2_dly2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Delay output level after its mix (dB). |
+| Bus 2 Reverb 2 Level | `bus2_rev2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Reverb output level after its mix (dB). |
+| Bus 2 Freq Shift 2 Level | `bus2_fsh2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Freq Shift output level after its mix (dB). |
+| Bus 2 Utility 2 Level | `bus2_util2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Utility output level after its mix (dB). |
+| Bus 2 Filter 2 Level | `bus2_flt2_level` | -36.0 dB to 12.0 dB | 0.0 dB | FX bus 2: second instance: Filter output level after its mix (dB). |
+| Bus 2 Chorus 2 Sync | `bus2_chr2_sync` | Off, On | Off | FX bus 2: second instance: sync the Chorus LFO rate to host tempo. |
+| Bus 2 Chorus 2 Div | `bus2_chr2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: second instance: tempo-synced Chorus LFO division (one cycle per division). |
+| Bus 2 Flanger 2 Sync | `bus2_flg2_sync` | Off, On | Off | FX bus 2: second instance: sync the Flanger LFO rate to host tempo. |
+| Bus 2 Flanger 2 Div | `bus2_flg2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: second instance: tempo-synced Flanger LFO division (one cycle per division). |
+| Bus 2 Phaser 2 Sync | `bus2_phs2_sync` | Off, On | Off | FX bus 2: second instance: sync the Phaser LFO rate to host tempo. |
+| Bus 2 Phaser 2 Div | `bus2_phs2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: second instance: tempo-synced Phaser LFO division (one cycle per division). |
+| Bus 2 Distortion 2 Lane | `bus2_dist2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Distortion runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Multiband 2 Lane | `bus2_mb2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Multiband runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 EQ 2 Lane | `bus2_eq2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the EQ runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Chorus 2 Lane | `bus2_chr2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Chorus runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Flanger 2 Lane | `bus2_flg2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Flanger runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Phaser 2 Lane | `bus2_phs2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Phaser runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Delay 2 Lane | `bus2_dly2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Delay runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Reverb 2 Lane | `bus2_rev2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Reverb runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Freq Shifter 2 Lane | `bus2_fsh2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Freq Shifter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Utility 2 Lane | `bus2_util2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Utility runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Filter 2 Lane | `bus2_flt2_lane` | Main, A, B, C | Main | FX bus 2: second instance: splitter lane the Filter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Flanger 2 Stereo | `bus2_flg2_stereo` | 0 % to 100 % | 50 % | FX bus 2: second instance: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 2 Phaser 2 Stereo | `bus2_phs2_stereo` | 0 % to 100 % | 50 % | FX bus 2: second instance: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
+| Bus 2 Phaser 2 Poles | `bus2_phs2_poles` | 2, 4, 6, 8, 10, 12 | 8 | FX bus 2: second instance: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
+| Bus 2 Phaser 2 Depth 2 | `bus2_phs2_depth2` | 0 % to 100 % | 0 % | FX bus 2: second instance: Phaser stage spread: offsets the stages' notch frequencies from each other (0 = all stages together, 100 % = 4 octaves across the stages). |
+| Bus 2 Chorus 2 Delay 2 | `bus2_chr2_delay2` | 0.0 ms to 30.0 ms | 0.0 ms | FX bus 2: second instance: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay. |
+| Bus 2 Chorus 2 LPF | `bus2_chr2_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 2: second instance: Chorus post lowpass on the wet signal (12 dB/oct). Off at 20 kHz. |
+| Bus 2 Chorus 2 HPF | `bus2_chr2_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 2: second instance: Chorus post highpass on the wet signal (12 dB/oct). Off at 20 Hz. |
+| Bus 2 Reverb 2 Type | `bus2_rev2_type` | Classic, Plate, Hall, Vintage, Swirl, Cavern | Classic | FX bus 2: second instance: Reverb model: Classic (the original), Plate, Hall, Vintage, Swirl, Cavern. |
+| Bus 2 Reverb 2 Spin | `bus2_rev2_spin` | 0 % to 100 % | 50 % | FX bus 2: second instance: Reverb tail modulation (50 % = the model's own, 0 = none). |
+| Bus 2 Reverb 2 Diffusion | `bus2_rev2_diff` | 0 % to 100 % | 50 % | FX bus 2: second instance: Reverb input diffusion (50 % = the model's own). |
+| Bus 2 Reverb 2 Low Cut | `bus2_rev2_locut` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 2: second instance: Reverb low cut on the wet signal (12 dB/oct). Off at 20 Hz. |
+| Bus 2 Reverb 2 High Cut | `bus2_rev2_hicut` | 1.00 kHz to 20.00 kHz | 20.00 kHz | FX bus 2: second instance: Reverb high cut on the wet signal (12 dB/oct). Off at 20 kHz. |
+| Bus 2 Reverb 2 Width | `bus2_rev2_width` | 0 % to 200 % | 100 % | FX bus 2: second instance: Reverb stereo width of the wet signal (0 = mono, 100 % = as is, 200 % = wide). |
+| Bus 2 Utility 2 Invert L | `bus2_util2_inv_l` | Off, On | Off | FX bus 2: second instance: Utility: invert the polarity of the left channel. |
+| Bus 2 Utility 2 Invert R | `bus2_util2_inv_r` | Off, On | Off | FX bus 2: second instance: Utility: invert the polarity of the right channel. |
+| Bus 2 Utility 2 HPF | `bus2_util2_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 2: second instance: Utility high-pass (12 dB/oct). Off at 20 Hz. |
+| Bus 2 Utility 2 LPF | `bus2_util2_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 2: second instance: Utility low-pass (12 dB/oct). Off at 20 kHz. |
+| Bus 2 Utility 2 Pan | `bus2_util2_pan` | L100 to R100 | C | FX bus 2: second instance: Utility balance: turns the opposite channel down. |
+| Bus 2 EQ 2 Low Type | `bus2_eq2_lo_type` | Shelf, Peak, High-pass | Shelf | FX bus 2: second instance: EQ low band type: shelf, peak or high-pass (gain ignored). |
+| Bus 2 EQ 2 Low Q | `bus2_eq2_lo_q` | 0.10 to 10.00 | 0.71 | FX bus 2: second instance: EQ low band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 2 EQ 2 Mid 1 Q | `bus2_eq2_m1_q` | 0.10 to 10.00 | 1.00 | FX bus 2: second instance: EQ mid 1 peak Q. |
+| Bus 2 EQ 2 Mid 2 Q | `bus2_eq2_m2_q` | 0.10 to 10.00 | 1.00 | FX bus 2: second instance: EQ mid 2 peak Q. |
+| Bus 2 EQ 2 High Type | `bus2_eq2_hi_type` | Shelf, Peak, Low-pass | Shelf | FX bus 2: second instance: EQ high band type: shelf, peak or low-pass (gain ignored). |
+| Bus 2 EQ 2 High Q | `bus2_eq2_hi_q` | 0.10 to 10.00 | 0.71 | FX bus 2: second instance: EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 2 Delay 2 Link | `bus2_dly2_link` | Off, On | On | FX bus 2: second instance: Delay: the right time follows the left (Offset R is ignored). |
+| Bus 2 Delay 2 Offset L | `bus2_dly2_off_l` | 0.50 to 2.00 | 1.00 | FX bus 2: second instance: Delay left time scale (x0.5..x2 of the time or division). |
+| Bus 2 Delay 2 Offset R | `bus2_dly2_off_r` | 0.50 to 2.00 | 1.00 | FX bus 2: second instance: Delay right time scale (x0.5..x2) while Link is off. |
+| Bus 2 Delay 2 Band-pass | `bus2_dly2_bp` | Off, On | Off | FX bus 2: second instance: Delay: band-pass the repeats inside the loop. |
+| Bus 2 Delay 2 BP Freq | `bus2_dly2_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | FX bus 2: second instance: Delay band-pass centre frequency. |
+| Bus 2 Delay 2 BP Q | `bus2_dly2_bp_q` | 0.50 to 10.00 | 1.00 | FX bus 2: second instance: Delay band-pass Q (low = wide). |
+| Bus 2 Freq Shift 2 Direction | `bus2_fsh2_dir` | Same, Opposite | Same | FX bus 2: second instance: Frequency shifter stereo: both channels the same way, or the right one opposite. |
+| Bus 2 Freq Shift 2 Balance | `bus2_fsh2_bal` | 0 % to 100 % | 0 % | FX bus 2: second instance: Frequency shifter: 0 = the shift as set, 100 % = its mirror, 50 % = both sidebands. |
+| Bus 2 Freq Shift 2 Delay | `bus2_fsh2_delay` | 0.0 ms to 1.00 s | 0.0 ms | FX bus 2: second instance: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off. |
+| Bus 2 Freq Shift 2 Delay Sync | `bus2_fsh2_sync` | Off, On | Off | FX bus 2: second instance: Sync the frequency shifter delay to host tempo. |
+| Bus 2 Freq Shift 2 Delay Div | `bus2_fsh2_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: second instance: Tempo-synced frequency shifter delay (up to 1 s). |
+| Bus 2 Freq Shift 2 Blur | `bus2_fsh2_blur` | 0 % to 100 % | 0 % | FX bus 2: second instance: Frequency shifter wow on the feedback delay (up to 8 ms). |
+| Bus 2 Freq Shift 2 Retrig | `bus2_fsh2_retrig` | Off, On | Off | FX bus 2: second instance: Restart the frequency shifter oscillator on each note. |

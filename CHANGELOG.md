@@ -34,6 +34,11 @@ marked **(sound)**.
 - Convolve: Pre-Delay (up to 250 ms), Attack (fade-in of the IR), Decay (fade-out, 100 % = none),
   Damp (highs die away faster along the IR) and IR Gain. Shape changes crossfade and the
   pre-delay glides, so changes don't click. Existing presets sound the same.
+- FX racks: a second instance of Distortion, Multiband, EQ, Chorus, Flanger, Phaser, Delay,
+  Reverb, Frequency Shifter, Utility and Filter, in the main rack and both buses (for example two
+  delays in series). Each has its own parameters (`fx_dly2_time`, `bus1_rev2_size`, …) and goes
+  into the rack order as `delay2`, `reverb2`, …. Modulation-matrix targets stay on the first
+  instance. An FX order that lists a module twice is now rejected.
 
 ## [0.2.0] - unreleased
 

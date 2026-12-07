@@ -239,7 +239,7 @@ matrix targets, main rack only.
 | **Bus → other bus / Direct**, main/direct levels | **HAVE** (#68: `bus{1,2}_out` = Out (after the main rack, the old behaviour) / Main FX (into the main rack) / Other Bus; both buses at each other → bus 1 returns to Out; route switches dip click-free). Main/Direct levels: APPROX (master gain only) | import keys | S–M |
 | **Direct out (bypass filters + FX)** | **HAVE** (#68/#86: global `direct_out` makes every source routed to Direct skip the FX rack too; off = old behaviour) | per-source choice if import needs it | S |
 | ENV 1 off on Main/Direct ("free-running" source) | MISSING | per-source flag; voice ends after longest active envelope | S–M |
-| **Several instances of one FX type** | **MISSING** (importer: a second instance overwrites the first, no report entry) | short term: report duplicates as Dropped; long term: slot-generic parameters (10 slots × generic knobs) — a big registry design decision, best taken before the v0.2.0 freeze | L |
+| **Several instances of one FX type** | **APPROX** (#71: a second instance of 11 types per rack, `<module>2` in the order; Splitter, Hyper/Dim, Compressor, Convolve single; instance 2 is no matrix target). Importer: a second instance still overwrites the first | importer: map the 2nd instance to `<module>2`, report a 3rd (or a 2nd of a single type) as Dropped | M |
 | Per-module LEVEL (dB) | MISSING (mix only) | one gain param per module (×3 racks) | S |
 | Rack / module presets, bus lock, copy/paste bus | MISSING (UI) | editor work | M |
 | FX params as matrix targets | APPROX (22 main-rack targets; bus FX none — open in docs/STATUS.md M5f) | extend `ModTarget` per module as import demands | S each |

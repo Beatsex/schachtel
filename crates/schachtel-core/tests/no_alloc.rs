@@ -720,3 +720,48 @@ fn bus_routing_and_direct_out_allocate_nothing() {
     });
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
+
+/// Second FX instances (#71): placed in both racks' orders mid-stream and processed.
+#[test]
+fn second_fx_instances_allocate_nothing() {
+    use schachtel_core::{FxModuleId, DEFAULT_FX_ORDER};
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [
+        (Pid::FxDlyOn, 1.0),
+        (Pid::FxDly2On, 1.0),
+        (Pid::FxDist2On, 1.0),
+        (Pid::FxFlt2On, 1.0),
+        (Pid::Bus1SendOsc1, 0.6),
+        (Pid::Bus1Rev2On, 1.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut main = DEFAULT_FX_ORDER;
+    main[0] = FxModuleId::Distortion2;
+    main[8] = FxModuleId::Delay2;
+    main[9] = FxModuleId::Filter2;
+    let mut bus = DEFAULT_FX_ORDER;
+    bus[7] = FxModuleId::Reverb2;
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block == 8 {
+                s.set_fx_order(main);
+                s.set_bus_fx_order(0, bus);
+            }
+            if block == 30 {
+                s.set_fx_order(DEFAULT_FX_ORDER);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}

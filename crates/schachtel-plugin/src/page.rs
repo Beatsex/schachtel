@@ -423,7 +423,16 @@ mod tests {
             assert!(ids.contains(id), "editor markup names unknown parameter {id}");
             used.insert(id);
         }
-        let missing: Vec<_> = ids.difference(&used).collect();
+        // Second FX instances (#71) get their panels as clones of the first instance's panel
+        // (editor.js), so `<rack>_<tag>2_<rest>` is covered by `<rack>_<tag>_<rest>`.
+        let first_instance = |id: &str| {
+            let (rack, rest) = id.split_once('_')?;
+            let (tag2, rest) = rest.split_once('_')?;
+            let tag = tag2.strip_suffix('2').filter(|t| schachtel_core::params::FX2_TAGS.contains(t))?;
+            Some(format!("{rack}_{tag}_{rest}"))
+        };
+        let missing: Vec<_> =
+            ids.difference(&used).filter(|id| first_instance(id).is_none_or(|f| !used.contains(f.as_str()))).collect();
         assert!(missing.is_empty(), "parameters without an editor control: {missing:?}");
     }
 

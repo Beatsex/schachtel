@@ -57,11 +57,23 @@ pub enum FxModuleId {
     HyperDim = 12,
     Comp = 13,
     Filter = 14,
+    // Second instances (#71), same DSP and parameter layout as their first instance.
+    Distortion2 = 15,
+    Multiband2 = 16,
+    Eq2 = 17,
+    Chorus2 = 18,
+    Flanger2 = 19,
+    Phaser2 = 20,
+    Delay2 = 21,
+    Reverb2 = 22,
+    FreqShifter2 = 23,
+    Utility2 = 24,
+    Filter2 = 25,
 }
 
 impl FxModuleId {
     /// Total number of distinct module types.
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 26;
 
     /// Stable string identifier for patch serialization (`fx_order`).
     pub const fn id(self) -> &'static str {
@@ -81,8 +93,75 @@ impl FxModuleId {
             Self::HyperDim => "hyper_dim",
             Self::Comp => "comp",
             Self::Filter => "filter",
+            Self::Distortion2 => "distortion2",
+            Self::Multiband2 => "multiband2",
+            Self::Eq2 => "eq2",
+            Self::Chorus2 => "chorus2",
+            Self::Flanger2 => "flanger2",
+            Self::Phaser2 => "phaser2",
+            Self::Delay2 => "delay2",
+            Self::Reverb2 => "reverb2",
+            Self::FreqShifter2 => "freq_shift2",
+            Self::Utility2 => "utility2",
+            Self::Filter2 => "filter2",
         }
     }
+
+    /// The module type's first instance (`self` for a first instance).
+    pub const fn first_instance(self) -> Self {
+        match self {
+            Self::Distortion2 => Self::Distortion,
+            Self::Multiband2 => Self::MultibandComp,
+            Self::Eq2 => Self::Eq4,
+            Self::Chorus2 => Self::Chorus,
+            Self::Flanger2 => Self::Flanger,
+            Self::Phaser2 => Self::Phaser,
+            Self::Delay2 => Self::Delay,
+            Self::Reverb2 => Self::Reverb,
+            Self::FreqShifter2 => Self::FreqShifter,
+            Self::Utility2 => Self::Utility,
+            Self::Filter2 => Self::Filter,
+            other => other,
+        }
+    }
+
+    /// The second instance of this module type, if it has one (#71).
+    pub const fn second_instance(self) -> Option<Self> {
+        match self {
+            Self::Distortion => Some(Self::Distortion2),
+            Self::MultibandComp => Some(Self::Multiband2),
+            Self::Eq4 => Some(Self::Eq2),
+            Self::Chorus => Some(Self::Chorus2),
+            Self::Flanger => Some(Self::Flanger2),
+            Self::Phaser => Some(Self::Phaser2),
+            Self::Delay => Some(Self::Delay2),
+            Self::Reverb => Some(Self::Reverb2),
+            Self::FreqShifter => Some(Self::FreqShifter2),
+            Self::Utility => Some(Self::Utility2),
+            Self::Filter => Some(Self::Filter2),
+            _ => None,
+        }
+    }
+
+    /// `true` for a second instance.
+    pub const fn is_second(self) -> bool {
+        self as u8 >= Self::Distortion2 as u8
+    }
+
+    /// Every second instance (#71), in discriminant order.
+    pub const SECOND: [Self; 11] = [
+        Self::Distortion2,
+        Self::Multiband2,
+        Self::Eq2,
+        Self::Chorus2,
+        Self::Flanger2,
+        Self::Phaser2,
+        Self::Delay2,
+        Self::Reverb2,
+        Self::FreqShifter2,
+        Self::Utility2,
+        Self::Filter2,
+    ];
 
     /// Parse from a patch string identifier.
     pub fn from_id(s: &str) -> Option<Self> {
@@ -102,10 +181,24 @@ impl FxModuleId {
             "hyper_dim" => Some(Self::HyperDim),
             "comp" => Some(Self::Comp),
             "filter" => Some(Self::Filter),
+            "distortion2" => Some(Self::Distortion2),
+            "multiband2" => Some(Self::Multiband2),
+            "eq2" => Some(Self::Eq2),
+            "chorus2" => Some(Self::Chorus2),
+            "flanger2" => Some(Self::Flanger2),
+            "phaser2" => Some(Self::Phaser2),
+            "delay2" => Some(Self::Delay2),
+            "reverb2" => Some(Self::Reverb2),
+            "freq_shift2" => Some(Self::FreqShifter2),
+            "utility2" => Some(Self::Utility2),
+            "filter2" => Some(Self::Filter2),
             _ => None,
         }
     }
 }
+
+// `FxRack::level_ran` keeps one bit per module.
+const _: () = assert!(FxModuleId::COUNT <= 32);
 
 /// Every module id, in discriminant order.
 const ALL_MODULES: [FxModuleId; FxModuleId::COUNT] = [
@@ -124,6 +217,17 @@ const ALL_MODULES: [FxModuleId; FxModuleId::COUNT] = [
     FxModuleId::HyperDim,
     FxModuleId::Comp,
     FxModuleId::Filter,
+    FxModuleId::Distortion2,
+    FxModuleId::Multiband2,
+    FxModuleId::Eq2,
+    FxModuleId::Chorus2,
+    FxModuleId::Flanger2,
+    FxModuleId::Phaser2,
+    FxModuleId::Delay2,
+    FxModuleId::Reverb2,
+    FxModuleId::FreqShifter2,
+    FxModuleId::Utility2,
+    FxModuleId::Filter2,
 ];
 
 /// Default 10-slot rack order.
@@ -192,6 +296,25 @@ pub struct FxRackParams {
     pub filter: FilterFxParams,
     /// Output level of each module in dB (`-36..12`, `FxModuleId` order; 0 = unity, no cost).
     pub level_db: [f32; FxModuleId::COUNT],
+    /// Parameters of the second instances (#71).
+    pub second: FxSecondParams,
+}
+
+/// Per-block parameters of the second module instances (#71); `enabled`, `lanes` and
+/// `level_db` of [`FxRackParams`] hold their switches at the second-instance ids.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FxSecondParams {
+    pub dist: DistParams,
+    pub mb: MultibandParams,
+    pub eq: EqParams,
+    pub chorus: ChorusParams,
+    pub flanger: FlangerParams,
+    pub phaser: PhaserParams,
+    pub delay: DelayParams,
+    pub reverb: ReverbParams,
+    pub freq_shift: FreqShiftParams,
+    pub utility: UtilityParams,
+    pub filter: FilterFxParams,
 }
 
 impl FxRackParams {
@@ -300,8 +423,21 @@ pub struct FxRack {
     hyper_dim: HyperDimension,
     comp: Compressor,
     filter: FilterFx,
+    // Second instances (#71)
+    dist2: Distortion,
+    mb2: MultibandComp,
+    eq2: Eq4,
+    chorus2: Chorus,
+    flanger2: Flanger,
+    phaser2: Phaser,
+    delay2: Delay,
+    reverb2: Reverb,
+    freq_shift2: FreqShifter,
+    utility2: Utility,
+    filter2: FilterFx,
     /// The Filter module ran in the last processed block (false → it fades in from a reset).
     filter_ran: bool,
+    filter2_ran: bool,
     /// Linear output level each module ended its last block at (start of the next ramp).
     level_gain: [f32; FxModuleId::COUNT],
     /// Bit per module: its level was applied in the current block.
@@ -345,7 +481,19 @@ impl FxRack {
             hyper_dim: HyperDimension::new(sr),
             comp: Compressor::new(sr),
             filter: FilterFx::new(sr),
+            dist2: Distortion::new(sr),
+            mb2: MultibandComp::new(sr),
+            eq2: Eq4::new(sr),
+            chorus2: Chorus::new(sr),
+            flanger2: Flanger::new(sr),
+            phaser2: Phaser::new(sr),
+            delay2: Delay::new(sr),
+            reverb2: Reverb::new(sr),
+            freq_shift2: FreqShifter::new(sr),
+            utility2: Utility::new(sr),
+            filter2: FilterFx::new(sr),
             filter_ran: false,
+            filter2_ran: false,
             level_gain: [1.0; FxModuleId::COUNT],
             level_ran: 0,
             level_ran_prev: 0,
@@ -383,6 +531,17 @@ impl FxRack {
         self.hyper_dim.prepare(self.sr);
         self.comp.prepare(self.sr);
         self.filter.prepare(self.sr);
+        self.dist2.prepare(self.sr);
+        self.mb2.prepare(self.sr);
+        self.eq2.prepare(self.sr);
+        self.chorus2.prepare(self.sr);
+        self.flanger2.prepare(self.sr);
+        self.phaser2.prepare(self.sr);
+        self.delay2.prepare(self.sr);
+        self.reverb2.prepare(self.sr);
+        self.freq_shift2.prepare(self.sr);
+        self.utility2.prepare(self.sr);
+        self.filter2.prepare(self.sr);
         self.reset();
     }
 
@@ -406,6 +565,19 @@ impl FxRack {
         self.hyper_dim.reset();
         self.comp.reset();
         self.filter.reset();
+        self.dist2.reset();
+        self.mb2.reset();
+        self.eq2.reset();
+        self.chorus2.reset();
+        self.flanger2.reset();
+        self.phaser2.reset();
+        self.delay2.reset();
+        self.reverb2.reset();
+        self.freq_shift2.reset();
+        self.utility2.reset();
+        self.filter2.reset();
+        // A reorder still fading out takes effect now (otherwise the new order would be lost).
+        self.order = self.pending_order;
         self.reorder_state = ReorderState::Idle;
         self.reorder_gain = 1.0;
         self.routing_valid = false;
@@ -418,6 +590,12 @@ impl FxRack {
         } else {
             &self.order
         }
+    }
+
+    /// A second module instance sits in the order (or the one being faded to), so the caller
+    /// must fill [`FxRackParams::second`].
+    pub fn uses_second(&self) -> bool {
+        self.order.iter().chain(&self.pending_order).any(|m| m.is_second())
     }
 
     /// Reorder the 10 FX slots with a click-free 4 ms crossfade (zero allocation).
@@ -455,6 +633,8 @@ impl FxRack {
         }
         let filter_ran = self.filter_ran;
         self.filter_ran = false;
+        let filter2_ran = self.filter2_ran;
+        self.filter2_ran = false;
         self.level_ran_prev = self.level_ran;
         self.level_ran = 0;
         if self.reorder_state == ReorderState::Idle && !p.any_enabled(&self.order) {
@@ -506,6 +686,12 @@ impl FxRack {
                     self.filter.reset();
                 }
                 self.filter_ran = true;
+            }
+            if mod_id == FxModuleId::Filter2 {
+                if !filter2_ran {
+                    self.filter2.reset();
+                }
+                self.filter2_ran = true;
             }
             if mod_id == FxModuleId::Splitter {
                 if split_active {
@@ -661,6 +847,17 @@ impl FxRack {
             FxModuleId::Splitter | FxModuleId::Comp => {}
             FxModuleId::HyperDim => self.hyper_dim.reset(),
             FxModuleId::Filter => self.filter.reset(),
+            FxModuleId::Distortion2 => self.dist2.reset(),
+            FxModuleId::Multiband2 => self.mb2.reset(),
+            FxModuleId::Eq2 => self.eq2.reset(),
+            FxModuleId::Chorus2 => self.chorus2.reset(),
+            FxModuleId::Flanger2 => self.flanger2.reset(),
+            FxModuleId::Phaser2 => self.phaser2.reset(),
+            FxModuleId::Delay2 => self.delay2.reset(),
+            FxModuleId::Reverb2 => self.reverb2.reset(),
+            FxModuleId::FreqShifter2 => self.freq_shift2.reset(),
+            FxModuleId::Utility2 => self.utility2.reset(),
+            FxModuleId::Filter2 => self.filter2.reset(),
         }
     }
 
@@ -721,6 +918,17 @@ impl FxRack {
             FxModuleId::HyperDim => self.hyper_dim.process(l, r, p.hyper_dim),
             FxModuleId::Comp => self.comp.process(l, r, p.comp, p.enabled[FxModuleId::Comp as usize]),
             FxModuleId::Filter => self.filter.process(l, r, p.filter),
+            FxModuleId::Distortion2 => self.dist2.process(l, r, p.second.dist),
+            FxModuleId::Multiband2 => self.mb2.process(l, r, p.second.mb),
+            FxModuleId::Eq2 => self.eq2.process(l, r, p.second.eq),
+            FxModuleId::Chorus2 => self.chorus2.process(l, r, p.second.chorus),
+            FxModuleId::Flanger2 => self.flanger2.process(l, r, p.second.flanger),
+            FxModuleId::Phaser2 => self.phaser2.process(l, r, p.second.phaser),
+            FxModuleId::Delay2 => self.delay2.process(l, r, p.second.delay),
+            FxModuleId::Reverb2 => self.reverb2.process(l, r, p.second.reverb),
+            FxModuleId::FreqShifter2 => self.freq_shift2.process(l, r, p.second.freq_shift),
+            FxModuleId::Utility2 => self.utility2.process(l, r, p.second.utility),
+            FxModuleId::Filter2 => self.filter2.process(l, r, p.second.filter),
         }
     }
 }
@@ -728,6 +936,17 @@ impl FxRack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn second_instance_ids_are_consistent() {
+        for m in ALL_MODULES {
+            assert_eq!(m.is_second(), FxModuleId::SECOND.contains(&m), "{m:?}");
+            assert_eq!(FxModuleId::from_id(m.id()), Some(m));
+            if let Some(m2) = m.second_instance() {
+                assert_eq!(m2.first_instance(), m);
+            }
+        }
+    }
 
     #[test]
     fn convolve_with_unit_impulse_is_identity_after_latency() {

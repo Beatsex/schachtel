@@ -10,9 +10,9 @@ use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::filter::{Channels, FilterParams, FilterSlope, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
     ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistFilterPos, DistMode, DistParams, DistShape,
-    EqParams, FilterFxParams, FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, HyperDimParams,
-    IrPreset, MultibandParams, PhaserParams, PreparedIr, ReverbParams, ReverbType, SplitMode, SplitterParams,
-    UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
+    EqParams, FilterFxParams, FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, FxSecondParams,
+    HyperDimParams, IrPreset, MultibandParams, PhaserParams, PreparedIr, ReverbParams, ReverbType, SplitMode,
+    SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
 use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoMode, LfoParams, LfoShape};
@@ -42,9 +42,9 @@ use schachtel_engines::{
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
 use crate::params::{
-    Pid, BUS_FLT_SENDS, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES,
-    FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_LEVEL_PIDS, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS,
-    MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
+    Pid, BUS_FLT_SENDS, BUS_FX2_BASE, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS,
+    FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX2_NONE, FX2_RACK_PARAMS,
+    FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -353,6 +353,11 @@ pub struct Synth {
     sample_rate: f32,
     values: [f32; NUM_PARAMS],
     smooth: [LinearSmoother; NUM_PARAMS],
+    /// Each parameter's `(start, end)` value over the current control block.
+    ramps: [(f32, f32); NUM_PARAMS],
+    /// Bit per parameter whose ramp must be advanced next block (ramping, or just settled);
+    /// settled parameters keep their `ramps` entry and cost nothing per block.
+    ramp_dirty: [u64; RAMP_WORDS],
     adsr: AdsrCoefs,
     adsr_dirty: bool,
     /// Secondary modulation envelope coefficients (Env 2–6).
@@ -436,6 +441,8 @@ pub struct Synth {
     fx_tail_samples: u32,
     /// FX bus racks (M5f), fed by the sends.
     bus_racks: [FxRack; 2],
+    /// Rack parameter → second-instance offset ([`crate::params::fx2_map`]), built once.
+    fx2_map: [u16; FX_RACK_LEN],
     /// This control block's send sums per bus.
     bus_acc: [[[f32; CONTROL_BLOCK]; 2]; 2],
     /// Delay for the bus returns, matching the main rack's Compressor lookahead (L, R).
@@ -480,6 +487,8 @@ impl Synth {
             sample_rate: 48_000.0,
             values,
             smooth,
+            ramps: values.map(|v| (v, v)),
+            ramp_dirty: [0; RAMP_WORDS],
             adsr: AdsrCoefs::new(0.005, 0.3, 0.8, 0.2, 48_000.0),
             adsr_dirty: true,
             mod_adsr: [AdsrCoefs::new(0.01, 0.4, 0.0, 0.3, 48_000.0); MOD_ENVS],
@@ -527,6 +536,7 @@ impl Synth {
             meter_peak: [0.0; METER_CHANNELS],
             fx_tail_samples: 0,
             bus_racks: [FxRack::new(48_000.0), FxRack::new(48_000.0)],
+            fx2_map: crate::params::fx2_map(),
             bus_acc: [[[0.0; CONTROL_BLOCK]; 2]; 2],
             bus_delay: Box::new([[0.0; BUS_DELAY_LEN]; 2]),
             bus_dpos: 0,
@@ -700,6 +710,7 @@ impl Synth {
         for (s, v) in self.smooth.iter_mut().zip(self.values) {
             s.reset(v);
         }
+        self.ramp_dirty = [u64::MAX; RAMP_WORDS];
         self.expr.reset();
         self.cc_primed = false;
         self.configure_expression();
@@ -866,6 +877,7 @@ impl Synth {
             return;
         }
         self.values[index] = v;
+        self.ramp_dirty[index / 64] |= 1 << (index % 64);
         if spec.smoothing_ms > 0.0 {
             let ramp = (spec.smoothing_ms * 0.001 * self.sample_rate) as u32;
             self.smooth[index].set_target(v, ramp);
@@ -1572,10 +1584,20 @@ impl Synth {
         let sr = self.sample_rate;
 
         // --- control-rate parameters -------------------------------------------------------
-        let mut ramps = [(0.0f32, 0.0f32); NUM_PARAMS];
-        for (r, s) in ramps.iter_mut().zip(self.smooth.iter_mut()) {
-            *r = s.advance(n);
+        for (w, word) in self.ramp_dirty.iter_mut().enumerate() {
+            let mut bits = *word;
+            while bits != 0 {
+                let i = w * 64 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                let Some(s) = self.smooth.get_mut(i) else { continue };
+                let r = s.advance(n);
+                self.ramps[i] = r;
+                if r.0 == r.1 && !s.is_ramping() {
+                    *word &= !(1 << (i % 64));
+                }
+            }
         }
+        let ramps = self.ramps;
         let val = |p: Pid| ramps[p as usize].1;
         let ramp = |p: Pid| [ramps[p as usize].0, ramps[p as usize].1];
         // Slide/pressure one-pole for this block length; expression routing amounts.
@@ -3025,8 +3047,12 @@ impl Synth {
             }
             bus_ran = true;
             let off = BUS_FX_BASE[b] - FX_RACK_PARAMS.start();
-            let p =
-                rack_params(&val_i, off, &zero_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0), self.note_counter);
+            let off2 = BUS_FX2_BASE[b] - FX2_RACK_PARAMS.start();
+            let note = self.last_note_midi.unwrap_or(60.0);
+            let mut p = rack_params(&val_i, off, off2, &zero_mod, bpm as f32, note, self.note_counter);
+            if self.bus_racks[b].uses_second() {
+                second_params(&mut p, &val_i, &self.fx2_map, BUS_FX2_BASE[b], bpm as f32, note, self.note_counter);
+            }
             let [bl, br] = &mut self.bus_acc[b];
             let (bl, br) = (&mut bl[..len], &mut br[..len]);
             self.bus_racks[b].process(bl, br, &p);
@@ -3080,7 +3106,7 @@ impl Synth {
             add_into(out_l, out_r, &main_in[0][..len], &main_in[1][..len]);
         }
         // --- FX rack (M5d) ---------------------------------------------------------------------
-        let fx_enabled = rack_enabled(&val_i, 0);
+        let fx_enabled = rack_enabled(&val_i, 0, 0);
         let main_fx = fx_enabled.iter().any(|&on| on) || self.fx_rack.latency() > 0;
         if main_fx {
             let fx_mod = if mod_active {
@@ -3096,8 +3122,19 @@ impl Synth {
             } else {
                 ModOffsets::default()
             };
-            let fx_p =
-                rack_params(&val_i, 0, &fx_mod, bpm as f32, self.last_note_midi.unwrap_or(60.0), self.note_counter);
+            let note = self.last_note_midi.unwrap_or(60.0);
+            let mut fx_p = rack_params(&val_i, 0, 0, &fx_mod, bpm as f32, note, self.note_counter);
+            if self.fx_rack.uses_second() {
+                second_params(
+                    &mut fx_p,
+                    &val_i,
+                    &self.fx2_map,
+                    *FX2_RACK_PARAMS.start(),
+                    bpm as f32,
+                    note,
+                    self.note_counter,
+                );
+            }
             self.fx_rack.process(out_l, out_r, &fx_p);
         }
 
@@ -3166,10 +3203,15 @@ impl Default for Synth {
     }
 }
 
+/// Words of [`Synth::ramp_dirty`].
+const RAMP_WORDS: usize = NUM_PARAMS.div_ceil(64);
+
 /// One FX rack's on switches: `off` = 0 for the main rack, else a bus's offset into its copy of
-/// the rack parameters ([`BUS_FX_BASE`] minus the start of [`FX_RACK_PARAMS`]).
-fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize) -> [bool; FxModuleId::COUNT] {
+/// the rack parameters ([`BUS_FX_BASE`] minus the start of [`FX_RACK_PARAMS`]); `off2` likewise
+/// for the second instances ([`BUS_FX2_BASE`] minus the start of [`FX2_RACK_PARAMS`]).
+fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize, off2: usize) -> [bool; FxModuleId::COUNT] {
     let on = |p: Pid| val(p as usize + off) >= 0.5;
+    let on2 = |p: Pid| val(p as usize + off2) >= 0.5;
     [
         on(Pid::FxDistOn),
         on(Pid::FxMbOn),
@@ -3186,7 +3228,55 @@ fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize) -> [bool; FxModuleId::C
         on(Pid::FxHypOn),
         on(Pid::FxCompOn),
         on(Pid::FxFltOn),
+        on2(Pid::FxDist2On),
+        on2(Pid::FxMb2On),
+        on2(Pid::FxEq2On),
+        on2(Pid::FxChr2On),
+        on2(Pid::FxFlg2On),
+        on2(Pid::FxPhs2On),
+        on2(Pid::FxDly2On),
+        on2(Pid::FxRev2On),
+        on2(Pid::FxFsh2On),
+        on2(Pid::FxUtil2On),
+        on2(Pid::FxFlt2On),
     ]
+}
+
+/// Fill the second-instance parameters of `p` (#71): the first-instance parameter set read
+/// through [`crate::params::fx2_map`] from the copy starting at `base2`, without matrix offsets.
+fn second_params(
+    p: &mut FxRackParams,
+    val: &impl Fn(usize) -> f32,
+    map: &[u16; FX_RACK_LEN],
+    base2: usize,
+    bpm: f32,
+    note: f32,
+    notes: u32,
+) {
+    let start = *FX_RACK_PARAMS.start();
+    let val2 = |i: usize| match i.checked_sub(start).and_then(|k| map.get(k)) {
+        Some(&k) if k != FX2_NONE => val(base2 + k as usize),
+        _ => 0.0,
+    };
+    let q = rack_params(&val2, 0, 0, &ModOffsets::default(), bpm, note, notes);
+    p.second = FxSecondParams {
+        dist: q.dist,
+        mb: q.mb,
+        eq: q.eq,
+        chorus: q.chorus,
+        flanger: q.flanger,
+        phaser: q.phaser,
+        delay: q.delay,
+        reverb: q.reverb,
+        freq_shift: q.freq_shift,
+        utility: q.utility,
+        filter: q.filter,
+    };
+    for id in FxModuleId::SECOND {
+        let first = id.first_instance() as usize;
+        p.lanes[id as usize] = q.lanes[first];
+        p.level_db[id as usize] = q.level_db[first];
+    }
 }
 
 /// One FX rack's parameters for this block (`off` as in [`rack_enabled`]); `m` = matrix offsets,
@@ -3195,6 +3285,7 @@ fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize) -> [bool; FxModuleId::C
 fn rack_params(
     val: &impl Fn(usize) -> f32,
     off: usize,
+    off2: usize,
     m: &ModOffsets,
     bpm: f32,
     note: f32,
@@ -3202,7 +3293,7 @@ fn rack_params(
 ) -> FxRackParams {
     let v = |p: Pid| val(p as usize + off);
     FxRackParams {
-        enabled: rack_enabled(val, off),
+        enabled: rack_enabled(val, off, off2),
         dist: DistParams {
             mode: DistMode::from_index(v(Pid::FxDistMode) as u32),
             drive_db: (v(Pid::FxDistDrive) + m.get(ModTarget::FxDistDrive) * 18.0).clamp(0.0, 36.0),
@@ -3375,29 +3466,41 @@ fn rack_params(
             gain_db: v(Pid::FxFltGain),
             dual_offset_st: v(Pid::FxFltOffset),
         },
-        level_db: FX_LEVEL_PIDS.map(v),
+        level_db: {
+            let mut db = [0.0; FxModuleId::COUNT];
+            for (d, pid) in db.iter_mut().zip(FX_LEVEL_PIDS) {
+                *d = v(pid);
+            }
+            db
+        },
+        second: FxSecondParams::default(),
         // `FxModuleId` order; the Splitter and the Compressor always stay on the main lane.
-        lanes: [
-            Pid::FxDistLane,
-            Pid::FxMbLane,
-            Pid::FxEqLane,
-            Pid::FxChrLane,
-            Pid::FxFlgLane,
-            Pid::FxPhsLane,
-            Pid::FxDlyLane,
-            Pid::FxRevLane,
-            Pid::FxConvLane,
-            Pid::FxFshLane,
-            Pid::FxUtilLane,
-            Pid::FxSplitOn,
-            Pid::FxHypLane,
-            Pid::FxCompOn,
-            Pid::FxFltLane,
-        ]
-        .map(|pid| match pid {
-            Pid::FxSplitOn | Pid::FxCompOn => FxLane::Main,
-            _ => FxLane::from_index(v(pid) as u32),
-        }),
+        lanes: {
+            let first = [
+                Pid::FxDistLane,
+                Pid::FxMbLane,
+                Pid::FxEqLane,
+                Pid::FxChrLane,
+                Pid::FxFlgLane,
+                Pid::FxPhsLane,
+                Pid::FxDlyLane,
+                Pid::FxRevLane,
+                Pid::FxConvLane,
+                Pid::FxFshLane,
+                Pid::FxUtilLane,
+                Pid::FxSplitOn,
+                Pid::FxHypLane,
+                Pid::FxCompOn,
+                Pid::FxFltLane,
+            ]
+            .map(|pid| match pid {
+                Pid::FxSplitOn | Pid::FxCompOn => FxLane::Main,
+                _ => FxLane::from_index(v(pid) as u32),
+            });
+            let mut lanes = [FxLane::Main; FxModuleId::COUNT];
+            lanes[..first.len()].copy_from_slice(&first);
+            lanes
+        },
     }
 }
 
