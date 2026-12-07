@@ -553,6 +553,37 @@ impl Editor for WebEditor {
                             let done = loader.load(slot, src.clone());
                             pending_tables.borrow_mut().push(PendingTable { slot, source: src, switch: false, done });
                         }
+                        // Wavetable editor: export edited frames as a WAV with a `clm ` chunk into
+                        // the user Wavetables folder.
+                        Some("wt-export") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let (Some(frames), Some(data)) = (msg["frames"].as_u64(), msg["data"].as_str()) else {
+                                return;
+                            };
+                            let bits = match msg["bits"].as_u64() {
+                                Some(16) => 16u16,
+                                _ => 32u16,
+                            };
+                            let name = msg["name"].as_str().unwrap_or("Edited");
+                            let res = schachtel_core::tables::decode_embedded_samples(name, frames as u32, data)
+                                .and_then(|samples| {
+                                    let dir = presets::wavetables_dir()
+                                        .ok_or_else(|| "No Documents folder found.".to_string())?;
+                                    presets::export_wavetable(&dir, name, &samples, bits)
+                                });
+                            let reply = match res {
+                                Ok(path) => json!({
+                                    "t": "wt-exported",
+                                    "slot": slot,
+                                    "ok": true,
+                                    "path": path.to_string_lossy(),
+                                }),
+                                Err(text) => json!({"t": "wt-exported", "slot": slot, "ok": false, "text": text}),
+                            };
+                            outbox.borrow_mut().push_back(reply);
+                        }
                         // Give osc `slot` the dropped files (or remove its sample): saved in the
                         // persisted blobs, loaded now on the worker, installed at the next block.
                         Some("sample") => {

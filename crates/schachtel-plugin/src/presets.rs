@@ -134,6 +134,16 @@ pub fn user_dir() -> Option<PathBuf> {
     Some(Path::new(&home).join("Documents").join("schachtel").join("Presets"))
 }
 
+/// The user wavetable export folder: `$SCHACHTEL_WAVETABLE_DIR` if set, else
+/// `<home>/Documents/schachtel/Wavetables`.
+pub fn wavetables_dir() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("SCHACHTEL_WAVETABLE_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    Some(Path::new(&home).join("Documents").join("schachtel").join("Wavetables"))
+}
+
 /// User presets in `dir`, sorted by name (unreadable files are skipped).
 fn user_entries(dir: &Path) -> Vec<(Entry, Patch)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
@@ -300,6 +310,21 @@ pub fn delete(dir: &Path, key: &str) -> Result<(), SaveError> {
     std::fs::remove_file(&path).map_err(|e| SaveError::Io(e.to_string()))
 }
 
+/// Export `samples` (`1..=256` frames of 2048 samples) as `<name>.wav` with a `clm ` chunk in
+/// `dir`. Uses atomic write-then-rename.
+pub fn export_wavetable(dir: &Path, name: &str, samples: &[f32], bits: u16) -> Result<PathBuf, String> {
+    let preset_file = file_name_for(name).ok_or_else(|| "Use letters or digits in the name.".to_string())?;
+    let stem = preset_file.strip_suffix(&format!(".{EXT}")).unwrap_or(&preset_file);
+    let file = format!("{stem}.wav");
+    let bytes = schachtel_core::wav::encode_wavetable(samples, bits, 1)?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = dir.join(&file);
+    let tmp = dir.join(format!(".{file}.tmp"));
+    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -387,6 +412,20 @@ mod tests {
         assert!(matches!(delete(&dir, &b), Err(SaveError::Io(_))));
         let users: Vec<String> = list(Some(&dir)).into_iter().filter(|e| e.group == "user").map(|e| e.name).collect();
         assert_eq!(users, ["Gamma!"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn export_wavetable_writes_loadable_clm_wav() {
+        let dir = std::env::temp_dir().join(format!("schachtel-wt-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let samples: Vec<f32> =
+            (0..2048 * 3).map(|i| (std::f32::consts::TAU * (i % 2048) as f32 / 2048.0).sin()).collect();
+        let path = export_wavetable(&dir, "My Table/../1", &samples, 32).unwrap();
+        assert_eq!(path, dir.join("My Table1.wav"));
+        let wt = schachtel_core::tables::load_wav(&path).unwrap();
+        assert_eq!(wt.num_frames(), 3);
+        assert!(export_wavetable(&dir, " ?! ", &samples, 16).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

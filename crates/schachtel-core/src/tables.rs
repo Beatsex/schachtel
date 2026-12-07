@@ -347,17 +347,7 @@ impl TableCache {
                 Ok(t)
             }
             TableRef::Embedded { name, frames, data } => {
-                // Sizes first, so hostile data is refused before anything is decoded.
-                let n = *frames as usize;
-                if n == 0 || n > MAX_FRAMES || data.len() != (n * FRAME_SIZE * 4).div_ceil(3) * 4 {
-                    return Err(format!("embedded wavetable {name:?}: wrong size for {n} frames"));
-                }
-                let bytes = crate::b64::decode(data).ok_or("embedded wavetable: bad base64")?;
-                if bytes.len() != n * FRAME_SIZE * 4 {
-                    return Err(format!("embedded wavetable {name:?}: {} bytes for {n} frames", bytes.len()));
-                }
-                let samples: Vec<f32> =
-                    bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+                let samples = decode_embedded_samples(name, *frames, data)?;
                 Wavetable::from_samples(name.clone(), &samples).map(Arc::new).map_err(|e| e.to_string())
             }
             // Written by a newer version: play the default table rather than fail the preset.
@@ -393,6 +383,20 @@ pub fn table_frames(table: &Wavetable) -> Vec<f32> {
         out.extend_from_slice(&table.frame(0, fi)[GUARD_PRE..GUARD_PRE + FRAME_SIZE]);
     }
     out
+}
+
+/// Decode base64 little-endian f32 frames (`1..=256` frames of [`FRAME_SIZE`]), checking sizes
+/// before allocating.
+pub fn decode_embedded_samples(name: &str, frames: u32, data: &str) -> Result<Vec<f32>, String> {
+    let n = frames as usize;
+    if n == 0 || n > MAX_FRAMES || data.len() != (n * FRAME_SIZE * 4).div_ceil(3) * 4 {
+        return Err(format!("embedded wavetable {name:?}: wrong size for {n} frames"));
+    }
+    let bytes = crate::b64::decode(data).ok_or("embedded wavetable: bad base64")?;
+    if bytes.len() != n * FRAME_SIZE * 4 {
+        return Err(format!("embedded wavetable {name:?}: {} bytes for {n} frames", bytes.len()));
+    }
+    Ok(bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
 }
 
 /// An embedded table source holding `samples` (`frames × 2048`, at most 256 frames).

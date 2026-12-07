@@ -1737,11 +1737,12 @@
 
   // ---- wavetable editor -------------------------------------------------------------------------
   // Frames of 2048 samples. The page asks the host for an osc's frames (`wt-get` -> `wt-frames`),
-  // edits them locally (draw, harmonics, frame ops, morph) and sends them back (`wt-set`); the host
-  // embeds them in the preset. Base64 of little-endian f32 both ways.
+  // edits them locally (draw, grid snap, harmonics/phase, ops, formula, sort, morph) and sends
+  // them back (`wt-set`) to embed in the preset, or exports (`wt-export`) as a WAV with a `clm `
+  // chunk. Base64 of little-endian f32 both ways.
   var WT_N = 2048, WT_MAX = 256, WT_HARM = 128;
-  /** @type {{slot: number, frames: Float32Array[], cur: number, undo: Float32Array[][], drag: any, harmDrag: any, applying: string|null}} */
-  var wte = { slot: -1, frames: [], cur: 0, undo: [], drag: null, harmDrag: null, applying: null };
+  /** @type {{slot: number, frames: Float32Array[], cur: number, selA: number, selB: number, clip: Float32Array[], undo: Float32Array[][], drag: any, harmDrag: any, phaseDrag: any, applying: string|null}} */
+  var wte = { slot: -1, frames: [], cur: 0, selA: 0, selB: 0, clip: [], undo: [], drag: null, harmDrag: null, phaseDrag: null, applying: null };
 
   /** @param {string} s */
   function b64ToF32(s) {
@@ -1795,6 +1796,42 @@
     return out;
   }
 
+  /** Ordered inclusive selection range `[lo, hi]`. */
+  function wteRange() {
+    var max = Math.max(0, wte.frames.length - 1);
+    var a = Math.max(0, Math.min(max, wte.selA));
+    var b = Math.max(0, Math.min(max, wte.selB));
+    return a <= b ? [a, b] : [b, a];
+  }
+  /** Frame indices targeted by Ops / Formula / Harmonics based on `#wte-scope`. */
+  function wteTargetIndices() {
+    var n = wte.frames.length;
+    if (!n) return [];
+    var scope = /** @type {HTMLSelectElement} */ ($('#wte-scope')).value;
+    var out = [];
+    if (scope === 'all') {
+      for (var i = 0; i < n; i++) out.push(i);
+    } else if (scope === 'single') {
+      out.push(wte.cur);
+    } else {
+      var r = wteRange();
+      for (var j = r[0]; j <= r[1]; j++) out.push(j);
+    }
+    return out;
+  }
+  /** Current X/Y grid divisions (`0` = off). */
+  function wteGrid() {
+    return {
+      x: +(/** @type {HTMLSelectElement} */ ($('#wte-gridx')).value) || 0,
+      y: +(/** @type {HTMLSelectElement} */ ($('#wte-gridy')).value) || 0,
+    };
+  }
+  /** Whether harmonic `k` passes the active draw filter (`all`, `odd`, `even`). @param {number} k */
+  function wteHarmAllowed(k) {
+    var f = /** @type {HTMLSelectElement} */ ($('#wte-harm-filter')).value;
+    return f === 'all' || (f === 'odd' ? (k & 1) === 1 : (k & 1) === 0);
+  }
+
   function wtePush() {
     wte.undo.push(wte.frames.map(function (f) { return f.slice(); }));
     // At most ~8 M samples (32 MB) of history, and 30 steps.
@@ -1809,34 +1846,59 @@
   /** @param {HTMLCanvasElement} c @param {string} name @param {string} fb */
   function cssVar(c, name, fb) { return getComputedStyle(c).getPropertyValue(name).trim() || fb; }
 
-  /** @param {HTMLCanvasElement} c @param {Float32Array} f @param {number} lw */
-  function wteDrawWave(c, f, lw) {
+  /** @param {HTMLCanvasElement} c @param {Float32Array} f @param {number} lw @param {boolean=} showGrid */
+  function wteDrawWave(c, f, lw, showGrid) {
     var g = c.getContext('2d');
     if (!g) return;
     var w = c.width, h = c.height;
     g.clearRect(0, 0, w, h);
     g.strokeStyle = cssVar(c, '--track', '#444');
     g.lineWidth = 1;
+    if (showGrid) {
+      var gr = wteGrid();
+      g.save();
+      g.globalAlpha = 0.55;
+      if (gr.x > 0) {
+        g.beginPath();
+        for (var gx = 1; gx < gr.x; gx++) { var px = gx * w / gr.x; g.moveTo(px, 0); g.lineTo(px, h); }
+        g.stroke();
+      }
+      if (gr.y > 0) {
+        g.beginPath();
+        for (var gy = 1; gy < gr.y; gy++) {
+          var v = 1 - 2 * gy / gr.y, py = (0.5 - 0.46 * v) * h;
+          g.moveTo(0, py); g.lineTo(w, py);
+        }
+        g.stroke();
+      }
+      g.restore();
+    }
     g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
     g.strokeStyle = cssVar(c, '--osc-1', '#e8a33d');
     g.lineWidth = lw;
     g.beginPath();
     for (var x = 0; x < w; x++) {
-      var v = f[Math.floor(x / w * WT_N)];
-      var y = (0.5 - 0.46 * v) * h;
+      var v2 = f[Math.floor(x / w * WT_N)];
+      var y = (0.5 - 0.46 * v2) * h;
       if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
     }
     g.stroke();
   }
-  /** Harmonic levels in dB (0 = loudest of the frame's first 128). @param {Float32Array} f */
+  /** Harmonic levels in dB (0 = loudest of the frame's first 128) and phases in `-π..π`. @param {Float32Array} f */
   function wteHarmDb(f) {
-    var sp = wtSpectrum(f), mags = [], peak = 1e-9;
-    for (var k = 1; k <= WT_HARM; k++) { var m = Math.hypot(sp.re[k], sp.im[k]); mags.push(m); if (m > peak) peak = m; }
-    return { sp: sp, peak: peak, db: mags.map(function (m) { return 20 * Math.log10(Math.max(m / peak, 1e-5)); }) };
+    var sp = wtSpectrum(f), mags = [], phases = [], peak = 1e-9;
+    for (var k = 1; k <= WT_HARM; k++) {
+      var m = Math.hypot(sp.re[k], sp.im[k]);
+      mags.push(m);
+      phases.push(m > 1e-9 ? Math.atan2(sp.im[k], sp.re[k]) : 0);
+      if (m > peak) peak = m;
+    }
+    return { sp: sp, peak: peak, mags: mags, phases: phases, db: mags.map(function (m) { return 20 * Math.log10(Math.max(m / peak, 1e-5)); }) };
   }
   function wteDrawHarm() {
     var c = /** @type {HTMLCanvasElement} */ ($('#wte-harm'));
-    var g = c.getContext('2d');
+    var pc = /** @type {HTMLCanvasElement} */ ($('#wte-phase'));
+    var g = c.getContext('2d'), pg = pc ? pc.getContext('2d') : null;
     if (!g || !wte.frames.length) return;
     var w = c.width, h = c.height, hd = wteHarmDb(wte.frames[wte.cur]), bw = w / WT_HARM;
     if (wte.harmDrag) {
@@ -1845,45 +1907,78 @@
       hd.db = hd.db.map(function (/** @type {number} */ d) { return d + 20 * Math.log10(Math.max(hd.peak / pk, 1e-9)); });
     }
     g.clearRect(0, 0, w, h);
-    g.fillStyle = cssVar(c, '--osc-1', '#e8a33d');
+    var accent = cssVar(c, '--osc-1', '#e8a33d');
+    var track = cssVar(c, '--track', '#444');
+    g.fillStyle = accent;
     for (var k = 0; k < WT_HARM; k++) {
       var bh = Math.max(0, (hd.db[k] + 60) / 60) * h;
       g.fillRect(k * bw + 0.5, h - bh, Math.max(1, bw - 1), bh);
     }
+    if (pg && pc) {
+      var pw = pc.width, ph = pc.height, mid = ph / 2;
+      pg.clearRect(0, 0, pw, ph);
+      pg.strokeStyle = track;
+      pg.lineWidth = 1;
+      pg.beginPath(); pg.moveTo(0, mid); pg.lineTo(pw, mid); pg.stroke();
+      pg.fillStyle = cssVar(pc, '--osc-2', accent);
+      for (var j = 0; j < WT_HARM; j++) {
+        if (hd.db[j] <= -59) continue;
+        var norm = hd.phases[j] / Math.PI; // -1..1
+        var barH = norm * (mid - 2);
+        pg.fillRect(j * bw + 0.5, barH >= 0 ? mid - barH : mid, Math.max(1, bw - 1), Math.abs(barH));
+      }
+    }
   }
   function wteRenderFrames() {
     var strip = $('#wte-frames');
+    var r = wteRange();
     while (strip.children.length > wte.frames.length) strip.removeChild(/** @type {Node} */ (strip.lastChild));
     while (strip.children.length < wte.frames.length) {
       var c = document.createElement('canvas');
       c.width = 112; c.height = 72;
       c.setAttribute('role', 'option');
       c.addEventListener('click', function (e) {
-        wte.cur = Array.prototype.indexOf.call(strip.children, e.currentTarget);
+        var idx = Array.prototype.indexOf.call(strip.children, e.currentTarget);
+        if (e.shiftKey) {
+          wte.selB = idx;
+          wte.cur = idx;
+        } else {
+          wte.cur = idx;
+          wte.selA = idx;
+          wte.selB = idx;
+        }
         wteRender();
       });
       strip.appendChild(c);
     }
     Array.prototype.forEach.call(strip.children, function (/** @type {HTMLCanvasElement} */ c, /** @type {number} */ i) {
-      wteDrawWave(c, wte.frames[i], 2);
+      wteDrawWave(c, wte.frames[i], 2, false);
+      var inRange = i >= r[0] && i <= r[1];
       c.classList.toggle('is-sel', i === wte.cur);
-      c.setAttribute('aria-selected', String(i === wte.cur));
+      c.classList.toggle('is-in-range', inRange && r[1] > r[0]);
+      c.setAttribute('aria-selected', String(inRange));
       c.setAttribute('aria-label', 'Frame ' + (i + 1));
     });
   }
   function wteRender() {
     if (!wte.frames.length) return;
-    wte.cur = Math.max(0, Math.min(wte.frames.length - 1, wte.cur));
+    var max = wte.frames.length - 1;
+    wte.cur = Math.max(0, Math.min(max, wte.cur));
+    wte.selA = Math.max(0, Math.min(max, wte.selA));
+    wte.selB = Math.max(0, Math.min(max, wte.selB));
     wteRenderFrames();
-    wteDrawWave(/** @type {HTMLCanvasElement} */ ($('#wte-wave')), wte.frames[wte.cur], 2);
+    wteDrawWave(/** @type {HTMLCanvasElement} */ ($('#wte-wave')), wte.frames[wte.cur], 2, true);
     wteDrawHarm();
-    $('#wte-frame-lbl').textContent = 'Frame ' + (wte.cur + 1) + ' / ' + wte.frames.length;
+    var r = wteRange();
+    $('#wte-frame-lbl').textContent = r[1] > r[0]
+      ? 'Frames ' + (r[0] + 1) + '–' + (r[1] + 1) + ' / ' + wte.frames.length
+      : 'Frame ' + (wte.cur + 1) + ' / ' + wte.frames.length;
   }
   /** Only the selected frame changed (cheap redraw while drawing). */
   function wteRenderCur() {
-    wteDrawWave(/** @type {HTMLCanvasElement} */ ($('#wte-wave')), wte.frames[wte.cur], 2);
+    wteDrawWave(/** @type {HTMLCanvasElement} */ ($('#wte-wave')), wte.frames[wte.cur], 2, true);
     var th = /** @type {HTMLCanvasElement} */ ($('#wte-frames').children[wte.cur]);
-    if (th) wteDrawWave(th, wte.frames[wte.cur], 2);
+    if (th) wteDrawWave(th, wte.frames[wte.cur], 2, false);
   }
 
   /** @param {number} slot */
@@ -1891,10 +1986,11 @@
     wte.slot = slot;
     wte.frames = [];
     wte.undo = [];
+    wte.cur = 0; wte.selA = 0; wte.selB = 0;
     $('#wte-title').textContent = 'Osc ' + (slot + 1) + ' · Wavetable';
     $('#wte-frames').innerHTML = '';
-    ['#wte-wave', '#wte-harm'].forEach(function (id) {
-      var c = /** @type {HTMLCanvasElement} */ ($(id)), g = c.getContext('2d');
+    ['#wte-wave', '#wte-harm', '#wte-phase'].forEach(function (id) {
+      var c = /** @type {HTMLCanvasElement} */ ($(id)), g = c && c.getContext('2d');
       if (g) g.clearRect(0, 0, c.width, c.height);
     });
     wte.applying = null;
@@ -1909,6 +2005,11 @@
     wte.applying = null;
     wteStatus('Applied to Osc ' + (wte.slot + 1) + ' (saved in the preset)');
   }
+  /** Export result from the host. @param {any} m */
+  function wteExported(m) {
+    if (wte.slot < 0 || m.slot !== wte.slot) return;
+    wteStatus(m.ok ? ('Exported: ' + m.path) : ('Export failed: ' + (m.text || 'unknown error')));
+  }
   /** A host error for `slot`: shown in the editor when it is open on that slot. @param {string} text @param {number|null} slot */
   function wteError(text, slot) {
     if (wte.slot < 0 || slot !== wte.slot) return false;
@@ -1922,9 +2023,9 @@
     var all = b64ToF32(m.data), n = Math.min(WT_MAX, Math.floor(all.length / WT_N));
     wte.frames = [];
     for (var i = 0; i < n; i++) wte.frames.push(all.slice(i * WT_N, (i + 1) * WT_N));
-    wte.cur = 0;
+    wte.cur = 0; wte.selA = 0; wte.selB = 0;
     /** @type {HTMLInputElement} */ ($('#wte-name')).value = m.name || 'Edited';
-    wteStatus(n + ' frame' + (n === 1 ? '' : 's') + ' · draw on the wave or the harmonics');
+    wteStatus(n + ' frame' + (n === 1 ? '' : 's') + ' · Shift+Click selects a range');
     wteRender();
   }
   function wteApply() {
@@ -1936,75 +2037,307 @@
     send({ t: 'wt-set', slot: wte.slot, name: name, frames: wte.frames.length, data: f32ToB64(all) });
     wteStatus('Applying…');
   }
+  /** @param {string} mode */
+  function wteExport(mode) {
+    if (wte.slot < 0 || !wte.frames.length) return;
+    var parts = mode.split('-'), which = parts[0], bits = +parts[1] === 16 ? 16 : 32;
+    var r = wteRange();
+    var list = which === 'sel' ? wte.frames.slice(r[0], r[1] + 1) : wte.frames;
+    var all = new Float32Array(list.length * WT_N);
+    list.forEach(function (f, i) { all.set(f, i * WT_N); });
+    var name = /** @type {HTMLInputElement} */ ($('#wte-name')).value.trim() || 'Edited';
+    send({ t: 'wt-export', slot: wte.slot, name: name, frames: list.length, bits: bits, data: f32ToB64(all) });
+    wteStatus('Exporting ' + list.length + ' frame' + (list.length === 1 ? '' : 's') + ' (' + bits + '-bit WAV)…');
+  }
 
-  /** Canvas point in frame units: `{i: sample index, v: -1..1}`. @param {HTMLCanvasElement} c @param {PointerEvent} e */
+  /** Canvas point in frame units: `{i: sample index, v: -1..1}`, snapped when grid is active. @param {HTMLCanvasElement} c @param {PointerEvent} e */
   function wtePoint(c, e) {
     var r = c.getBoundingClientRect();
     var x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
     var y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
-    return { i: Math.min(WT_N - 1, Math.floor(x * WT_N)), v: Math.max(-1, Math.min(1, (0.5 - y) / 0.46)) };
+    var v = Math.max(-1, Math.min(1, (0.5 - y) / 0.46));
+    var gr = wteGrid();
+    var idx = Math.min(WT_N - 1, Math.floor(x * WT_N));
+    if (gr.x > 0) {
+      var step = WT_N / gr.x;
+      idx = Math.min(WT_N - 1, Math.round(x * gr.x) * step);
+    }
+    if (gr.y > 0) {
+      v = Math.max(-1, Math.min(1, Math.round(((v + 1) * 0.5) * gr.y) / gr.y * 2 - 1));
+    }
+    return { i: Math.round(idx), v: v, rawX: x };
   }
   /** Straight segment from (i0, v0) to (i1, v1) into frame `f`. @param {Float32Array} f */
   function wteSegment(f, i0, v0, i1, v1) {
     if (i1 < i0) { var t = i0; i0 = i1; i1 = t; t = v0; v0 = v1; v1 = t; }
     for (var i = i0; i <= i1; i++) f[i] = i1 === i0 ? v1 : v0 + (v1 - v0) * (i - i0) / (i1 - i0);
   }
+  /** Shape stroke from drag start to pointer across `[i0, i1]`. @param {Float32Array} f @param {string} tool */
+  function wteShapeStroke(f, tool, i0, v0, i1, v1) {
+    var lo = Math.min(i0, i1), hi = Math.max(i0, i1), span = Math.max(1, hi - lo);
+    var amp = Math.max(0.05, Math.abs(v1));
+    var sgn = v1 >= 0 ? 1 : -1;
+    for (var i = lo; i <= hi; i++) {
+      var t = (i - lo) / span;
+      if (tool === 'line') f[i] = hi === lo ? v1 : (i0 <= i1 ? v0 + (v1 - v0) * t : v1 + (v0 - v1) * t);
+      else if (tool === 'sine') f[i] = sgn * amp * Math.sin(2 * Math.PI * t);
+      else if (tool === 'half_sine') f[i] = sgn * amp * Math.sin(Math.PI * t);
+      else if (tool === 'quarter_sine') f[i] = sgn * amp * Math.sin(0.5 * Math.PI * t);
+      else if (tool === 'ramp_up') f[i] = -amp + 2 * amp * t;
+      else if (tool === 'ramp_down') f[i] = amp - 2 * amp * t;
+    }
+  }
 
-  /** @param {string} op */
-  function wteFrameOp(op) {
-    var f = wte.frames[wte.cur];
-    if (!f) return;
-    wtePush();
+  /** Apply a single-frame op in place (or return replacement frame). @param {Float32Array} f @param {string} op @returns {Float32Array} */
+  function wteApplySingleOp(f, op) {
     var i, peak = 0;
     switch (op) {
       case 'normalize':
         for (i = 0; i < WT_N; i++) peak = Math.max(peak, Math.abs(f[i]));
         if (peak > 1e-9) for (i = 0; i < WT_N; i++) f[i] /= peak;
-        break;
-      case 'invert': for (i = 0; i < WT_N; i++) f[i] = -f[i]; break;
-      case 'reverse': f.reverse(); break;
-      case 'sine': for (i = 0; i < WT_N; i++) f[i] = Math.sin(2 * Math.PI * i / WT_N); break;
-      case 'saw': for (i = 0; i < WT_N; i++) f[i] = 1 - 2 * i / WT_N; break;
-      case 'square': for (i = 0; i < WT_N; i++) f[i] = i < WT_N / 2 ? 1 : -1; break;
-      case 'triangle': for (i = 0; i < WT_N; i++) { var p = i / WT_N; f[i] = p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4; } break;
+        return f;
+      case 'remove_dc': {
+        var sum = 0;
+        for (i = 0; i < WT_N; i++) sum += f[i];
+        var mean = sum / WT_N;
+        for (i = 0; i < WT_N; i++) f[i] = Math.max(-1, Math.min(1, f[i] - mean));
+        return f;
+      }
+      case 'invert': for (i = 0; i < WT_N; i++) f[i] = -f[i]; return f;
+      case 'reverse': f.reverse(); return f;
+      case 'fade_edges': {
+        var edge = 64;
+        for (i = 0; i < edge; i++) {
+          var w = 0.5 - 0.5 * Math.cos(Math.PI * i / edge);
+          f[i] *= w;
+          f[WT_N - 1 - i] *= w;
+        }
+        return f;
+      }
+      case 'xfade_edges': {
+        var xf = 128, copy = f.slice();
+        for (i = 0; i < xf; i++) {
+          var t = i / xf;
+          f[i] = copy[i] * t + copy[WT_N - xf + i] * (1 - t);
+        }
+        return f;
+      }
+      case 'sine': for (i = 0; i < WT_N; i++) f[i] = Math.sin(2 * Math.PI * i / WT_N); return f;
+      case 'saw': for (i = 0; i < WT_N; i++) f[i] = 1 - 2 * i / WT_N; return f;
+      case 'square': for (i = 0; i < WT_N; i++) f[i] = i < WT_N / 2 ? 1 : -1; return f;
+      case 'triangle': for (i = 0; i < WT_N; i++) { var p = i / WT_N; f[i] = p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4; } return f;
+      case 'redux': {
+        var step = 16;
+        for (i = 0; i < WT_N; i += step) {
+          var hold = Math.round(f[i] * 16) / 16;
+          for (var j = 0; j < step && i + j < WT_N; j++) f[i + j] = hold;
+        }
+        return f;
+      }
       case 'smooth': {
-        // Gentle low-pass: harmonic k scaled by 1 / (1 + (k / 24)^2).
         var sp = wtSpectrum(f);
         for (var k = 1; k < WT_N / 2; k++) { var g = 1 / (1 + (k / 24) * (k / 24)); sp.re[k] *= g; sp.im[k] *= g; }
-        wte.frames[wte.cur] = wtFromSpectrum(sp);
-        break;
+        return wtFromSpectrum(sp);
+      }
+      case 'fft_lp': {
+        var sl = wtSpectrum(f);
+        for (var kl = 33; kl < WT_N / 2; kl++) { sl.re[kl] = 0; sl.im[kl] = 0; }
+        return wtFromSpectrum(sl);
+      }
+      case 'remove_fund': {
+        var sf = wtSpectrum(f);
+        sf.re[1] = 0; sf.im[1] = 0;
+        return wtFromSpectrum(sf);
       }
       case 'zero_phase': {
-        // Every harmonic as a sine at its own level (Serum-style "remove phase").
         var sq = wtSpectrum(f);
         for (var h = 1; h < WT_N / 2; h++) { var mg = Math.hypot(sq.re[h], sq.im[h]); sq.re[h] = 0; sq.im[h] = -mg; }
-        wte.frames[wte.cur] = wtFromSpectrum(sq);
-        break;
+        return wtFromSpectrum(sq);
       }
     }
-    wteRender();
+    return f;
   }
 
-  /** Re-cut the table to `n` frames morphing from the first to the last. @param {string} mode @param {number} n */
+  /** @param {string} op */
+  function wteFrameOp(op) {
+    if (!wte.frames.length) return;
+    wtePush();
+    if (op === 'pwm_table') {
+      var n = wte.frames.length > 1 ? wte.frames.length : 16;
+      var out = [];
+      for (var fi = 0; fi < n; fi++) {
+        var duty = 0.05 + 0.9 * (fi / Math.max(1, n - 1));
+        var cut = Math.round(duty * WT_N);
+        var nf = new Float32Array(WT_N);
+        for (var si = 0; si < WT_N; si++) nf[si] = si < cut ? 1 : -1;
+        out.push(nf);
+      }
+      wte.frames = out; wte.cur = 0; wte.selA = 0; wte.selB = 0;
+      wteRender();
+      wteStatus('Generated ' + n + '-frame PWM table');
+      return;
+    }
+    if (op === 'reduce_2' || op === 'reduce_4') {
+      var stride = op === 'reduce_2' ? 2 : 4;
+      if (wte.frames.length <= 1) return;
+      var kept = [];
+      for (var ri = 0; ri < wte.frames.length; ri += stride) kept.push(wte.frames[ri]);
+      wte.frames = kept; wte.cur = 0; wte.selA = 0; wte.selB = 0;
+      wteRender();
+      wteStatus('Reduced to ' + kept.length + ' frame' + (kept.length === 1 ? '' : 's'));
+      return;
+    }
+    if (op === 'double_2') {
+      var doubled = [];
+      for (var di = 0; di < wte.frames.length && doubled.length < WT_MAX; di++) {
+        doubled.push(wte.frames[di]);
+        if (doubled.length < WT_MAX) doubled.push(wte.frames[di].slice());
+      }
+      wte.frames = doubled;
+      wteRender();
+      wteStatus('Doubled to ' + doubled.length + ' frames');
+      return;
+    }
+    var targets = wteTargetIndices();
+    targets.forEach(function (idx) {
+      wte.frames[idx] = wteApplySingleOp(wte.frames[idx], op);
+    });
+    wteRender();
+    wteStatus('Applied ' + op.replace('_', ' ') + ' to ' + targets.length + ' frame' + (targets.length === 1 ? '' : 's'));
+  }
+
+  /** Apply a harmonics-domain operation to targeted frames. @param {string} op */
+  function wteHarmOp(op) {
+    var targets = wteTargetIndices();
+    if (!targets.length) return;
+    wtePush();
+    targets.forEach(function (idx) {
+      var sp = wtSpectrum(wte.frames[idx]), k, m;
+      switch (op) {
+        case 'clear_hf16': for (k = 17; k < WT_N / 2; k++) { sp.re[k] = 0; sp.im[k] = 0; } break;
+        case 'clear_hf32': for (k = 33; k < WT_N / 2; k++) { sp.re[k] = 0; sp.im[k] = 0; } break;
+        case 'clear_lf4': for (k = 1; k < 4; k++) { sp.re[k] = 0; sp.im[k] = 0; } break;
+        case 'remove_fund': sp.re[1] = 0; sp.im[1] = 0; break;
+        case 'gen_saw':
+          for (k = 1; k < WT_N / 2; k++) { sp.re[k] = 0; sp.im[k] = k <= WT_HARM ? -(WT_N * 0.32 / k) : 0; }
+          break;
+        case 'gen_square':
+          for (k = 1; k < WT_N / 2; k++) { sp.re[k] = 0; sp.im[k] = (k <= WT_HARM && (k & 1) === 1) ? -(WT_N * 0.4 / k) : 0; }
+          break;
+        case 'rand_low':
+          for (k = 1; k <= 16; k++) {
+            if (!wteHarmAllowed(k)) continue;
+            var a1 = Math.random() * 2 * Math.PI, g1 = Math.random() * (WT_N * 0.25 / Math.sqrt(k));
+            sp.re[k] = g1 * Math.cos(a1); sp.im[k] = g1 * Math.sin(a1);
+          }
+          break;
+        case 'rand_all':
+          for (k = 1; k <= WT_HARM; k++) {
+            if (!wteHarmAllowed(k)) continue;
+            var a2 = Math.random() * 2 * Math.PI, g2 = Math.random() * (WT_N * 0.2 / Math.sqrt(k));
+            sp.re[k] = g2 * Math.cos(a2); sp.im[k] = g2 * Math.sin(a2);
+          }
+          break;
+        case 'rand_phase':
+          for (k = 1; k < WT_N / 2; k++) {
+            m = Math.hypot(sp.re[k], sp.im[k]);
+            var rp = Math.random() * 2 * Math.PI;
+            sp.re[k] = m * Math.cos(rp); sp.im[k] = m * Math.sin(rp);
+          }
+          break;
+        case 'zero_phase':
+          for (k = 1; k < WT_N / 2; k++) { m = Math.hypot(sp.re[k], sp.im[k]); sp.re[k] = 0; sp.im[k] = -m; }
+          break;
+        case 'prog_fade':
+          for (k = 1; k < WT_N / 2; k++) { var sc = Math.max(0, 1 - (k - 1) / WT_HARM); sp.re[k] *= sc; sp.im[k] *= sc; }
+          break;
+        case 'oct_up': {
+          var nre = new Float64Array(WT_N), nim = new Float64Array(WT_N);
+          for (k = 1; k * 2 < WT_N / 2; k++) { nre[k * 2] = sp.re[k]; nim[k * 2] = sp.im[k]; }
+          sp.re = nre; sp.im = nim;
+          break;
+        }
+        case 'oct_down': {
+          var dre = new Float64Array(WT_N), dim = new Float64Array(WT_N);
+          for (k = 2; k < WT_N / 2; k += 2) { dre[k >> 1] = sp.re[k]; dim[k >> 1] = sp.im[k]; }
+          sp.re = dre; sp.im = dim;
+          break;
+        }
+      }
+      wte.frames[idx] = wteApplySingleOp(wtFromSpectrum(sp), 'normalize');
+    });
+    wteRender();
+    wteStatus('Applied harmonic op to ' + targets.length + ' frame' + (targets.length === 1 ? '' : 's'));
+  }
+
+  /** Sort frames (selected range if >1 frames selected, else entire table). @param {string} mode */
+  function wteSort(mode) {
+    if (wte.frames.length < 2) return;
+    var r = wteRange();
+    var lo = r[1] > r[0] ? r[0] : 0, hi = r[1] > r[0] ? r[1] : wte.frames.length - 1;
+    if (hi <= lo) return;
+    wtePush();
+    var slice = wte.frames.slice(lo, hi + 1);
+    if (mode === 'reverse') {
+      slice.reverse();
+    } else if (mode === 'shuffle') {
+      for (var i = slice.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1)), tmp = slice[i]; slice[i] = slice[j]; slice[j] = tmp;
+      }
+    } else {
+      var scored = slice.map(function (f) {
+        var sp = wtSpectrum(f), sum = 0, wsum = 0, peakM = 0, peakK = 1, eSum = 0;
+        for (var k = 1; k < WT_N / 2; k++) {
+          var m = Math.hypot(sp.re[k], sp.im[k]);
+          sum += m; wsum += k * m;
+          if (m > peakM) { peakM = m; peakK = k; }
+        }
+        for (var s = 0; s < WT_N; s++) eSum += f[s] * f[s];
+        var key = 0;
+        if (mode === 'centroid') key = sum > 1e-9 ? wsum / sum : 0;
+        else if (mode === 'peak') key = peakK;
+        else if (mode === 'fund') key = sum > 1e-9 ? Math.hypot(sp.re[1], sp.im[1]) / sum : 0;
+        else if (mode === 'rms') key = Math.sqrt(eSum / WT_N);
+        return { f: f, key: key };
+      });
+      scored.sort(function (a, b) { return a.key - b.key; });
+      slice = scored.map(function (x) { return x.f; });
+    }
+    for (var u = 0; u < slice.length; u++) wte.frames[lo + u] = slice[u];
+    wteRender();
+    wteStatus('Sorted ' + slice.length + ' frames (' + mode + ')');
+  }
+
+  /** Re-cut the table (or selected range) to `n` frames morphing from first to last. @param {string} mode @param {number} n */
   function wteMorph(mode, n) {
     if (wte.frames.length < 1) return;
-    n = Math.max(2, Math.min(WT_MAX, Math.round(n) || 2));
+    var r = wteRange();
+    var hasRange = r[1] > r[0];
+    var maxN = hasRange ? Math.min(WT_MAX - (wte.frames.length - (r[1] - r[0] + 1)), WT_MAX) : WT_MAX;
+    n = Math.max(2, Math.min(maxN, Math.round(n) || 2));
     wtePush();
-    var a = wte.frames[0], b = wte.frames[wte.frames.length - 1], out = [];
-    var sa = mode === 'spectral' ? wtSpectrum(a) : null, sb = mode === 'spectral' ? wtSpectrum(b) : null;
+    var a = hasRange ? wte.frames[r[0]] : wte.frames[0];
+    var b = hasRange ? wte.frames[r[1]] : wte.frames[wte.frames.length - 1];
+    var isSpec = mode === 'spectral' || mode === 'spectral_zero';
+    var zeroP = mode === 'spectral_zero';
+    var sa = isSpec ? wtSpectrum(a) : null, sb = isSpec ? wtSpectrum(b) : null;
+    var out = [];
     for (var j = 0; j < n; j++) {
       var t = j / (n - 1);
       if (sa && sb) {
-        // Magnitudes and (shortest-arc) phases interpolate, so harmonics glide instead of
-        // crossfading through each other.
         var sp = { re: new Float64Array(WT_N), im: new Float64Array(WT_N) };
         for (var k = 1; k < WT_N / 2; k++) {
           var ma = Math.hypot(sa.re[k], sa.im[k]), mb = Math.hypot(sb.re[k], sb.im[k]);
-          var pa = Math.atan2(sa.im[k], sa.re[k]), pb = Math.atan2(sb.im[k], sb.re[k]);
-          var d = pb - pa;
-          d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
-          var m = ma + (mb - ma) * t, p = pa + d * t;
-          sp.re[k] = m * Math.cos(p); sp.im[k] = m * Math.sin(p);
+          var m = ma + (mb - ma) * t;
+          if (zeroP) {
+            sp.re[k] = 0; sp.im[k] = -m;
+          } else {
+            var pa = Math.atan2(sa.im[k], sa.re[k]), pb = Math.atan2(sb.im[k], sb.re[k]);
+            var d = pb - pa;
+            d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+            var p = pa + d * t;
+            sp.re[k] = m * Math.cos(p); sp.im[k] = m * Math.sin(p);
+          }
         }
         out.push(wtFromSpectrum(sp));
       } else {
@@ -2013,10 +2346,257 @@
         out.push(f);
       }
     }
-    wte.frames = out;
-    wte.cur = 0;
+    if (hasRange) {
+      Array.prototype.splice.apply(wte.frames, [r[0], r[1] - r[0] + 1].concat(/** @type {any[]} */ (out)));
+      wte.cur = r[0]; wte.selA = r[0]; wte.selB = r[0] + out.length - 1;
+    } else {
+      wte.frames = out;
+      wte.cur = 0; wte.selA = 0; wte.selB = 0;
+    }
     wteRender();
-    wteStatus('Morphed to ' + n + ' frames (' + mode + ')');
+    wteStatus('Morphed to ' + out.length + ' frames (' + mode.replace('_', ' ') + ')');
+  }
+
+  // ---- safe recursive-descent wavetable formula parser (no eval / Function) ----------------------
+  /** @param {string} src */
+  function wteCompileFormula(src) {
+    /** @type {{t: string, v: string}[]} */
+    var toks = [], i = 0, n = src.length;
+    while (i < n) {
+      var ch = src[i];
+      if (ch <= ' ') { i++; continue; }
+      if ((ch >= '0' && ch <= '9') || (ch === '.' && i + 1 < n && src[i + 1] >= '0' && src[i + 1] <= '9')) {
+        var s0 = i;
+        while (i < n && ((src[i] >= '0' && src[i] <= '9') || src[i] === '.')) i++;
+        if (i < n && (src[i] === 'e' || src[i] === 'E')) {
+          i++;
+          if (i < n && (src[i] === '+' || src[i] === '-')) i++;
+          while (i < n && src[i] >= '0' && src[i] <= '9') i++;
+        }
+        toks.push({ t: 'num', v: src.slice(s0, i) });
+      } else if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_') {
+        var s1 = i;
+        while (i < n && ((src[i] >= 'a' && src[i] <= 'z') || (src[i] >= 'A' && src[i] <= 'Z') || (src[i] >= '0' && src[i] <= '9') || src[i] === '_')) i++;
+        toks.push({ t: 'id', v: src.slice(s1, i) });
+      } else {
+        var two = src.slice(i, i + 2);
+        if (two === '<=' || two === '>=' || two === '==' || two === '!=') {
+          toks.push({ t: 'op', v: two }); i += 2;
+        } else if ('+-*/%^()?:,<>=!'.indexOf(ch) >= 0) {
+          toks.push({ t: 'op', v: ch }); i++;
+        } else {
+          throw new Error('Unexpected character "' + ch + '"');
+        }
+      }
+    }
+    var pos = 0;
+    function peek() { return toks[pos] || null; }
+    function next() { return toks[pos++] || null; }
+    /** @param {string} v */
+    function expect(v) { var t = next(); if (!t || t.v !== v) throw new Error('Expected "' + v + '"'); }
+
+    /** @returns {any} */
+    function parseTernary() {
+      var cond = parseCmp();
+      if (peek() && peek().v === '?') {
+        next();
+        var a = parseTernary();
+        expect(':');
+        var b = parseTernary();
+        return { k: '?:', c: cond, a: a, b: b };
+      }
+      return cond;
+    }
+    /** @returns {any} */
+    function parseCmp() {
+      var left = parseAdd();
+      while (peek() && (peek().v === '<' || peek().v === '>' || peek().v === '<=' || peek().v === '>=' || peek().v === '==' || peek().v === '!=')) {
+        var op = next().v;
+        left = { k: 'bin', op: op, a: left, b: parseAdd() };
+      }
+      return left;
+    }
+    /** @returns {any} */
+    function parseAdd() {
+      var left = parseMul();
+      while (peek() && (peek().v === '+' || peek().v === '-')) {
+        var op = next().v;
+        left = { k: 'bin', op: op, a: left, b: parseMul() };
+      }
+      return left;
+    }
+    /** @returns {any} */
+    function parseMul() {
+      var left = parseUnary();
+      while (peek() && (peek().v === '*' || peek().v === '/' || peek().v === '%')) {
+        var op = next().v;
+        left = { k: 'bin', op: op, a: left, b: parseUnary() };
+      }
+      return left;
+    }
+    /** @returns {any} */
+    function parseUnary() {
+      if (peek() && (peek().v === '+' || peek().v === '-' || peek().v === '!')) {
+        var op = next().v;
+        return { k: 'un', op: op, a: parseUnary() };
+      }
+      return parsePow();
+    }
+    /** @returns {any} */
+    function parsePow() {
+      var base = parsePrimary();
+      if (peek() && peek().v === '^') {
+        next();
+        return { k: 'bin', op: '^', a: base, b: parseUnary() };
+      }
+      return base;
+    }
+    /** @returns {any} */
+    function parsePrimary() {
+      var t = next();
+      if (!t) throw new Error('Unexpected end of formula');
+      if (t.t === 'num') return { k: 'num', v: parseFloat(t.v) };
+      if (t.t === 'id') {
+        if (peek() && peek().v === '(') {
+          next();
+          var args = [];
+          if (!peek() || peek().v !== ')') {
+            args.push(parseTernary());
+            while (peek() && peek().v === ',') { next(); args.push(parseTernary()); }
+          }
+          expect(')');
+          return { k: 'call', fn: t.v.toLowerCase(), args: args };
+        }
+        return { k: 'var', name: t.v };
+      }
+      if (t.v === '(') {
+        var e = parseTernary();
+        expect(')');
+        return e;
+      }
+      throw new Error('Unexpected token "' + t.v + '"');
+    }
+
+    var ast = parseTernary();
+    if (pos < toks.length) throw new Error('Unexpected token "' + toks[pos].v + '"');
+
+    /** @param {any} node @param {{x:number,p:number,w:number,z:number,y:number,q:number,N:number}} env @returns {number} */
+    function evalNode(node, env) {
+      switch (node.k) {
+        case 'num': return node.v;
+        case 'var': {
+          switch (node.name) {
+            case 'x': return env.x;
+            case 'p': return env.p;
+            case 'w': return env.w;
+            case 'z': return env.z;
+            case 'y': case 'in': return env.y;
+            case 'q': return env.q;
+            case 'N': return env.N;
+            case 'pi': case 'PI': return Math.PI;
+            case 'tau': case 'TAU': return 2 * Math.PI;
+            case 'e': case 'E': return Math.E;
+            default: throw new Error('Unknown variable "' + node.name + '"');
+          }
+        }
+        case 'un': {
+          var v = evalNode(node.a, env);
+          return node.op === '-' ? -v : node.op === '!' ? (v === 0 ? 1 : 0) : v;
+        }
+        case '?:': return evalNode(node.c, env) !== 0 ? evalNode(node.a, env) : evalNode(node.b, env);
+        case 'bin': {
+          var a = evalNode(node.a, env), b = evalNode(node.b, env);
+          switch (node.op) {
+            case '+': return a + b;
+            case '-': return a - b;
+            case '*': return a * b;
+            case '/': return b === 0 ? 0 : a / b;
+            case '%': return b === 0 ? 0 : a % b;
+            case '^': return Math.pow(a, b);
+            case '<': return a < b ? 1 : 0;
+            case '>': return a > b ? 1 : 0;
+            case '<=': return a <= b ? 1 : 0;
+            case '>=': return a >= b ? 1 : 0;
+            case '==': return a === b ? 1 : 0;
+            case '!=': return a !== b ? 1 : 0;
+          }
+          return 0;
+        }
+        case 'call': {
+          var ar = node.args, a0 = ar.length > 0 ? evalNode(ar[0], env) : 0;
+          var a1 = ar.length > 1 ? evalNode(ar[1], env) : 0;
+          var a2 = ar.length > 2 ? evalNode(ar[2], env) : 0;
+          switch (node.fn) {
+            case 'sin': return Math.sin(a0);
+            case 'cos': return Math.cos(a0);
+            case 'tan': return Math.tan(a0);
+            case 'asin': return Math.asin(Math.max(-1, Math.min(1, a0)));
+            case 'acos': return Math.acos(Math.max(-1, Math.min(1, a0)));
+            case 'atan': return Math.atan(a0);
+            case 'atan2': return Math.atan2(a0, a1);
+            case 'sinh': return Math.sinh(a0);
+            case 'cosh': return Math.cosh(a0);
+            case 'tanh': return Math.tanh(a0);
+            case 'abs': return Math.abs(a0);
+            case 'sign': return Math.sign(a0);
+            case 'sqrt': return a0 <= 0 ? 0 : Math.sqrt(a0);
+            case 'pow': return Math.pow(a0, a1);
+            case 'exp': return Math.exp(a0);
+            case 'log': case 'ln': return a0 <= 0 ? 0 : Math.log(a0);
+            case 'floor': return Math.floor(a0);
+            case 'ceil': return Math.ceil(a0);
+            case 'round': case 'rint': return Math.round(a0);
+            case 'min': return Math.min(a0, a1);
+            case 'max': return Math.max(a0, a1);
+            case 'clamp': return Math.max(a1, Math.min(a2, a0));
+            case 'mod': return a1 === 0 ? 0 : ((a0 % a1) + a1) % a1;
+            case 'rand': return Math.random() * 2 - 1;
+            case 'saw': return 1 - 2 * (((a0 * 0.5 + 0.5) % 1 + 1) % 1);
+            default: throw new Error('Unknown function "' + node.fn + '"');
+          }
+        }
+      }
+      return 0;
+    }
+    return function (/** @type {{x:number,p:number,w:number,z:number,y:number,q:number,N:number}} */ env) {
+      var r = evalNode(ast, env);
+      return Number.isFinite(r) ? Math.max(-1, Math.min(1, r)) : 0;
+    };
+  }
+
+  function wteRunFormula() {
+    var src = (/** @type {HTMLInputElement} */ ($('#wte-formula'))).value.trim();
+    if (!src || !wte.frames.length) return;
+    var fn;
+    try {
+      fn = wteCompileFormula(src);
+      // Probe once so unknown variables/functions fail before touching frames.
+      fn({ x: 0, p: 0, w: 0, z: 0, y: 0, q: 0, N: wte.frames.length });
+    } catch (err) {
+      wteStatus('Formula error: ' + (err && err.message ? err.message : String(err)));
+      return;
+    }
+    var targets = wteTargetIndices();
+    wtePush();
+    var total = wte.frames.length;
+    var env = { x: 0, p: 0, w: 0, z: 0, y: 0, q: 0, N: total };
+    for (var ti = 0; ti < targets.length; ti++) {
+      var fi = targets[ti];
+      var srcF = wte.frames[fi], dstF = new Float32Array(WT_N);
+      env.q = fi;
+      env.z = total > 1 ? fi / (total - 1) : 0;
+      for (var si = 0; si < WT_N; si++) {
+        var p = si / WT_N;
+        env.p = p;
+        env.x = 2 * p - 1;
+        env.w = 2 * Math.PI * p;
+        env.y = srcF[si];
+        dstF[si] = fn(env);
+      }
+      wte.frames[fi] = dstF;
+    }
+    wteRender();
+    wteStatus('Formula applied to ' + targets.length + ' frame' + (targets.length === 1 ? '' : 's'));
   }
 
   /** Test hook: a copy of frame `i` of the open editor. @param {number} i */
@@ -2034,21 +2614,52 @@
       var prev = wte.undo.pop();
       if (prev) { wte.frames = prev; wteRender(); }
     });
+    var copySel = function () {
+      if (!wte.frames.length) return;
+      var r = wteRange();
+      wte.clip = wte.frames.slice(r[0], r[1] + 1).map(function (f) { return f.slice(); });
+      wteStatus('Copied ' + wte.clip.length + ' frame' + (wte.clip.length === 1 ? '' : 's'));
+    };
+    var pasteSel = function () {
+      if (!wte.clip.length || !wte.frames.length) return;
+      var room = WT_MAX - wte.frames.length;
+      if (room <= 0) { wteStatus('Table already has ' + WT_MAX + ' frames'); return; }
+      wtePush();
+      var r = wteRange();
+      var ins = wte.clip.slice(0, room).map(function (f) { return f.slice(); });
+      Array.prototype.splice.apply(wte.frames, [r[1] + 1, 0].concat(/** @type {any[]} */ (ins)));
+      wte.selA = r[1] + 1;
+      wte.selB = r[1] + ins.length;
+      wte.cur = wte.selA;
+      wteRender();
+      wteStatus('Pasted ' + ins.length + ' frame' + (ins.length === 1 ? '' : 's'));
+    };
+    $('#wte-copy').addEventListener('click', copySel);
+    $('#wte-paste').addEventListener('click', pasteSel);
+
     box.addEventListener('keydown', function (e) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('#wte-undo').click(); }
+      var tag = e.target && /** @type {HTMLElement} */ (e.target).tagName;
+      var inText = tag === 'INPUT' || tag === 'TEXTAREA';
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !inText) { e.preventDefault(); $('#wte-undo').click(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'c' && !inText) { e.preventDefault(); copySel(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'v' && !inText) { e.preventDefault(); pasteSel(); }
       if (e.key === 'Escape') wteClose();
     });
     $('#wte-add').addEventListener('click', function () {
       if (!wte.frames.length || wte.frames.length >= WT_MAX) return;
       wtePush();
       wte.frames.splice(wte.cur + 1, 0, wte.frames[wte.cur].slice());
-      wte.cur++;
+      wte.cur++; wte.selA = wte.cur; wte.selB = wte.cur;
       wteRender();
     });
     $('#wte-del').addEventListener('click', function () {
       if (wte.frames.length <= 1) return;
       wtePush();
-      wte.frames.splice(wte.cur, 1);
+      var r = wteRange(), count = r[1] - r[0] + 1;
+      if (count >= wte.frames.length) count = wte.frames.length - 1;
+      wte.frames.splice(r[0], count);
+      wte.cur = Math.min(r[0], wte.frames.length - 1);
+      wte.selA = wte.cur; wte.selB = wte.cur;
       wteRender();
     });
     [['#wte-left', -1], ['#wte-right', 1]].forEach(function (d) {
@@ -2057,37 +2668,99 @@
         if (j < 0 || j >= wte.frames.length) return;
         wtePush();
         var t = wte.frames[j]; wte.frames[j] = wte.frames[wte.cur]; wte.frames[wte.cur] = t;
-        wte.cur = j;
+        wte.cur = j; wte.selA = j; wte.selB = j;
         wteRender();
       });
     });
+
     var opSel = /** @type {HTMLSelectElement} */ ($('#wte-op'));
     opSel.addEventListener('change', function () { if (opSel.value) wteFrameOp(opSel.value); opSel.value = ''; });
+    var harmOpSel = /** @type {HTMLSelectElement} */ ($('#wte-harm-op'));
+    harmOpSel.addEventListener('change', function () { if (harmOpSel.value) wteHarmOp(harmOpSel.value); harmOpSel.value = ''; });
+    var sortSel = /** @type {HTMLSelectElement} */ ($('#wte-sort'));
+    sortSel.addEventListener('change', function () { if (sortSel.value) wteSort(sortSel.value); sortSel.value = ''; });
     var morphSel = /** @type {HTMLSelectElement} */ ($('#wte-morph'));
     morphSel.addEventListener('change', function () {
       if (morphSel.value) wteMorph(morphSel.value, +(/** @type {HTMLInputElement} */ ($('#wte-morph-n')).value));
       morphSel.value = '';
     });
+    var expSel = /** @type {HTMLSelectElement} */ ($('#wte-export'));
+    expSel.addEventListener('change', function () { if (expSel.value) wteExport(expSel.value); expSel.value = ''; });
+
+    ['#wte-gridx', '#wte-gridy'].forEach(function (id) {
+      $(id).addEventListener('change', function () { if (wte.frames.length) wteRenderCur(); });
+    });
+
+    var formInp = /** @type {HTMLInputElement} */ ($('#wte-formula'));
+    var formPre = /** @type {HTMLSelectElement} */ ($('#wte-formula-pre'));
+    formPre.addEventListener('change', function () {
+      if (!formPre.value) return;
+      formInp.value = formPre.value;
+      formPre.value = '';
+      wteRunFormula();
+    });
+    $('#wte-formula-run').addEventListener('click', wteRunFormula);
+    formInp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); wteRunFormula(); } });
 
     var wave = /** @type {HTMLCanvasElement} */ ($('#wte-wave'));
+    /** Apply brush tools (`smooth_draw`, `noise`, `nudge`) around sample index `center`. @param {Float32Array} f */
+    var applyBrush = function (f, tool, center, dv) {
+      var rad = 48, lo = Math.max(0, center - rad), hi = Math.min(WT_N - 1, center + rad);
+      if (tool === 'smooth_draw') {
+        var cp = f.slice();
+        for (var si = lo; si <= hi; si++) {
+          var prev = cp[(si + WT_N - 1) % WT_N], next = cp[(si + 1) % WT_N];
+          f[si] = 0.25 * prev + 0.5 * cp[si] + 0.25 * next;
+        }
+      } else if (tool === 'noise') {
+        for (var ni = lo; ni <= hi; ni++) {
+          var env = 1 - Math.abs(ni - center) / (rad + 1);
+          f[ni] = Math.max(-1, Math.min(1, f[ni] + (Math.random() * 2 - 1) * 0.25 * env));
+        }
+      } else if (tool === 'nudge') {
+        for (var ui = lo; ui <= hi; ui++) {
+          var w = 0.5 + 0.5 * Math.cos(Math.PI * (ui - center) / (rad + 1));
+          f[ui] = Math.max(-1, Math.min(1, f[ui] + dv * w));
+        }
+      }
+    };
     wave.addEventListener('pointerdown', function (e) {
       var f = wte.frames[wte.cur];
       if (!f || e.button !== 0) return;
       wtePush();
       wave.setPointerCapture(e.pointerId);
       var p = wtePoint(wave, e);
-      wte.drag = { tool: /** @type {HTMLSelectElement} */ ($('#wte-tool')).value, start: p, last: p, base: f.slice() };
-      if (wte.drag.tool === 'pencil') f[p.i] = p.v;
+      var tool = /** @type {HTMLSelectElement} */ ($('#wte-tool')).value;
+      wte.drag = { tool: tool, start: p, last: p, base: f.slice() };
+      if (tool === 'pencil') {
+        var gr = wteGrid();
+        if (gr.x > 0) {
+          var step = Math.round(WT_N / gr.x), c0 = Math.floor(p.rawX * gr.x) * step;
+          wteSegment(f, c0, p.v, Math.min(WT_N - 1, c0 + step - 1), p.v);
+        } else {
+          f[p.i] = p.v;
+        }
+      } else if (tool === 'smooth_draw' || tool === 'noise') {
+        applyBrush(f, tool, p.i, 0);
+      }
       wteRenderCur();
     });
     wave.addEventListener('pointermove', function (e) {
       if (!wte.drag) return;
-      var f = wte.frames[wte.cur], p = wtePoint(wave, e);
-      if (wte.drag.tool === 'line') {
-        f.set(wte.drag.base);
-        wteSegment(f, wte.drag.start.i, wte.drag.start.v, p.i, p.v);
+      var f = wte.frames[wte.cur], p = wtePoint(wave, e), tool = wte.drag.tool;
+      if (tool === 'pencil') {
+        var gr = wteGrid();
+        if (gr.x > 0) {
+          var step = Math.round(WT_N / gr.x), c0 = Math.floor(p.rawX * gr.x) * step;
+          wteSegment(f, c0, p.v, Math.min(WT_N - 1, c0 + step - 1), p.v);
+        } else {
+          wteSegment(f, wte.drag.last.i, wte.drag.last.v, p.i, p.v);
+        }
+      } else if (tool === 'smooth_draw' || tool === 'noise' || tool === 'nudge') {
+        applyBrush(f, tool, p.i, p.v - wte.drag.last.v);
       } else {
-        wteSegment(f, wte.drag.last.i, wte.drag.last.v, p.i, p.v);
+        f.set(wte.drag.base);
+        wteShapeStroke(f, tool, wte.drag.start.i, wte.drag.start.v, p.i, p.v);
       }
       wte.drag.last = p;
       wteRenderCur();
@@ -2107,6 +2780,7 @@
     };
     /** @param {number} k @param {number} db */
     var setHarm = function (k, db) {
+      if (!wteHarmAllowed(k)) return;
       var d = wte.harmDrag, re = d.sp.re[k], im = d.sp.im[k], m = Math.hypot(re, im);
       var target = db <= -59.5 ? 0 : d.peak * Math.pow(10, db / 20);
       if (m > 1e-12) { d.sp.re[k] = re / m * target; d.sp.im[k] = im / m * target; } else { d.sp.re[k] = 0; d.sp.im[k] = -target; }
@@ -2137,6 +2811,50 @@
     var endHarm = function () { if (wte.harmDrag) { wte.harmDrag = null; wteDrawHarm(); } };
     harm.addEventListener('pointerup', endHarm);
     harm.addEventListener('pointercancel', endHarm);
+
+    // Phases: drag sets each harmonic's phase (-π..π, top = +π, bottom = -π), keeping its level.
+    var phaseC = /** @type {HTMLCanvasElement} */ ($('#wte-phase'));
+    if (phaseC) {
+      /** @param {PointerEvent} e */
+      var phaseAt = function (e) {
+        var r = phaseC.getBoundingClientRect();
+        var k = Math.max(1, Math.min(WT_HARM, Math.floor((e.clientX - r.left) / r.width * WT_HARM) + 1));
+        var ph = Math.max(-Math.PI, Math.min(Math.PI, (0.5 - (e.clientY - r.top) / r.height) * 2 * Math.PI));
+        return { k: k, ph: ph };
+      };
+      /** @param {number} k @param {number} ph */
+      var setPhase = function (k, ph) {
+        if (!wteHarmAllowed(k)) return;
+        var d = wte.phaseDrag, m = Math.hypot(d.sp.re[k], d.sp.im[k]);
+        if (m > 1e-12) { d.sp.re[k] = m * Math.cos(ph); d.sp.im[k] = m * Math.sin(ph); }
+      };
+      phaseC.addEventListener('pointerdown', function (e) {
+        var f = wte.frames[wte.cur];
+        if (!f || e.button !== 0) return;
+        wtePush();
+        phaseC.setPointerCapture(e.pointerId);
+        var sp = wtSpectrum(f), p = phaseAt(e);
+        wte.phaseDrag = { sp: sp, last: p };
+        setPhase(p.k, p.ph);
+        wte.frames[wte.cur] = wtFromSpectrum(sp);
+        wteRenderCur(); wteDrawHarm();
+      });
+      phaseC.addEventListener('pointermove', function (e) {
+        var d = wte.phaseDrag;
+        if (!d) return;
+        var p = phaseAt(e), k0 = Math.min(d.last.k, p.k), k1 = Math.max(d.last.k, p.k);
+        for (var k = k0; k <= k1; k++) {
+          var t = k1 === k0 ? 1 : (k - d.last.k) / (p.k - d.last.k);
+          setPhase(k, d.last.ph + (p.ph - d.last.ph) * t);
+        }
+        d.last = p;
+        wte.frames[wte.cur] = wtFromSpectrum(d.sp);
+        wteRenderCur(); wteDrawHarm();
+      });
+      var endPhase = function () { if (wte.phaseDrag) { wte.phaseDrag = null; wteDrawHarm(); } };
+      phaseC.addEventListener('pointerup', endPhase);
+      phaseC.addEventListener('pointercancel', endPhase);
+    }
   })();
 
   window.schachtel = {
@@ -2225,6 +2943,7 @@
           wteTables(m);
           break;
         case 'wt-frames': wteFrames(m); break;
+        case 'wt-exported': wteExported(m); break;
         case 'wt-switch':
           if (typeof m.slot === 'number') {
             var wtp = params['osc' + (m.slot + 1) + '_type'];

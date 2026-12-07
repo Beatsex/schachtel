@@ -69,39 +69,110 @@
       <input class="wte-name" id="wte-name" maxlength="64" aria-label="Wavetable name" value="Edited">
       <span class="grow"></span>
       <span class="body zones-hint" id="wte-status">Draw on the wave or the harmonics · Apply sends it to the osc</span>
+      <select class="flt-sel" id="wte-export" aria-label="Export wavetable as WAV">
+        <option value="">Export…</option>
+        <option value="all-32">WAV 32-bit float</option>
+        <option value="all-16">WAV 16-bit PCM</option>
+        <option value="sel-32">Selection 32-bit float</option>
+        <option value="sel-16">Selection 16-bit PCM</option>
+      </select>
       <button class="more-btn" id="wte-undo" title="Undo (Ctrl+Z)">UNDO</button>
       <button class="more-btn" id="wte-apply" title="Use this table on the osc (saved in the preset)">APPLY</button>
       <button class="ib" id="wte-close" aria-label="Close wavetable editor" title="Close">×</button>
     </div>
     <div class="wte-frames-row">
-      <div class="wte-frames" id="wte-frames" role="listbox" aria-label="Frames"></div>
+      <div class="wte-frames" id="wte-frames" role="listbox" aria-label="Frames (Shift+Click for range)"></div>
       <div class="wte-frame-ops">
-        <button class="more-btn" id="wte-add" title="Duplicate the selected frame after it">+ FRAME</button>
-        <button class="more-btn" id="wte-del" title="Remove the selected frame">− FRAME</button>
-        <button class="more-btn" id="wte-left" title="Move the selected frame left" aria-label="Move frame left">◀</button>
-        <button class="more-btn" id="wte-right" title="Move the selected frame right" aria-label="Move frame right">▶</button>
+        <button class="more-btn" id="wte-add" title="Duplicate the selected frame after it">+</button>
+        <button class="more-btn" id="wte-del" title="Remove selected frame(s)">−</button>
+        <button class="more-btn" id="wte-left" title="Move frame left" aria-label="Move frame left">◀</button>
+        <button class="more-btn" id="wte-right" title="Move frame right" aria-label="Move frame right">▶</button>
+        <button class="more-btn" id="wte-copy" title="Copy selected frame(s) (Ctrl+C)">COPY</button>
+        <button class="more-btn" id="wte-paste" title="Paste after selection (Ctrl+V)">PASTE</button>
+        <select class="flt-sel" id="wte-sort" aria-label="Sort frames">
+          <option value="">Sort…</option>
+          <option value="centroid">Centroid (dark → bright)</option>
+          <option value="peak">Peak harmonic</option>
+          <option value="fund">Fundamental weight</option>
+          <option value="rms">RMS level</option>
+          <option value="reverse">Reverse order</option>
+          <option value="shuffle">Shuffle</option>
+        </select>
       </div>
+    </div>
+    <div class="wte-formula-row">
+      <label class="cell-lbl" for="wte-formula">Formula</label>
+      <input class="wte-formula" id="wte-formula" spellcheck="false" autocomplete="off"
+             placeholder="sin(pi*x*(1+7*z))  — vars: x (-1..1), z (0..1), y (in), q (frame), N" aria-label="Wavetable formula">
+      <select class="flt-sel" id="wte-formula-pre" aria-label="Formula presets">
+        <option value="">Presets…</option>
+        <option value="sin(pi*x)">Sine</option>
+        <option value="sin(pi*x*(1+7*z))">Harmonic sweep</option>
+        <option value="tanh(sin(pi*x)*(1+12*z))">Drive morph</option>
+        <option value="x < (z*1.8-0.9) ? 1 : -1">PWM sweep</option>
+        <option value="sin(pi*x + 2*z*sin(2*pi*x))">FM morph</option>
+        <option value="(1-z)*sin(pi*x) + z*(2*abs(x)-1)">Sine → Tri</option>
+        <option value="y * cos(pi*x*z)">AM current wave</option>
+      </select>
+      <button class="more-btn" id="wte-formula-run" title="Evaluate formula (Enter)">RUN</button>
     </div>
     <div class="wte-main">
       <div class="wte-col">
         <div class="wte-tools">
           <span class="cell-lbl" id="wte-frame-lbl">Frame 1 / 1</span>
           <span class="grow"></span>
+          <select class="flt-sel" id="wte-scope" aria-label="Operation scope" title="Scope for Ops and Formula">
+            <option value="sel">Sel</option>
+            <option value="single">Frame</option>
+            <option value="all">All</option>
+          </select>
           <select class="flt-sel" id="wte-tool" aria-label="Draw tool">
             <option value="pencil">Pencil</option>
             <option value="line">Line</option>
+            <option value="sine">Sine</option>
+            <option value="half_sine">Half sine</option>
+            <option value="quarter_sine">Quarter sine</option>
+            <option value="ramp_up">Ramp up</option>
+            <option value="ramp_down">Ramp down</option>
+            <option value="smooth_draw">Smooth</option>
+            <option value="noise">Noise</option>
+            <option value="nudge">Nudge</option>
+          </select>
+          <select class="flt-sel" id="wte-gridx" aria-label="Horizontal grid snap" title="X grid snap">
+            <option value="0">X: Off</option>
+            <option value="4">X: 4</option>
+            <option value="8">X: 8</option>
+            <option value="16">X: 16</option>
+            <option value="32">X: 32</option>
+          </select>
+          <select class="flt-sel" id="wte-gridy" aria-label="Vertical grid snap" title="Y grid snap">
+            <option value="0">Y: Off</option>
+            <option value="2">Y: 2</option>
+            <option value="4">Y: 4</option>
+            <option value="8">Y: 8</option>
+            <option value="16">Y: 16</option>
           </select>
           <select class="flt-sel" id="wte-op" aria-label="Frame operation">
-            <option value="">Frame…</option>
+            <option value="">Ops…</option>
             <option value="normalize">Normalize</option>
+            <option value="remove_dc">Remove DC</option>
             <option value="invert">Invert</option>
             <option value="reverse">Reverse</option>
+            <option value="fade_edges">Fade edges</option>
+            <option value="xfade_edges">X-Fade edges</option>
+            <option value="smooth">Smooth</option>
+            <option value="fft_lp">FFT low-pass (32)</option>
+            <option value="redux">Sample redux</option>
+            <option value="remove_fund">Remove fundamental</option>
+            <option value="zero_phase">Zero phases</option>
             <option value="sine">Sine</option>
             <option value="saw">Saw</option>
             <option value="square">Square</option>
             <option value="triangle">Triangle</option>
-            <option value="smooth">Smooth</option>
-            <option value="zero_phase">Zero phases</option>
+            <option value="pwm_table">PWM table</option>
+            <option value="reduce_2">Reduce to ½</option>
+            <option value="reduce_4">Reduce to ¼</option>
+            <option value="double_2">Double frames (2×)</option>
           </select>
         </div>
         <canvas class="wte-wave" id="wte-wave" width="640" height="220" aria-label="Waveform of the selected frame"></canvas>
@@ -109,16 +180,39 @@
       <div class="wte-col">
         <div class="wte-tools">
           <span class="cell-lbl">Harmonics 1–128</span>
+          <select class="flt-sel" id="wte-harm-filter" aria-label="Harmonic draw filter" title="Draw filter">
+            <option value="all">All</option>
+            <option value="odd">Odd</option>
+            <option value="even">Even</option>
+          </select>
+          <select class="flt-sel" id="wte-harm-op" aria-label="Harmonic operation">
+            <option value="">Harm…</option>
+            <option value="clear_hf16">Clear HF (&gt;16)</option>
+            <option value="clear_hf32">Clear HF (&gt;32)</option>
+            <option value="clear_lf4">Clear LF (&lt;4)</option>
+            <option value="remove_fund">Remove fund.</option>
+            <option value="gen_saw">Generate Saw</option>
+            <option value="gen_square">Generate Square</option>
+            <option value="rand_low">Randomize 1–16</option>
+            <option value="rand_all">Randomize all</option>
+            <option value="rand_phase">Randomize phases</option>
+            <option value="zero_phase">Zero phases</option>
+            <option value="prog_fade">Progressive fade</option>
+            <option value="oct_up">Octave up</option>
+            <option value="oct_down">Octave down</option>
+          </select>
           <span class="grow"></span>
-          <label class="cell-lbl" for="wte-morph-n">Morph to</label>
+          <label class="cell-lbl" for="wte-morph-n">Morph</label>
           <input class="wte-num" id="wte-morph-n" type="number" min="2" max="256" value="16" aria-label="Frames after morph">
-          <select class="flt-sel" id="wte-morph" aria-label="Morph first to last frame">
+          <select class="flt-sel" id="wte-morph" aria-label="Morph frames">
             <option value="">Morph…</option>
             <option value="crossfade">Crossfade</option>
             <option value="spectral">Spectral</option>
+            <option value="spectral_zero">Spectral (0φ)</option>
           </select>
         </div>
-        <canvas class="wte-harm" id="wte-harm" width="640" height="220" aria-label="Harmonic levels of the selected frame"></canvas>
+        <canvas class="wte-harm" id="wte-harm" width="640" height="146" aria-label="Harmonic levels of the selected frame"></canvas>
+        <canvas class="wte-phase" id="wte-phase" width="640" height="68" aria-label="Harmonic phases of the selected frame"></canvas>
       </div>
     </div>
   </div>

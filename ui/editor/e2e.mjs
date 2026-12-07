@@ -244,10 +244,53 @@ try {
       await page.fill('#wte-morph-n', '8');
       await page.selectOption('#wte-morph', 'spectral');
       check((await page.locator('#wte-frames canvas').count()) === 8, 'Morph re-cuts the table to the asked frame count');
+      // Part 2: Grid snap drawing
+      await page.selectOption('#wte-gridx', '8');
+      await page.selectOption('#wte-gridy', '4');
+      await page.mouse.move(wbox.x + wbox.width * 0.1, wbox.y + wbox.height * 0.2);
+      await page.mouse.down();
+      await page.mouse.up();
+      const fg = await page.evaluate(() => window.schachtelWte(0));
+      check(Math.abs(fg[10] - fg[200]) < 1e-5, 'Grid snap fills a flat horizontal cell with quantized Y');
+      await page.selectOption('#wte-gridx', '0');
+      await page.selectOption('#wte-gridy', '0');
+      // Part 2: Range selection (Shift+Click) + Copy/Paste
+      const stripThumbs = page.locator('#wte-frames canvas');
+      await stripThumbs.nth(1).click();
+      await stripThumbs.nth(3).click({ modifiers: ['Shift'] });
+      check((await page.locator('#wte-frame-lbl').textContent()).includes('2–4'), 'Shift+Click selects a frame range');
+      await page.click('#wte-copy');
+      await page.click('#wte-paste');
+      check((await page.locator('#wte-frames canvas').count()) === 11, 'COPY + PASTE duplicates the selected range');
+      // Part 2: Formula parser (All scope)
+      await page.selectOption('#wte-scope', 'all');
+      await page.fill('#wte-formula', 'sin(pi*x*(1+3*z))');
+      await page.click('#wte-formula-run');
+      const ff0 = await page.evaluate(() => window.schachtelWte(0));
+      const ffLast = await page.evaluate(() => window.schachtelWte(10));
+      check(Math.abs(ff0[512] - (-1)) < 1e-2 && Math.abs(ffLast[512] - ff0[512]) > 0.1, 'Formula evaluates x and z across frames');
+      // Part 2: Sort (clear range selection first so it sorts the whole table)
+      await stripThumbs.nth(0).click();
+      await page.selectOption('#wte-sort', 'reverse');
+      const ffRev0 = await page.evaluate(() => window.schachtelWte(0));
+      check(Math.abs(ffRev0[512] - ffLast[512]) < 1e-5, 'Sort reverses frame order');
+      // Part 2: Phase bar drag (harmonic 4 is present in frame 0 after reverse: sin(pi*x*4))
+      const pbox = await page.locator('#wte-phase').boundingBox();
+      await page.mouse.move(pbox.x + pbox.width * 3.5 / 128, pbox.y + 4);
+      await page.mouse.down();
+      await page.mouse.up();
+      const fp = await page.evaluate(() => window.schachtelWte(0));
+      check(fp.some((v, i) => Math.abs(v - ffRev0[i]) > 1e-3), 'dragging a phase bar rotates harmonic phase');
+      // Part 2: WAV Export
+      await page.selectOption('#wte-export', 'all-32');
+      await page.waitForTimeout(50);
+      const expSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wt-export').at(-1));
+      check(expSent && expSent.slot === 0 && expSent.frames === 11 && expSent.bits === 32, 'Export sends wt-export with all frames and bit depth');
+      check((await page.locator('#wte-status').textContent()).startsWith('Exported:'), 'Export confirmation shows saved path');
       await page.click('#wte-apply');
       await page.waitForTimeout(50);
       const setSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wt-set').at(-1));
-      check(setSent && setSent.slot === 0 && setSent.frames === 8 && setSent.data.length === Math.ceil(8 * 2048 * 4 / 3) * 4, 'APPLY sends all frames as base64');
+      check(setSent && setSent.slot === 0 && setSent.frames === 11 && setSent.data.length === Math.ceil(11 * 2048 * 4 / 3) * 4, 'APPLY sends all frames as base64');
       check((await page.locator('#wte-status').textContent()).startsWith('Applied'), 'APPLY is confirmed once the host lists the table');
       await page.click('#wte-close');
       check(!(await page.locator('#wte-box').isVisible()), 'the editor closes');
