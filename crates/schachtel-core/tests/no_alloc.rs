@@ -927,3 +927,40 @@ fn spectral_serum_features_allocate_nothing() {
     });
     assert!(peak > 0.01, "expected audible spectral output, peak={peak}");
 }
+
+#[test]
+fn analog_drift_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Drift, 1.0);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Level, 0.5);
+    s.set_param(Pid::SubOn, 1.0);
+    s.set_param(Pid::SubLevel, 0.5);
+    s.set_param(Pid::Macro1, 0.5);
+    s.set_mod_routes(&[schachtel_core::ModRoute::new(
+        schachtel_core::ModSource::Macro1,
+        schachtel_core::ModTarget::Drift,
+        0.5,
+    )]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..60u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 45, 110]),
+                10 => s.queue_midi(0, [0x90, 57, 100]),
+                30 => s.set_param(Pid::Drift, 0.0),
+                40 => s.set_param(Pid::Drift, 0.7),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}

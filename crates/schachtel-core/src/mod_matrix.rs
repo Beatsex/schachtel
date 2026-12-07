@@ -580,11 +580,13 @@ pub enum ModTarget {
     SubPitch = 137,
     /// FX Splitter second crossover frequency (`±3` octaves).
     FxSplitFreq2 = 138,
+    /// Analog Drift amount (`±1` adds to the Drift parameter).
+    Drift = 139,
 }
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 139;
+    pub const COUNT: usize = 140;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -727,6 +729,7 @@ impl ModTarget {
         Self::Flt2Offset,
         Self::SubPitch,
         Self::FxSplitFreq2,
+        Self::Drift,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -871,6 +874,7 @@ impl ModTarget {
             Self::FxUtilWidth => "FX UTL WID",
             Self::FxSplitFreq => "FX SPL FRQ",
             Self::FxSplitFreq2 => "FX SPL FRQ2",
+            Self::Drift => "DRIFT",
         }
     }
 

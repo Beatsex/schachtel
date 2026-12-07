@@ -4,6 +4,7 @@
 pub mod audio;
 mod b64;
 pub mod cycles;
+pub mod drift;
 pub mod expression;
 pub mod mod_matrix;
 pub mod params;

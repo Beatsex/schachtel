@@ -9,6 +9,11 @@ marked **(sound)**.
 
 ### Added
 
+- Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
+  wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
+  moves a little, like an analog oscillator that isn't perfectly stable. Every voice and
+  oscillator drifts on its own; unison lanes drift together. At 0 % (the default) nothing changes
+  and it costs nothing.
 - Sub oscillator: Rounded Rect and 25 % Pulse waveforms, octave range -4..+4, continuous Coarse
   (±24 semitones, also a mod-matrix target "Sub Pitch"), pitch source Osc 1 or the played note,
   start phase, and phase modes Retrigger / Contiguous / Random. Existing presets sound the same.

@@ -4717,6 +4717,9 @@ pub struct SchachtelParams {
     /// Osc 3 spectral filter wet/dry.
     #[id = "osc3_sp_flt_mix"]
     pub osc3_sp_flt_mix: FloatParam,
+    /// Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable).
+    #[id = "drift"]
+    pub drift: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -9012,6 +9015,9 @@ impl Default for SchachtelParams {
             osc3_sp_flt_mix: FloatParam::new("Osc 3 Spectral Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1565))
                 .with_string_to_value(s2v(1565)),
+            drift: FloatParam::new("Analog Drift", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1566))
+                .with_string_to_value(s2v(1566)),
         }
     }
 }
@@ -10585,5 +10591,6 @@ impl SchachtelParams {
         out[1563] = self.osc3_sp_flt_cut.value();
         out[1564] = self.osc3_sp_flt_sharp.value();
         out[1565] = self.osc3_sp_flt_mix.value();
+        out[1566] = self.drift.value();
     }
 }

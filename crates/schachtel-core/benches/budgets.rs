@@ -150,6 +150,29 @@ const ROWS: &[Row] = &[
         mpe: true,
     },
     Row {
+        name: "  same, analog drift",
+        budget_pct: 5.5,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Drift, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, analog drift, pos 0",
+        budget_pct: 5.5,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for pos in [Pid::Osc1Pos, Pid::Osc2Pos, Pid::Osc3Pos] {
+                s.set_param(pos, 0.0);
+            }
+            s.set_param(Pid::Drift, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 3 wt osc, unison 4, sub + noise",
         budget_pct: 12.0,
         setup: |s| all_sources(s, 4.0),
