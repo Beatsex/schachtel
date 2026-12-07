@@ -104,25 +104,27 @@ pub fn table_ref_for_drop(paths: &[std::path::PathBuf], mode: &str) -> Option<sc
     Some(TableRef::Import { path: first, import })
 }
 
+/// The label the editor shows for a wavetable source.
+pub fn table_label(t: &schachtel_core::TableRef) -> String {
+    match t {
+        schachtel_core::TableRef::Builtin { name } => name.clone(),
+        schachtel_core::TableRef::File { path } | schachtel_core::TableRef::Import { path, .. } => {
+            path.file_stem().and_then(|s| s.to_str()).unwrap_or("Custom").to_string()
+        }
+        schachtel_core::TableRef::Cycles { paths } => paths
+            .first()
+            .and_then(|p| p.file_stem())
+            .and_then(|s| s.to_str())
+            .map(|s| format!("{s} +{}", paths.len().saturating_sub(1)))
+            .unwrap_or_else(|| "Custom".into()),
+        schachtel_core::TableRef::Embedded { name, .. } => name.clone(),
+        schachtel_core::TableRef::Unknown => schachtel_core::tables::BUILTIN_BASIC.to_string(),
+    }
+}
+
 /// Serialize the list of built-in clean-room wavetables and the active wavetable label per osc slot.
 pub fn wavetables_msg(blobs: &schachtel_core::PatchBlobs) -> Value {
-    let slots: Vec<String> = blobs
-        .wavetables
-        .iter()
-        .map(|t| match t {
-            schachtel_core::TableRef::Builtin { name } => name.clone(),
-            schachtel_core::TableRef::File { path } | schachtel_core::TableRef::Import { path, .. } => {
-                path.file_stem().and_then(|s| s.to_str()).unwrap_or("Custom").to_string()
-            }
-            schachtel_core::TableRef::Cycles { paths } => paths
-                .first()
-                .and_then(|p| p.file_stem())
-                .and_then(|s| s.to_str())
-                .map(|s| format!("{s} +{}", paths.len().saturating_sub(1)))
-                .unwrap_or_else(|| "Custom".into()),
-            schachtel_core::TableRef::Unknown => schachtel_core::tables::BUILTIN_BASIC.to_string(),
-        })
-        .collect();
+    let slots: Vec<String> = blobs.wavetables.iter().map(table_label).collect();
     json!({
         "t": "wavetables",
         "builtin": schachtel_core::BUILTIN_NAMES,

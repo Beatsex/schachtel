@@ -59,7 +59,7 @@ planned yet; the user decides).
 | Switch to Wavetable from a sample engine | "WT" button on the sample box (Auto import, first zone of a multi-zone map) | NEW |
 | Noise plays a sample, with pitch | `GAPS.md` | PLANNED M5f |
 | 3D wavetable view toggle | 2D stacked frames today | GAP |
-| Wavetable editor: draw, harmonics view, frame strip, formula, import/export | Big; audio → wavetable is in `docs/INNOVATIONS.md` (NEXT) | GAP |
+| Wavetable editor: draw, harmonics view, frame strip, formula, import/export | EDIT button: frame strip, pencil/line drawing, harmonics 1–128, frame ops, morph (crossfade / spectral), undo, tables embedded in the preset (`TableRef::Embedded`). Missing: grid snap, formula parser, frame selection ranges, sort, export, 3D view | PARTIAL |
 
 ### Modulation panel
 | Idea | Notes | State |

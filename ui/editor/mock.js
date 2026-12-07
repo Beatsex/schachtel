@@ -199,6 +199,24 @@
           mockTables.slots[m.slot] = m.name;
           recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
           break;
+        case 'wt-get': {
+          // Like the host: the slot's frames as base64 f32 (here 4 frames, sine -> saw).
+          var wf = new Float32Array(4 * 2048);
+          for (var fi = 0; fi < 4; fi++) {
+            for (var si = 0; si < 2048; si++) {
+              var ph = si / 2048;
+              wf[fi * 2048 + si] = (1 - fi / 3) * Math.sin(2 * Math.PI * ph) + (fi / 3) * (1 - 2 * ph);
+            }
+          }
+          var wu = new Uint8Array(wf.buffer), ws = '';
+          for (var bi = 0; bi < wu.length; bi += 0x8000) ws += String.fromCharCode.apply(null, /** @type {any} */ (wu.subarray(bi, bi + 0x8000)));
+          setTimeout(function () { recv({ t: 'wt-frames', slot: m.slot, name: mockTables.slots[m.slot], frames: 4, data: btoa(ws) }); }, 10);
+          break;
+        }
+        case 'wt-set':
+          mockTables.slots[m.slot] = m.name;
+          recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
+          break;
         case 'fx-order':
           var rk = m.rack || 0;
           if (rk >= 0 && rk < 3) mockFxOrder[rk] = (m.order || []).slice(0, 10);

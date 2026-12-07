@@ -25,6 +25,10 @@ pub enum TableRef {
     Import { path: PathBuf, import: WtImport },
     /// Several short audio files, each one single-cycle frame, in this order (at most 256).
     Cycles { paths: Vec<PathBuf> },
+    /// Frames stored in the preset itself (wavetable editor, "embed"): `frames` × 2048 samples as
+    /// little-endian `f32`, base64 (RFC 4648, padded). Shared (`Arc`) so cloning a patch never
+    /// copies the megabytes.
+    Embedded { name: String, frames: u32, data: std::sync::Arc<str> },
     /// A kind written by a newer version; plays the default table instead of failing the preset.
     #[serde(other)]
     Unknown,

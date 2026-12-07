@@ -2,6 +2,7 @@
 //! (CLAP/standalone, later Max for Live) are thin adapters over [`Synth`].
 
 pub mod audio;
+mod b64;
 pub mod cycles;
 pub mod expression;
 pub mod mod_matrix;

@@ -214,6 +214,43 @@ try {
       await page.waitForTimeout(50);
       const tyAfter = await page.evaluate(() => Math.round(window.schachtel.param('osc1_type').v * 4));
       check(tyBefore === 3 && tyAfter === 0, 'the osc switches to Wavetable once the table is built');
+
+      // Wavetable editor: EDIT loads the osc's frames, drawing/frame ops/morph edit them locally,
+      // APPLY sends them back to be embedded.
+      await page.click('button[data-wte="0"]');
+      await page.waitForTimeout(150);
+      check(await page.locator('#wte-box').isVisible(), 'EDIT opens the wavetable editor');
+      check((await page.locator('#wte-frames canvas').count()) === 4, 'the editor shows the osc\'s frames');
+      const getSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wt-get').at(-1));
+      check(getSent && getSent.slot === 0, 'the editor asks the host for the slot\'s frames');
+      const f0 = await page.evaluate(() => window.schachtelWte(0));
+      const wbox = await page.locator('#wte-wave').boundingBox();
+      await page.mouse.move(wbox.x + 10, wbox.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(wbox.x + wbox.width / 2, wbox.y + 10, { steps: 6 });
+      await page.mouse.up();
+      const f1 = await page.evaluate(() => window.schachtelWte(0));
+      check(f1[300] > 0.9 && f0[300] < 0.9, 'drawing on the wave sets the samples under the pointer');
+      const hbox = await page.locator('#wte-harm').boundingBox();
+      await page.mouse.move(hbox.x + hbox.width * 2.5 / 128, hbox.y + 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      const f2 = await page.evaluate(() => window.schachtelWte(0));
+      check(f2.some((v, i) => Math.abs(v - f1[i]) > 1e-3), 'dragging a harmonic changes the frame');
+      await page.click('#wte-add');
+      check((await page.locator('#wte-frames canvas').count()) === 5, '+ FRAME duplicates the selected frame');
+      await page.click('#wte-undo');
+      check((await page.locator('#wte-frames canvas').count()) === 4, 'UNDO reverts the last edit');
+      await page.fill('#wte-morph-n', '8');
+      await page.selectOption('#wte-morph', 'spectral');
+      check((await page.locator('#wte-frames canvas').count()) === 8, 'Morph re-cuts the table to the asked frame count');
+      await page.click('#wte-apply');
+      await page.waitForTimeout(50);
+      const setSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wt-set').at(-1));
+      check(setSent && setSent.slot === 0 && setSent.frames === 8 && setSent.data.length === Math.ceil(8 * 2048 * 4 / 3) * 4, 'APPLY sends all frames as base64');
+      check((await page.locator('#wte-status').textContent()).startsWith('Applied'), 'APPLY is confirmed once the host lists the table');
+      await page.click('#wte-close');
+      check(!(await page.locator('#wte-box').isVisible()), 'the editor closes');
       await page.selectOption('select[data-param="osc1_type"]', '0');
       await page.waitForTimeout(100);
 
