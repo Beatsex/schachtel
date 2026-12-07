@@ -78,6 +78,9 @@ marked **(sound)**.
 
 ### Changed
 
+- **(sound)** Filter type Acid is rebuilt after the TB-303's diode ladder: the stages saturate on
+  loud input, the bass holds when resonance goes up, and the resonance peak stays on the cutoff up
+  to 15 kHz. Resonant settings keep their level; at resonance 0 the filter is about 5 dB quieter.
 - **(sound)** The oscillator's Unison, Detune, Width, Stack, Curve and Blend now also apply to the
   Granular engine (one grain per unison voice). Presets that left Unison above 1 on a granular
   oscillator get thicker; set Unison to 1 for the old sound.

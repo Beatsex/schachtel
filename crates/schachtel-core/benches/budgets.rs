@@ -424,7 +424,7 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
-        // Diode ladder (#59): per-sample tridiagonal solve (4 divisions per channel).
+        // Diode ladder (#59): per-sample tridiagonal solve (6 divisions per channel: 4 pivots, the feedback solve, 1 shared by the 4 saturator gains).
         name: "16v x 3 wt osc, filter 1 Acid",
         budget_pct: 15.0,
         setup: |s| {
