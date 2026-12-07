@@ -558,3 +558,86 @@ fn entering_oversampling_mid_note_does_not_click() {
         assert!(worst < typical * 1.1, "split {split:?}: step {worst} vs {typical}");
     }
 }
+
+/// #74: FM with the modulator at half the carrier frequency (ratio 1:2) leaves DC on the
+/// carrier (-36 dBFS here without the blocker); the per-voice DC blocker removes it.
+#[test]
+fn fm_one_to_two_has_no_dc() {
+    let mut s = synth();
+    s.set_param(Pid::Osc2Oct, -1.0); // modulator an octave below: sideband fc - 2·fm lands on 0 Hz
+    s.set_param(Pid::Osc1FmMode, 1.0); // FM: the integrated (cosine) modulator puts the fold-over at 0 Hz in phase
+    s.set_param(Pid::Fm2To1, 1.0);
+    note_on(&mut s);
+    let x = render(&mut s, 48_000);
+    let tail = &x[24_000..];
+    let mean = tail.iter().map(|&v| v as f64).sum::<f64>() / tail.len() as f64;
+    let rms = (tail.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / tail.len() as f64).sqrt();
+    assert!(rms > 0.01, "expected sound, rms {rms}");
+    assert!(mean.abs() < 1e-3, "DC left after the blocker: {mean} (rms {rms})");
+}
+
+/// #74: the DC blocker (5 Hz) costs a low carrier almost nothing: a 30 Hz sine loses < 0.5 dB.
+#[test]
+fn dc_blocker_keeps_a_30_hz_carrier() {
+    let level = |route: f32| {
+        let mut s = synth();
+        // A route from the noise into Osc 1 engages the blocker on Osc 1; at this tiny amount
+        // the phase noise itself is far below the measured level.
+        s.set_param(Pid::FmNoiseTo1, route);
+        s.prepare(SR, BLOCK);
+        s.queue_midi(0, [0x90, 23, 100]); // B0 ≈ 30.9 Hz
+        let x = render(&mut s, 96_000);
+        let t = &x[48_000..];
+        (t.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / t.len() as f64).sqrt()
+    };
+    let (plain, blocked) = (level(0.0), level(1e-4));
+    let loss = db(plain / blocked);
+    assert!(loss.abs() < 0.5, "30 Hz loss {loss:.2} dB");
+}
+
+/// #74: when an FM route ends, the DC blocker keeps running for its hold and then blends back
+/// to the unblocked signal; on a low note (where the blocked and unblocked signals differ most)
+/// the end of the hold leaves no kink (measured: 20 ms fade ≈ 10× the steady second
+/// difference, a hard switch ≈ 220×).
+#[test]
+fn dc_blocker_hold_ends_without_a_step() {
+    let mut s = synth();
+    s.set_param(Pid::FmNoiseTo1, 1e-4);
+    s.prepare(SR, BLOCK);
+    s.queue_midi(0, [0x90, 23, 100]); // B0 ≈ 30.9 Hz
+    render(&mut s, 48_000);
+    s.set_param(Pid::FmNoiseTo1, 0.0);
+    let x = render(&mut s, 48_000); // the hold (0.5 s) ends inside this render
+                                    // A kink shows in the second difference, which a 31 Hz sine keeps tiny. The window starts
+                                    // after the route's own phase noise has gone and holds the end of the hold (~24_000).
+    let d2 = |v: &[f32]| v.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).abs()).fold(0.0f32, f32::max);
+    let (base, worst) = (d2(&x[36_000..]), d2(&x[12_000..36_000]));
+    assert!(worst < base * 30.0, "kink {worst} vs steady {base} around the end of the DC blocker hold");
+}
+
+/// #74: a voice reused for a new FM note starts its DC blocker clean (no thump from the last
+/// note's state): its first 50 ms match a fresh synth's.
+#[test]
+fn reused_voice_starts_its_dc_blocker_clean() {
+    let setup = |s: &mut Synth| {
+        s.set_param(Pid::VoiceLimit, 1.0);
+        s.set_param(Pid::Osc2Oct, -1.0);
+        s.set_param(Pid::Osc1FmMode, 1.0);
+        s.set_param(Pid::Fm2To1, 1.0);
+        s.prepare(SR, BLOCK);
+    };
+    let mut fresh = synth();
+    setup(&mut fresh);
+    note_on(&mut fresh);
+    let want = render(&mut fresh, 2400);
+    let mut s = synth();
+    setup(&mut s);
+    s.queue_midi(0, [0x90, 45, 100]);
+    render(&mut s, 24_000);
+    s.queue_midi(0, [0x80, 45, 0]);
+    render(&mut s, 96_000); // released and idle; its hold is frozen
+    note_on(&mut s);
+    let got = render(&mut s, 2400);
+    let diff = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(diff < 1e-3, "reused voice differs from a fresh one by {diff}");
+}

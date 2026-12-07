@@ -229,6 +229,10 @@ struct VoiceDsp {
     last_mode: [Option<FmMode>; 3],
     /// Last mono output per osc slot (upward routes read it one sample late).
     fm_prev: [f32; 3],
+    /// DC blocker per osc and channel, `(x[n-1], y[n-1])` (#74): runs while FM/PM/AM is active.
+    dc: [[[f32; 2]; 2]; 3],
+    /// Per osc: samples its DC blocker keeps running after its last FM input (the tail settles).
+    dc_hold: [u32; 3],
     /// Lowpassed last output per osc slot (self-feedback path).
     fb_lp: [f32; 3],
     /// Hard-sync master phase in cycles [0, 1): Osc 1's fundamental, no unison, no FM.
@@ -292,6 +296,8 @@ impl Default for VoiceDsp {
             last_off: [0.0; 3],
             last_mode: [None; 3],
             fm_prev: [0.0; 3],
+            dc: [[[0.0; 2]; 2]; 3],
+            dc_hold: [0; 3],
             fb_lp: [0.0; 3],
             sync_phase: 0.0,
             sync_pend: [[0.0; 3]; 3],
@@ -1515,6 +1521,8 @@ impl Synth {
         d.last_off = [0.0; 3];
         d.last_mode = [None; 3];
         d.fm_prev = [0.0; 3];
+        d.dc = [[[0.0; 2]; 2]; 3];
+        d.dc_hold = [0; 3];
         d.fb_lp = [0.0; 3];
         d.sync_phase = 0.0;
         d.sync_pend = [[0.0; 3]; 3];
@@ -3677,6 +3685,44 @@ impl FmMode {
     }
 }
 
+/// DC blocker corner in Hz (#74).
+const DC_BLOCK_HZ: f32 = 5.0;
+/// How long the DC blocker keeps running after the last FM block, in seconds.
+const DC_HOLD_S: f32 = 0.5;
+/// At the end of the hold the output blends from blocked to unblocked over this long, so DC
+/// in the source itself (or a low note's phase shift) never comes back as a step.
+const DC_FADE_S: f32 = 0.02;
+
+/// One-pole DC blocker `y = x - x[n-1] + r·y[n-1]` in place; `st` = `(x[n-1], y[n-1])`.
+/// `mix` ramps the output from `y` (0) toward the unblocked `x` (1) across the block.
+#[inline]
+fn dc_block(x: &mut [f32], st: &mut [f32; 2], r: f32, mix: [f32; 2]) {
+    let [mut x1, mut y1] = *st;
+    if mix == [0.0, 0.0] {
+        for v in x.iter_mut() {
+            let y = *v - x1 + r * y1;
+            x1 = *v;
+            *v = y;
+            y1 = y;
+        }
+    } else {
+        let step = (mix[1] - mix[0]) / x.len().max(1) as f32;
+        let mut g = mix[0];
+        for v in x.iter_mut() {
+            g += step;
+            let y = *v - x1 + r * y1;
+            x1 = *v;
+            *v = y + g * (x1 - y);
+            y1 = y;
+        }
+    }
+    // Flush the tail to exact zero (no denormals in a silent voice).
+    if y1.abs() < 1e-20 {
+        y1 = 0.0;
+    }
+    *st = [x1, y1];
+}
+
 /// FM / PM / AM routes of one control block.
 #[derive(Default, Clone, Copy)]
 struct FmBlock {
@@ -3924,6 +3970,32 @@ fn render_oscs(
     let mut osc_out = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
     let mut ran = [false; 3];
     let stepped = fm.interleave || c.force_step;
+    // FM / PM / AM can leave DC on a carrier (#74): an osc with FM input goes through a ~5 Hz
+    // DC blocker, which keeps running for DC_HOLD_S after its input ends so its tail settles.
+    // Oscs without FM input stay untouched.
+    // Rate of the samples this call renders (2× renders halves with `freq_scale` 0.5).
+    let eff_sr = sr / scale;
+    let fade_len = DC_FADE_S * eff_sr;
+    // Blend toward the unblocked signal over the last DC_FADE_S of the hold (0 = blocked).
+    let dc_mix = |h: u32| 1.0 - (h as f32).min(fade_len) / fade_len;
+    let mut dc_g = [[0.0f32; 2]; 3];
+    let mut dc_on = [false; 3];
+    for (s, h) in d.dc_hold.iter_mut().enumerate() {
+        let before = *h;
+        if fm.has_input(s) {
+            if *h == 0 {
+                // Starts from silence state, so its first output equals its input (no step).
+                d.dc[s] = [[0.0; 2]; 2];
+            }
+            *h = (DC_HOLD_S * eff_sr) as u32;
+        } else {
+            *h = h.saturating_sub(len as u32);
+        }
+        // Active while the hold ran during this block (including the block it reaches 0).
+        dc_on[s] = before > 0 || *h > 0;
+        dc_g[s] = [if before == 0 { 0.0 } else { dc_mix(before) }, dc_mix(*h)];
+    }
+    let dc_run = dc_on.iter().any(|&on| on);
     if stepped {
         let ctx = StepCtx {
             fm,
@@ -4032,7 +4104,7 @@ fn render_oscs(
         if kind == OscKind::Stretch {
             slots[s].stretch_mut().set_rate_scale(c.freq_scale);
         }
-        if !fm.any {
+        if !dc_run {
             if let Some(buses) = split_out.as_deref_mut() {
                 let [ol, or] = &mut buses[s];
                 slots[s].process(v, [&mut ol[..len], &mut or[..len]], &mf, pm, mono);
@@ -4075,7 +4147,23 @@ fn render_oscs(
             d.fb_lp[s] = last;
         }
     }
-    if fm.any || stepped {
+    if dc_run {
+        let r = (-TAU * DC_BLOCK_HZ / eff_sr).exp();
+        for (s, [ol, or]) in osc_out.iter_mut().enumerate() {
+            if !dc_on[s] {
+                continue;
+            }
+            let g = dc_g[s];
+            if !ran[s] {
+                // A paused osc restarts from silence state.
+                d.dc[s] = [[0.0; 2]; 2];
+                continue;
+            }
+            dc_block(&mut ol[..len], &mut d.dc[s][0], r, g);
+            dc_block(&mut or[..len], &mut d.dc[s][1], r, g);
+        }
+    }
+    if fm.any || stepped || dc_run {
         if let Some(buses) = split_out {
             for (s, [ol, or]) in osc_out.iter().enumerate() {
                 if ran[s] {

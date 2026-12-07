@@ -46,6 +46,11 @@ marked **(sound)**.
 - Delay: the delay lines are read with 4-point Hermite interpolation instead of linear, so
   repeats keep their highs (a 10 kHz tone lost about 2 dB per repeat before) and time changes
   sound cleaner. Ping-Pong, Tape and free-time delays in existing projects sound brighter.
+- **(sound)** FM / PM / AM: an oscillator that receives FM goes through a 5 Hz DC blocker, so
+  ratios like 1:2 in FM mode no longer leave an offset that pushes filters, distortion and the
+  limiter off-center. It keeps running for 0.5 s after the last route ends and then fades out
+  over 20 ms. Patches without FM routes are unchanged; FM patches lose their DC offset (and a
+  little level below ~20 Hz).
 
 ## [0.2.0] - unreleased
 
