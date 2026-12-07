@@ -1337,6 +1337,15 @@
       if (show) $$('[data-seg]', block).forEach(placeThumb);
     });
     if (id === 'flt_split' || /_flt$/.test(id)) updateSplitRouting();
+    var splM = /^(fx|bus[12])_split_mode$/.exec(id);
+    if (splM) {
+      // Freq 2, Lane C and its bypass only exist in the Low/Mid/High mode (lane C runs on B elsewhere).
+      var three = Math.round(p.v * p.steps) === 3;
+      var only3 = ['split_freq2', 'split_c', 'split_byp_c'].map(function (s) { return splM[1] + '_' + s; });
+      $$('[data-param]').forEach(function (el) {
+        if (only3.indexOf(el.dataset.param) >= 0) el.hidden = !three;
+      });
+    }
     var oscM = /^osc([123])_/.exec(id);
     if (oscM) {
       var slot = +oscM[1] - 1;

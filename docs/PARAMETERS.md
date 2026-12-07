@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-842 parameters.
+896 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -402,8 +402,8 @@ never changes. Ranges and defaults are shown in display units.
 | FX Utility Mono Bass | `fx_util_mono` | 0.00 Hz to 400 Hz | 0.00 Hz | High-pass Side channel below this frequency (0 = off). |
 | FX Utility Mix | `fx_util_mix` | 0 % to 100 % | 100 % | Utility dry/wet mix. |
 | FX Splitter On | `fx_split_on` | Off, On | Off | Enable parallel two-lane FX Splitter. |
-| FX Splitter Mode | `fx_split_mode` | Low/High, L/R, M/S | Low/High | Parallel split topology (Low/High, L/R, M/S). |
-| FX Splitter Freq | `fx_split_freq` | 60.0 Hz to 8.00 kHz | 500 Hz | Crossover frequency in Low/High split mode. |
+| FX Splitter Mode | `fx_split_mode` | Low/High, L/R, M/S, Low/Mid/High | Low/High | Parallel split topology (Low/High, L/R, M/S, Low/Mid/High). |
+| FX Splitter Freq | `fx_split_freq` | 60.0 Hz to 8.00 kHz | 500 Hz | Crossover frequency in Low/High split mode (first crossover in Low/Mid/High). |
 | FX Splitter Lane A | `fx_split_a` | -24.0 dB to 12.0 dB | 0.0 dB | Lane A gain in dB. |
 | FX Splitter Lane B | `fx_split_b` | -24.0 dB to 12.0 dB | 0.0 dB | Lane B gain in dB. |
 | FX Splitter Mix | `fx_split_mix` | 0 % to 100 % | 100 % | Splitter dry/wet mix. |
@@ -460,6 +460,24 @@ never changes. Ranges and defaults are shown in display units.
 | FX Flanger Div | `fx_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Flanger LFO division (one cycle per division). |
 | FX Phaser Sync | `fx_phs_sync` | Off, On | Off | Sync the Phaser LFO rate to host tempo. |
 | FX Phaser Div | `fx_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Phaser LFO division (one cycle per division). |
+| FX Splitter Freq 2 | `fx_split_freq2` | 120 Hz to 16.00 kHz | 2.50 kHz | Second crossover frequency (Mid/High) in Low/Mid/High split mode. |
+| FX Splitter Lane C | `fx_split_c` | -24.0 dB to 12.0 dB | 0.0 dB | Lane C gain in dB (Low/Mid/High split mode). |
+| FX Splitter Bypass A | `fx_split_byp_a` | Off, On | Off | Bypass Splitter lane A: its band skips the modules assigned to it. |
+| FX Splitter Bypass B | `fx_split_byp_b` | Off, On | Off | Bypass Splitter lane B: its band skips the modules assigned to it. |
+| FX Splitter Bypass C | `fx_split_byp_c` | Off, On | Off | Bypass Splitter lane C: its band skips the modules assigned to it. |
+| FX Distortion Lane | `fx_dist_lane` | Main, A, B, C | Main | Splitter lane the Distortion runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Multiband Lane | `fx_mb_lane` | Main, A, B, C | Main | Splitter lane the Multiband runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX EQ Lane | `fx_eq_lane` | Main, A, B, C | Main | Splitter lane the EQ runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Chorus Lane | `fx_chr_lane` | Main, A, B, C | Main | Splitter lane the Chorus runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Flanger Lane | `fx_flg_lane` | Main, A, B, C | Main | Splitter lane the Flanger runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Phaser Lane | `fx_phs_lane` | Main, A, B, C | Main | Splitter lane the Phaser runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Delay Lane | `fx_dly_lane` | Main, A, B, C | Main | Splitter lane the Delay runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Reverb Lane | `fx_rev_lane` | Main, A, B, C | Main | Splitter lane the Reverb runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Convolve Lane | `fx_conv_lane` | Main, A, B, C | Main | Splitter lane the Convolve runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Freq Shifter Lane | `fx_fsh_lane` | Main, A, B, C | Main | Splitter lane the Freq Shifter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Utility Lane | `fx_util_lane` | Main, A, B, C | Main | Splitter lane the Utility runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Hyper/Dim Lane | `fx_hyp_lane` | Main, A, B, C | Main | Splitter lane the Hyper/Dim runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| FX Filter Lane | `fx_flt_lane` | Main, A, B, C | Main | Splitter lane the Filter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
 | FX Flanger Stereo | `fx_flg_stereo` | 0 % to 100 % | 50 % | Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
 | FX Phaser Stereo | `fx_phs_stereo` | 0 % to 100 % | 50 % | Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
 | FX Phaser Poles | `fx_phs_poles` | 2, 4, 6, 8, 10, 12 | 8 | Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
@@ -622,8 +640,8 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Utility Mono Bass | `bus1_util_mono` | 0.00 Hz to 400 Hz | 0.00 Hz | FX bus 1: high-pass Side channel below this frequency (0 = off). |
 | Bus 1 Utility Mix | `bus1_util_mix` | 0 % to 100 % | 100 % | FX bus 1: utility dry/wet mix. |
 | Bus 1 Splitter On | `bus1_split_on` | Off, On | Off | FX bus 1: enable parallel two-lane FX Splitter. |
-| Bus 1 Splitter Mode | `bus1_split_mode` | Low/High, L/R, M/S | Low/High | FX bus 1: parallel split topology (Low/High, L/R, M/S). |
-| Bus 1 Splitter Freq | `bus1_split_freq` | 60.0 Hz to 8.00 kHz | 500 Hz | FX bus 1: crossover frequency in Low/High split mode. |
+| Bus 1 Splitter Mode | `bus1_split_mode` | Low/High, L/R, M/S, Low/Mid/High | Low/High | FX bus 1: parallel split topology (Low/High, L/R, M/S, Low/Mid/High). |
+| Bus 1 Splitter Freq | `bus1_split_freq` | 60.0 Hz to 8.00 kHz | 500 Hz | FX bus 1: crossover frequency in Low/High split mode (first crossover in Low/Mid/High). |
 | Bus 1 Splitter Lane A | `bus1_split_a` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 1: lane A gain in dB. |
 | Bus 1 Splitter Lane B | `bus1_split_b` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 1: lane B gain in dB. |
 | Bus 1 Splitter Mix | `bus1_split_mix` | 0 % to 100 % | 100 % | FX bus 1: splitter dry/wet mix. |
@@ -680,6 +698,24 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Flanger Div | `bus1_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Flanger LFO division (one cycle per division). |
 | Bus 1 Phaser Sync | `bus1_phs_sync` | Off, On | Off | FX bus 1: sync the Phaser LFO rate to host tempo. |
 | Bus 1 Phaser Div | `bus1_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Phaser LFO division (one cycle per division). |
+| Bus 1 Splitter Freq 2 | `bus1_split_freq2` | 120 Hz to 16.00 kHz | 2.50 kHz | FX bus 1: second crossover frequency (Mid/High) in Low/Mid/High split mode. |
+| Bus 1 Splitter Lane C | `bus1_split_c` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 1: lane C gain in dB (Low/Mid/High split mode). |
+| Bus 1 Splitter Bypass A | `bus1_split_byp_a` | Off, On | Off | FX bus 1: bypass Splitter lane A: its band skips the modules assigned to it. |
+| Bus 1 Splitter Bypass B | `bus1_split_byp_b` | Off, On | Off | FX bus 1: bypass Splitter lane B: its band skips the modules assigned to it. |
+| Bus 1 Splitter Bypass C | `bus1_split_byp_c` | Off, On | Off | FX bus 1: bypass Splitter lane C: its band skips the modules assigned to it. |
+| Bus 1 Distortion Lane | `bus1_dist_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Distortion runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Multiband Lane | `bus1_mb_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Multiband runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 EQ Lane | `bus1_eq_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the EQ runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Chorus Lane | `bus1_chr_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Chorus runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Flanger Lane | `bus1_flg_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Flanger runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Phaser Lane | `bus1_phs_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Phaser runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Delay Lane | `bus1_dly_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Delay runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Reverb Lane | `bus1_rev_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Reverb runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Convolve Lane | `bus1_conv_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Convolve runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Freq Shifter Lane | `bus1_fsh_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Freq Shifter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Utility Lane | `bus1_util_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Utility runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Hyper/Dim Lane | `bus1_hyp_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Hyper/Dim runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 1 Filter Lane | `bus1_flt_lane` | Main, A, B, C | Main | FX bus 1: splitter lane the Filter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
 | Bus 1 Flanger Stereo | `bus1_flg_stereo` | 0 % to 100 % | 50 % | FX bus 1: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
 | Bus 1 Phaser Stereo | `bus1_phs_stereo` | 0 % to 100 % | 50 % | FX bus 1: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
 | Bus 1 Phaser Poles | `bus1_phs_poles` | 2, 4, 6, 8, 10, 12 | 8 | FX bus 1: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |
@@ -765,8 +801,8 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Utility Mono Bass | `bus2_util_mono` | 0.00 Hz to 400 Hz | 0.00 Hz | FX bus 2: high-pass Side channel below this frequency (0 = off). |
 | Bus 2 Utility Mix | `bus2_util_mix` | 0 % to 100 % | 100 % | FX bus 2: utility dry/wet mix. |
 | Bus 2 Splitter On | `bus2_split_on` | Off, On | Off | FX bus 2: enable parallel two-lane FX Splitter. |
-| Bus 2 Splitter Mode | `bus2_split_mode` | Low/High, L/R, M/S | Low/High | FX bus 2: parallel split topology (Low/High, L/R, M/S). |
-| Bus 2 Splitter Freq | `bus2_split_freq` | 60.0 Hz to 8.00 kHz | 500 Hz | FX bus 2: crossover frequency in Low/High split mode. |
+| Bus 2 Splitter Mode | `bus2_split_mode` | Low/High, L/R, M/S, Low/Mid/High | Low/High | FX bus 2: parallel split topology (Low/High, L/R, M/S, Low/Mid/High). |
+| Bus 2 Splitter Freq | `bus2_split_freq` | 60.0 Hz to 8.00 kHz | 500 Hz | FX bus 2: crossover frequency in Low/High split mode (first crossover in Low/Mid/High). |
 | Bus 2 Splitter Lane A | `bus2_split_a` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 2: lane A gain in dB. |
 | Bus 2 Splitter Lane B | `bus2_split_b` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 2: lane B gain in dB. |
 | Bus 2 Splitter Mix | `bus2_split_mix` | 0 % to 100 % | 100 % | FX bus 2: splitter dry/wet mix. |
@@ -823,6 +859,24 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Flanger Div | `bus2_flg_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Flanger LFO division (one cycle per division). |
 | Bus 2 Phaser Sync | `bus2_phs_sync` | Off, On | Off | FX bus 2: sync the Phaser LFO rate to host tempo. |
 | Bus 2 Phaser Div | `bus2_phs_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Phaser LFO division (one cycle per division). |
+| Bus 2 Splitter Freq 2 | `bus2_split_freq2` | 120 Hz to 16.00 kHz | 2.50 kHz | FX bus 2: second crossover frequency (Mid/High) in Low/Mid/High split mode. |
+| Bus 2 Splitter Lane C | `bus2_split_c` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 2: lane C gain in dB (Low/Mid/High split mode). |
+| Bus 2 Splitter Bypass A | `bus2_split_byp_a` | Off, On | Off | FX bus 2: bypass Splitter lane A: its band skips the modules assigned to it. |
+| Bus 2 Splitter Bypass B | `bus2_split_byp_b` | Off, On | Off | FX bus 2: bypass Splitter lane B: its band skips the modules assigned to it. |
+| Bus 2 Splitter Bypass C | `bus2_split_byp_c` | Off, On | Off | FX bus 2: bypass Splitter lane C: its band skips the modules assigned to it. |
+| Bus 2 Distortion Lane | `bus2_dist_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Distortion runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Multiband Lane | `bus2_mb_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Multiband runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 EQ Lane | `bus2_eq_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the EQ runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Chorus Lane | `bus2_chr_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Chorus runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Flanger Lane | `bus2_flg_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Flanger runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Phaser Lane | `bus2_phs_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Phaser runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Delay Lane | `bus2_dly_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Delay runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Reverb Lane | `bus2_rev_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Reverb runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Convolve Lane | `bus2_conv_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Convolve runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Freq Shifter Lane | `bus2_fsh_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Freq Shifter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Utility Lane | `bus2_util_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Utility runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Hyper/Dim Lane | `bus2_hyp_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Hyper/Dim runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
+| Bus 2 Filter Lane | `bus2_flt_lane` | Main, A, B, C | Main | FX bus 2: splitter lane the Filter runs on while a split is open (Main closes the split before it; C runs on B outside Low/Mid/High). |
 | Bus 2 Flanger Stereo | `bus2_flg_stereo` | 0 % to 100 % | 50 % | FX bus 2: Flanger stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
 | Bus 2 Phaser Stereo | `bus2_phs_stereo` | 0 % to 100 % | 50 % | FX bus 2: Phaser stereo LFO phase offset between left and right, as a share of 180 degrees (50 % = 90 degrees, quadrature; 0 = both channels in phase). |
 | Bus 2 Phaser Poles | `bus2_phs_poles` | 2, 4, 6, 8, 10, 12 | 8 | FX bus 2: Phaser allpass stage count (2 to 12; 8 is the original voicing; changing it while playing may click). |

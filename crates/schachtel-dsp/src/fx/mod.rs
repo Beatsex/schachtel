@@ -106,6 +106,25 @@ impl FxModuleId {
     }
 }
 
+/// Every module id, in discriminant order.
+const ALL_MODULES: [FxModuleId; FxModuleId::COUNT] = [
+    FxModuleId::Distortion,
+    FxModuleId::MultibandComp,
+    FxModuleId::Eq4,
+    FxModuleId::Chorus,
+    FxModuleId::Flanger,
+    FxModuleId::Phaser,
+    FxModuleId::Delay,
+    FxModuleId::Reverb,
+    FxModuleId::Convolve,
+    FxModuleId::FreqShifter,
+    FxModuleId::Utility,
+    FxModuleId::Splitter,
+    FxModuleId::HyperDim,
+    FxModuleId::Comp,
+    FxModuleId::Filter,
+];
+
 /// Default 10-slot rack order.
 pub const DEFAULT_FX_ORDER: [FxModuleId; FX_SLOTS] = [
     FxModuleId::Distortion,
@@ -129,8 +148,23 @@ pub enum FxLane {
     Main = 0,
     /// Process Splitter Lane A (Low / Left / Mid).
     LaneA = 1,
-    /// Process Splitter Lane B (High / Right / Side).
+    /// Process Splitter Lane B (High / Right / Side; Mid in Low/Mid/High).
     LaneB = 2,
+    /// Process Splitter Lane C (High in Low/Mid/High; runs on Lane B in every two-lane mode).
+    LaneC = 3,
+}
+
+impl FxLane {
+    /// Decode from a parameter choice index (`Main`, `A`, `B`, `C`; anything else is `Main`).
+    #[inline]
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => Self::LaneA,
+            2 => Self::LaneB,
+            3 => Self::LaneC,
+            _ => Self::Main,
+        }
+    }
 }
 
 /// Complete per-block parameter snapshot for all FX modules.
@@ -149,6 +183,9 @@ pub struct FxRackParams {
     pub freq_shift: FreqShiftParams,
     pub utility: UtilityParams,
     pub splitter: SplitterParams,
+    /// Splitter lane each module runs on while a split is open (`FxModuleId` order; the
+    /// Compressor and Splitter ignore it). `Main` closes the split first.
+    pub lanes: [FxLane; FxModuleId::COUNT],
     pub hyper_dim: HyperDimParams,
     pub comp: CompParams,
     pub filter: FilterFxParams,
@@ -163,6 +200,62 @@ impl FxRackParams {
     pub fn any_enabled(&self, order: &[FxModuleId; FX_SLOTS]) -> bool {
         order.iter().any(|&m| self.enabled[m as usize] || m == FxModuleId::Comp)
             || self.enabled[FxModuleId::HyperDim as usize]
+    }
+}
+
+/// Splitter routing a rack block runs with: mode, the lane of every module and which lanes are
+/// bypassed, normalised to what actually changes the audio (so equal values sound equal).
+/// A change goes through the reorder fade, never straight into the signal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Routing {
+    mode: SplitMode,
+    lanes: [FxLane; FxModuleId::COUNT],
+    bypass: [bool; 3],
+}
+
+impl Routing {
+    const MAIN: Self = Self { mode: SplitMode::LowHigh, lanes: [FxLane::Main; FxModuleId::COUNT], bypass: [false; 3] };
+
+    /// Routing `p` asks for with `order`: modules after the Splitter get their lane (Lane C runs
+    /// on Lane B outside Low/Mid/High), every other module is Main, and a lane's bypass counts
+    /// only while a module sits on it.
+    fn desired(order: &[FxModuleId; FX_SLOTS], p: &FxRackParams) -> Self {
+        let mut r = Self { mode: p.splitter.mode, ..Self::MAIN };
+        let Some(pos) = order.iter().position(|&m| m == FxModuleId::Splitter) else {
+            return r;
+        };
+        let mut used = [false; 3];
+        for &m in &order[pos + 1..] {
+            if m == FxModuleId::Comp || m == FxModuleId::Splitter {
+                continue;
+            }
+            let lane = match (p.lanes[m as usize], p.splitter.mode) {
+                (FxLane::LaneC, SplitMode::LowMidHigh) => FxLane::LaneC,
+                (FxLane::LaneC, _) => FxLane::LaneB,
+                (l, _) => l,
+            };
+            r.lanes[m as usize] = lane;
+            match lane {
+                FxLane::LaneA => used[0] = true,
+                FxLane::LaneB => used[1] = true,
+                FxLane::LaneC => used[2] = true,
+                FxLane::Main => {}
+            }
+        }
+        for (k, b) in r.bypass.iter_mut().enumerate() {
+            *b = p.splitter.bypass[k] && used[k];
+        }
+        r
+    }
+
+    /// Module `id` sits on a bypassed lane (its band passes through unchanged).
+    fn skips(&self, id: FxModuleId) -> bool {
+        match self.lanes[id as usize] {
+            FxLane::Main => false,
+            FxLane::LaneA => self.bypass[0],
+            FxLane::LaneB => self.bypass[1],
+            FxLane::LaneC => self.bypass[2],
+        }
     }
 }
 
@@ -181,10 +274,15 @@ pub struct FxRack {
     sr: f32,
     order: [FxModuleId; FX_SLOTS],
     pending_order: [FxModuleId; FX_SLOTS],
-    lanes: [FxLane; FX_SLOTS],
     reorder_state: ReorderState,
     reorder_gain: f32,
     reorder_step: f32,
+    /// Splitter routing the modules run with right now.
+    routing: Routing,
+    /// Routing applied when the current fade-out reaches silence.
+    pending_routing: Routing,
+    /// `routing` follows the params (false after a reset or idle: adopt the next one unfaded).
+    routing_valid: bool,
     // Preallocated modules
     dist: Distortion,
     mb: MultibandComp,
@@ -225,10 +323,12 @@ impl FxRack {
             sr,
             order: DEFAULT_FX_ORDER,
             pending_order: DEFAULT_FX_ORDER,
-            lanes: [FxLane::Main; FX_SLOTS],
             reorder_state: ReorderState::Idle,
             reorder_gain: 1.0,
             reorder_step: 1.0 / (REORDER_HALF_S * sr).max(1.0),
+            routing: Routing::MAIN,
+            pending_routing: Routing::MAIN,
+            routing_valid: false,
             dist: Distortion::new(sr),
             mb: MultibandComp::new(sr),
             eq: Eq4::new(sr),
@@ -307,6 +407,7 @@ impl FxRack {
         self.filter.reset();
         self.reorder_state = ReorderState::Idle;
         self.reorder_gain = 1.0;
+        self.routing_valid = false;
     }
 
     /// Current 10-slot execution order.
@@ -336,11 +437,7 @@ impl FxRack {
         self.pending_order = new_order;
         self.reorder_state = ReorderState::Idle;
         self.reorder_gain = 1.0;
-    }
-
-    /// Assign parallel lane routing (`Main` / `LaneA` / `LaneB`) for each of the 10 slots.
-    pub fn set_lanes(&mut self, lanes: [FxLane; FX_SLOTS]) {
-        self.lanes = lanes;
+        self.routing_valid = false;
     }
 
     /// Install a custom pre-FFT'd IR into the Convolution module.
@@ -360,8 +457,13 @@ impl FxRack {
         self.level_ran_prev = self.level_ran;
         self.level_ran = 0;
         if self.reorder_state == ReorderState::Idle && !p.any_enabled(&self.order) {
+            self.routing_valid = false;
             return;
         }
+        self.update_routing(p);
+        let routing = self.routing;
+        let mut sp = p.splitter;
+        sp.mode = routing.mode;
 
         let (l, r) = (&mut l[..len], &mut r[..len]);
         let mut split_active = false;
@@ -371,6 +473,8 @@ impl FxRack {
         let mut ar = [0.0f32; CONTROL_BLOCK];
         let mut bl = [0.0f32; CONTROL_BLOCK];
         let mut br = [0.0f32; CONTROL_BLOCK];
+        let mut cl = [0.0f32; CONTROL_BLOCK];
+        let mut cr = [0.0f32; CONTROL_BLOCK];
 
         let order = self.order;
         // If Hyper/Dimension is enabled but not explicitly placed in the 10-slot order, run it
@@ -378,11 +482,21 @@ impl FxRack {
         if p.enabled[FxModuleId::HyperDim as usize] && !order.contains(&FxModuleId::HyperDim) {
             self.run_module(FxModuleId::HyperDim, l, r, p);
         }
-        for (slot_idx, &mod_id) in order.iter().enumerate() {
+        for &mod_id in order.iter() {
             // The Compressor runs even while off (its delay keeps the reported latency) and
             // always on the main lane, so a split's lanes and dry copy stay aligned.
             let comp = mod_id == FxModuleId::Comp;
             if !p.enabled[mod_id as usize] && !comp {
+                continue;
+            }
+            // `routing` already maps Lane C onto Lane B outside Low/Mid/High. A bypassed lane
+            // skips its modules (its band passes through unchanged).
+            let lane = if split_active && !comp && mod_id != FxModuleId::Splitter {
+                routing.lanes[mod_id as usize]
+            } else {
+                FxLane::Main
+            };
+            if split_active && !comp && routing.skips(mod_id) {
                 continue;
             }
             if mod_id == FxModuleId::Filter {
@@ -398,8 +512,9 @@ impl FxRack {
                         (&dry_l[..len], &dry_r[..len]),
                         (&al[..len], &ar[..len]),
                         (&bl[..len], &br[..len]),
+                        (&cl[..len], &cr[..len]),
                         (l, r),
-                        p.splitter,
+                        sp,
                     );
                     self.apply_level(FxModuleId::Splitter, l, r, p);
                 }
@@ -409,13 +524,13 @@ impl FxRack {
                     (l, r),
                     (&mut al[..len], &mut ar[..len]),
                     (&mut bl[..len], &mut br[..len]),
-                    p.splitter,
+                    (&mut cl[..len], &mut cr[..len]),
+                    sp,
                 );
                 split_active = true;
                 continue;
             }
 
-            let lane = if split_active && !comp { self.lanes[slot_idx] } else { FxLane::Main };
             match lane {
                 FxLane::Main => {
                     if split_active {
@@ -423,8 +538,9 @@ impl FxRack {
                             (&dry_l[..len], &dry_r[..len]),
                             (&al[..len], &ar[..len]),
                             (&bl[..len], &br[..len]),
+                            (&cl[..len], &cr[..len]),
                             (l, r),
-                            p.splitter,
+                            sp,
                         );
                         if p.enabled[FxModuleId::Splitter as usize] {
                             self.apply_level(FxModuleId::Splitter, l, r, p);
@@ -435,6 +551,7 @@ impl FxRack {
                 }
                 FxLane::LaneA => self.run_module(mod_id, &mut al[..len], &mut ar[..len], p),
                 FxLane::LaneB => self.run_module(mod_id, &mut bl[..len], &mut br[..len], p),
+                FxLane::LaneC => self.run_module(mod_id, &mut cl[..len], &mut cr[..len], p),
             }
         }
 
@@ -443,14 +560,16 @@ impl FxRack {
                 (&dry_l[..len], &dry_r[..len]),
                 (&al[..len], &ar[..len]),
                 (&bl[..len], &br[..len]),
+                (&cl[..len], &cr[..len]),
                 (l, r),
-                p.splitter,
+                sp,
             );
             self.apply_level(FxModuleId::Splitter, l, r, p);
         }
 
         // Click-free reorder envelope (2 ms fade-out -> swap order -> 2 ms fade-in).
         if self.reorder_state != ReorderState::Idle {
+            let mut hold = false;
             for (sl, sr_s) in l.iter_mut().zip(r.iter_mut()) {
                 match self.reorder_state {
                     ReorderState::FadeOut => {
@@ -463,8 +582,18 @@ impl FxRack {
                                 self.comp.reset();
                             }
                             self.order = self.pending_order;
+                            if self.routing != self.pending_routing {
+                                self.rejoin_resets();
+                                self.routing = self.pending_routing;
+                                // The rest of this block was rendered with the old routing.
+                                hold = true;
+                            }
                             self.reorder_state = ReorderState::FadeIn;
                         }
+                    }
+                    ReorderState::FadeIn if hold => {
+                        *sl = 0.0;
+                        *sr_s = 0.0;
                     }
                     ReorderState::FadeIn => {
                         self.reorder_gain = (self.reorder_gain + self.reorder_step).min(1.0);
@@ -477,6 +606,60 @@ impl FxRack {
                     ReorderState::Idle => {}
                 }
             }
+        }
+    }
+
+    /// Follow the params' splitter routing: a change fades out, swaps at silence and fades in
+    /// (the reorder machinery). With no Splitter running nothing is audible, so it is adopted at once.
+    fn update_routing(&mut self, p: &FxRackParams) {
+        let order = if self.reorder_state == ReorderState::FadeOut { &self.pending_order } else { &self.order };
+        let want = Routing::desired(order, p);
+        if !self.routing_valid || !p.enabled[FxModuleId::Splitter as usize] {
+            self.routing = want;
+            self.pending_routing = want;
+            self.routing_valid = true;
+            return;
+        }
+        match self.reorder_state {
+            ReorderState::FadeOut => self.pending_routing = want,
+            ReorderState::Idle | ReorderState::FadeIn => {
+                if want != self.routing {
+                    self.pending_routing = want;
+                    self.pending_order = self.order;
+                    self.reorder_state = ReorderState::FadeOut;
+                }
+            }
+        }
+    }
+
+    /// Reset every module that rejoins signal flow under `pending_routing`: it moved to another
+    /// lane, or its lane's bypass was released (it did not run before, so its state is stale).
+    fn rejoin_resets(&mut self) {
+        let (old, new) = (self.routing, self.pending_routing);
+        for id in ALL_MODULES {
+            let i = id as usize;
+            if old.lanes[i] != new.lanes[i] || (old.skips(id) && !new.skips(id)) {
+                self.reset_module(id);
+            }
+        }
+    }
+
+    fn reset_module(&mut self, id: FxModuleId) {
+        match id {
+            FxModuleId::Distortion => self.dist.reset(),
+            FxModuleId::MultibandComp => self.mb.reset(),
+            FxModuleId::Eq4 => self.eq.reset(),
+            FxModuleId::Chorus => self.chorus.reset(),
+            FxModuleId::Flanger => self.flanger.reset(),
+            FxModuleId::Phaser => self.phaser.reset(),
+            FxModuleId::Delay => self.delay.reset(),
+            FxModuleId::Reverb => self.reverb.reset(),
+            FxModuleId::Convolve => self.convolve.reset(),
+            FxModuleId::FreqShifter => self.freq_shift.reset(),
+            FxModuleId::Utility => self.utility.reset(),
+            FxModuleId::Splitter | FxModuleId::Comp => {}
+            FxModuleId::HyperDim => self.hyper_dim.reset(),
+            FxModuleId::Filter => self.filter.reset(),
         }
     }
 
@@ -667,5 +850,207 @@ mod tests {
             }
         }
         assert!(max_jump < 0.25, "reorder produced a click (max_jump={max_jump})");
+    }
+
+    /// Rack with the Splitter in slot 0 and Distortion (hard-driven) in slot 1.
+    fn split_dist_rack() -> (FxRack, FxRackParams) {
+        let mut rack = FxRack::new(48_000.0);
+        let mut order = DEFAULT_FX_ORDER;
+        order[0] = FxModuleId::Splitter;
+        order[1] = FxModuleId::Distortion;
+        rack.set_order_immediate(order);
+        let mut p = FxRackParams::default();
+        p.enabled[FxModuleId::Splitter as usize] = true;
+        p.enabled[FxModuleId::Distortion as usize] = true;
+        p.dist.drive_db = 30.0;
+        p.dist.mix = 1.0;
+        p.splitter.mode = SplitMode::LowMidHigh;
+        (rack, p)
+    }
+
+    fn run_blocks(rack: &mut FxRack, p: &FxRackParams) -> Vec<f32> {
+        let mut out = Vec::new();
+        for b in 0..40 {
+            let mut l: Vec<f32> = (0..CONTROL_BLOCK)
+                .map(|i| {
+                    (((b * CONTROL_BLOCK + i) as f32) * 0.09).sin() * 0.4
+                        + (((b * CONTROL_BLOCK + i) as f32) * 1.7).sin() * 0.2
+                })
+                .collect();
+            let mut r: Vec<f32> = l.iter().map(|x| x * -0.6 + 0.1).collect();
+            rack.process(&mut l, &mut r, p);
+            out.extend(l);
+            out.extend(r);
+        }
+        out
+    }
+
+    #[test]
+    fn bypassed_band_equals_the_band_without_modules() {
+        // Distortion on lane C, lane C bypassed == Distortion not in use at all.
+        let (mut a, mut pa) = split_dist_rack();
+        pa.lanes[FxModuleId::Distortion as usize] = FxLane::LaneC;
+        pa.splitter.bypass[2] = true;
+        let (mut b, mut pb) = split_dist_rack();
+        pb.enabled[FxModuleId::Distortion as usize] = false;
+        assert!(run_blocks(&mut a, &pa) == run_blocks(&mut b, &pb), "bypassed lane C == no module");
+        // Without the bypass the module is audible.
+        let (mut c, mut pc) = split_dist_rack();
+        pc.lanes[FxModuleId::Distortion as usize] = FxLane::LaneC;
+        let oc = run_blocks(&mut c, &pc);
+        assert!(oc != run_blocks(&mut a, &pa), "module audible without bypass");
+        // Bypassing another lane leaves it alone.
+        let (mut d, mut pd) = split_dist_rack();
+        pd.lanes[FxModuleId::Distortion as usize] = FxLane::LaneC;
+        pd.splitter.bypass[0] = true;
+        assert!(run_blocks(&mut d, &pd) == oc, "bypassing another lane changes nothing");
+    }
+
+    #[test]
+    fn lane_c_runs_on_lane_b_in_two_lane_modes_and_follows_its_bypass() {
+        // One fresh rack per run (modules keep state).
+        let run = |mode: SplitMode, lane: FxLane, bypass: [bool; 3], dist_on: bool| {
+            let (mut rack, mut p) = split_dist_rack();
+            p.splitter.mode = mode;
+            p.lanes[FxModuleId::Distortion as usize] = lane;
+            p.splitter.bypass = bypass;
+            p.enabled[FxModuleId::Distortion as usize] = dist_on;
+            run_blocks(&mut rack, &p)
+        };
+        for mode in [SplitMode::LowHigh, SplitMode::LeftRight, SplitMode::MidSide] {
+            let on_b = run(mode, FxLane::LaneB, [false; 3], true);
+            assert!(on_b == run(mode, FxLane::LaneC, [false; 3], true), "{mode:?}: C runs on B");
+            // Lane C's own switch does nothing here; lane B's bypass applies to lane C modules.
+            assert!(on_b == run(mode, FxLane::LaneC, [false, false, true], true), "{mode:?}: byp C ignored");
+            let off = run(mode, FxLane::LaneB, [false; 3], false);
+            assert!(off == run(mode, FxLane::LaneC, [false, true, false], true), "{mode:?}: byp B applies");
+            assert!(on_b != off, "{mode:?}: distortion audible");
+        }
+    }
+
+    #[test]
+    fn three_band_split_without_modules_is_flat_through_the_rack() {
+        let (mut rack, mut p) = split_dist_rack();
+        p.enabled[FxModuleId::Distortion as usize] = false;
+        let out = run_blocks(&mut rack, &p);
+        assert!(out.iter().all(|v| v.is_finite()));
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let (mut dry_rack, mut dry_p) = split_dist_rack();
+        dry_p.enabled[FxModuleId::Splitter as usize] = false;
+        dry_p.enabled[FxModuleId::Distortion as usize] = false;
+        dry_p.enabled[FxModuleId::Utility as usize] = true; // keeps the rack running
+        let dry = run_blocks(&mut dry_rack, &dry_p);
+        let db = 20.0 * (rms(&out[256..]) / rms(&dry[256..])).log10();
+        assert!(db.abs() < 0.1, "{db}");
+    }
+
+    /// Max sample jump of a 220 Hz tone through a split rack before and after `change` is applied
+    /// (block 15), as (steady-state jump, jump from block 14 on).
+    fn switch_jumps(drive_db: f32, change: impl Fn(&mut FxRackParams)) -> (f32, f32, bool) {
+        let (mut rack, mut p) = split_dist_rack();
+        p.dist.drive_db = drive_db;
+        p.lanes[FxModuleId::Distortion as usize] = FxLane::LaneA;
+        p.splitter.freq_hz = 800.0;
+        let (mut prev, mut steady, mut after) = (0.0f32, 0.0f32, 0.0f32);
+        let (mut pre, mut post) = (Vec::new(), Vec::new());
+        for blk in 0..60 {
+            if blk == 15 {
+                change(&mut p);
+            }
+            let mut bl = [0.0f32; CONTROL_BLOCK];
+            let mut br = [0.0f32; CONTROL_BLOCK];
+            for i in 0..CONTROL_BLOCK {
+                let t = (blk * CONTROL_BLOCK + i) as f32 / 48_000.0;
+                let s = (t * std::f32::consts::TAU * 220.0).sin() * 0.4;
+                bl[i] = s;
+                br[i] = s;
+            }
+            rack.process(&mut bl, &mut br, &p);
+            for &x in &bl {
+                assert!(x.is_finite());
+                if (5..15).contains(&blk) {
+                    steady = steady.max((x - prev).abs());
+                    pre.push(x);
+                } else if blk >= 15 {
+                    after = after.max((x - prev).abs());
+                    if blk >= 50 {
+                        post.push(x);
+                    }
+                }
+                prev = x;
+            }
+        }
+        (steady, after, pre.iter().zip(&post).any(|(a, b)| (a - b).abs() > 1e-3))
+    }
+
+    fn assert_click_free(name: &str, drive_db: f32, change: impl Fn(&mut FxRackParams)) {
+        let (steady, after, changed) = switch_jumps(drive_db, change);
+        assert!(after < steady * 1.5 + 0.01, "{name}: click (steady {steady}, after {after})");
+        assert!(changed, "{name}: the switch changed nothing audible");
+    }
+
+    #[test]
+    fn module_lane_change_is_click_free() {
+        assert_click_free("lane A -> C", 24.0, |p| p.lanes[FxModuleId::Distortion as usize] = FxLane::LaneC);
+    }
+
+    #[test]
+    fn lane_bypass_toggle_is_click_free() {
+        assert_click_free("bypass lane A", 24.0, |p| p.splitter.bypass[0] = true);
+    }
+
+    #[test]
+    fn split_mode_change_is_click_free() {
+        assert_click_free("mode LMH -> M/S", 6.0, |p| p.splitter.mode = SplitMode::MidSide);
+    }
+
+    #[test]
+    fn irrelevant_routing_changes_do_not_fade() {
+        // Bypassing an empty lane, or moving a module that is not in the rack, leaves the output bit-identical.
+        let run = |change: &dyn Fn(&mut FxRackParams)| {
+            let (mut rack, mut p) = split_dist_rack();
+            p.lanes[FxModuleId::Distortion as usize] = FxLane::LaneA;
+            let mut out = run_blocks(&mut rack, &p);
+            change(&mut p);
+            out.extend(run_blocks(&mut rack, &p));
+            out
+        };
+        let base = run(&|_| {});
+        assert!(base == run(&|p| p.splitter.bypass[2] = true), "empty lane bypass");
+        assert!(base == run(&|p| p.lanes[FxModuleId::FreqShifter as usize] = FxLane::LaneB), "module outside the rack");
+    }
+
+    #[test]
+    fn module_rejoining_after_bypass_starts_clean() {
+        // A delay on lane A, bypassed then released: its old tail must not come back.
+        let (mut rack, mut p) = split_dist_rack();
+        p.enabled[FxModuleId::Distortion as usize] = false;
+        p.enabled[FxModuleId::Delay as usize] = true;
+        p.delay.mix = 1.0;
+        p.delay.feedback = 0.9;
+        p.delay.time_s = 0.01;
+        let mut order = DEFAULT_FX_ORDER;
+        order[0] = FxModuleId::Splitter;
+        order[1] = FxModuleId::Delay;
+        rack.set_order_immediate(order);
+        p.lanes[FxModuleId::Delay as usize] = FxLane::LaneA;
+        let run = |rack: &mut FxRack, p: &FxRackParams, blocks: usize, input: bool| {
+            let mut tail = 0.0f32;
+            for b in 0..blocks {
+                let mut l = [if input { 0.3 } else { 0.0 }; CONTROL_BLOCK];
+                let mut r = l;
+                rack.process(&mut l, &mut r, p);
+                if b + 1 == blocks {
+                    tail = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                }
+            }
+            tail
+        };
+        run(&mut rack, &p, 40, true); // fill the delay line
+        p.splitter.bypass[0] = true;
+        run(&mut rack, &p, 20, false); // bypassed: the delay is frozen
+        p.splitter.bypass[0] = false;
+        let tail = run(&mut rack, &p, 20, false); // released: silence in, silence out
+        assert!(tail < 1e-4, "stale delay tail came back ({tail})");
     }
 }

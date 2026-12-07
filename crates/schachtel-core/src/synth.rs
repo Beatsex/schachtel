@@ -991,11 +991,6 @@ impl Synth {
         self.bus_racks[bus.min(1)].order()
     }
 
-    /// Assign parallel lane routing (`Main` / `LaneA` / `LaneB`) for each of the 10 FX slots.
-    pub fn set_fx_lanes(&mut self, lanes: [FxLane; FX_SLOTS]) {
-        self.fx_rack.set_lanes(lanes);
-    }
-
     /// Install a custom pre-FFT'd IR into the Convolution FX slot (call off the audio thread or
     /// drop the returned `Arc` off the audio thread).
     pub fn set_convolve_ir(&mut self, ir: Option<Arc<PreparedIr>>) -> Option<Arc<PreparedIr>> {
@@ -3184,6 +3179,9 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             freq_hz: (v(Pid::FxSplitFreq) * fast_exp2(m.get(ModTarget::FxSplitFreq) * 3.0)).clamp(60.0, 8000.0),
             gain_a_db: v(Pid::FxSplitA),
             gain_b_db: v(Pid::FxSplitB),
+            freq2_hz: (v(Pid::FxSplitFreq2) * fast_exp2(m.get(ModTarget::FxSplitFreq2) * 3.0)).clamp(120.0, 16_000.0),
+            gain_c_db: v(Pid::FxSplitC),
+            bypass: [v(Pid::FxSplitBypA) >= 0.5, v(Pid::FxSplitBypB) >= 0.5, v(Pid::FxSplitBypC) >= 0.5],
             mix: v(Pid::FxSplitMix),
         },
         hyper_dim: HyperDimParams {
@@ -3213,6 +3211,28 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             dual_offset_st: v(Pid::FxFltOffset),
         },
         level_db: FX_LEVEL_PIDS.map(v),
+        // `FxModuleId` order; the Splitter and the Compressor always stay on the main lane.
+        lanes: [
+            Pid::FxDistLane,
+            Pid::FxMbLane,
+            Pid::FxEqLane,
+            Pid::FxChrLane,
+            Pid::FxFlgLane,
+            Pid::FxPhsLane,
+            Pid::FxDlyLane,
+            Pid::FxRevLane,
+            Pid::FxConvLane,
+            Pid::FxFshLane,
+            Pid::FxUtilLane,
+            Pid::FxSplitOn,
+            Pid::FxHypLane,
+            Pid::FxCompOn,
+            Pid::FxFltLane,
+        ]
+        .map(|pid| match pid {
+            Pid::FxSplitOn | Pid::FxCompOn => FxLane::Main,
+            _ => FxLane::from_index(v(pid) as u32),
+        }),
     }
 }
 

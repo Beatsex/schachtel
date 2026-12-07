@@ -258,8 +258,8 @@ matrix targets, main rack only.
 | Hyper / Dimension | HAVE (Retrig MISSING) | Retrig flag resets voice phases on note-on | S |
 | Phaser | **HAVE** (#66: `<rack>_phs_poles` 2..12 stages, default 8; `_phs_depth2` stage spread, 100 % = 4 octaves fanned over the stages, 0 = old voicing; `_phs_stereo` 0..180°, default 90°; BPM sync). Importer: POLES / DEPTH 2 / PHASE keys not identified yet | import keys | S |
 | Reverb | APPROX (one 8-channel FDN: size, decay, damp, pre-delay, mix) | add LO CUT, HI CUT, WIDTH (S); model types as FDN presets + modulation (spin/chorus) and diffusion params (M); Nitrous modes **UNVERIFIED** in sound | S / M |
-| Splitter L/H, M/S | APPROX (one splitter per rack, lanes assigned to the following slots, lane gains; also L/R which Serum lacks) | per-band bypass; sub-rack import = assign following slots to lanes | S |
-| **Splitter L/M/H** | **MISSING** | third lane + second LR4 crossover | M |
+| Splitter L/H, M/S | **HAVE** (#67: per-band bypass `<rack>_split_byp_a/b/c`; each module picks its lane with `<rack>_<module>_lane` = Main/A/B/C; also L/R which Serum lacks). Importer: splitter keys not identified yet, so imports drop it | import keys; sub-rack import = assign following slots to lanes | S |
+| **Splitter L/M/H** | **HAVE** (#67: mode `Low/Mid/High`, second LR4 crossover `<rack>_split_freq2`, lane C gain `<rack>_split_c`; sum is allpass-flat). Importer: keys not identified yet | import keys | M |
 | More than one splitter per rack, nested | MISSING | follows the multi-instance decision | L |
 | Utility | APPROX (gain, width, mono bass) | polarity L/R, LPF, HPF, pan | S |
 | FX rate sync (chorus / flanger / phaser) | **HAVE** (#66: `<rack>_chr/flg/phs_sync` + `_div`, same 15 divisions as the delay, free-running at the tempo-derived rate). Importer: the preset keys of the FX BPM/Hz switch and division are not identified yet (needs a diff preset), so imports stay on Hz | import keys | S |

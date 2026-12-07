@@ -395,7 +395,7 @@ param fx_util_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
 param fx_util_mono = float min=0.0 max=400.0 step=none skew=1.0 default=0.0
 param fx_util_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param fx_split_on = bool default=false
-param fx_split_mode = enum options=["Low/High", "L/R", "M/S"] default=0
+param fx_split_mode = enum options=["Low/High", "L/R", "M/S", "Low/Mid/High"] default=0
 param fx_split_freq = float min=60.0 max=8000.0 step=none skew=0.3 default=500.0
 param fx_split_a = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
 param fx_split_b = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
@@ -453,6 +453,24 @@ param fx_flg_sync = bool default=false
 param fx_flg_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
 param fx_phs_sync = bool default=false
 param fx_phs_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param fx_split_freq2 = float min=120.0 max=16000.0 step=none skew=0.3 default=2500.0
+param fx_split_c = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_split_byp_a = bool default=false
+param fx_split_byp_b = bool default=false
+param fx_split_byp_c = bool default=false
+param fx_dist_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_mb_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_eq_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_chr_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_flg_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_phs_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_dly_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_rev_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_conv_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_fsh_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_util_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_hyp_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_flt_lane = enum options=["Main", "A", "B", "C"] default=0
 param fx_flg_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param fx_phs_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param fx_phs_poles = enum options=["2", "4", "6", "8", "10", "12"] default=3
@@ -615,7 +633,7 @@ param bus1_util_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
 param bus1_util_mono = float min=0.0 max=400.0 step=none skew=1.0 default=0.0
 param bus1_util_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param bus1_split_on = bool default=false
-param bus1_split_mode = enum options=["Low/High", "L/R", "M/S"] default=0
+param bus1_split_mode = enum options=["Low/High", "L/R", "M/S", "Low/Mid/High"] default=0
 param bus1_split_freq = float min=60.0 max=8000.0 step=none skew=0.3 default=500.0
 param bus1_split_a = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
 param bus1_split_b = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
@@ -673,6 +691,24 @@ param bus1_flg_sync = bool default=false
 param bus1_flg_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
 param bus1_phs_sync = bool default=false
 param bus1_phs_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_split_freq2 = float min=120.0 max=16000.0 step=none skew=0.3 default=2500.0
+param bus1_split_c = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_split_byp_a = bool default=false
+param bus1_split_byp_b = bool default=false
+param bus1_split_byp_c = bool default=false
+param bus1_dist_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_mb_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_eq_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_chr_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_flg_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_phs_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_dly_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_rev_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_conv_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_fsh_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_util_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_hyp_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_flt_lane = enum options=["Main", "A", "B", "C"] default=0
 param bus1_flg_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param bus1_phs_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param bus1_phs_poles = enum options=["2", "4", "6", "8", "10", "12"] default=3
@@ -758,7 +794,7 @@ param bus2_util_width = float min=0.0 max=2.0 step=none skew=1.0 default=1.0
 param bus2_util_mono = float min=0.0 max=400.0 step=none skew=1.0 default=0.0
 param bus2_util_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param bus2_split_on = bool default=false
-param bus2_split_mode = enum options=["Low/High", "L/R", "M/S"] default=0
+param bus2_split_mode = enum options=["Low/High", "L/R", "M/S", "Low/Mid/High"] default=0
 param bus2_split_freq = float min=60.0 max=8000.0 step=none skew=0.3 default=500.0
 param bus2_split_a = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
 param bus2_split_b = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
@@ -816,6 +852,24 @@ param bus2_flg_sync = bool default=false
 param bus2_flg_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
 param bus2_phs_sync = bool default=false
 param bus2_phs_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_split_freq2 = float min=120.0 max=16000.0 step=none skew=0.3 default=2500.0
+param bus2_split_c = float min=-24.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_split_byp_a = bool default=false
+param bus2_split_byp_b = bool default=false
+param bus2_split_byp_c = bool default=false
+param bus2_dist_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_mb_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_eq_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_chr_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_flg_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_phs_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_dly_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_rev_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_conv_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_fsh_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_util_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_hyp_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_flt_lane = enum options=["Main", "A", "B", "C"] default=0
 param bus2_flg_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param bus2_phs_stereo = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param bus2_phs_poles = enum options=["2", "4", "6", "8", "10", "12"] default=3

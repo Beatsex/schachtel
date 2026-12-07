@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use schachtel_core::{
-    FxLane, FxModuleId, ModRoute, ModSource, ModTarget, Patch, Pid, PreparedIr, Synth, CONVOLVE_LATENCY,
-    DEFAULT_FX_ORDER, FX_SLOTS,
+    FxModuleId, ModRoute, ModSource, ModTarget, Patch, Pid, PreparedIr, Synth, CONVOLVE_LATENCY, DEFAULT_FX_ORDER,
+    FX_SLOTS,
 };
 
 const SR: f32 = 48_000.0;
@@ -174,9 +174,7 @@ fn reverb_tail_rings_out_after_note_off_and_mod_matrix_drives_fx() {
     order[0] = FxModuleId::Splitter;
     order[1] = FxModuleId::Distortion;
     m.set_fx_order(order);
-    let mut lanes = [FxLane::Main; FX_SLOTS];
-    lanes[1] = FxLane::LaneB; // Only High band distorted!
-    m.set_fx_lanes(lanes);
+    m.set_param(Pid::FxDistLane, 2.0); // Lane B: only the High band is distorted
     m.set_param(Pid::FxSplitOn, 1.0);
 
     m.queue_midi(0, [0x90, 60, 110]);
