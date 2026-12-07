@@ -2485,7 +2485,7 @@
   }
 
   // ---- FX racks: the main rack plus two FX buses, 10 slots each, top → bottom (M5d, M5f) ----------
-  // Each rack keeps one list of all 15 modules: the first 10 are the rack (sent to the host as
+  // Each rack keeps one list of all 26 modules: the first 10 are the rack (sent to the host as
   // `fx-order` with its `rack` number), the rest are spare (not processed). Moving a module across
   // the line swaps it in. A bus rack mirrors the main rack's markup with `busN_` parameters.
   var FX_MODULES = [
@@ -2494,7 +2494,12 @@
     ['delay', 'Delay', 'dly_on'], ['reverb', 'Reverb', 'rev_on'], ['convolve', 'Convolve', 'conv_on'],
     ['utility', 'Utility', 'util_on'], ['freq_shift', 'Freq Shifter', 'fsh_on'], ['splitter', 'Splitter', 'split_on'],
     ['hyper_dim', 'Hyper / Dim', 'hyp_on'], ['comp', 'Compressor', 'comp_on'],
-    ['filter', 'Filter', 'flt_on']
+    ['filter', 'Filter', 'flt_on'],
+    // Second instances (#71): their panels are clones of the first instance's (fxClonePanels).
+    ['distortion2', 'Distortion 2', 'dist2_on'], ['multiband2', 'Multiband 2', 'mb2_on'], ['eq2', '4-Band EQ 2', 'eq2_on'],
+    ['chorus2', 'Chorus 2', 'chr2_on'], ['flanger2', 'Flanger 2', 'flg2_on'], ['phaser2', 'Phaser 2', 'phs2_on'],
+    ['delay2', 'Delay 2', 'dly2_on'], ['reverb2', 'Reverb 2', 'rev2_on'], ['utility2', 'Utility 2', 'util2_on'],
+    ['freq_shift2', 'Freq Shifter 2', 'fsh2_on'], ['filter2', 'Filter 2', 'flt2_on']
   ];
   var FX_SLOTS = 10;
   var FX_IDS = FX_MODULES.map(function (m) { return m[0]; });
@@ -2503,7 +2508,7 @@
     'Bus 1 adds its rack in parallel: turn up the sends above, then the return',
     'Bus 2 adds its rack in parallel: turn up the sends above, then the return'
   ];
-  // One state per rack: list = all 15 ids (first 10 = rack, matching the core's DEFAULT_FX_ORDER).
+  // One state per rack: list = all 26 ids (first 10 = rack, matching the core's DEFAULT_FX_ORDER).
   var fxRacks = [0, 1, 2].map(function (r) {
     return {
       r: r, root: $('.fx-rack[data-rack="' + r + '"]'), list: FX_IDS.slice(), rows: {}, sel: 'distortion',
@@ -2618,7 +2623,31 @@
     });
     fxPaint(k);
   }
+  // Build each second instance's panel from its first instance's markup: same controls, with
+  // `<rack>_<tag>_*` parameters renamed to `<rack>_<tag>2_*` (the core mirrors every one).
+  function fxClonePanels(k) {
+    FX_MODULES.forEach(function (m) {
+      if (m[0].slice(-1) !== '2') return;
+      var first = $('.fx-panel[data-fx="' + m[0].slice(0, -1) + '"]', k.root);
+      if (!first) return;
+      var tag2 = m[2].slice(0, -3), pre2 = k.param(tag2 + '_'), pre = k.param(tag2.slice(0, -1) + '_');
+      var name = first.getAttribute('aria-label'), panel = first.cloneNode(true);
+      panel.dataset.fx = m[0];
+      panel.dataset.on = k.param(m[2]);
+      panel.setAttribute('aria-label', name + ' 2');
+      $$('[data-param]', panel).forEach(function (el) {
+        if (el.dataset.param.indexOf(pre) === 0) el.dataset.param = pre2 + el.dataset.param.slice(pre.length);
+      });
+      $$('[aria-label]', panel).forEach(function (el) {
+        el.setAttribute('aria-label', el.getAttribute('aria-label').replace(name, name + ' 2'));
+      });
+      var h3 = $('h3', panel);
+      if (h3 && h3.firstChild && h3.firstChild.nodeType === 3) h3.firstChild.textContent += ' 2';
+      first.parentNode.appendChild(panel);
+    });
+  }
   function initFx() {
+    fxRacks.forEach(fxClonePanels);
     fxRacks.forEach(initFxRack);
     $$('.fx-tabs [data-fx-rack]').forEach(function (b) {
       b.addEventListener('click', function () { fxShow(Number(b.dataset.fxRack)); });

@@ -320,11 +320,22 @@ try {
       await page.click('[data-more="1"]');
       check(await page.evaluate(() => !document.querySelector('[data-deck-main="1"]').hidden), 'pressing MORE again goes back to the main deck');
 
-      // FX rack: 10 slots top → bottom plus 5 spare; moves reach the host as one fx-order each.
+      // FX rack: 10 slots top → bottom plus 16 spare (5 more types and 11 second instances);
+      // moves reach the host as one fx-order each.
       await page.click('#tabs button[data-page="fx"]');
       await page.waitForTimeout(150);
       const rows = await page.evaluate(() => [document.querySelectorAll('#fx-list .fx-row').length, document.querySelectorAll('#fx-spare .fx-row').length]);
-      check(rows[0] === 10 && rows[1] === 5, `FX rack shows 10 slots + 4 spare (${rows.join(' + ')})`);
+      check(rows[0] === 10 && rows[1] === 16, `FX rack shows 10 slots + 16 spare (${rows.join(' + ')})`);
+      // A second instance (#71) gets a clone of its first instance's panel on its own parameters.
+      await page.click('#fx-rack-chain .fx-row[data-fx="delay2"] .fx-name');
+      const d2 = await page.evaluate(() => {
+        const p = [...document.querySelectorAll('#fx-detail .fx-panel')].find((x) => !x.hidden);
+        const ids = [...p.querySelectorAll('[data-param]')].map((e) => e.dataset.param);
+        return [p.dataset.fx, ids.length, ids.every((id) => id.startsWith('fx_dly2_')), p.querySelector('h3').textContent];
+      });
+      check(d2[0] === 'delay2' && d2[1] > 5 && d2[2] && d2[3].startsWith('Delay 2'), `Delay 2 shows its own panel (${d2.join(', ')})`);
+      const b1d2 = await page.evaluate(() => [...document.querySelectorAll('.fx-rack[data-rack="1"] .fx-panel[data-fx="delay2"] [data-param]')].every((e) => e.dataset.param.startsWith('bus1_dly2_')));
+      check(b1d2, 'bus 1 Delay 2 panel uses bus1_dly2_* parameters');
       const lastOrder = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'fx-order' && !m.rack).at(-1)?.order || []);
       await page.click('#fx-rack-chain .fx-row[data-fx="distortion"] .fx-down');
       let ord = await lastOrder();
