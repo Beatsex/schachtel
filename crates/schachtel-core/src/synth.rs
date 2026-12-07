@@ -3228,6 +3228,8 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             high_freq: v(Pid::FxEqHiFreq),
             high_gain_db: (v(Pid::FxEqHiGain) + m.get(ModTarget::FxEqHiGain) * 18.0).clamp(-18.0, 18.0),
             mix: v(Pid::FxEqMix),
+            q: [v(Pid::FxEqLoQ), v(Pid::FxEqM1Q), v(Pid::FxEqM2Q), v(Pid::FxEqHiQ)],
+            outer: [v(Pid::FxEqLoType) as u8, v(Pid::FxEqHiType) as u8],
         },
         chorus: ChorusParams {
             rate_hz: (v(Pid::FxChrRate) + m.get(ModTarget::FxChrRate) * 4.0).clamp(0.05, 10.0),

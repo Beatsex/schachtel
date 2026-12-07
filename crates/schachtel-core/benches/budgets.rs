@@ -506,6 +506,28 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // EQ band types and Q (#70): low high-pass Q 8, high peak, narrow mids.
+        name: "16v x 3 wt osc + FX: EQ lo HP Q8, hi peak, mids Q",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxEqOn, 1.0),
+                (Pid::FxEqLoType, 2.0),
+                (Pid::FxEqLoQ, 8.0),
+                (Pid::FxEqHiType, 1.0),
+                (Pid::FxEqHiGain, 6.0),
+                (Pid::FxEqM1Gain, -6.0),
+                (Pid::FxEqM1Q, 4.0),
+                (Pid::FxEqM2Gain, 4.0),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,

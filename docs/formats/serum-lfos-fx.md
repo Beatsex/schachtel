@@ -252,7 +252,7 @@ matrix targets, main rack only.
 | Distortion modes | **HAVE** (#64: `fx_dist_mode` 6 classic + `fx_dist_shape` Diode 2, Lin Fold, Zero-Square, Asym, Rectify, Overdrive; Sin Fold = Fold; Downsample ≈ Crush, Asym/Overdrive APPROX until A/B) | Serum's exact curves need an A/B | S |
 | Distortion X-Shaper (+ Asym) | **MISSING** | two drawn transfer curves (reuse route-curve points) baked to LUTs, DRIVE crossfades; ADAA not possible on arbitrary LUT → oversample | M–L |
 | Distortion pre/post filter (LP↔BP↔HP morph, Q, keytrack), DC bias | **HAVE** (#64: `fx_dist_flt` Off/Pre/Post, morph, freq, Q, keytrack; `fx_dist_bias`). Importer: filter/bias keys not identified yet (diff preset) | import keys | S |
-| Equalizer | APPROX (4 fixed bands: low shelf, 2 peaks, high shelf; no Q; no HP/LP) | Q per band + band-type switch on the outer bands (shelf / peak / pass) as new params; Serum's 2 bands map to our outer bands | S |
+| Equalizer | HAVE (#70: 4 bands with Q each; outer bands shelf / peak / pass; Serum's 2 bands map to our outer bands) | Q / type preset keys **UNVERIFIED** (guessed `kParamLowQ`, `kParamLowType`, …) | — |
 | **Filter FX** | **HAVE** (#63: `StereoFilter` in a rack module, keytrack from the last note; importer maps type 8) | slope choice, mod-matrix targets | S |
 | Flanger | **HAVE** (#66: `<rack>_flg_stereo`, 0..180° as 0..100 %, default 90° = the old quadrature; BPM sync). Importer: PHASE key not identified yet | import key | S |
 | Hyper / Dimension | HAVE (Retrig MISSING) | Retrig flag resets voice phases on note-on | S |

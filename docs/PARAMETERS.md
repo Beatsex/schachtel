@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-936 parameters.
+954 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -347,14 +347,14 @@ never changes. Ranges and defaults are shown in display units.
 | FX Multiband In Gain | `fx_mb_in` | -24.0 dB to 24.0 dB | 0.0 dB | Input gain in dB before the bands are compressed (drives them harder). |
 | FX Multiband Out Gain | `fx_mb_out` | -24.0 dB to 24.0 dB | 0.0 dB | Output gain in dB after the bands are summed. |
 | FX EQ On | `fx_eq_on` | Off, On | Off | Enable 4-band parametric EQ. |
-| FX EQ Low Freq | `fx_eq_lo_freq` | 40.0 Hz to 500 Hz | 120 Hz | EQ low shelf frequency. |
-| FX EQ Low Gain | `fx_eq_lo_gain` | -18.0 dB to 18.0 dB | 0.0 dB | EQ low shelf gain in dB. |
+| FX EQ Low Freq | `fx_eq_lo_freq` | 40.0 Hz to 500 Hz | 120 Hz | EQ low band frequency. |
+| FX EQ Low Gain | `fx_eq_lo_gain` | -18.0 dB to 18.0 dB | 0.0 dB | EQ low band gain in dB (ignored in high-pass mode). |
 | FX EQ Mid 1 Freq | `fx_eq_m1_freq` | 200 Hz to 4.00 kHz | 600 Hz | EQ mid 1 peak frequency. |
 | FX EQ Mid 1 Gain | `fx_eq_m1_gain` | -18.0 dB to 18.0 dB | 0.0 dB | EQ mid 1 peak gain in dB. |
 | FX EQ Mid 2 Freq | `fx_eq_m2_freq` | 800 Hz to 10.00 kHz | 2.50 kHz | EQ mid 2 peak frequency. |
 | FX EQ Mid 2 Gain | `fx_eq_m2_gain` | -18.0 dB to 18.0 dB | 0.0 dB | EQ mid 2 peak gain in dB. |
-| FX EQ High Freq | `fx_eq_hi_freq` | 2.00 kHz to 16.00 kHz | 8.00 kHz | EQ high shelf frequency. |
-| FX EQ High Gain | `fx_eq_hi_gain` | -18.0 dB to 18.0 dB | 0.0 dB | EQ high shelf gain in dB. |
+| FX EQ High Freq | `fx_eq_hi_freq` | 2.00 kHz to 16.00 kHz | 8.00 kHz | EQ high band frequency. |
+| FX EQ High Gain | `fx_eq_hi_gain` | -18.0 dB to 18.0 dB | 0.0 dB | EQ high band gain in dB (ignored in low-pass mode). |
 | FX EQ Mix | `fx_eq_mix` | 0 % to 100 % | 100 % | EQ dry/wet mix. |
 | FX Chorus On | `fx_chr_on` | Off, On | Off | Enable stereo Chorus. |
 | FX Chorus Rate | `fx_chr_rate` | 0.05 Hz to 10.0 Hz | 0.80 Hz | Chorus LFO rate in Hz. |
@@ -496,6 +496,12 @@ never changes. Ranges and defaults are shown in display units.
 | FX Utility HPF | `fx_util_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | Utility high-pass (12 dB/oct). Off at 20 Hz. |
 | FX Utility LPF | `fx_util_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | Utility low-pass (12 dB/oct). Off at 20 kHz. |
 | FX Utility Pan | `fx_util_pan` | L100 to R100 | C | Utility balance: turns the opposite channel down. |
+| FX EQ Low Type | `fx_eq_lo_type` | Shelf, Peak, High-pass | Shelf | EQ low band type: shelf, peak or high-pass (gain ignored). |
+| FX EQ Low Q | `fx_eq_lo_q` | 0.10 to 10.00 | 0.71 | EQ low band Q (shelf slope up to 2, peak width or pass resonance). |
+| FX EQ Mid 1 Q | `fx_eq_m1_q` | 0.10 to 10.00 | 1.00 | EQ mid 1 peak Q. |
+| FX EQ Mid 2 Q | `fx_eq_m2_q` | 0.10 to 10.00 | 1.00 | EQ mid 2 peak Q. |
+| FX EQ High Type | `fx_eq_hi_type` | Shelf, Peak, Low-pass | Shelf | EQ high band type: shelf, peak or low-pass (gain ignored). |
+| FX EQ High Q | `fx_eq_hi_q` | 0.10 to 10.00 | 0.71 | EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -745,6 +751,12 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Utility HPF | `bus1_util_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 1: Utility high-pass (12 dB/oct). Off at 20 Hz. |
 | Bus 1 Utility LPF | `bus1_util_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 1: Utility low-pass (12 dB/oct). Off at 20 kHz. |
 | Bus 1 Utility Pan | `bus1_util_pan` | L100 to R100 | C | FX bus 1: Utility balance: turns the opposite channel down. |
+| Bus 1 EQ Low Type | `bus1_eq_lo_type` | Shelf, Peak, High-pass | Shelf | FX bus 1: EQ low band type: shelf, peak or high-pass (gain ignored). |
+| Bus 1 EQ Low Q | `bus1_eq_lo_q` | 0.10 to 10.00 | 0.71 | FX bus 1: EQ low band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 1 EQ Mid 1 Q | `bus1_eq_m1_q` | 0.10 to 10.00 | 1.00 | FX bus 1: EQ mid 1 peak Q. |
+| Bus 1 EQ Mid 2 Q | `bus1_eq_m2_q` | 0.10 to 10.00 | 1.00 | FX bus 1: EQ mid 2 peak Q. |
+| Bus 1 EQ High Type | `bus1_eq_hi_type` | Shelf, Peak, Low-pass | Shelf | FX bus 1: EQ high band type: shelf, peak or low-pass (gain ignored). |
+| Bus 1 EQ High Q | `bus1_eq_hi_q` | 0.10 to 10.00 | 0.71 | FX bus 1: EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -917,6 +929,12 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Utility HPF | `bus2_util_hpf` | 20.0 Hz to 2.00 kHz | 20.0 Hz | FX bus 2: Utility high-pass (12 dB/oct). Off at 20 Hz. |
 | Bus 2 Utility LPF | `bus2_util_lpf` | 200 Hz to 20.00 kHz | 20.00 kHz | FX bus 2: Utility low-pass (12 dB/oct). Off at 20 kHz. |
 | Bus 2 Utility Pan | `bus2_util_pan` | L100 to R100 | C | FX bus 2: Utility balance: turns the opposite channel down. |
+| Bus 2 EQ Low Type | `bus2_eq_lo_type` | Shelf, Peak, High-pass | Shelf | FX bus 2: EQ low band type: shelf, peak or high-pass (gain ignored). |
+| Bus 2 EQ Low Q | `bus2_eq_lo_q` | 0.10 to 10.00 | 0.71 | FX bus 2: EQ low band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 2 EQ Mid 1 Q | `bus2_eq_m1_q` | 0.10 to 10.00 | 1.00 | FX bus 2: EQ mid 1 peak Q. |
+| Bus 2 EQ Mid 2 Q | `bus2_eq_m2_q` | 0.10 to 10.00 | 1.00 | FX bus 2: EQ mid 2 peak Q. |
+| Bus 2 EQ High Type | `bus2_eq_hi_type` | Shelf, Peak, Low-pass | Shelf | FX bus 2: EQ high band type: shelf, peak or low-pass (gain ignored). |
+| Bus 2 EQ High Q | `bus2_eq_hi_q` | 0.10 to 10.00 | 0.71 | FX bus 2: EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |

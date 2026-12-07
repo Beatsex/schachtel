@@ -1106,14 +1106,14 @@ registry! {
 
     // 3. 4-Band Parametric EQ
     FxEqOn => boolean("fx_eq_on", "FX EQ On", "EQ On", false, "Enable 4-band parametric EQ."),
-    FxEqLoFreq => float("fx_eq_lo_freq", "FX EQ Low Freq", "EQ LoF", Unit::FreqHz, (40.0, 500.0, 120.0, 0.35), SMOOTH, "EQ low shelf frequency."),
-    FxEqLoGain => float("fx_eq_lo_gain", "FX EQ Low Gain", "EQ LoG", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ low shelf gain in dB."),
+    FxEqLoFreq => float("fx_eq_lo_freq", "FX EQ Low Freq", "EQ LoF", Unit::FreqHz, (40.0, 500.0, 120.0, 0.35), SMOOTH, "EQ low band frequency."),
+    FxEqLoGain => float("fx_eq_lo_gain", "FX EQ Low Gain", "EQ LoG", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ low band gain in dB (ignored in high-pass mode)."),
     FxEqM1Freq => float("fx_eq_m1_freq", "FX EQ Mid 1 Freq", "EQ M1F", Unit::FreqHz, (200.0, 4_000.0, 600.0, 0.35), SMOOTH, "EQ mid 1 peak frequency."),
     FxEqM1Gain => float("fx_eq_m1_gain", "FX EQ Mid 1 Gain", "EQ M1G", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ mid 1 peak gain in dB."),
     FxEqM2Freq => float("fx_eq_m2_freq", "FX EQ Mid 2 Freq", "EQ M2F", Unit::FreqHz, (800.0, 10_000.0, 2_500.0, 0.35), SMOOTH, "EQ mid 2 peak frequency."),
     FxEqM2Gain => float("fx_eq_m2_gain", "FX EQ Mid 2 Gain", "EQ M2G", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ mid 2 peak gain in dB."),
-    FxEqHiFreq => float("fx_eq_hi_freq", "FX EQ High Freq", "EQ HiF", Unit::FreqHz, (2_000.0, 16_000.0, 8_000.0, 0.35), SMOOTH, "EQ high shelf frequency."),
-    FxEqHiGain => float("fx_eq_hi_gain", "FX EQ High Gain", "EQ HiG", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ high shelf gain in dB."),
+    FxEqHiFreq => float("fx_eq_hi_freq", "FX EQ High Freq", "EQ HiF", Unit::FreqHz, (2_000.0, 16_000.0, 8_000.0, 0.35), SMOOTH, "EQ high band frequency."),
+    FxEqHiGain => float("fx_eq_hi_gain", "FX EQ High Gain", "EQ HiG", Unit::Db, (-18.0, 18.0, 0.0, 1.0), SMOOTH, "EQ high band gain in dB (ignored in low-pass mode)."),
     FxEqMix => float("fx_eq_mix", "FX EQ Mix", "EQ Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "EQ dry/wet mix."),
 
     // 4. Chorus
@@ -1276,6 +1276,12 @@ registry! {
     FxUtilHpf => float("fx_util_hpf", "FX Utility HPF", "Utl HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "Utility high-pass (12 dB/oct). Off at 20 Hz."),
     FxUtilLpf => float("fx_util_lpf", "FX Utility LPF", "Utl LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "Utility low-pass (12 dB/oct). Off at 20 kHz."),
     FxUtilPan => float("fx_util_pan", "FX Utility Pan", "Utl Pan", Unit::Pan, PAN, SMOOTH, "Utility balance: turns the opposite channel down."),
+    FxEqLoType => choice("fx_eq_lo_type", "FX EQ Low Type", "EQ LoT", EQ_LO_TYPE_OPTIONS, 0, "EQ low band type: shelf, peak or high-pass (gain ignored)."),
+    FxEqLoQ => float("fx_eq_lo_q", "FX EQ Low Q", "EQ LoQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "EQ low band Q (shelf slope up to 2, peak width or pass resonance)."),
+    FxEqM1Q => float("fx_eq_m1_q", "FX EQ Mid 1 Q", "EQ M1Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "EQ mid 1 peak Q."),
+    FxEqM2Q => float("fx_eq_m2_q", "FX EQ Mid 2 Q", "EQ M2Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "EQ mid 2 peak Q."),
+    FxEqHiType => choice("fx_eq_hi_type", "FX EQ High Type", "EQ HiT", EQ_HI_TYPE_OPTIONS, 0, "EQ high band type: shelf, peak or low-pass (gain ignored)."),
+    FxEqHiQ => float("fx_eq_hi_q", "FX EQ High Q", "EQ HiQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "EQ high band Q (shelf slope up to 2, peak width or pass resonance)."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1568,6 +1574,12 @@ registry! {
     Bus1UtilHpf => float("bus1_util_hpf", "Bus 1 Utility HPF", "1Utl HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 1: Utility high-pass (12 dB/oct). Off at 20 Hz."),
     Bus1UtilLpf => float("bus1_util_lpf", "Bus 1 Utility LPF", "1Utl LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 1: Utility low-pass (12 dB/oct). Off at 20 kHz."),
     Bus1UtilPan => float("bus1_util_pan", "Bus 1 Utility Pan", "1Utl Pan", Unit::Pan, PAN, SMOOTH, "FX bus 1: Utility balance: turns the opposite channel down."),
+    Bus1EqLoType => choice("bus1_eq_lo_type", "Bus 1 EQ Low Type", "1EQ LoT", EQ_LO_TYPE_OPTIONS, 0, "FX bus 1: EQ low band type: shelf, peak or high-pass (gain ignored)."),
+    Bus1EqLoQ => float("bus1_eq_lo_q", "Bus 1 EQ Low Q", "1EQ LoQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "FX bus 1: EQ low band Q (shelf slope up to 2, peak width or pass resonance)."),
+    Bus1EqM1Q => float("bus1_eq_m1_q", "Bus 1 EQ Mid 1 Q", "1EQ M1Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "FX bus 1: EQ mid 1 peak Q."),
+    Bus1EqM2Q => float("bus1_eq_m2_q", "Bus 1 EQ Mid 2 Q", "1EQ M2Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "FX bus 1: EQ mid 2 peak Q."),
+    Bus1EqHiType => choice("bus1_eq_hi_type", "Bus 1 EQ High Type", "1EQ HiT", EQ_HI_TYPE_OPTIONS, 0, "FX bus 1: EQ high band type: shelf, peak or low-pass (gain ignored)."),
+    Bus1EqHiQ => float("bus1_eq_hi_q", "Bus 1 EQ High Q", "1EQ HiQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "FX bus 1: EQ high band Q (shelf slope up to 2, peak width or pass resonance)."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1743,6 +1755,12 @@ registry! {
     Bus2UtilHpf => float("bus2_util_hpf", "Bus 2 Utility HPF", "2Utl HP", Unit::FreqHz, (20.0, 2_000.0, 20.0, 0.3), SMOOTH, "FX bus 2: Utility high-pass (12 dB/oct). Off at 20 Hz."),
     Bus2UtilLpf => float("bus2_util_lpf", "Bus 2 Utility LPF", "2Utl LP", Unit::FreqHz, (200.0, 20_000.0, 20_000.0, 0.3), SMOOTH, "FX bus 2: Utility low-pass (12 dB/oct). Off at 20 kHz."),
     Bus2UtilPan => float("bus2_util_pan", "Bus 2 Utility Pan", "2Utl Pan", Unit::Pan, PAN, SMOOTH, "FX bus 2: Utility balance: turns the opposite channel down."),
+    Bus2EqLoType => choice("bus2_eq_lo_type", "Bus 2 EQ Low Type", "2EQ LoT", EQ_LO_TYPE_OPTIONS, 0, "FX bus 2: EQ low band type: shelf, peak or high-pass (gain ignored)."),
+    Bus2EqLoQ => float("bus2_eq_lo_q", "Bus 2 EQ Low Q", "2EQ LoQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "FX bus 2: EQ low band Q (shelf slope up to 2, peak width or pass resonance)."),
+    Bus2EqM1Q => float("bus2_eq_m1_q", "Bus 2 EQ Mid 1 Q", "2EQ M1Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "FX bus 2: EQ mid 1 peak Q."),
+    Bus2EqM2Q => float("bus2_eq_m2_q", "Bus 2 EQ Mid 2 Q", "2EQ M2Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "FX bus 2: EQ mid 2 peak Q."),
+    Bus2EqHiType => choice("bus2_eq_hi_type", "Bus 2 EQ High Type", "2EQ HiT", EQ_HI_TYPE_OPTIONS, 0, "FX bus 2: EQ high band type: shelf, peak or low-pass (gain ignored)."),
+    Bus2EqHiQ => float("bus2_eq_hi_q", "Bus 2 EQ High Q", "2EQ HiQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "FX bus 2: EQ high band Q (shelf slope up to 2, peak width or pass resonance)."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1816,8 +1834,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_util_pan`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxUtilPan as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_eq_hi_q`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxEqHiQ as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1833,6 +1851,10 @@ pub const BUS_FLT_SENDS: [[Pid; 2]; 2] =
     [[Pid::Bus1SendFlt1, Pid::Bus1SendFlt2], [Pid::Bus2SendFlt1, Pid::Bus2SendFlt2]];
 /// Output routing of each FX bus (`BUS_OUT_OPTIONS`).
 pub const BUS_OUTS: [Pid; 2] = [Pid::Bus1Out, Pid::Bus2Out];
+/// EQ low band types (#70).
+pub const EQ_LO_TYPE_OPTIONS: &[&str] = &["Shelf", "Peak", "High-pass"];
+/// EQ high band types (#70).
+pub const EQ_HI_TYPE_OPTIONS: &[&str] = &["Shelf", "Peak", "Low-pass"];
 /// Reverb models (`*_rev_type`), in [`schachtel_dsp::fx::ReverbType`] order.
 pub const REVERB_TYPE_OPTIONS: &[&str] = &["Classic", "Plate", "Hall", "Vintage", "Swirl", "Cavern"];
 /// FX bus output targets (`bus{1,2}_out`).

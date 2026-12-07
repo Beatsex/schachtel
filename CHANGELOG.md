@@ -22,6 +22,9 @@ marked **(sound)**.
   reverb types are imported.
 - Utility: polarity invert for L and R, high-pass and low-pass (12 dB/oct, off at the end stops)
   and a balance pan. Toggles ramp over one block, so they don't click.
+- EQ: Q per band, and the outer bands switch between shelf, peak and pass (high-pass on the low
+  band, low-pass on the high band). A type change crossfades over 10 ms. Existing presets sound
+  the same.
 
 ## [0.2.0] - unreleased
 

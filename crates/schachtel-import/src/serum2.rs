@@ -80,6 +80,22 @@ pub fn serum2_reverb_type(t: &str) -> (f32, MappingStatus) {
     }
 }
 
+/// Map a Serum 2 EQ band-type string to the `fx_eq_{lo,hi}_type` index (shelf 0, peak 1, pass 2)
+/// for the low (`high == false`) or high band. A pass the band can't do (a low-pass on the low
+/// band) is `None`.
+pub fn serum2_eq_band_type(t: &str, high: bool) -> Option<f32> {
+    let t = t.to_ascii_lowercase();
+    let hp = t.contains("highpass") || t.contains("high_pass") || t.contains("lowcut") || t.contains("low_cut");
+    let lp = t.contains("lowpass") || t.contains("low_pass") || t.contains("highcut") || t.contains("high_cut");
+    if t.contains("peak") || t.contains("bell") {
+        Some(1.0)
+    } else if hp || lp {
+        (if high { lp } else { hp }).then_some(2.0)
+    } else {
+        Some(0.0)
+    }
+}
+
 /// Serum's Multi dual-SVF codes (LH … NN), in `flt*_pair` option order.
 const DUAL_CODES: [&str; 12] = ["LH", "LB", "LP", "LN", "HB", "HP", "HN", "BP", "BN", "PP", "PN", "NN"];
 
@@ -998,6 +1014,29 @@ pub fn import_serum2(
                         if let Some(f) = fx_f32(fx, "kParamHighFreq") {
                             set_p!("FXEQ.hi_freq", Pid::FxEqHiFreq, f, MappingStatus::Mapped, "high freq");
                         }
+                        // Q and band-type keys are unverified (no saved preset sets them yet).
+                        for (key, pid, what) in
+                            [("kParamLowQ", Pid::FxEqLoQ, "low Q"), ("kParamHighQ", Pid::FxEqHiQ, "high Q")]
+                        {
+                            if let Some(q) = fx_f32(fx, key) {
+                                set_p!("FXEQ.q", pid, q.clamp(0.1, 10.0), MappingStatus::Approximated, what);
+                            }
+                        }
+                        for (key, pid, high) in
+                            [("kParamLowType", Pid::FxEqLoType, false), ("kParamHighType", Pid::FxEqHiType, true)]
+                        {
+                            if let Some(t) = fx_str(fx, key) {
+                                match serum2_eq_band_type(t, high) {
+                                    Some(v) => set_p!("FXEQ.type", pid, v, MappingStatus::Approximated, t),
+                                    None => report.push(
+                                        "FXEQ.type",
+                                        None::<&str>,
+                                        MappingStatus::Dropped,
+                                        "pass direction the band can't do",
+                                    ),
+                                }
+                            }
+                        }
                         Some(FxModuleId::Eq4)
                     }
                     8 => {
@@ -1446,6 +1485,21 @@ pub fn md5_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod filter_type_tests {
     use super::*;
+
+    #[test]
+    fn serum2_eq_band_types_map_to_shelf_peak_pass() {
+        for (t, high, want) in [
+            ("kLowShelf", false, Some(0.0)),
+            ("kPeak", true, Some(1.0)),
+            ("kHighPass", false, Some(2.0)),
+            ("kLowCut", false, Some(2.0)),
+            ("kLowPass", true, Some(2.0)),
+            ("kLowPass", false, None),
+            ("kHighPass", true, None),
+        ] {
+            assert_eq!(serum2_eq_band_type(t, high), want, "{t} high={high}");
+        }
+    }
 
     #[test]
     fn serum2_reverb_types_map_to_our_models() {
