@@ -24,6 +24,14 @@ marked **(sound)**.
   bar-synced scan, a scan loop region (Forward / Ping-Pong) with Loop Grains and crossfade, and grain
   unison with start offset, span and spawn patterns. The pool grows to 256 grains for unison at High
   quality. All new controls are on the Granular engine's More page.
+- Spectral oscillator: scan range up to ±400 %, scan reverse, key tracking, tempo lock and
+  bar-synced scan; a loop region over the sample (Forward with crossfade, or Ping-Pong) using the
+  oscillator's Loop In / Out / Fade; Transients, which keeps attacks sharp under Blur; and a
+  spectral filter (Low Pass, High Pass, Band Pass, Notch, Comb, Formant, or Wavetable, which uses
+  the harmonics of the current wavetable frame as the filter curve) with cutoff, sharpness and mix.
+  All new controls are on the Spectral engine's More page.
+- "WT" button on a loaded sample: cuts the oscillator's sample into a wavetable and switches the
+  oscillator from Sampler, Granular or Spectral to Wavetable (multi-zone maps use the first zone).
 
 ### Changed
 

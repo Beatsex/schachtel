@@ -34,15 +34,16 @@ use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
     LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpMode, PhaseWarpSlot,
-    SampleMap, SampleSettings, ScanMode, SeqStep, SpawnPattern, SpectralModMode, SpectralModSource, SpectralSettings,
-    SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve,
-    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
+    SampleMap, SampleSettings, ScanMode, SeqStep, SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource,
+    SpectralSettings, SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource,
+    StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine,
+    SEQ_STEPS,
 };
 
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
 use crate::params::{
-    GrExt, Pid, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS,
+    GrExt, Pid, SpExt, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, CC_NUM_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS,
     FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX_LEVEL_PIDS, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS,
     MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
 };
@@ -546,6 +547,7 @@ impl Synth {
             crossfade: v(ids.xfade),
         };
         let gx = |e: GrExt| v(ids.gr_ext[e as usize]);
+        let sx = |e: SpExt| v(ids.sp_ext[e as usize]);
         let gr_settings = GranularSettings {
             source: GranularSource::from_index(v(ids.gr_src) as u32),
             window: WindowShape::from_shape_index(
@@ -610,6 +612,21 @@ impl Synth {
             motion_rate_hz: v(ids.sp_motion_rate),
             root: v(ids.root),
             quality: v(Pid::Quality) as u32,
+            scan_range: [1.0, 2.0, 4.0][(sx(SpExt::ScanRange) as usize).min(2)],
+            scan_reverse: sx(SpExt::ScanRev) >= 0.5,
+            scan_keytrack: sx(SpExt::ScanKt) >= 0.5,
+            scan_mode: ScanMode::from_index(sx(SpExt::ScanMode) as u32),
+            scan_div: sx(SpExt::ScanDiv) as usize,
+            loop_mode: GrainLoop::from_index(sx(SpExt::Loop) as u32),
+            loop_start: v(ids.loop_start),
+            loop_end: v(ids.loop_end),
+            crossfade: v(ids.xfade),
+            transients: sx(SpExt::Transients) >= 0.5,
+            flt_mode: SpectralFilterMode::from_index(sx(SpExt::FltMode) as u32),
+            flt_cut_hz: sx(SpExt::FltCut),
+            flt_sharp: sx(SpExt::FltSharp),
+            flt_mix: sx(SpExt::FltMix),
+            flt_wt_pos: v(ids.pos),
         };
         let st_settings = StretchSettings {
             source: StretchSource::from_index(v(ids.st_src) as u32),
@@ -963,8 +980,12 @@ impl Synth {
             ]
             .contains(&pid)
                 || o.gr_ext.contains(&pid)
+                || o.sp_ext.contains(&pid)
         }) {
             self.apply_slot_settings(i);
+        } else if let Some(i) = OSC_PIDS.iter().position(|o| o.pos == pid) {
+            // The spectral Wavetable filter follows the knob position (frame-quantized, cached).
+            self.slots[i].spectral_mut().set_filter_wt_pos(v);
         }
     }
 
@@ -1649,6 +1670,7 @@ impl Synth {
             ];
             self.slots[i].wavetable_mut().set_phase_warps(phase_warps);
             self.slots[i].granular_mut().set_tempo(self.transport.tempo_bpm as f32);
+            self.slots[i].spectral_mut().set_tempo(self.transport.tempo_bpm as f32);
         }
         let osc_key: [OscKey; 3] = std::array::from_fn(|i| {
             let ids = &OSC_PIDS[i];

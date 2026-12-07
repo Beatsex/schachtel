@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-974 parameters.
+1007 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -984,3 +984,36 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 3 Grain Unison Start | `osc3_gr_uni_start` | 0 % to 100 % | 0 % | Osc 3 random position offset of each unison voice, drawn at note start. |
 | Osc 3 Grain Unison Span | `osc3_gr_uni_span` | 0 % to 100 % | 0 % | Osc 3 fixed position spread across the unison voices. |
 | Osc 3 Grain Spawn Pattern | `osc3_gr_uni_spawn` | Together, Even, Exp, Random | Together | Osc 3 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random. |
+| Osc 1 Spectral Scan Range | `osc1_sp_scan_range` | 200%, 400%, 800% | 200% | Osc 1 range of the spectral Speed knob (plus or minus 200, 400 or 800 %). |
+| Osc 1 Spectral Scan Reverse | `osc1_sp_scan_rev` | Off, On | Off | Osc 1 reverses the spectral scan direction. |
+| Osc 1 Spectral Scan Key Track | `osc1_sp_scan_kt` | Off, On | Off | Osc 1 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below. |
+| Osc 1 Spectral Scan Mode | `osc1_sp_scan_mode` | Free, Lock, Bars | Free | Osc 1 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div). |
+| Osc 1 Spectral Scan Div | `osc1_sp_scan_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1 Bar | Osc 1 time for one pass through the sample (or loop region) in Bars scan mode. |
+| Osc 1 Spectral Loop | `osc1_sp_loop` | Off, Forward, Ping-Pong | Off | Osc 1 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends. |
+| Osc 1 Spectral Transients | `osc1_sp_transients` | Off, On | Off | Osc 1 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases. |
+| Osc 1 Spectral Filter | `osc1_sp_flt_mode` | Off, Low Pass, High Pass, Band Pass, Notch, Comb, Formant, Wavetable | Off | Osc 1 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position. |
+| Osc 1 Spectral Filter Cut | `osc1_sp_flt_cut` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Osc 1 spectral filter cutoff (comb and wavetable: the spacing of the peaks). |
+| Osc 1 Spectral Filter Sharp | `osc1_sp_flt_sharp` | 0 % to 100 % | 50 % | Osc 1 spectral filter sharpness: steeper slopes, narrower bands and peaks. |
+| Osc 1 Spectral Filter Mix | `osc1_sp_flt_mix` | 0 % to 100 % | 100 % | Osc 1 spectral filter wet/dry. |
+| Osc 2 Spectral Scan Range | `osc2_sp_scan_range` | 200%, 400%, 800% | 200% | Osc 2 range of the spectral Speed knob (plus or minus 200, 400 or 800 %). |
+| Osc 2 Spectral Scan Reverse | `osc2_sp_scan_rev` | Off, On | Off | Osc 2 reverses the spectral scan direction. |
+| Osc 2 Spectral Scan Key Track | `osc2_sp_scan_kt` | Off, On | Off | Osc 2 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below. |
+| Osc 2 Spectral Scan Mode | `osc2_sp_scan_mode` | Free, Lock, Bars | Free | Osc 2 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div). |
+| Osc 2 Spectral Scan Div | `osc2_sp_scan_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1 Bar | Osc 2 time for one pass through the sample (or loop region) in Bars scan mode. |
+| Osc 2 Spectral Loop | `osc2_sp_loop` | Off, Forward, Ping-Pong | Off | Osc 2 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends. |
+| Osc 2 Spectral Transients | `osc2_sp_transients` | Off, On | Off | Osc 2 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases. |
+| Osc 2 Spectral Filter | `osc2_sp_flt_mode` | Off, Low Pass, High Pass, Band Pass, Notch, Comb, Formant, Wavetable | Off | Osc 2 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position. |
+| Osc 2 Spectral Filter Cut | `osc2_sp_flt_cut` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Osc 2 spectral filter cutoff (comb and wavetable: the spacing of the peaks). |
+| Osc 2 Spectral Filter Sharp | `osc2_sp_flt_sharp` | 0 % to 100 % | 50 % | Osc 2 spectral filter sharpness: steeper slopes, narrower bands and peaks. |
+| Osc 2 Spectral Filter Mix | `osc2_sp_flt_mix` | 0 % to 100 % | 100 % | Osc 2 spectral filter wet/dry. |
+| Osc 3 Spectral Scan Range | `osc3_sp_scan_range` | 200%, 400%, 800% | 200% | Osc 3 range of the spectral Speed knob (plus or minus 200, 400 or 800 %). |
+| Osc 3 Spectral Scan Reverse | `osc3_sp_scan_rev` | Off, On | Off | Osc 3 reverses the spectral scan direction. |
+| Osc 3 Spectral Scan Key Track | `osc3_sp_scan_kt` | Off, On | Off | Osc 3 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below. |
+| Osc 3 Spectral Scan Mode | `osc3_sp_scan_mode` | Free, Lock, Bars | Free | Osc 3 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div). |
+| Osc 3 Spectral Scan Div | `osc3_sp_scan_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1 Bar | Osc 3 time for one pass through the sample (or loop region) in Bars scan mode. |
+| Osc 3 Spectral Loop | `osc3_sp_loop` | Off, Forward, Ping-Pong | Off | Osc 3 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends. |
+| Osc 3 Spectral Transients | `osc3_sp_transients` | Off, On | Off | Osc 3 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases. |
+| Osc 3 Spectral Filter | `osc3_sp_flt_mode` | Off, Low Pass, High Pass, Band Pass, Notch, Comb, Formant, Wavetable | Off | Osc 3 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position. |
+| Osc 3 Spectral Filter Cut | `osc3_sp_flt_cut` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Osc 3 spectral filter cutoff (comb and wavetable: the spacing of the peaks). |
+| Osc 3 Spectral Filter Sharp | `osc3_sp_flt_sharp` | 0 % to 100 % | 50 % | Osc 3 spectral filter sharpness: steeper slopes, narrower bands and peaks. |
+| Osc 3 Spectral Filter Mix | `osc3_sp_flt_mix` | 0 % to 100 % | 100 % | Osc 3 spectral filter wet/dry. |

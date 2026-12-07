@@ -4,7 +4,7 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
-//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"wavetable-file", slot, mode} · {t:"zone", slot, index, ...}
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
 //                {t:"samples", list} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
@@ -288,6 +288,7 @@
       box.classList.toggle('has', !!s);
       box.classList.toggle('err', false);
       $('.sample-zones', box).hidden = !s;
+      $('.sample-to-wt', box).hidden = !s;
       $('.sample-clear', box).hidden = !s;
     });
     for (var s = 0; s < 3; s++) drawOscViz(s);
@@ -382,6 +383,13 @@
       b.addEventListener('click', function () {
         var slot = +b.closest('.sample').dataset.slot;
         if (zonesSlot === slot) closeZones(); else openZones(slot);
+      });
+    });
+    // Switch to Wavetable: the host cuts the slot's sample into frames (Auto) and replies with
+    // `wt-switch` once the table is built; only then does the osc change engine.
+    $$('.sample-to-wt').forEach(function (b) {
+      b.addEventListener('click', function () {
+        send({ t: 'wavetable-file', slot: +b.closest('.sample').dataset.slot, mode: 'auto', from_sample: true });
       });
     });
     $$('.sample-clear').forEach(function (b) {
@@ -1810,6 +1818,12 @@
           break;
         case 'wavetables':
           updateWavetables(m);
+          break;
+        case 'wt-switch':
+          if (typeof m.slot === 'number') {
+            var wtp = params['osc' + (m.slot + 1) + '_type'];
+            if (wtp) oneShot(wtp.id, 0);
+          }
           break;
         case 'sample-error': sampleError(m.text, typeof m.slot === 'number' ? m.slot : dropSlot); break;
         case 'viz': drawScope(m.pts); break;

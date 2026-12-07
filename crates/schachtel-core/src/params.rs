@@ -445,6 +445,9 @@ pub const GR_SCAN_RANGE_OPTIONS: &[&str] = &["200%", "400%", "800%"];
 pub const GR_SCAN_MODE_OPTIONS: &[&str] = &["Free", "Lock", "Bars"];
 /// Options of `osc*_gr_uni_spawn`.
 pub const GR_SPAWN_OPTIONS: &[&str] = &["Together", "Even", "Exp", "Random"];
+/// Options of `osc*_sp_flt_mode`.
+pub const SP_FLT_MODE_OPTIONS: &[&str] =
+    &["Off", "Low Pass", "High Pass", "Band Pass", "Notch", "Comb", "Formant", "Wavetable"];
 /// Options of `noise_color`.
 pub const NOISE_COLOR_OPTIONS: &[&str] = &["White", "Pink", "Brown"];
 /// Options of `osc*_wt_warp`.
@@ -1923,6 +1926,73 @@ registry! {
         "Osc 3 fixed position spread across the unison voices."),
     Osc3GrUniSpawn => choice("osc3_gr_uni_spawn", "Osc 3 Grain Spawn Pattern", "O3 GUSn", GR_SPAWN_OPTIONS, 0,
         "Osc 3 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random."),
+    // Spectral to Serum 2 level (appended).
+    Osc1SpScanRange => choice("osc1_sp_scan_range", "Osc 1 Spectral Scan Range", "O1 SScR", GR_SCAN_RANGE_OPTIONS, 0,
+        "Osc 1 range of the spectral Speed knob (plus or minus 200, 400 or 800 %)."),
+    Osc1SpScanRev => boolean("osc1_sp_scan_rev", "Osc 1 Spectral Scan Reverse", "O1 SScV", false,
+        "Osc 1 reverses the spectral scan direction."),
+    Osc1SpScanKt => boolean("osc1_sp_scan_kt", "Osc 1 Spectral Scan Key Track", "O1 SScK", false,
+        "Osc 1 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below."),
+    Osc1SpScanMode => choice("osc1_sp_scan_mode", "Osc 1 Spectral Scan Mode", "O1 SScM", GR_SCAN_MODE_OPTIONS, 0,
+        "Osc 1 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div)."),
+    Osc1SpScanDiv => choice("osc1_sp_scan_div", "Osc 1 Spectral Scan Div", "O1 SScD", LFO_DIV_OPTIONS, 11,
+        "Osc 1 time for one pass through the sample (or loop region) in Bars scan mode."),
+    Osc1SpLoop => choice("osc1_sp_loop", "Osc 1 Spectral Loop", "O1 SLop", LOOP_OPTIONS, 0,
+        "Osc 1 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends."),
+    Osc1SpTransients => boolean("osc1_sp_transients", "Osc 1 Spectral Transients", "O1 STrn", false,
+        "Osc 1 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases."),
+    Osc1SpFltMode => choice("osc1_sp_flt_mode", "Osc 1 Spectral Filter", "O1 SFlt", SP_FLT_MODE_OPTIONS, 0,
+        "Osc 1 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position."),
+    Osc1SpFltCut => float("osc1_sp_flt_cut", "Osc 1 Spectral Filter Cut", "O1 SFCt", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), 0.0,
+        "Osc 1 spectral filter cutoff (comb and wavetable: the spacing of the peaks)."),
+    Osc1SpFltSharp => float("osc1_sp_flt_sharp", "Osc 1 Spectral Filter Sharp", "O1 SFSh", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Osc 1 spectral filter sharpness: steeper slopes, narrower bands and peaks."),
+    Osc1SpFltMix => float("osc1_sp_flt_mix", "Osc 1 Spectral Filter Mix", "O1 SFMx", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Osc 1 spectral filter wet/dry."),
+    Osc2SpScanRange => choice("osc2_sp_scan_range", "Osc 2 Spectral Scan Range", "O2 SScR", GR_SCAN_RANGE_OPTIONS, 0,
+        "Osc 2 range of the spectral Speed knob (plus or minus 200, 400 or 800 %)."),
+    Osc2SpScanRev => boolean("osc2_sp_scan_rev", "Osc 2 Spectral Scan Reverse", "O2 SScV", false,
+        "Osc 2 reverses the spectral scan direction."),
+    Osc2SpScanKt => boolean("osc2_sp_scan_kt", "Osc 2 Spectral Scan Key Track", "O2 SScK", false,
+        "Osc 2 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below."),
+    Osc2SpScanMode => choice("osc2_sp_scan_mode", "Osc 2 Spectral Scan Mode", "O2 SScM", GR_SCAN_MODE_OPTIONS, 0,
+        "Osc 2 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div)."),
+    Osc2SpScanDiv => choice("osc2_sp_scan_div", "Osc 2 Spectral Scan Div", "O2 SScD", LFO_DIV_OPTIONS, 11,
+        "Osc 2 time for one pass through the sample (or loop region) in Bars scan mode."),
+    Osc2SpLoop => choice("osc2_sp_loop", "Osc 2 Spectral Loop", "O2 SLop", LOOP_OPTIONS, 0,
+        "Osc 2 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends."),
+    Osc2SpTransients => boolean("osc2_sp_transients", "Osc 2 Spectral Transients", "O2 STrn", false,
+        "Osc 2 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases."),
+    Osc2SpFltMode => choice("osc2_sp_flt_mode", "Osc 2 Spectral Filter", "O2 SFlt", SP_FLT_MODE_OPTIONS, 0,
+        "Osc 2 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position."),
+    Osc2SpFltCut => float("osc2_sp_flt_cut", "Osc 2 Spectral Filter Cut", "O2 SFCt", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), 0.0,
+        "Osc 2 spectral filter cutoff (comb and wavetable: the spacing of the peaks)."),
+    Osc2SpFltSharp => float("osc2_sp_flt_sharp", "Osc 2 Spectral Filter Sharp", "O2 SFSh", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Osc 2 spectral filter sharpness: steeper slopes, narrower bands and peaks."),
+    Osc2SpFltMix => float("osc2_sp_flt_mix", "Osc 2 Spectral Filter Mix", "O2 SFMx", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Osc 2 spectral filter wet/dry."),
+    Osc3SpScanRange => choice("osc3_sp_scan_range", "Osc 3 Spectral Scan Range", "O3 SScR", GR_SCAN_RANGE_OPTIONS, 0,
+        "Osc 3 range of the spectral Speed knob (plus or minus 200, 400 or 800 %)."),
+    Osc3SpScanRev => boolean("osc3_sp_scan_rev", "Osc 3 Spectral Scan Reverse", "O3 SScV", false,
+        "Osc 3 reverses the spectral scan direction."),
+    Osc3SpScanKt => boolean("osc3_sp_scan_kt", "Osc 3 Spectral Scan Key Track", "O3 SScK", false,
+        "Osc 3 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below."),
+    Osc3SpScanMode => choice("osc3_sp_scan_mode", "Osc 3 Spectral Scan Mode", "O3 SScM", GR_SCAN_MODE_OPTIONS, 0,
+        "Osc 3 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div)."),
+    Osc3SpScanDiv => choice("osc3_sp_scan_div", "Osc 3 Spectral Scan Div", "O3 SScD", LFO_DIV_OPTIONS, 11,
+        "Osc 3 time for one pass through the sample (or loop region) in Bars scan mode."),
+    Osc3SpLoop => choice("osc3_sp_loop", "Osc 3 Spectral Loop", "O3 SLop", LOOP_OPTIONS, 0,
+        "Osc 3 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends."),
+    Osc3SpTransients => boolean("osc3_sp_transients", "Osc 3 Spectral Transients", "O3 STrn", false,
+        "Osc 3 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases."),
+    Osc3SpFltMode => choice("osc3_sp_flt_mode", "Osc 3 Spectral Filter", "O3 SFlt", SP_FLT_MODE_OPTIONS, 0,
+        "Osc 3 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position."),
+    Osc3SpFltCut => float("osc3_sp_flt_cut", "Osc 3 Spectral Filter Cut", "O3 SFCt", Unit::FreqHz, (20.0, 20_000.0, 1_000.0, 0.25), 0.0,
+        "Osc 3 spectral filter cutoff (comb and wavetable: the spacing of the peaks)."),
+    Osc3SpFltSharp => float("osc3_sp_flt_sharp", "Osc 3 Spectral Filter Sharp", "O3 SFSh", Unit::Percent, (0.0, 1.0, 0.5, 1.0), 0.0,
+        "Osc 3 spectral filter sharpness: steeper slopes, narrower bands and peaks."),
+    Osc3SpFltMix => float("osc3_sp_flt_mix", "Osc 3 Spectral Filter Mix", "O3 SFMx", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Osc 3 spectral filter wet/dry."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -2314,6 +2384,25 @@ pub enum GrExt {
     UniSpawn,
 }
 
+/// Number of appended spectral parameters per oscillator ([`OscPids::sp_ext`]).
+pub const SP_EXT_COUNT: usize = 11;
+
+/// Index into [`OscPids::sp_ext`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum SpExt {
+    ScanRange,
+    ScanRev,
+    ScanKt,
+    ScanMode,
+    ScanDiv,
+    Loop,
+    Transients,
+    FltMode,
+    FltCut,
+    FltSharp,
+    FltMix,
+}
+
 /// Parameter IDs of one oscillator slot.
 #[derive(Copy, Clone, Debug)]
 pub struct OscPids {
@@ -2371,6 +2460,8 @@ pub struct OscPids {
     pub uni_phase: Pid,
     /// Granular parameters appended for Serum 2 parity, in [`GrExt`] order.
     pub gr_ext: [Pid; GR_EXT_COUNT],
+    /// Spectral parameters appended for Serum 2 parity, in [`SpExt`] order.
+    pub sp_ext: [Pid; SP_EXT_COUNT],
     pub st_src: Pid,
     pub st_win: Pid,
     pub st_freeze: Pid,
@@ -2474,6 +2565,19 @@ pub const OSC_PIDS: [OscPids; 3] = [
             Pid::Osc1GrUniSpan,
             Pid::Osc1GrUniSpawn,
         ],
+        sp_ext: [
+            Pid::Osc1SpScanRange,
+            Pid::Osc1SpScanRev,
+            Pid::Osc1SpScanKt,
+            Pid::Osc1SpScanMode,
+            Pid::Osc1SpScanDiv,
+            Pid::Osc1SpLoop,
+            Pid::Osc1SpTransients,
+            Pid::Osc1SpFltMode,
+            Pid::Osc1SpFltCut,
+            Pid::Osc1SpFltSharp,
+            Pid::Osc1SpFltMix,
+        ],
         st_src: Pid::Osc1StSrc,
         st_win: Pid::Osc1StWin,
         st_freeze: Pid::Osc1StFreeze,
@@ -2574,6 +2678,19 @@ pub const OSC_PIDS: [OscPids; 3] = [
             Pid::Osc2GrUniSpan,
             Pid::Osc2GrUniSpawn,
         ],
+        sp_ext: [
+            Pid::Osc2SpScanRange,
+            Pid::Osc2SpScanRev,
+            Pid::Osc2SpScanKt,
+            Pid::Osc2SpScanMode,
+            Pid::Osc2SpScanDiv,
+            Pid::Osc2SpLoop,
+            Pid::Osc2SpTransients,
+            Pid::Osc2SpFltMode,
+            Pid::Osc2SpFltCut,
+            Pid::Osc2SpFltSharp,
+            Pid::Osc2SpFltMix,
+        ],
         st_src: Pid::Osc2StSrc,
         st_win: Pid::Osc2StWin,
         st_freeze: Pid::Osc2StFreeze,
@@ -2673,6 +2790,19 @@ pub const OSC_PIDS: [OscPids; 3] = [
             Pid::Osc3GrUniStart,
             Pid::Osc3GrUniSpan,
             Pid::Osc3GrUniSpawn,
+        ],
+        sp_ext: [
+            Pid::Osc3SpScanRange,
+            Pid::Osc3SpScanRev,
+            Pid::Osc3SpScanKt,
+            Pid::Osc3SpScanMode,
+            Pid::Osc3SpScanDiv,
+            Pid::Osc3SpLoop,
+            Pid::Osc3SpTransients,
+            Pid::Osc3SpFltMode,
+            Pid::Osc3SpFltCut,
+            Pid::Osc3SpFltSharp,
+            Pid::Osc3SpFltMix,
         ],
         st_src: Pid::Osc3StSrc,
         st_win: Pid::Osc3StWin,

@@ -574,3 +574,77 @@ fn granular_serum_features_allocate_nothing() {
     });
     assert!(peak > 0.01, "expected audible granular output, peak={peak}");
 }
+
+#[test]
+fn spectral_serum_features_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    let dir = std::env::temp_dir().join(format!("schachtel-noalloc-sp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("s.wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..22_050 {
+        w.write_sample(((i as f32 * 0.047).sin() * 15_000.0) as i16).unwrap();
+    }
+    w.finalize().unwrap();
+    s.table_loader().load_sample_blocking(0, Some(path.into())).unwrap();
+    for (p, v) in [
+        (Pid::Osc1Type, 3.0),
+        (Pid::Osc1SpSrc, 0.0), // Sample
+        (Pid::Osc1SpSpeed, 1.5),
+        (Pid::Osc1SpBlur, 0.7),
+        (Pid::Osc1SpScanRange, 2.0),
+        (Pid::Osc1SpScanKt, 1.0),
+        (Pid::Osc1SpLoop, 1.0), // Forward
+        (Pid::Osc1LoopStart, 0.2),
+        (Pid::Osc1LoopEnd, 0.6),
+        (Pid::Osc1Xfade, 0.3),
+        (Pid::Osc1SpTransients, 1.0),
+        (Pid::Osc1SpFltMode, 4.0), // Notch
+        (Pid::Osc1SpFltCut, 900.0),
+    ] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..160u32 {
+            match block {
+                0 => {
+                    for k in 0..4u8 {
+                        s.queue_midi(0, [0x90, 48 + 7 * k, 100]);
+                    }
+                }
+                40 => {
+                    s.set_param(Pid::Osc1SpLoop, 2.0); // Ping-Pong
+                    s.set_param(Pid::Osc1SpScanMode, 2.0); // Bars
+                    s.set_param(Pid::Osc1SpScanRev, 1.0);
+                    s.set_param(Pid::Osc1SpFltMode, 6.0); // Formant
+                    s.set_transport(schachtel_core::Transport { tempo_bpm: 174.0, ..Default::default() });
+                }
+                80 => {
+                    s.set_param(Pid::Osc1SpSrc, 1.0); // Wavetable
+                    s.set_param(Pid::Osc1SpFltMode, 7.0); // Wavetable mask
+                    s.set_param(Pid::Osc1SpScanMode, 1.0); // Lock
+                    s.queue_midi(0, [0x90, 72, 90]);
+                }
+                100 => s.set_param(Pid::Osc1Pos, 0.7),
+                120 => s.queue_midi(0, [0x80, 48, 0]),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible spectral output, peak={peak}");
+}

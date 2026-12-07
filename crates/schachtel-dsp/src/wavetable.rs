@@ -235,6 +235,12 @@ impl Wavetable {
         Ok(Self { name: name.into(), num_frames: n_frames, frames, spectra: stored_spectra })
     }
 
+    /// Stored base harmonic spectrum of `frame` (`NUM_BINS` bins, bin `h` = harmonic `h`), or
+    /// `None` for tables built without spectra (warped copies).
+    pub fn spectrum(&self, frame: usize) -> Option<&[Complex<f32>]> {
+        self.spectra.get(frame).map(|v| v.as_slice())
+    }
+
     /// Build a spectrally warped copy of this wavetable from its stored base harmonics via IFFT.
     /// Allocates; call off the audio thread only.
     pub fn build_warped(&self, mode: SpectralWarpMode, amount: f32) -> Self {

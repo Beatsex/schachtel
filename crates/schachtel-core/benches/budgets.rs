@@ -332,6 +332,29 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "16v x 1 spectral osc (Sample, loop + transients + notch filter)",
+        budget_pct: 30.0,
+        setup: |s| {
+            samplers(s);
+            s.set_param(Pid::Osc1Type, 3.0);
+            s.set_param(Pid::Osc1SpSrc, 0.0);
+            s.set_param(Pid::Osc1SpSpeed, 1.0);
+            s.set_param(Pid::Osc1SpBlur, 0.35);
+            s.set_param(Pid::Osc1SpShift, 120.0);
+            s.set_param(Pid::Osc1SpTilt, 3.0);
+            s.set_param(Pid::Osc1SpPhase, 0.5);
+            s.set_param(Pid::Osc1SpLoop, 1.0); // Forward
+            s.set_param(Pid::Osc1LoopStart, 0.2);
+            s.set_param(Pid::Osc1LoopEnd, 0.7);
+            s.set_param(Pid::Osc1Xfade, 0.3);
+            s.set_param(Pid::Osc1SpTransients, 1.0);
+            s.set_param(Pid::Osc1SpFltMode, 4.0); // Notch
+            s.set_param(Pid::Osc1SpFltCut, 900.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 3 wt osc, 2 filters split + spread (SVF 24)",
         budget_pct: 15.0,
         setup: |s| {

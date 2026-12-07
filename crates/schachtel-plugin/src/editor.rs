@@ -171,6 +171,8 @@ fn convert(handle: RawWindowHandle) -> Option<rwh06::RawWindowHandle> {
 struct PendingTable {
     slot: usize,
     source: schachtel_core::TableRef,
+    /// Switch the osc to the Wavetable engine once the table is built ("Switch to Wavetable").
+    switch: bool,
     done: std::sync::mpsc::Receiver<Result<(), String>>,
 }
 
@@ -228,21 +230,24 @@ impl WindowHandler for Handler {
         let mut finished = Vec::new();
         self.pending_tables.borrow_mut().retain(|p| match p.done.try_recv() {
             Ok(r) => {
-                finished.push((p.slot, p.source.clone(), r));
+                finished.push((p.slot, p.source.clone(), p.switch, r));
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                finished.push((p.slot, p.source.clone(), Err("table worker stopped".into())));
+                finished.push((p.slot, p.source.clone(), p.switch, Err("table worker stopped".into())));
                 false
             }
         });
-        for (slot, source, result) in finished {
+        for (slot, source, switch, result) in finished {
             match result {
                 Ok(()) => {
                     if let Ok(mut b) = self.params.blobs.write() {
                         b.wavetables[slot] = source;
                         self.outbox.borrow_mut().push_back(import_bridge::wavetables_msg(&b));
+                    }
+                    if switch {
+                        self.outbox.borrow_mut().push_back(json!({"t": "wt-switch", "slot": slot}));
                     }
                 }
                 Err(text) => {
@@ -452,12 +457,29 @@ impl Editor for WebEditor {
                             }
                         }
                         // Load the dropped audio as osc `slot`'s wavetable, cut into frames the way
-                        // `mode` says (several files: one single-cycle frame each).
+                        // `mode` says (several files: one single-cycle frame each). With
+                        // `from_sample` the slot's own sample is used instead ("Switch to
+                        // Wavetable"), and the page switches the engine once the table is built.
                         Some("wavetable-file") => {
                             let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
                                 return;
                             };
-                            let Some(paths) = dropped.borrow_mut().take() else { return };
+                            let switch = msg["from_sample"].as_bool() == Some(true);
+                            let paths = if switch {
+                                let first = params.blobs.read().ok().and_then(|b| {
+                                    b.samples[slot].as_ref().and_then(|s| s.zones().first().map(|z| z.path.clone()))
+                                });
+                                let Some(path) = first else {
+                                    outbox.borrow_mut().push_back(
+                                        json!({"t": "sample-error", "text": "No sample to turn into a wavetable", "slot": slot}),
+                                    );
+                                    return;
+                                };
+                                vec![path]
+                            } else {
+                                let Some(paths) = dropped.borrow_mut().take() else { return };
+                                paths
+                            };
                             let Some(src) =
                                 import_bridge::table_ref_for_drop(&paths, msg["mode"].as_str().unwrap_or("auto"))
                             else {
@@ -466,7 +488,7 @@ impl Editor for WebEditor {
                             // Decoding and analysis run on the worker; the frame loop saves the
                             // source and tells the page once it is built, or shows the error.
                             let done = loader.load(slot, src.clone());
-                            pending_tables.borrow_mut().push(PendingTable { slot, source: src, done });
+                            pending_tables.borrow_mut().push(PendingTable { slot, source: src, switch, done });
                         }
                         // Give osc `slot` the dropped files (or remove its sample): saved in the
                         // persisted blobs, loaded now on the worker, installed at the next block.

@@ -977,3 +977,36 @@ param osc3_gr_loop_grains = bool default=false
 param osc3_gr_uni_start = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param osc3_gr_uni_span = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param osc3_gr_uni_spawn = enum options=["Together", "Even", "Exp", "Random"] default=0
+param osc1_sp_scan_range = enum options=["200%", "400%", "800%"] default=0
+param osc1_sp_scan_rev = bool default=false
+param osc1_sp_scan_kt = bool default=false
+param osc1_sp_scan_mode = enum options=["Free", "Lock", "Bars"] default=0
+param osc1_sp_scan_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=11
+param osc1_sp_loop = enum options=["Off", "Forward", "Ping-Pong"] default=0
+param osc1_sp_transients = bool default=false
+param osc1_sp_flt_mode = enum options=["Off", "Low Pass", "High Pass", "Band Pass", "Notch", "Comb", "Formant", "Wavetable"] default=0
+param osc1_sp_flt_cut = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param osc1_sp_flt_sharp = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param osc1_sp_flt_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc2_sp_scan_range = enum options=["200%", "400%", "800%"] default=0
+param osc2_sp_scan_rev = bool default=false
+param osc2_sp_scan_kt = bool default=false
+param osc2_sp_scan_mode = enum options=["Free", "Lock", "Bars"] default=0
+param osc2_sp_scan_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=11
+param osc2_sp_loop = enum options=["Off", "Forward", "Ping-Pong"] default=0
+param osc2_sp_transients = bool default=false
+param osc2_sp_flt_mode = enum options=["Off", "Low Pass", "High Pass", "Band Pass", "Notch", "Comb", "Formant", "Wavetable"] default=0
+param osc2_sp_flt_cut = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param osc2_sp_flt_sharp = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param osc2_sp_flt_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc3_sp_scan_range = enum options=["200%", "400%", "800%"] default=0
+param osc3_sp_scan_rev = bool default=false
+param osc3_sp_scan_kt = bool default=false
+param osc3_sp_scan_mode = enum options=["Free", "Lock", "Bars"] default=0
+param osc3_sp_scan_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=11
+param osc3_sp_loop = enum options=["Off", "Forward", "Ping-Pong"] default=0
+param osc3_sp_transients = bool default=false
+param osc3_sp_flt_mode = enum options=["Off", "Low Pass", "High Pass", "Band Pass", "Notch", "Comb", "Formant", "Wavetable"] default=0
+param osc3_sp_flt_cut = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param osc3_sp_flt_sharp = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param osc3_sp_flt_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0

@@ -164,6 +164,7 @@
             <div class="sample viz-sample" data-slot="0" data-sample-vis="0" hidden>
               <span class="sample-name">Drop audio files or folder</span>
               <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-to-wt" title="Cut this sample into a wavetable and switch the oscillator to Wavetable" aria-label="Switch Osc 1 to a wavetable from its sample" hidden>WT</button>
               <button class="sample-clear" title="Remove sample" aria-label="Remove Osc 1's sample" hidden>×</button>
             </div>
           </div>
@@ -353,6 +354,29 @@
                   <div data-knob tabindex="0" data-param="osc1_sp_motion" data-label="Motion"></div>
                   <div data-knob tabindex="0" data-param="osc1_sp_motion_rate" data-label="Rate"></div>
                 </div>
+                <!-- Scan, loop, transients, spectral filter (Serum 2 parity) -->
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_sp_scan_mode" aria-label="Osc 1 spectral scan mode"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_sp_scan_range" aria-label="Osc 1 spectral scan range"></div>
+                  <select class="st-win-sel" data-select data-param="osc1_sp_scan_div" aria-label="Osc 1 spectral scan division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_transients" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">TRANS</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_sp_loop" aria-label="Osc 1 spectral loop"></div>
+                  <select class="st-win-sel" data-select data-param="osc1_sp_flt_mode" aria-label="Osc 1 spectral filter mode"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_sp_flt_cut" data-label="Cutoff"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_flt_sharp" data-label="Sharp"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_flt_mix" data-label="F.Mix"></div>
+                  <div data-knob tabindex="0" data-param="osc1_loop_start" data-label="In"></div>
+                  <div data-knob tabindex="0" data-param="osc1_loop_end" data-label="Out"></div>
+                  <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
+                </div>
               </div>
               <div data-engine="osc1_type" data-when="4" hidden>
                 <div class="more-seg">
@@ -398,6 +422,7 @@
             <div class="sample viz-sample" data-slot="1" data-sample-vis="1" hidden>
               <span class="sample-name">Drop audio files or folder</span>
               <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-to-wt" title="Cut this sample into a wavetable and switch the oscillator to Wavetable" aria-label="Switch Osc 2 to a wavetable from its sample" hidden>WT</button>
               <button class="sample-clear" title="Remove sample" aria-label="Remove Osc 2's sample" hidden>×</button>
             </div>
           </div>
@@ -587,6 +612,29 @@
                   <div data-knob tabindex="0" data-param="osc2_sp_motion" data-label="Motion"></div>
                   <div data-knob tabindex="0" data-param="osc2_sp_motion_rate" data-label="Rate"></div>
                 </div>
+                <!-- Scan, loop, transients, spectral filter (Serum 2 parity) -->
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_sp_scan_mode" aria-label="Osc 2 spectral scan mode"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_sp_scan_range" aria-label="Osc 2 spectral scan range"></div>
+                  <select class="st-win-sel" data-select data-param="osc2_sp_scan_div" aria-label="Osc 2 spectral scan division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_transients" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">TRANS</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_sp_loop" aria-label="Osc 2 spectral loop"></div>
+                  <select class="st-win-sel" data-select data-param="osc2_sp_flt_mode" aria-label="Osc 2 spectral filter mode"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_sp_flt_cut" data-label="Cutoff"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_flt_sharp" data-label="Sharp"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_flt_mix" data-label="F.Mix"></div>
+                  <div data-knob tabindex="0" data-param="osc2_loop_start" data-label="In"></div>
+                  <div data-knob tabindex="0" data-param="osc2_loop_end" data-label="Out"></div>
+                  <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
+                </div>
               </div>
               <div data-engine="osc2_type" data-when="4" hidden>
                 <div class="more-seg">
@@ -632,6 +680,7 @@
             <div class="sample viz-sample" data-slot="2" data-sample-vis="2" hidden>
               <span class="sample-name">Drop audio files or folder</span>
               <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 3 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
+              <button class="sample-to-wt" title="Cut this sample into a wavetable and switch the oscillator to Wavetable" aria-label="Switch Osc 3 to a wavetable from its sample" hidden>WT</button>
               <button class="sample-clear" title="Remove sample" aria-label="Remove Osc 3's sample" hidden>×</button>
             </div>
           </div>
@@ -820,6 +869,29 @@
                   <div data-knob tabindex="0" data-param="osc3_sp_mod_amt" data-label="Mod"></div>
                   <div data-knob tabindex="0" data-param="osc3_sp_motion" data-label="Motion"></div>
                   <div data-knob tabindex="0" data-param="osc3_sp_motion_rate" data-label="Rate"></div>
+                </div>
+                <!-- Scan, loop, transients, spectral filter (Serum 2 parity) -->
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_sp_scan_mode" aria-label="Osc 3 spectral scan mode"></div>
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_sp_scan_range" aria-label="Osc 3 spectral scan range"></div>
+                  <select class="st-win-sel" data-select data-param="osc3_sp_scan_div" aria-label="Osc 3 spectral scan division"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_transients" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">TRANS</span></div>
+                </div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_sp_loop" aria-label="Osc 3 spectral loop"></div>
+                  <select class="st-win-sel" data-select data-param="osc3_sp_flt_mode" aria-label="Osc 3 spectral filter mode"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_sp_flt_cut" data-label="Cutoff"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_flt_sharp" data-label="Sharp"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_flt_mix" data-label="F.Mix"></div>
+                  <div data-knob tabindex="0" data-param="osc3_loop_start" data-label="In"></div>
+                  <div data-knob tabindex="0" data-param="osc3_loop_end" data-label="Out"></div>
+                  <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
                 </div>
               </div>
               <div data-engine="osc3_type" data-when="4" hidden>
