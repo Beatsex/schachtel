@@ -1295,6 +1295,11 @@ registry! {
     FxFshDiv => choice("fx_fsh_div", "FX Freq Shift Delay Div", "FSh Div", LFO_DIV_OPTIONS, 8, "Tempo-synced frequency shifter delay (up to 1 s)."),
     FxFshBlur => float("fx_fsh_blur", "FX Freq Shift Blur", "FSh Blr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Frequency shifter wow on the feedback delay (up to 8 ms)."),
     FxFshRetrig => boolean("fx_fsh_retrig", "FX Freq Shift Retrig", "FSh Rtg", false, "Restart the frequency shifter oscillator on each note."),
+    FxConvPre => float("fx_conv_pre", "FX Convolve Pre-Delay", "Cnv Pre", Unit::Seconds, (0.0, 0.25, 0.0, 0.5), SMOOTH, "Convolve pre-delay before the impulse response."),
+    FxConvAttack => float("fx_conv_attack", "FX Convolve Attack", "Cnv Atk", Unit::Seconds, (0.0, 1.0, 0.0, 0.5), SMOOTH, "Convolve fade-in of the impulse response."),
+    FxConvDecay => float("fx_conv_decay", "FX Convolve Decay", "Cnv Dcy", Unit::Percent, (0.05, 1.0, 1.0, 1.0), SMOOTH, "Convolve fade-out of the impulse response (100 % = no fade)."),
+    FxConvDamp => float("fx_conv_damp", "FX Convolve Damp", "Cnv Dmp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Convolve: how much faster the highs die away along the impulse response."),
+    FxConvGain => float("fx_conv_gain", "FX Convolve IR Gain", "Cnv Gn", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "Convolve impulse response gain in dB."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1606,6 +1611,11 @@ registry! {
     Bus1FshDiv => choice("bus1_fsh_div", "Bus 1 Freq Shift Delay Div", "1FSh Div", LFO_DIV_OPTIONS, 8, "FX bus 1: Tempo-synced frequency shifter delay (up to 1 s)."),
     Bus1FshBlur => float("bus1_fsh_blur", "Bus 1 Freq Shift Blur", "1FSh Blr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: Frequency shifter wow on the feedback delay (up to 8 ms)."),
     Bus1FshRetrig => boolean("bus1_fsh_retrig", "Bus 1 Freq Shift Retrig", "1FSh Rtg", false, "FX bus 1: Restart the frequency shifter oscillator on each note."),
+    Bus1ConvPre => float("bus1_conv_pre", "Bus 1 Convolve Pre-Delay", "1Cnv Pre", Unit::Seconds, (0.0, 0.25, 0.0, 0.5), SMOOTH, "FX bus 1: Convolve pre-delay before the impulse response."),
+    Bus1ConvAttack => float("bus1_conv_attack", "Bus 1 Convolve Attack", "1Cnv Atk", Unit::Seconds, (0.0, 1.0, 0.0, 0.5), SMOOTH, "FX bus 1: Convolve fade-in of the impulse response."),
+    Bus1ConvDecay => float("bus1_conv_decay", "Bus 1 Convolve Decay", "1Cnv Dcy", Unit::Percent, (0.05, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: Convolve fade-out of the impulse response (100 % = no fade)."),
+    Bus1ConvDamp => float("bus1_conv_damp", "Bus 1 Convolve Damp", "1Cnv Dmp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 1: Convolve: how much faster the highs die away along the impulse response."),
+    Bus1ConvGain => float("bus1_conv_gain", "Bus 1 Convolve IR Gain", "1Cnv Gn", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 1: Convolve impulse response gain in dB."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1800,6 +1810,11 @@ registry! {
     Bus2FshDiv => choice("bus2_fsh_div", "Bus 2 Freq Shift Delay Div", "2FSh Div", LFO_DIV_OPTIONS, 8, "FX bus 2: Tempo-synced frequency shifter delay (up to 1 s)."),
     Bus2FshBlur => float("bus2_fsh_blur", "Bus 2 Freq Shift Blur", "2FSh Blr", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: Frequency shifter wow on the feedback delay (up to 8 ms)."),
     Bus2FshRetrig => boolean("bus2_fsh_retrig", "Bus 2 Freq Shift Retrig", "2FSh Rtg", false, "FX bus 2: Restart the frequency shifter oscillator on each note."),
+    Bus2ConvPre => float("bus2_conv_pre", "Bus 2 Convolve Pre-Delay", "2Cnv Pre", Unit::Seconds, (0.0, 0.25, 0.0, 0.5), SMOOTH, "FX bus 2: Convolve pre-delay before the impulse response."),
+    Bus2ConvAttack => float("bus2_conv_attack", "Bus 2 Convolve Attack", "2Cnv Atk", Unit::Seconds, (0.0, 1.0, 0.0, 0.5), SMOOTH, "FX bus 2: Convolve fade-in of the impulse response."),
+    Bus2ConvDecay => float("bus2_conv_decay", "Bus 2 Convolve Decay", "2Cnv Dcy", Unit::Percent, (0.05, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: Convolve fade-out of the impulse response (100 % = no fade)."),
+    Bus2ConvDamp => float("bus2_conv_damp", "Bus 2 Convolve Damp", "2Cnv Dmp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "FX bus 2: Convolve: how much faster the highs die away along the impulse response."),
+    Bus2ConvGain => float("bus2_conv_gain", "Bus 2 Convolve IR Gain", "2Cnv Gn", Unit::Db, (-24.0, 12.0, 0.0, 1.0), SMOOTH, "FX bus 2: Convolve impulse response gain in dB."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1873,8 +1888,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_fsh_retrig`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxFshRetrig as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_conv_gain`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxConvGain as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];

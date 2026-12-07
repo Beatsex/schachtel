@@ -1534,6 +1534,21 @@ pub struct SchachtelParams {
     /// Restart the frequency shifter oscillator on each note.
     #[id = "fx_fsh_retrig"]
     pub fx_fsh_retrig: BoolParam,
+    /// Convolve pre-delay before the impulse response.
+    #[id = "fx_conv_pre"]
+    pub fx_conv_pre: FloatParam,
+    /// Convolve fade-in of the impulse response.
+    #[id = "fx_conv_attack"]
+    pub fx_conv_attack: FloatParam,
+    /// Convolve fade-out of the impulse response (100 % = no fade).
+    #[id = "fx_conv_decay"]
+    pub fx_conv_decay: FloatParam,
+    /// Convolve: how much faster the highs die away along the impulse response.
+    #[id = "fx_conv_damp"]
+    pub fx_conv_damp: FloatParam,
+    /// Convolve impulse response gain in dB.
+    #[id = "fx_conv_gain"]
+    pub fx_conv_gain: FloatParam,
     /// Enable arpeggiator / step sequencer before voice allocation.
     #[id = "arp_on"]
     pub arp_on: BoolParam,
@@ -2338,6 +2353,21 @@ pub struct SchachtelParams {
     /// FX bus 1: Restart the frequency shifter oscillator on each note.
     #[id = "bus1_fsh_retrig"]
     pub bus1_fsh_retrig: BoolParam,
+    /// FX bus 1: Convolve pre-delay before the impulse response.
+    #[id = "bus1_conv_pre"]
+    pub bus1_conv_pre: FloatParam,
+    /// FX bus 1: Convolve fade-in of the impulse response.
+    #[id = "bus1_conv_attack"]
+    pub bus1_conv_attack: FloatParam,
+    /// FX bus 1: Convolve fade-out of the impulse response (100 % = no fade).
+    #[id = "bus1_conv_decay"]
+    pub bus1_conv_decay: FloatParam,
+    /// FX bus 1: Convolve: how much faster the highs die away along the impulse response.
+    #[id = "bus1_conv_damp"]
+    pub bus1_conv_damp: FloatParam,
+    /// FX bus 1: Convolve impulse response gain in dB.
+    #[id = "bus1_conv_gain"]
+    pub bus1_conv_gain: FloatParam,
     /// Osc 1 send level into FX bus 1 (post level and pan, before the filters).
     #[id = "bus1_send_osc1"]
     pub bus1_send_osc1: FloatParam,
@@ -2911,6 +2941,21 @@ pub struct SchachtelParams {
     /// FX bus 2: Restart the frequency shifter oscillator on each note.
     #[id = "bus2_fsh_retrig"]
     pub bus2_fsh_retrig: BoolParam,
+    /// FX bus 2: Convolve pre-delay before the impulse response.
+    #[id = "bus2_conv_pre"]
+    pub bus2_conv_pre: FloatParam,
+    /// FX bus 2: Convolve fade-in of the impulse response.
+    #[id = "bus2_conv_attack"]
+    pub bus2_conv_attack: FloatParam,
+    /// FX bus 2: Convolve fade-out of the impulse response (100 % = no fade).
+    #[id = "bus2_conv_decay"]
+    pub bus2_conv_decay: FloatParam,
+    /// FX bus 2: Convolve: how much faster the highs die away along the impulse response.
+    #[id = "bus2_conv_damp"]
+    pub bus2_conv_damp: FloatParam,
+    /// FX bus 2: Convolve impulse response gain in dB.
+    #[id = "bus2_conv_gain"]
+    pub bus2_conv_gain: FloatParam,
     /// Osc 1 send level into FX bus 2 (post level and pan, before the filters).
     #[id = "bus2_send_osc1"]
     pub bus2_send_osc1: FloatParam,
@@ -4422,1332 +4467,1377 @@ impl Default for SchachtelParams {
                 .with_value_to_string(v2s(503))
                 .with_string_to_value(s2v(503)),
             fx_fsh_retrig: BoolParam::new("FX Freq Shift Retrig", false),
-            arp_on: BoolParam::new("Arp On", false),
-            arp_mode: IntParam::new("Arp Mode", 0, IntRange::Linear { min: 0, max: 5 })
-                .with_value_to_string(v2s_int(506))
-                .with_string_to_value(s2v_int(506)),
-            arp_rate: IntParam::new("Arp Rate", 2, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(507))
-                .with_string_to_value(s2v_int(507)),
-            arp_octaves: IntParam::new("Arp Octaves", 1, IntRange::Linear { min: 1, max: 4 })
-                .with_value_to_string(v2s_int(508))
-                .with_string_to_value(s2v_int(508)),
-            arp_gate: FloatParam::new("Arp Gate", 0.65_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+            fx_conv_pre: FloatParam::new("FX Convolve Pre-Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.25_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(505))
+                .with_string_to_value(s2v(505)),
+            fx_conv_attack: FloatParam::new("FX Convolve Attack", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(506))
+                .with_string_to_value(s2v(506)),
+            fx_conv_decay: FloatParam::new("FX Convolve Decay", 1.0_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(507))
+                .with_string_to_value(s2v(507)),
+            fx_conv_damp: FloatParam::new("FX Convolve Damp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(508))
+                .with_string_to_value(s2v(508)),
+            fx_conv_gain: FloatParam::new("FX Convolve IR Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(509))
                 .with_string_to_value(s2v(509)),
+            arp_on: BoolParam::new("Arp On", false),
+            arp_mode: IntParam::new("Arp Mode", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(511))
+                .with_string_to_value(s2v_int(511)),
+            arp_rate: IntParam::new("Arp Rate", 2, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(512))
+                .with_string_to_value(s2v_int(512)),
+            arp_octaves: IntParam::new("Arp Octaves", 1, IntRange::Linear { min: 1, max: 4 })
+                .with_value_to_string(v2s_int(513))
+                .with_string_to_value(s2v_int(513)),
+            arp_gate: FloatParam::new("Arp Gate", 0.65_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(514))
+                .with_string_to_value(s2v(514)),
             arp_swing: FloatParam::new("Arp Swing", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.75_f32 })
-                .with_value_to_string(v2s(510))
-                .with_string_to_value(s2v(510)),
+                .with_value_to_string(v2s(515))
+                .with_string_to_value(s2v(515)),
             arp_latch: BoolParam::new("Arp Latch", false),
             arp_retrig: BoolParam::new("Arp Retrigger", true),
             seq_on: BoolParam::new("Sequencer On", false),
             seq_len: IntParam::new("Sequencer Length", 16, IntRange::Linear { min: 1, max: 32 })
-                .with_value_to_string(v2s_int(514))
-                .with_string_to_value(s2v_int(514)),
-            lfo5_shape: IntParam::new("LFO 5 Shape", 0, IntRange::Linear { min: 0, max: 7 })
-                .with_value_to_string(v2s_int(515))
-                .with_string_to_value(s2v_int(515)),
-            lfo5_mode: IntParam::new("LFO 5 Mode", 1, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(516))
-                .with_string_to_value(s2v_int(516)),
-            lfo5_sync: BoolParam::new("LFO 5 Sync", false),
-            lfo5_rate: FloatParam::new("LFO 5 Rate", 1.0_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(518))
-                .with_string_to_value(s2v(518)),
-            lfo5_div: IntParam::new("LFO 5 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
                 .with_value_to_string(v2s_int(519))
                 .with_string_to_value(s2v_int(519)),
-            lfo5_phase: FloatParam::new("LFO 5 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(520))
-                .with_string_to_value(s2v(520)),
-            lfo5_delay: FloatParam::new("LFO 5 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(521))
-                .with_string_to_value(s2v(521)),
-            lfo5_rise: FloatParam::new("LFO 5 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(522))
-                .with_string_to_value(s2v(522)),
-            lfo5_smooth: FloatParam::new("LFO 5 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            lfo5_shape: IntParam::new("LFO 5 Shape", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(520))
+                .with_string_to_value(s2v_int(520)),
+            lfo5_mode: IntParam::new("LFO 5 Mode", 1, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(521))
+                .with_string_to_value(s2v_int(521)),
+            lfo5_sync: BoolParam::new("LFO 5 Sync", false),
+            lfo5_rate: FloatParam::new("LFO 5 Rate", 1.0_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(523))
                 .with_string_to_value(s2v(523)),
-            lfo6_shape: IntParam::new("LFO 6 Shape", 1, IntRange::Linear { min: 0, max: 7 })
+            lfo5_div: IntParam::new("LFO 5 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
                 .with_value_to_string(v2s_int(524))
                 .with_string_to_value(s2v_int(524)),
-            lfo6_mode: IntParam::new("LFO 6 Mode", 1, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(525))
-                .with_string_to_value(s2v_int(525)),
-            lfo6_sync: BoolParam::new("LFO 6 Sync", true),
-            lfo6_rate: FloatParam::new("LFO 6 Rate", 0.5_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+            lfo5_phase: FloatParam::new("LFO 5 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(525))
+                .with_string_to_value(s2v(525)),
+            lfo5_delay: FloatParam::new("LFO 5 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(526))
+                .with_string_to_value(s2v(526)),
+            lfo5_rise: FloatParam::new("LFO 5 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(527))
                 .with_string_to_value(s2v(527)),
-            lfo6_div: IntParam::new("LFO 6 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(528))
-                .with_string_to_value(s2v_int(528)),
-            lfo6_phase: FloatParam::new("LFO 6 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(529))
-                .with_string_to_value(s2v(529)),
-            lfo6_delay: FloatParam::new("LFO 6 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(530))
-                .with_string_to_value(s2v(530)),
-            lfo6_rise: FloatParam::new("LFO 6 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(531))
-                .with_string_to_value(s2v(531)),
-            lfo6_smooth: FloatParam::new("LFO 6 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            lfo5_smooth: FloatParam::new("LFO 5 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(528))
+                .with_string_to_value(s2v(528)),
+            lfo6_shape: IntParam::new("LFO 6 Shape", 1, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(529))
+                .with_string_to_value(s2v_int(529)),
+            lfo6_mode: IntParam::new("LFO 6 Mode", 1, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(530))
+                .with_string_to_value(s2v_int(530)),
+            lfo6_sync: BoolParam::new("LFO 6 Sync", true),
+            lfo6_rate: FloatParam::new("LFO 6 Rate", 0.5_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(532))
                 .with_string_to_value(s2v(532)),
-            lfo7_shape: IntParam::new("LFO 7 Shape", 2, IntRange::Linear { min: 0, max: 7 })
+            lfo6_div: IntParam::new("LFO 6 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
                 .with_value_to_string(v2s_int(533))
                 .with_string_to_value(s2v_int(533)),
-            lfo7_mode: IntParam::new("LFO 7 Mode", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(534))
-                .with_string_to_value(s2v_int(534)),
-            lfo7_sync: BoolParam::new("LFO 7 Sync", false),
-            lfo7_rate: FloatParam::new("LFO 7 Rate", 0.25_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+            lfo6_phase: FloatParam::new("LFO 6 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(534))
+                .with_string_to_value(s2v(534)),
+            lfo6_delay: FloatParam::new("LFO 6 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(535))
+                .with_string_to_value(s2v(535)),
+            lfo6_rise: FloatParam::new("LFO 6 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(536))
                 .with_string_to_value(s2v(536)),
-            lfo7_div: IntParam::new("LFO 7 Sync Div", 11, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(537))
-                .with_string_to_value(s2v_int(537)),
-            lfo7_phase: FloatParam::new("LFO 7 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(538))
-                .with_string_to_value(s2v(538)),
-            lfo7_delay: FloatParam::new("LFO 7 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(539))
-                .with_string_to_value(s2v(539)),
-            lfo7_rise: FloatParam::new("LFO 7 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(540))
-                .with_string_to_value(s2v(540)),
-            lfo7_smooth: FloatParam::new("LFO 7 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            lfo6_smooth: FloatParam::new("LFO 6 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(537))
+                .with_string_to_value(s2v(537)),
+            lfo7_shape: IntParam::new("LFO 7 Shape", 2, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(538))
+                .with_string_to_value(s2v_int(538)),
+            lfo7_mode: IntParam::new("LFO 7 Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(539))
+                .with_string_to_value(s2v_int(539)),
+            lfo7_sync: BoolParam::new("LFO 7 Sync", false),
+            lfo7_rate: FloatParam::new("LFO 7 Rate", 0.25_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(541))
                 .with_string_to_value(s2v(541)),
-            lfo8_shape: IntParam::new("LFO 8 Shape", 7, IntRange::Linear { min: 0, max: 7 })
+            lfo7_div: IntParam::new("LFO 7 Sync Div", 11, IntRange::Linear { min: 0, max: 14 })
                 .with_value_to_string(v2s_int(542))
                 .with_string_to_value(s2v_int(542)),
-            lfo8_mode: IntParam::new("LFO 8 Mode", 2, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(543))
-                .with_string_to_value(s2v_int(543)),
-            lfo8_sync: BoolParam::new("LFO 8 Sync", true),
-            lfo8_rate: FloatParam::new("LFO 8 Rate", 2.0_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+            lfo7_phase: FloatParam::new("LFO 7 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(543))
+                .with_string_to_value(s2v(543)),
+            lfo7_delay: FloatParam::new("LFO 7 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(544))
+                .with_string_to_value(s2v(544)),
+            lfo7_rise: FloatParam::new("LFO 7 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(545))
                 .with_string_to_value(s2v(545)),
-            lfo8_div: IntParam::new("LFO 8 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(546))
-                .with_string_to_value(s2v_int(546)),
-            lfo8_phase: FloatParam::new("LFO 8 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(547))
-                .with_string_to_value(s2v(547)),
-            lfo8_delay: FloatParam::new("LFO 8 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(548))
-                .with_string_to_value(s2v(548)),
-            lfo8_rise: FloatParam::new("LFO 8 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(549))
-                .with_string_to_value(s2v(549)),
-            lfo8_smooth: FloatParam::new("LFO 8 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            lfo7_smooth: FloatParam::new("LFO 7 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(546))
+                .with_string_to_value(s2v(546)),
+            lfo8_shape: IntParam::new("LFO 8 Shape", 7, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(547))
+                .with_string_to_value(s2v_int(547)),
+            lfo8_mode: IntParam::new("LFO 8 Mode", 2, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(548))
+                .with_string_to_value(s2v_int(548)),
+            lfo8_sync: BoolParam::new("LFO 8 Sync", true),
+            lfo8_rate: FloatParam::new("LFO 8 Rate", 2.0_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(550))
                 .with_string_to_value(s2v(550)),
-            osc1_keytrack: BoolParam::new("Osc 1 Keytrack", true),
-            osc1_phase: FloatParam::new("Osc 1 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            lfo8_div: IntParam::new("LFO 8 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(551))
+                .with_string_to_value(s2v_int(551)),
+            lfo8_phase: FloatParam::new("LFO 8 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(552))
                 .with_string_to_value(s2v(552)),
+            lfo8_delay: FloatParam::new("LFO 8 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(553))
+                .with_string_to_value(s2v(553)),
+            lfo8_rise: FloatParam::new("LFO 8 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(554))
+                .with_string_to_value(s2v(554)),
+            lfo8_smooth: FloatParam::new("LFO 8 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(555))
+                .with_string_to_value(s2v(555)),
+            osc1_keytrack: BoolParam::new("Osc 1 Keytrack", true),
+            osc1_phase: FloatParam::new("Osc 1 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(557))
+                .with_string_to_value(s2v(557)),
             osc1_key_lo: IntParam::new("Osc 1 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(553))
-                .with_string_to_value(s2v_int(553)),
-            osc1_key_hi: IntParam::new("Osc 1 Key High", 127, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(554))
-                .with_string_to_value(s2v_int(554)),
-            osc2_keytrack: BoolParam::new("Osc 2 Keytrack", true),
-            osc2_phase: FloatParam::new("Osc 2 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(556))
-                .with_string_to_value(s2v(556)),
-            osc2_key_lo: IntParam::new("Osc 2 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(557))
-                .with_string_to_value(s2v_int(557)),
-            osc2_key_hi: IntParam::new("Osc 2 Key High", 127, IntRange::Linear { min: 0, max: 127 })
                 .with_value_to_string(v2s_int(558))
                 .with_string_to_value(s2v_int(558)),
-            osc3_keytrack: BoolParam::new("Osc 3 Keytrack", true),
-            osc3_phase: FloatParam::new("Osc 3 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(560))
-                .with_string_to_value(s2v(560)),
-            osc3_key_lo: IntParam::new("Osc 3 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(561))
-                .with_string_to_value(s2v_int(561)),
-            osc3_key_hi: IntParam::new("Osc 3 Key High", 127, IntRange::Linear { min: 0, max: 127 })
+            osc1_key_hi: IntParam::new("Osc 1 Key High", 127, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(559))
+                .with_string_to_value(s2v_int(559)),
+            osc2_keytrack: BoolParam::new("Osc 2 Keytrack", true),
+            osc2_phase: FloatParam::new("Osc 2 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(561))
+                .with_string_to_value(s2v(561)),
+            osc2_key_lo: IntParam::new("Osc 2 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
                 .with_value_to_string(v2s_int(562))
                 .with_string_to_value(s2v_int(562)),
-            flt_split: BoolParam::new("Filter Split", false),
-            flt1_spread: FloatParam::new("Filter 1 Spread", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(564))
-                .with_string_to_value(s2v(564)),
-            flt2_spread: FloatParam::new("Filter 2 Spread", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            osc2_key_hi: IntParam::new("Osc 2 Key High", 127, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(563))
+                .with_string_to_value(s2v_int(563)),
+            osc3_keytrack: BoolParam::new("Osc 3 Keytrack", true),
+            osc3_phase: FloatParam::new("Osc 3 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(565))
                 .with_string_to_value(s2v(565)),
-            env4_attack: FloatParam::new("Env 4 Attack", 0.005_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(566))
-                .with_string_to_value(s2v(566)),
-            env4_decay: FloatParam::new("Env 4 Decay", 0.25_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(567))
-                .with_string_to_value(s2v(567)),
-            env4_sustain: FloatParam::new("Env 4 Sustain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(568))
-                .with_string_to_value(s2v(568)),
-            env4_release: FloatParam::new("Env 4 Release", 0.2_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            osc3_key_lo: IntParam::new("Osc 3 Key Low", 0, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(566))
+                .with_string_to_value(s2v_int(566)),
+            osc3_key_hi: IntParam::new("Osc 3 Key High", 127, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(567))
+                .with_string_to_value(s2v_int(567)),
+            flt_split: BoolParam::new("Filter Split", false),
+            flt1_spread: FloatParam::new("Filter 1 Spread", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(569))
                 .with_string_to_value(s2v(569)),
-            env5_attack: FloatParam::new("Env 5 Attack", 0.2_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            flt2_spread: FloatParam::new("Filter 2 Spread", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(570))
                 .with_string_to_value(s2v(570)),
-            env5_decay: FloatParam::new("Env 5 Decay", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            env4_attack: FloatParam::new("Env 4 Attack", 0.005_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(571))
                 .with_string_to_value(s2v(571)),
-            env5_sustain: FloatParam::new("Env 5 Sustain", 0.6_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            env4_decay: FloatParam::new("Env 4 Decay", 0.25_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(572))
                 .with_string_to_value(s2v(572)),
-            env5_release: FloatParam::new("Env 5 Release", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            env4_sustain: FloatParam::new("Env 4 Sustain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(573))
                 .with_string_to_value(s2v(573)),
-            env6_attack: FloatParam::new("Env 6 Attack", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            env4_release: FloatParam::new("Env 4 Release", 0.2_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(574))
                 .with_string_to_value(s2v(574)),
-            env6_decay: FloatParam::new("Env 6 Decay", 2.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            env5_attack: FloatParam::new("Env 5 Attack", 0.2_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(575))
                 .with_string_to_value(s2v(575)),
-            env6_sustain: FloatParam::new("Env 6 Sustain", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            env5_decay: FloatParam::new("Env 5 Decay", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(576))
                 .with_string_to_value(s2v(576)),
-            env6_release: FloatParam::new("Env 6 Release", 2.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+            env5_sustain: FloatParam::new("Env 5 Sustain", 0.6_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(577))
                 .with_string_to_value(s2v(577)),
-            cc1_num: IntParam::new("CC A Number", 2, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(578))
-                .with_string_to_value(s2v_int(578)),
-            cc2_num: IntParam::new("CC B Number", 4, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(579))
-                .with_string_to_value(s2v_int(579)),
-            cc3_num: IntParam::new("CC C Number", 11, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(580))
-                .with_string_to_value(s2v_int(580)),
-            cc4_num: IntParam::new("CC D Number", 71, IntRange::Linear { min: 0, max: 127 })
-                .with_value_to_string(v2s_int(581))
-                .with_string_to_value(s2v_int(581)),
-            fm_flt1_osc1: FloatParam::new("FM Flt1>1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+            env5_release: FloatParam::new("Env 5 Release", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(578))
+                .with_string_to_value(s2v(578)),
+            env6_attack: FloatParam::new("Env 6 Attack", 1.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(579))
+                .with_string_to_value(s2v(579)),
+            env6_decay: FloatParam::new("Env 6 Decay", 2.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(580))
+                .with_string_to_value(s2v(580)),
+            env6_sustain: FloatParam::new("Env 6 Sustain", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(581))
+                .with_string_to_value(s2v(581)),
+            env6_release: FloatParam::new("Env 6 Release", 2.0_f32, FloatRange::Skewed { min: 0.001_f32, max: 10.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(582))
                 .with_string_to_value(s2v(582)),
-            fm_flt1_osc2: FloatParam::new("FM Flt1>2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(583))
-                .with_string_to_value(s2v(583)),
-            fm_flt1_osc3: FloatParam::new("FM Flt1>3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(584))
-                .with_string_to_value(s2v(584)),
-            fm_flt2_osc1: FloatParam::new("FM Flt2>1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(585))
-                .with_string_to_value(s2v(585)),
-            fm_flt2_osc2: FloatParam::new("FM Flt2>2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(586))
-                .with_string_to_value(s2v(586)),
-            fm_flt2_osc3: FloatParam::new("FM Flt2>3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+            cc1_num: IntParam::new("CC A Number", 2, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(583))
+                .with_string_to_value(s2v_int(583)),
+            cc2_num: IntParam::new("CC B Number", 4, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(584))
+                .with_string_to_value(s2v_int(584)),
+            cc3_num: IntParam::new("CC C Number", 11, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(585))
+                .with_string_to_value(s2v_int(585)),
+            cc4_num: IntParam::new("CC D Number", 71, IntRange::Linear { min: 0, max: 127 })
+                .with_value_to_string(v2s_int(586))
+                .with_string_to_value(s2v_int(586)),
+            fm_flt1_osc1: FloatParam::new("FM Flt1>1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(587))
                 .with_string_to_value(s2v(587)),
-            bus1_dist_on: BoolParam::new("Bus 1 Distortion On", false),
-            bus1_dist_mode: IntParam::new("Bus 1 Distortion Mode", 0, IntRange::Linear { min: 0, max: 5 })
-                .with_value_to_string(v2s_int(589))
-                .with_string_to_value(s2v_int(589)),
-            bus1_dist_drive: FloatParam::new("Bus 1 Distortion Drive", 12.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
+            fm_flt1_osc2: FloatParam::new("FM Flt1>2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(588))
+                .with_string_to_value(s2v(588)),
+            fm_flt1_osc3: FloatParam::new("FM Flt1>3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(589))
+                .with_string_to_value(s2v(589)),
+            fm_flt2_osc1: FloatParam::new("FM Flt2>1", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(590))
                 .with_string_to_value(s2v(590)),
-            bus1_dist_tone: FloatParam::new("Bus 1 Distortion Tone", 12000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 16000.0_f32, factor: 0.25_f32 })
+            fm_flt2_osc2: FloatParam::new("FM Flt2>2", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(591))
                 .with_string_to_value(s2v(591)),
-            bus1_dist_mix: FloatParam::new("Bus 1 Distortion Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            fm_flt2_osc3: FloatParam::new("FM Flt2>3", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(592))
                 .with_string_to_value(s2v(592)),
-            bus1_mb_on: BoolParam::new("Bus 1 Multiband On", false),
-            bus1_mb_amt: FloatParam::new("Bus 1 Multiband Amount", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(594))
-                .with_string_to_value(s2v(594)),
-            bus1_mb_time: FloatParam::new("Bus 1 Multiband Time", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 4.0_f32, factor: 0.5_f32 })
+            bus1_dist_on: BoolParam::new("Bus 1 Distortion On", false),
+            bus1_dist_mode: IntParam::new("Bus 1 Distortion Mode", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(594))
+                .with_string_to_value(s2v_int(594)),
+            bus1_dist_drive: FloatParam::new("Bus 1 Distortion Drive", 12.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
                 .with_value_to_string(v2s(595))
                 .with_string_to_value(s2v(595)),
-            bus1_mb_low: FloatParam::new("Bus 1 Multiband Low", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+            bus1_dist_tone: FloatParam::new("Bus 1 Distortion Tone", 12000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 16000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(596))
                 .with_string_to_value(s2v(596)),
-            bus1_mb_mid: FloatParam::new("Bus 1 Multiband Mid", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+            bus1_dist_mix: FloatParam::new("Bus 1 Distortion Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(597))
                 .with_string_to_value(s2v(597)),
-            bus1_mb_high: FloatParam::new("Bus 1 Multiband High", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
-                .with_value_to_string(v2s(598))
-                .with_string_to_value(s2v(598)),
-            bus1_mb_mix: FloatParam::new("Bus 1 Multiband Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_mb_on: BoolParam::new("Bus 1 Multiband On", false),
+            bus1_mb_amt: FloatParam::new("Bus 1 Multiband Amount", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(599))
                 .with_string_to_value(s2v(599)),
-            bus1_mb_up: FloatParam::new("Bus 1 Multiband Upward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_mb_time: FloatParam::new("Bus 1 Multiband Time", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 4.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(600))
                 .with_string_to_value(s2v(600)),
-            bus1_mb_down: FloatParam::new("Bus 1 Multiband Downward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_mb_low: FloatParam::new("Bus 1 Multiband Low", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(601))
                 .with_string_to_value(s2v(601)),
-            bus1_mb_in: FloatParam::new("Bus 1 Multiband In Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus1_mb_mid: FloatParam::new("Bus 1 Multiband Mid", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(602))
                 .with_string_to_value(s2v(602)),
-            bus1_mb_out: FloatParam::new("Bus 1 Multiband Out Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus1_mb_high: FloatParam::new("Bus 1 Multiband High", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(603))
                 .with_string_to_value(s2v(603)),
-            bus1_eq_on: BoolParam::new("Bus 1 EQ On", false),
-            bus1_eq_lo_freq: FloatParam::new("Bus 1 EQ Low Freq", 120.0_f32, FloatRange::Skewed { min: 40.0_f32, max: 500.0_f32, factor: 0.35_f32 })
+            bus1_mb_mix: FloatParam::new("Bus 1 Multiband Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(604))
+                .with_string_to_value(s2v(604)),
+            bus1_mb_up: FloatParam::new("Bus 1 Multiband Upward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(605))
                 .with_string_to_value(s2v(605)),
-            bus1_eq_lo_gain: FloatParam::new("Bus 1 EQ Low Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus1_mb_down: FloatParam::new("Bus 1 Multiband Downward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(606))
                 .with_string_to_value(s2v(606)),
-            bus1_eq_m1_freq: FloatParam::new("Bus 1 EQ Mid 1 Freq", 600.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 4000.0_f32, factor: 0.35_f32 })
+            bus1_mb_in: FloatParam::new("Bus 1 Multiband In Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(607))
                 .with_string_to_value(s2v(607)),
-            bus1_eq_m1_gain: FloatParam::new("Bus 1 EQ Mid 1 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus1_mb_out: FloatParam::new("Bus 1 Multiband Out Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(608))
                 .with_string_to_value(s2v(608)),
-            bus1_eq_m2_freq: FloatParam::new("Bus 1 EQ Mid 2 Freq", 2500.0_f32, FloatRange::Skewed { min: 800.0_f32, max: 10000.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(609))
-                .with_string_to_value(s2v(609)),
-            bus1_eq_m2_gain: FloatParam::new("Bus 1 EQ Mid 2 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus1_eq_on: BoolParam::new("Bus 1 EQ On", false),
+            bus1_eq_lo_freq: FloatParam::new("Bus 1 EQ Low Freq", 120.0_f32, FloatRange::Skewed { min: 40.0_f32, max: 500.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(610))
                 .with_string_to_value(s2v(610)),
-            bus1_eq_hi_freq: FloatParam::new("Bus 1 EQ High Freq", 8000.0_f32, FloatRange::Skewed { min: 2000.0_f32, max: 16000.0_f32, factor: 0.35_f32 })
+            bus1_eq_lo_gain: FloatParam::new("Bus 1 EQ Low Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
                 .with_value_to_string(v2s(611))
                 .with_string_to_value(s2v(611)),
-            bus1_eq_hi_gain: FloatParam::new("Bus 1 EQ High Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus1_eq_m1_freq: FloatParam::new("Bus 1 EQ Mid 1 Freq", 600.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 4000.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(612))
                 .with_string_to_value(s2v(612)),
-            bus1_eq_mix: FloatParam::new("Bus 1 EQ Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_eq_m1_gain: FloatParam::new("Bus 1 EQ Mid 1 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
                 .with_value_to_string(v2s(613))
                 .with_string_to_value(s2v(613)),
-            bus1_chr_on: BoolParam::new("Bus 1 Chorus On", false),
-            bus1_chr_rate: FloatParam::new("Bus 1 Chorus Rate", 0.8_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus1_eq_m2_freq: FloatParam::new("Bus 1 EQ Mid 2 Freq", 2500.0_f32, FloatRange::Skewed { min: 800.0_f32, max: 10000.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(614))
+                .with_string_to_value(s2v(614)),
+            bus1_eq_m2_gain: FloatParam::new("Bus 1 EQ Mid 2 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
                 .with_value_to_string(v2s(615))
                 .with_string_to_value(s2v(615)),
-            bus1_chr_depth: FloatParam::new("Bus 1 Chorus Depth", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_eq_hi_freq: FloatParam::new("Bus 1 EQ High Freq", 8000.0_f32, FloatRange::Skewed { min: 2000.0_f32, max: 16000.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(616))
                 .with_string_to_value(s2v(616)),
-            bus1_chr_delay: FloatParam::new("Bus 1 Chorus Delay", 0.012_f32, FloatRange::Linear { min: 0.002_f32, max: 0.03_f32 })
+            bus1_eq_hi_gain: FloatParam::new("Bus 1 EQ High Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
                 .with_value_to_string(v2s(617))
                 .with_string_to_value(s2v(617)),
-            bus1_chr_fb: FloatParam::new("Bus 1 Chorus Feedback", 0.15_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
+            bus1_eq_mix: FloatParam::new("Bus 1 EQ Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(618))
                 .with_string_to_value(s2v(618)),
-            bus1_chr_mix: FloatParam::new("Bus 1 Chorus Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(619))
-                .with_string_to_value(s2v(619)),
-            bus1_flg_on: BoolParam::new("Bus 1 Flanger On", false),
-            bus1_flg_rate: FloatParam::new("Bus 1 Flanger Rate", 0.4_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus1_chr_on: BoolParam::new("Bus 1 Chorus On", false),
+            bus1_chr_rate: FloatParam::new("Bus 1 Chorus Rate", 0.8_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(620))
+                .with_string_to_value(s2v(620)),
+            bus1_chr_depth: FloatParam::new("Bus 1 Chorus Depth", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(621))
                 .with_string_to_value(s2v(621)),
-            bus1_flg_depth: FloatParam::new("Bus 1 Flanger Depth", 0.65_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_chr_delay: FloatParam::new("Bus 1 Chorus Delay", 0.012_f32, FloatRange::Linear { min: 0.002_f32, max: 0.03_f32 })
                 .with_value_to_string(v2s(622))
                 .with_string_to_value(s2v(622)),
-            bus1_flg_fb: FloatParam::new("Bus 1 Flanger Feedback", 0.5_f32, FloatRange::Linear { min: -0.95_f32, max: 0.95_f32 })
+            bus1_chr_fb: FloatParam::new("Bus 1 Chorus Feedback", 0.15_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
                 .with_value_to_string(v2s(623))
                 .with_string_to_value(s2v(623)),
-            bus1_flg_mix: FloatParam::new("Bus 1 Flanger Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_chr_mix: FloatParam::new("Bus 1 Chorus Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(624))
                 .with_string_to_value(s2v(624)),
-            bus1_phs_on: BoolParam::new("Bus 1 Phaser On", false),
-            bus1_phs_rate: FloatParam::new("Bus 1 Phaser Rate", 0.5_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus1_flg_on: BoolParam::new("Bus 1 Flanger On", false),
+            bus1_flg_rate: FloatParam::new("Bus 1 Flanger Rate", 0.4_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(626))
                 .with_string_to_value(s2v(626)),
-            bus1_phs_depth: FloatParam::new("Bus 1 Phaser Depth", 0.7_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_flg_depth: FloatParam::new("Bus 1 Flanger Depth", 0.65_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(627))
                 .with_string_to_value(s2v(627)),
-            bus1_phs_freq: FloatParam::new("Bus 1 Phaser Freq", 900.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 6000.0_f32, factor: 0.3_f32 })
+            bus1_flg_fb: FloatParam::new("Bus 1 Flanger Feedback", 0.5_f32, FloatRange::Linear { min: -0.95_f32, max: 0.95_f32 })
                 .with_value_to_string(v2s(628))
                 .with_string_to_value(s2v(628)),
-            bus1_phs_fb: FloatParam::new("Bus 1 Phaser Feedback", 0.5_f32, FloatRange::Linear { min: -0.9_f32, max: 0.9_f32 })
+            bus1_flg_mix: FloatParam::new("Bus 1 Flanger Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(629))
                 .with_string_to_value(s2v(629)),
-            bus1_phs_mix: FloatParam::new("Bus 1 Phaser Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(630))
-                .with_string_to_value(s2v(630)),
-            bus1_dly_on: BoolParam::new("Bus 1 Delay On", false),
-            bus1_dly_mode: IntParam::new("Bus 1 Delay Mode", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(632))
-                .with_string_to_value(s2v_int(632)),
-            bus1_dly_sync: BoolParam::new("Bus 1 Delay Sync", true),
-            bus1_dly_time: FloatParam::new("Bus 1 Delay Time", 0.375_f32, FloatRange::Skewed { min: 0.005_f32, max: 2.0_f32, factor: 0.35_f32 })
+            bus1_phs_on: BoolParam::new("Bus 1 Phaser On", false),
+            bus1_phs_rate: FloatParam::new("Bus 1 Phaser Rate", 0.5_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(631))
+                .with_string_to_value(s2v(631)),
+            bus1_phs_depth: FloatParam::new("Bus 1 Phaser Depth", 0.7_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(632))
+                .with_string_to_value(s2v(632)),
+            bus1_phs_freq: FloatParam::new("Bus 1 Phaser Freq", 900.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 6000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(633))
+                .with_string_to_value(s2v(633)),
+            bus1_phs_fb: FloatParam::new("Bus 1 Phaser Feedback", 0.5_f32, FloatRange::Linear { min: -0.9_f32, max: 0.9_f32 })
                 .with_value_to_string(v2s(634))
                 .with_string_to_value(s2v(634)),
+            bus1_phs_mix: FloatParam::new("Bus 1 Phaser Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(635))
+                .with_string_to_value(s2v(635)),
+            bus1_dly_on: BoolParam::new("Bus 1 Delay On", false),
+            bus1_dly_mode: IntParam::new("Bus 1 Delay Mode", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(637))
+                .with_string_to_value(s2v_int(637)),
+            bus1_dly_sync: BoolParam::new("Bus 1 Delay Sync", true),
+            bus1_dly_time: FloatParam::new("Bus 1 Delay Time", 0.375_f32, FloatRange::Skewed { min: 0.005_f32, max: 2.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(639))
+                .with_string_to_value(s2v(639)),
             bus1_dly_div: IntParam::new("Bus 1 Delay Div", 6, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(635))
-                .with_string_to_value(s2v_int(635)),
+                .with_value_to_string(v2s_int(640))
+                .with_string_to_value(s2v_int(640)),
             bus1_dly_fb: FloatParam::new("Bus 1 Delay Feedback", 0.4_f32, FloatRange::Linear { min: 0.0_f32, max: 0.95_f32 })
-                .with_value_to_string(v2s(636))
-                .with_string_to_value(s2v(636)),
-            bus1_dly_damp: FloatParam::new("Bus 1 Delay Damp", 6000.0_f32, FloatRange::Skewed { min: 500.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(637))
-                .with_string_to_value(s2v(637)),
-            bus1_dly_mix: FloatParam::new("Bus 1 Delay Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(638))
-                .with_string_to_value(s2v(638)),
-            bus1_rev_on: BoolParam::new("Bus 1 Reverb On", false),
-            bus1_rev_size: FloatParam::new("Bus 1 Reverb Size", 0.65_f32, FloatRange::Linear { min: 0.1_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(640))
-                .with_string_to_value(s2v(640)),
-            bus1_rev_decay: FloatParam::new("Bus 1 Reverb Decay", 2.5_f32, FloatRange::Skewed { min: 0.2_f32, max: 15.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(641))
                 .with_string_to_value(s2v(641)),
-            bus1_rev_damp: FloatParam::new("Bus 1 Reverb Damp", 6500.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
+            bus1_dly_damp: FloatParam::new("Bus 1 Delay Damp", 6000.0_f32, FloatRange::Skewed { min: 500.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(642))
                 .with_string_to_value(s2v(642)),
-            bus1_rev_pre: FloatParam::new("Bus 1 Reverb Pre-Delay", 0.015_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.1_f32, factor: 0.5_f32 })
+            bus1_dly_mix: FloatParam::new("Bus 1 Delay Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(643))
                 .with_string_to_value(s2v(643)),
-            bus1_rev_mix: FloatParam::new("Bus 1 Reverb Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(644))
-                .with_string_to_value(s2v(644)),
-            bus1_conv_on: BoolParam::new("Bus 1 Convolve On", false),
-            bus1_conv_ir: IntParam::new("Bus 1 Convolve IR", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(646))
-                .with_string_to_value(s2v_int(646)),
-            bus1_conv_tone: FloatParam::new("Bus 1 Convolve Tone", 14000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
+            bus1_rev_on: BoolParam::new("Bus 1 Reverb On", false),
+            bus1_rev_size: FloatParam::new("Bus 1 Reverb Size", 0.65_f32, FloatRange::Linear { min: 0.1_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(645))
+                .with_string_to_value(s2v(645)),
+            bus1_rev_decay: FloatParam::new("Bus 1 Reverb Decay", 2.5_f32, FloatRange::Skewed { min: 0.2_f32, max: 15.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(646))
+                .with_string_to_value(s2v(646)),
+            bus1_rev_damp: FloatParam::new("Bus 1 Reverb Damp", 6500.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(647))
                 .with_string_to_value(s2v(647)),
-            bus1_conv_mix: FloatParam::new("Bus 1 Convolve Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_rev_pre: FloatParam::new("Bus 1 Reverb Pre-Delay", 0.015_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.1_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(648))
                 .with_string_to_value(s2v(648)),
-            bus1_fsh_on: BoolParam::new("Bus 1 Freq Shift On", false),
-            bus1_fsh_hz: FloatParam::new("Bus 1 Freq Shift Hz", 0.0_f32, FloatRange::Linear { min: -1000.0_f32, max: 1000.0_f32 })
-                .with_value_to_string(v2s(650))
-                .with_string_to_value(s2v(650)),
-            bus1_fsh_fine: FloatParam::new("Bus 1 Freq Shift Fine", 0.0_f32, FloatRange::Linear { min: -10.0_f32, max: 10.0_f32 })
-                .with_value_to_string(v2s(651))
-                .with_string_to_value(s2v(651)),
-            bus1_fsh_fb: FloatParam::new("Bus 1 Freq Shift Feedback", 0.0_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
+            bus1_rev_mix: FloatParam::new("Bus 1 Reverb Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(649))
+                .with_string_to_value(s2v(649)),
+            bus1_conv_on: BoolParam::new("Bus 1 Convolve On", false),
+            bus1_conv_ir: IntParam::new("Bus 1 Convolve IR", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(651))
+                .with_string_to_value(s2v_int(651)),
+            bus1_conv_tone: FloatParam::new("Bus 1 Convolve Tone", 14000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(652))
                 .with_string_to_value(s2v(652)),
-            bus1_fsh_mix: FloatParam::new("Bus 1 Freq Shift Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_conv_mix: FloatParam::new("Bus 1 Convolve Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(653))
                 .with_string_to_value(s2v(653)),
-            bus1_util_on: BoolParam::new("Bus 1 Utility On", false),
-            bus1_util_gain: FloatParam::new("Bus 1 Utility Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus1_fsh_on: BoolParam::new("Bus 1 Freq Shift On", false),
+            bus1_fsh_hz: FloatParam::new("Bus 1 Freq Shift Hz", 0.0_f32, FloatRange::Linear { min: -1000.0_f32, max: 1000.0_f32 })
                 .with_value_to_string(v2s(655))
                 .with_string_to_value(s2v(655)),
-            bus1_util_width: FloatParam::new("Bus 1 Utility Width", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 2.0_f32 })
+            bus1_fsh_fine: FloatParam::new("Bus 1 Freq Shift Fine", 0.0_f32, FloatRange::Linear { min: -10.0_f32, max: 10.0_f32 })
                 .with_value_to_string(v2s(656))
                 .with_string_to_value(s2v(656)),
-            bus1_util_mono: FloatParam::new("Bus 1 Utility Mono Bass", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 400.0_f32 })
+            bus1_fsh_fb: FloatParam::new("Bus 1 Freq Shift Feedback", 0.0_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
                 .with_value_to_string(v2s(657))
                 .with_string_to_value(s2v(657)),
-            bus1_util_mix: FloatParam::new("Bus 1 Utility Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_fsh_mix: FloatParam::new("Bus 1 Freq Shift Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(658))
                 .with_string_to_value(s2v(658)),
-            bus1_split_on: BoolParam::new("Bus 1 Splitter On", false),
-            bus1_split_mode: IntParam::new("Bus 1 Splitter Mode", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(660))
-                .with_string_to_value(s2v_int(660)),
-            bus1_split_freq: FloatParam::new("Bus 1 Splitter Freq", 500.0_f32, FloatRange::Skewed { min: 60.0_f32, max: 8000.0_f32, factor: 0.3_f32 })
+            bus1_util_on: BoolParam::new("Bus 1 Utility On", false),
+            bus1_util_gain: FloatParam::new("Bus 1 Utility Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(660))
+                .with_string_to_value(s2v(660)),
+            bus1_util_width: FloatParam::new("Bus 1 Utility Width", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 2.0_f32 })
                 .with_value_to_string(v2s(661))
                 .with_string_to_value(s2v(661)),
-            bus1_split_a: FloatParam::new("Bus 1 Splitter Lane A", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+            bus1_util_mono: FloatParam::new("Bus 1 Utility Mono Bass", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 400.0_f32 })
                 .with_value_to_string(v2s(662))
                 .with_string_to_value(s2v(662)),
-            bus1_split_b: FloatParam::new("Bus 1 Splitter Lane B", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+            bus1_util_mix: FloatParam::new("Bus 1 Utility Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(663))
                 .with_string_to_value(s2v(663)),
-            bus1_split_mix: FloatParam::new("Bus 1 Splitter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(664))
-                .with_string_to_value(s2v(664)),
-            bus1_hyp_on: BoolParam::new("Bus 1 Hyper/Dim On", false),
-            bus1_hyp_rate: FloatParam::new("Bus 1 Hyper Rate", 1.2_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus1_split_on: BoolParam::new("Bus 1 Splitter On", false),
+            bus1_split_mode: IntParam::new("Bus 1 Splitter Mode", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(665))
+                .with_string_to_value(s2v_int(665)),
+            bus1_split_freq: FloatParam::new("Bus 1 Splitter Freq", 500.0_f32, FloatRange::Skewed { min: 60.0_f32, max: 8000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(666))
                 .with_string_to_value(s2v(666)),
-            bus1_hyp_detune: FloatParam::new("Bus 1 Hyper Detune", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_split_a: FloatParam::new("Bus 1 Splitter Lane A", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(667))
                 .with_string_to_value(s2v(667)),
-            bus1_hyp_voices: IntParam::new("Bus 1 Hyper Voices", 4, IntRange::Linear { min: 1, max: 7 })
-                .with_value_to_string(v2s_int(668))
-                .with_string_to_value(s2v_int(668)),
-            bus1_hyp_mix: FloatParam::new("Bus 1 Hyper Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_split_b: FloatParam::new("Bus 1 Splitter Lane B", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(668))
+                .with_string_to_value(s2v(668)),
+            bus1_split_mix: FloatParam::new("Bus 1 Splitter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(669))
                 .with_string_to_value(s2v(669)),
-            bus1_dim_size: FloatParam::new("Bus 1 Dimension Size", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(670))
-                .with_string_to_value(s2v(670)),
-            bus1_dim_mix: FloatParam::new("Bus 1 Dimension Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_hyp_on: BoolParam::new("Bus 1 Hyper/Dim On", false),
+            bus1_hyp_rate: FloatParam::new("Bus 1 Hyper Rate", 1.2_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(671))
                 .with_string_to_value(s2v(671)),
-            bus1_comp_on: BoolParam::new("Bus 1 Compressor On", false),
-            bus1_comp_mode: IntParam::new("Bus 1 Compressor Mode", 0, IntRange::Linear { min: 0, max: 1 })
+            bus1_hyp_detune: FloatParam::new("Bus 1 Hyper Detune", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(672))
+                .with_string_to_value(s2v(672)),
+            bus1_hyp_voices: IntParam::new("Bus 1 Hyper Voices", 4, IntRange::Linear { min: 1, max: 7 })
                 .with_value_to_string(v2s_int(673))
                 .with_string_to_value(s2v_int(673)),
-            bus1_comp_thresh: FloatParam::new("Bus 1 Compressor Threshold", -18.0_f32, FloatRange::Linear { min: -60.0_f32, max: 0.0_f32 })
+            bus1_hyp_mix: FloatParam::new("Bus 1 Hyper Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(674))
                 .with_string_to_value(s2v(674)),
-            bus1_comp_ratio: FloatParam::new("Bus 1 Compressor Ratio", 4.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 20.0_f32, factor: 0.4_f32 })
+            bus1_dim_size: FloatParam::new("Bus 1 Dimension Size", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(675))
                 .with_string_to_value(s2v(675)),
-            bus1_comp_attack: FloatParam::new("Bus 1 Compressor Attack", 0.005_f32, FloatRange::Skewed { min: 0.0001_f32, max: 0.1_f32, factor: 0.35_f32 })
+            bus1_dim_mix: FloatParam::new("Bus 1 Dimension Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(676))
                 .with_string_to_value(s2v(676)),
-            bus1_comp_release: FloatParam::new("Bus 1 Compressor Release", 0.15_f32, FloatRange::Skewed { min: 0.01_f32, max: 1.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(677))
-                .with_string_to_value(s2v(677)),
-            bus1_comp_gain: FloatParam::new("Bus 1 Compressor Gain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
-                .with_value_to_string(v2s(678))
-                .with_string_to_value(s2v(678)),
-            bus1_comp_mix: FloatParam::new("Bus 1 Compressor Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_comp_on: BoolParam::new("Bus 1 Compressor On", false),
+            bus1_comp_mode: IntParam::new("Bus 1 Compressor Mode", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(678))
+                .with_string_to_value(s2v_int(678)),
+            bus1_comp_thresh: FloatParam::new("Bus 1 Compressor Threshold", -18.0_f32, FloatRange::Linear { min: -60.0_f32, max: 0.0_f32 })
                 .with_value_to_string(v2s(679))
                 .with_string_to_value(s2v(679)),
-            bus1_flt_on: BoolParam::new("Bus 1 Filter On", false),
-            bus1_flt_type: IntParam::new("Bus 1 Filter Type", 1, IntRange::Linear { min: 0, max: 17 })
-                .with_value_to_string(v2s_int(681))
-                .with_string_to_value(s2v_int(681)),
-            bus1_flt_cutoff: FloatParam::new("Bus 1 Filter Cutoff", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            bus1_comp_ratio: FloatParam::new("Bus 1 Compressor Ratio", 4.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 20.0_f32, factor: 0.4_f32 })
+                .with_value_to_string(v2s(680))
+                .with_string_to_value(s2v(680)),
+            bus1_comp_attack: FloatParam::new("Bus 1 Compressor Attack", 0.005_f32, FloatRange::Skewed { min: 0.0001_f32, max: 0.1_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(681))
+                .with_string_to_value(s2v(681)),
+            bus1_comp_release: FloatParam::new("Bus 1 Compressor Release", 0.15_f32, FloatRange::Skewed { min: 0.01_f32, max: 1.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(682))
                 .with_string_to_value(s2v(682)),
-            bus1_flt_res: FloatParam::new("Bus 1 Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_comp_gain: FloatParam::new("Bus 1 Compressor Gain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
                 .with_value_to_string(v2s(683))
                 .with_string_to_value(s2v(683)),
-            bus1_flt_drive: FloatParam::new("Bus 1 Filter Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
+            bus1_comp_mix: FloatParam::new("Bus 1 Compressor Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(684))
                 .with_string_to_value(s2v(684)),
-            bus1_flt_keytrk: FloatParam::new("Bus 1 Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(685))
-                .with_string_to_value(s2v(685)),
-            bus1_flt_mix: FloatParam::new("Bus 1 Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(686))
-                .with_string_to_value(s2v(686)),
-            bus1_dist_shape: IntParam::new("Bus 1 Distortion Shape", 0, IntRange::Linear { min: 0, max: 6 })
-                .with_value_to_string(v2s_int(687))
-                .with_string_to_value(s2v_int(687)),
-            bus1_dist_bias: FloatParam::new("Bus 1 Distortion Bias", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            bus1_flt_on: BoolParam::new("Bus 1 Filter On", false),
+            bus1_flt_type: IntParam::new("Bus 1 Filter Type", 1, IntRange::Linear { min: 0, max: 17 })
+                .with_value_to_string(v2s_int(686))
+                .with_string_to_value(s2v_int(686)),
+            bus1_flt_cutoff: FloatParam::new("Bus 1 Filter Cutoff", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(687))
+                .with_string_to_value(s2v(687)),
+            bus1_flt_res: FloatParam::new("Bus 1 Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(688))
                 .with_string_to_value(s2v(688)),
-            bus1_dist_flt: IntParam::new("Bus 1 Distortion Filter", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(689))
-                .with_string_to_value(s2v_int(689)),
-            bus1_dist_flt_morph: FloatParam::new("Bus 1 Distortion Filter Morph", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_flt_drive: FloatParam::new("Bus 1 Filter Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(689))
+                .with_string_to_value(s2v(689)),
+            bus1_flt_keytrk: FloatParam::new("Bus 1 Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(690))
                 .with_string_to_value(s2v(690)),
-            bus1_dist_flt_freq: FloatParam::new("Bus 1 Distortion Filter Freq", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+            bus1_flt_mix: FloatParam::new("Bus 1 Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(691))
                 .with_string_to_value(s2v(691)),
-            bus1_dist_flt_res: FloatParam::new("Bus 1 Distortion Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(692))
-                .with_string_to_value(s2v(692)),
-            bus1_dist_flt_keytrk: FloatParam::new("Bus 1 Distortion Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_dist_shape: IntParam::new("Bus 1 Distortion Shape", 0, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(692))
+                .with_string_to_value(s2v_int(692)),
+            bus1_dist_bias: FloatParam::new("Bus 1 Distortion Bias", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(693))
                 .with_string_to_value(s2v(693)),
-            bus1_flt_gain: FloatParam::new("Bus 1 Filter Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
-                .with_value_to_string(v2s(694))
-                .with_string_to_value(s2v(694)),
-            bus1_flt_pair: IntParam::new("Bus 1 Filter Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
-                .with_value_to_string(v2s_int(695))
-                .with_string_to_value(s2v_int(695)),
-            bus1_flt_offset: FloatParam::new("Bus 1 Filter Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
+            bus1_dist_flt: IntParam::new("Bus 1 Distortion Filter", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(694))
+                .with_string_to_value(s2v_int(694)),
+            bus1_dist_flt_morph: FloatParam::new("Bus 1 Distortion Filter Morph", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(695))
+                .with_string_to_value(s2v(695)),
+            bus1_dist_flt_freq: FloatParam::new("Bus 1 Distortion Filter Freq", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(696))
                 .with_string_to_value(s2v(696)),
-            bus1_dist_level: FloatParam::new("Bus 1 Distortion Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_dist_flt_res: FloatParam::new("Bus 1 Distortion Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(697))
                 .with_string_to_value(s2v(697)),
-            bus1_mb_level: FloatParam::new("Bus 1 Multiband Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_dist_flt_keytrk: FloatParam::new("Bus 1 Distortion Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(698))
                 .with_string_to_value(s2v(698)),
-            bus1_eq_level: FloatParam::new("Bus 1 EQ Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_flt_gain: FloatParam::new("Bus 1 Filter Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(699))
                 .with_string_to_value(s2v(699)),
-            bus1_chr_level: FloatParam::new("Bus 1 Chorus Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
-                .with_value_to_string(v2s(700))
-                .with_string_to_value(s2v(700)),
-            bus1_flg_level: FloatParam::new("Bus 1 Flanger Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_flt_pair: IntParam::new("Bus 1 Filter Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(700))
+                .with_string_to_value(s2v_int(700)),
+            bus1_flt_offset: FloatParam::new("Bus 1 Filter Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
                 .with_value_to_string(v2s(701))
                 .with_string_to_value(s2v(701)),
-            bus1_phs_level: FloatParam::new("Bus 1 Phaser Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_dist_level: FloatParam::new("Bus 1 Distortion Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(702))
                 .with_string_to_value(s2v(702)),
-            bus1_dly_level: FloatParam::new("Bus 1 Delay Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_mb_level: FloatParam::new("Bus 1 Multiband Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(703))
                 .with_string_to_value(s2v(703)),
-            bus1_rev_level: FloatParam::new("Bus 1 Reverb Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_eq_level: FloatParam::new("Bus 1 EQ Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(704))
                 .with_string_to_value(s2v(704)),
-            bus1_conv_level: FloatParam::new("Bus 1 Convolve Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_chr_level: FloatParam::new("Bus 1 Chorus Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(705))
                 .with_string_to_value(s2v(705)),
-            bus1_fsh_level: FloatParam::new("Bus 1 Freq Shift Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_flg_level: FloatParam::new("Bus 1 Flanger Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(706))
                 .with_string_to_value(s2v(706)),
-            bus1_util_level: FloatParam::new("Bus 1 Utility Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_phs_level: FloatParam::new("Bus 1 Phaser Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(707))
                 .with_string_to_value(s2v(707)),
-            bus1_split_level: FloatParam::new("Bus 1 Splitter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_dly_level: FloatParam::new("Bus 1 Delay Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(708))
                 .with_string_to_value(s2v(708)),
-            bus1_hyp_level: FloatParam::new("Bus 1 Hyper/Dim Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_rev_level: FloatParam::new("Bus 1 Reverb Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(709))
                 .with_string_to_value(s2v(709)),
-            bus1_comp_level: FloatParam::new("Bus 1 Compressor Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_conv_level: FloatParam::new("Bus 1 Convolve Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(710))
                 .with_string_to_value(s2v(710)),
-            bus1_flt_level: FloatParam::new("Bus 1 Filter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus1_fsh_level: FloatParam::new("Bus 1 Freq Shift Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(711))
                 .with_string_to_value(s2v(711)),
+            bus1_util_level: FloatParam::new("Bus 1 Utility Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(712))
+                .with_string_to_value(s2v(712)),
+            bus1_split_level: FloatParam::new("Bus 1 Splitter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(713))
+                .with_string_to_value(s2v(713)),
+            bus1_hyp_level: FloatParam::new("Bus 1 Hyper/Dim Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(714))
+                .with_string_to_value(s2v(714)),
+            bus1_comp_level: FloatParam::new("Bus 1 Compressor Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(715))
+                .with_string_to_value(s2v(715)),
+            bus1_flt_level: FloatParam::new("Bus 1 Filter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(716))
+                .with_string_to_value(s2v(716)),
             bus1_chr_sync: BoolParam::new("Bus 1 Chorus Sync", false),
             bus1_chr_div: IntParam::new("Bus 1 Chorus Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(713))
-                .with_string_to_value(s2v_int(713)),
+                .with_value_to_string(v2s_int(718))
+                .with_string_to_value(s2v_int(718)),
             bus1_flg_sync: BoolParam::new("Bus 1 Flanger Sync", false),
             bus1_flg_div: IntParam::new("Bus 1 Flanger Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(715))
-                .with_string_to_value(s2v_int(715)),
+                .with_value_to_string(v2s_int(720))
+                .with_string_to_value(s2v_int(720)),
             bus1_phs_sync: BoolParam::new("Bus 1 Phaser Sync", false),
             bus1_phs_div: IntParam::new("Bus 1 Phaser Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(717))
-                .with_string_to_value(s2v_int(717)),
+                .with_value_to_string(v2s_int(722))
+                .with_string_to_value(s2v_int(722)),
             bus1_split_freq2: FloatParam::new("Bus 1 Splitter Freq 2", 2500.0_f32, FloatRange::Skewed { min: 120.0_f32, max: 16000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(718))
-                .with_string_to_value(s2v(718)),
+                .with_value_to_string(v2s(723))
+                .with_string_to_value(s2v(723)),
             bus1_split_c: FloatParam::new("Bus 1 Splitter Lane C", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
-                .with_value_to_string(v2s(719))
-                .with_string_to_value(s2v(719)),
+                .with_value_to_string(v2s(724))
+                .with_string_to_value(s2v(724)),
             bus1_split_byp_a: BoolParam::new("Bus 1 Splitter Bypass A", false),
             bus1_split_byp_b: BoolParam::new("Bus 1 Splitter Bypass B", false),
             bus1_split_byp_c: BoolParam::new("Bus 1 Splitter Bypass C", false),
             bus1_dist_lane: IntParam::new("Bus 1 Distortion Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(723))
-                .with_string_to_value(s2v_int(723)),
-            bus1_mb_lane: IntParam::new("Bus 1 Multiband Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(724))
-                .with_string_to_value(s2v_int(724)),
-            bus1_eq_lane: IntParam::new("Bus 1 EQ Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(725))
-                .with_string_to_value(s2v_int(725)),
-            bus1_chr_lane: IntParam::new("Bus 1 Chorus Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(726))
-                .with_string_to_value(s2v_int(726)),
-            bus1_flg_lane: IntParam::new("Bus 1 Flanger Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(727))
-                .with_string_to_value(s2v_int(727)),
-            bus1_phs_lane: IntParam::new("Bus 1 Phaser Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(728))
                 .with_string_to_value(s2v_int(728)),
-            bus1_dly_lane: IntParam::new("Bus 1 Delay Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus1_mb_lane: IntParam::new("Bus 1 Multiband Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(729))
                 .with_string_to_value(s2v_int(729)),
-            bus1_rev_lane: IntParam::new("Bus 1 Reverb Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus1_eq_lane: IntParam::new("Bus 1 EQ Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(730))
                 .with_string_to_value(s2v_int(730)),
-            bus1_conv_lane: IntParam::new("Bus 1 Convolve Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus1_chr_lane: IntParam::new("Bus 1 Chorus Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(731))
                 .with_string_to_value(s2v_int(731)),
-            bus1_fsh_lane: IntParam::new("Bus 1 Freq Shifter Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus1_flg_lane: IntParam::new("Bus 1 Flanger Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(732))
                 .with_string_to_value(s2v_int(732)),
-            bus1_util_lane: IntParam::new("Bus 1 Utility Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus1_phs_lane: IntParam::new("Bus 1 Phaser Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(733))
                 .with_string_to_value(s2v_int(733)),
-            bus1_hyp_lane: IntParam::new("Bus 1 Hyper/Dim Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus1_dly_lane: IntParam::new("Bus 1 Delay Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(734))
                 .with_string_to_value(s2v_int(734)),
-            bus1_flt_lane: IntParam::new("Bus 1 Filter Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus1_rev_lane: IntParam::new("Bus 1 Reverb Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(735))
                 .with_string_to_value(s2v_int(735)),
-            bus1_flg_stereo: FloatParam::new("Bus 1 Flanger Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(736))
-                .with_string_to_value(s2v(736)),
-            bus1_phs_stereo: FloatParam::new("Bus 1 Phaser Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(737))
-                .with_string_to_value(s2v(737)),
-            bus1_phs_poles: IntParam::new("Bus 1 Phaser Poles", 3, IntRange::Linear { min: 0, max: 5 })
+            bus1_conv_lane: IntParam::new("Bus 1 Convolve Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(736))
+                .with_string_to_value(s2v_int(736)),
+            bus1_fsh_lane: IntParam::new("Bus 1 Freq Shifter Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(737))
+                .with_string_to_value(s2v_int(737)),
+            bus1_util_lane: IntParam::new("Bus 1 Utility Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(738))
                 .with_string_to_value(s2v_int(738)),
-            bus1_phs_depth2: FloatParam::new("Bus 1 Phaser Depth 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(739))
-                .with_string_to_value(s2v(739)),
-            bus1_chr_delay2: FloatParam::new("Bus 1 Chorus Delay 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.03_f32 })
-                .with_value_to_string(v2s(740))
-                .with_string_to_value(s2v(740)),
-            bus1_chr_lpf: FloatParam::new("Bus 1 Chorus LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
+            bus1_hyp_lane: IntParam::new("Bus 1 Hyper/Dim Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(739))
+                .with_string_to_value(s2v_int(739)),
+            bus1_flt_lane: IntParam::new("Bus 1 Filter Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(740))
+                .with_string_to_value(s2v_int(740)),
+            bus1_flg_stereo: FloatParam::new("Bus 1 Flanger Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(741))
                 .with_string_to_value(s2v(741)),
-            bus1_chr_hpf: FloatParam::new("Bus 1 Chorus HPF", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
+            bus1_phs_stereo: FloatParam::new("Bus 1 Phaser Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(742))
                 .with_string_to_value(s2v(742)),
-            bus1_rev_type: IntParam::new("Bus 1 Reverb Type", 0, IntRange::Linear { min: 0, max: 5 })
+            bus1_phs_poles: IntParam::new("Bus 1 Phaser Poles", 3, IntRange::Linear { min: 0, max: 5 })
                 .with_value_to_string(v2s_int(743))
                 .with_string_to_value(s2v_int(743)),
-            bus1_rev_spin: FloatParam::new("Bus 1 Reverb Spin", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_phs_depth2: FloatParam::new("Bus 1 Phaser Depth 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(744))
                 .with_string_to_value(s2v(744)),
-            bus1_rev_diff: FloatParam::new("Bus 1 Reverb Diffusion", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_chr_delay2: FloatParam::new("Bus 1 Chorus Delay 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.03_f32 })
                 .with_value_to_string(v2s(745))
                 .with_string_to_value(s2v(745)),
-            bus1_rev_locut: FloatParam::new("Bus 1 Reverb Low Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
+            bus1_chr_lpf: FloatParam::new("Bus 1 Chorus LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(746))
                 .with_string_to_value(s2v(746)),
-            bus1_rev_hicut: FloatParam::new("Bus 1 Reverb High Cut", 20000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
+            bus1_chr_hpf: FloatParam::new("Bus 1 Chorus HPF", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(747))
                 .with_string_to_value(s2v(747)),
+            bus1_rev_type: IntParam::new("Bus 1 Reverb Type", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(748))
+                .with_string_to_value(s2v_int(748)),
+            bus1_rev_spin: FloatParam::new("Bus 1 Reverb Spin", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(749))
+                .with_string_to_value(s2v(749)),
+            bus1_rev_diff: FloatParam::new("Bus 1 Reverb Diffusion", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(750))
+                .with_string_to_value(s2v(750)),
+            bus1_rev_locut: FloatParam::new("Bus 1 Reverb Low Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(751))
+                .with_string_to_value(s2v(751)),
+            bus1_rev_hicut: FloatParam::new("Bus 1 Reverb High Cut", 20000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(752))
+                .with_string_to_value(s2v(752)),
             bus1_rev_width: FloatParam::new("Bus 1 Reverb Width", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 2.0_f32 })
-                .with_value_to_string(v2s(748))
-                .with_string_to_value(s2v(748)),
+                .with_value_to_string(v2s(753))
+                .with_string_to_value(s2v(753)),
             bus1_util_inv_l: BoolParam::new("Bus 1 Utility Invert L", false),
             bus1_util_inv_r: BoolParam::new("Bus 1 Utility Invert R", false),
             bus1_util_hpf: FloatParam::new("Bus 1 Utility HPF", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(751))
-                .with_string_to_value(s2v(751)),
-            bus1_util_lpf: FloatParam::new("Bus 1 Utility LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(752))
-                .with_string_to_value(s2v(752)),
-            bus1_util_pan: FloatParam::new("Bus 1 Utility Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(753))
-                .with_string_to_value(s2v(753)),
-            bus1_eq_lo_type: IntParam::new("Bus 1 EQ Low Type", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(754))
-                .with_string_to_value(s2v_int(754)),
-            bus1_eq_lo_q: FloatParam::new("Bus 1 EQ Low Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(755))
-                .with_string_to_value(s2v(755)),
-            bus1_eq_m1_q: FloatParam::new("Bus 1 EQ Mid 1 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(756))
                 .with_string_to_value(s2v(756)),
-            bus1_eq_m2_q: FloatParam::new("Bus 1 EQ Mid 2 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
+            bus1_util_lpf: FloatParam::new("Bus 1 Utility LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(757))
                 .with_string_to_value(s2v(757)),
-            bus1_eq_hi_type: IntParam::new("Bus 1 EQ High Type", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(758))
-                .with_string_to_value(s2v_int(758)),
-            bus1_eq_hi_q: FloatParam::new("Bus 1 EQ High Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(759))
-                .with_string_to_value(s2v(759)),
-            bus1_dly_link: BoolParam::new("Bus 1 Delay Link", true),
-            bus1_dly_off_l: FloatParam::new("Bus 1 Delay Offset L", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
+            bus1_util_pan: FloatParam::new("Bus 1 Utility Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(758))
+                .with_string_to_value(s2v(758)),
+            bus1_eq_lo_type: IntParam::new("Bus 1 EQ Low Type", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(759))
+                .with_string_to_value(s2v_int(759)),
+            bus1_eq_lo_q: FloatParam::new("Bus 1 EQ Low Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(760))
+                .with_string_to_value(s2v(760)),
+            bus1_eq_m1_q: FloatParam::new("Bus 1 EQ Mid 1 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(761))
                 .with_string_to_value(s2v(761)),
-            bus1_dly_off_r: FloatParam::new("Bus 1 Delay Offset R", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
+            bus1_eq_m2_q: FloatParam::new("Bus 1 EQ Mid 2 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(762))
                 .with_string_to_value(s2v(762)),
-            bus1_dly_bp: BoolParam::new("Bus 1 Delay Band-pass", false),
-            bus1_dly_bp_freq: FloatParam::new("Bus 1 Delay BP Freq", 1000.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 10000.0_f32, factor: 0.3_f32 })
+            bus1_eq_hi_type: IntParam::new("Bus 1 EQ High Type", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(763))
+                .with_string_to_value(s2v_int(763)),
+            bus1_eq_hi_q: FloatParam::new("Bus 1 EQ High Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(764))
                 .with_string_to_value(s2v(764)),
-            bus1_dly_bp_q: FloatParam::new("Bus 1 Delay BP Q", 1.0_f32, FloatRange::Skewed { min: 0.5_f32, max: 10.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(765))
-                .with_string_to_value(s2v(765)),
-            bus1_fsh_dir: IntParam::new("Bus 1 Freq Shift Direction", 0, IntRange::Linear { min: 0, max: 1 })
-                .with_value_to_string(v2s_int(766))
-                .with_string_to_value(s2v_int(766)),
-            bus1_fsh_bal: FloatParam::new("Bus 1 Freq Shift Balance", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_dly_link: BoolParam::new("Bus 1 Delay Link", true),
+            bus1_dly_off_l: FloatParam::new("Bus 1 Delay Offset L", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(766))
+                .with_string_to_value(s2v(766)),
+            bus1_dly_off_r: FloatParam::new("Bus 1 Delay Offset R", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
                 .with_value_to_string(v2s(767))
                 .with_string_to_value(s2v(767)),
+            bus1_dly_bp: BoolParam::new("Bus 1 Delay Band-pass", false),
+            bus1_dly_bp_freq: FloatParam::new("Bus 1 Delay BP Freq", 1000.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 10000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(769))
+                .with_string_to_value(s2v(769)),
+            bus1_dly_bp_q: FloatParam::new("Bus 1 Delay BP Q", 1.0_f32, FloatRange::Skewed { min: 0.5_f32, max: 10.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(770))
+                .with_string_to_value(s2v(770)),
+            bus1_fsh_dir: IntParam::new("Bus 1 Freq Shift Direction", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(771))
+                .with_string_to_value(s2v_int(771)),
+            bus1_fsh_bal: FloatParam::new("Bus 1 Freq Shift Balance", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(772))
+                .with_string_to_value(s2v(772)),
             bus1_fsh_delay: FloatParam::new("Bus 1 Freq Shift Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(768))
-                .with_string_to_value(s2v(768)),
-            bus1_fsh_sync: BoolParam::new("Bus 1 Freq Shift Delay Sync", false),
-            bus1_fsh_div: IntParam::new("Bus 1 Freq Shift Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(770))
-                .with_string_to_value(s2v_int(770)),
-            bus1_fsh_blur: FloatParam::new("Bus 1 Freq Shift Blur", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(771))
-                .with_string_to_value(s2v(771)),
-            bus1_fsh_retrig: BoolParam::new("Bus 1 Freq Shift Retrig", false),
-            bus1_send_osc1: FloatParam::new("Bus 1 Send Osc 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(773))
                 .with_string_to_value(s2v(773)),
-            bus1_send_osc2: FloatParam::new("Bus 1 Send Osc 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(774))
-                .with_string_to_value(s2v(774)),
-            bus1_send_osc3: FloatParam::new("Bus 1 Send Osc 3", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(775))
-                .with_string_to_value(s2v(775)),
-            bus1_send_sub: FloatParam::new("Bus 1 Send Sub", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_fsh_sync: BoolParam::new("Bus 1 Freq Shift Delay Sync", false),
+            bus1_fsh_div: IntParam::new("Bus 1 Freq Shift Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(775))
+                .with_string_to_value(s2v_int(775)),
+            bus1_fsh_blur: FloatParam::new("Bus 1 Freq Shift Blur", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(776))
                 .with_string_to_value(s2v(776)),
-            bus1_send_noise: FloatParam::new("Bus 1 Send Noise", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(777))
-                .with_string_to_value(s2v(777)),
-            bus1_level: FloatParam::new("Bus 1 Level", 1.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 2.0_f32, factor: 0.33333334_f32 })
+            bus1_fsh_retrig: BoolParam::new("Bus 1 Freq Shift Retrig", false),
+            bus1_conv_pre: FloatParam::new("Bus 1 Convolve Pre-Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.25_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(778))
                 .with_string_to_value(s2v(778)),
-            bus2_dist_on: BoolParam::new("Bus 2 Distortion On", false),
-            bus2_dist_mode: IntParam::new("Bus 2 Distortion Mode", 0, IntRange::Linear { min: 0, max: 5 })
-                .with_value_to_string(v2s_int(780))
-                .with_string_to_value(s2v_int(780)),
-            bus2_dist_drive: FloatParam::new("Bus 2 Distortion Drive", 12.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
+            bus1_conv_attack: FloatParam::new("Bus 1 Convolve Attack", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
+                .with_value_to_string(v2s(779))
+                .with_string_to_value(s2v(779)),
+            bus1_conv_decay: FloatParam::new("Bus 1 Convolve Decay", 1.0_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(780))
+                .with_string_to_value(s2v(780)),
+            bus1_conv_damp: FloatParam::new("Bus 1 Convolve Damp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(781))
                 .with_string_to_value(s2v(781)),
-            bus2_dist_tone: FloatParam::new("Bus 2 Distortion Tone", 12000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 16000.0_f32, factor: 0.25_f32 })
+            bus1_conv_gain: FloatParam::new("Bus 1 Convolve IR Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(782))
                 .with_string_to_value(s2v(782)),
-            bus2_dist_mix: FloatParam::new("Bus 2 Distortion Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_send_osc1: FloatParam::new("Bus 1 Send Osc 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(783))
                 .with_string_to_value(s2v(783)),
-            bus2_mb_on: BoolParam::new("Bus 2 Multiband On", false),
-            bus2_mb_amt: FloatParam::new("Bus 2 Multiband Amount", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus1_send_osc2: FloatParam::new("Bus 1 Send Osc 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(784))
+                .with_string_to_value(s2v(784)),
+            bus1_send_osc3: FloatParam::new("Bus 1 Send Osc 3", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(785))
                 .with_string_to_value(s2v(785)),
-            bus2_mb_time: FloatParam::new("Bus 2 Multiband Time", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 4.0_f32, factor: 0.5_f32 })
+            bus1_send_sub: FloatParam::new("Bus 1 Send Sub", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(786))
                 .with_string_to_value(s2v(786)),
-            bus2_mb_low: FloatParam::new("Bus 2 Multiband Low", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+            bus1_send_noise: FloatParam::new("Bus 1 Send Noise", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(787))
                 .with_string_to_value(s2v(787)),
-            bus2_mb_mid: FloatParam::new("Bus 2 Multiband Mid", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
+            bus1_level: FloatParam::new("Bus 1 Level", 1.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 2.0_f32, factor: 0.33333334_f32 })
                 .with_value_to_string(v2s(788))
                 .with_string_to_value(s2v(788)),
-            bus2_mb_high: FloatParam::new("Bus 2 Multiband High", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
-                .with_value_to_string(v2s(789))
-                .with_string_to_value(s2v(789)),
-            bus2_mb_mix: FloatParam::new("Bus 2 Multiband Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(790))
-                .with_string_to_value(s2v(790)),
-            bus2_mb_up: FloatParam::new("Bus 2 Multiband Upward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_dist_on: BoolParam::new("Bus 2 Distortion On", false),
+            bus2_dist_mode: IntParam::new("Bus 2 Distortion Mode", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(790))
+                .with_string_to_value(s2v_int(790)),
+            bus2_dist_drive: FloatParam::new("Bus 2 Distortion Drive", 12.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
                 .with_value_to_string(v2s(791))
                 .with_string_to_value(s2v(791)),
-            bus2_mb_down: FloatParam::new("Bus 2 Multiband Downward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_dist_tone: FloatParam::new("Bus 2 Distortion Tone", 12000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 16000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(792))
                 .with_string_to_value(s2v(792)),
-            bus2_mb_in: FloatParam::new("Bus 2 Multiband In Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus2_dist_mix: FloatParam::new("Bus 2 Distortion Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(793))
                 .with_string_to_value(s2v(793)),
-            bus2_mb_out: FloatParam::new("Bus 2 Multiband Out Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
-                .with_value_to_string(v2s(794))
-                .with_string_to_value(s2v(794)),
-            bus2_eq_on: BoolParam::new("Bus 2 EQ On", false),
-            bus2_eq_lo_freq: FloatParam::new("Bus 2 EQ Low Freq", 120.0_f32, FloatRange::Skewed { min: 40.0_f32, max: 500.0_f32, factor: 0.35_f32 })
+            bus2_mb_on: BoolParam::new("Bus 2 Multiband On", false),
+            bus2_mb_amt: FloatParam::new("Bus 2 Multiband Amount", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(795))
+                .with_string_to_value(s2v(795)),
+            bus2_mb_time: FloatParam::new("Bus 2 Multiband Time", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 4.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(796))
                 .with_string_to_value(s2v(796)),
-            bus2_eq_lo_gain: FloatParam::new("Bus 2 EQ Low Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus2_mb_low: FloatParam::new("Bus 2 Multiband Low", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(797))
                 .with_string_to_value(s2v(797)),
-            bus2_eq_m1_freq: FloatParam::new("Bus 2 EQ Mid 1 Freq", 600.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 4000.0_f32, factor: 0.35_f32 })
+            bus2_mb_mid: FloatParam::new("Bus 2 Multiband Mid", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(798))
                 .with_string_to_value(s2v(798)),
-            bus2_eq_m1_gain: FloatParam::new("Bus 2 EQ Mid 1 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus2_mb_high: FloatParam::new("Bus 2 Multiband High", 0.0_f32, FloatRange::Linear { min: -12.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(799))
                 .with_string_to_value(s2v(799)),
-            bus2_eq_m2_freq: FloatParam::new("Bus 2 EQ Mid 2 Freq", 2500.0_f32, FloatRange::Skewed { min: 800.0_f32, max: 10000.0_f32, factor: 0.35_f32 })
+            bus2_mb_mix: FloatParam::new("Bus 2 Multiband Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(800))
                 .with_string_to_value(s2v(800)),
-            bus2_eq_m2_gain: FloatParam::new("Bus 2 EQ Mid 2 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus2_mb_up: FloatParam::new("Bus 2 Multiband Upward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(801))
                 .with_string_to_value(s2v(801)),
-            bus2_eq_hi_freq: FloatParam::new("Bus 2 EQ High Freq", 8000.0_f32, FloatRange::Skewed { min: 2000.0_f32, max: 16000.0_f32, factor: 0.35_f32 })
+            bus2_mb_down: FloatParam::new("Bus 2 Multiband Downward", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(802))
                 .with_string_to_value(s2v(802)),
-            bus2_eq_hi_gain: FloatParam::new("Bus 2 EQ High Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+            bus2_mb_in: FloatParam::new("Bus 2 Multiband In Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(803))
                 .with_string_to_value(s2v(803)),
-            bus2_eq_mix: FloatParam::new("Bus 2 EQ Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_mb_out: FloatParam::new("Bus 2 Multiband Out Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(804))
                 .with_string_to_value(s2v(804)),
-            bus2_chr_on: BoolParam::new("Bus 2 Chorus On", false),
-            bus2_chr_rate: FloatParam::new("Bus 2 Chorus Rate", 0.8_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus2_eq_on: BoolParam::new("Bus 2 EQ On", false),
+            bus2_eq_lo_freq: FloatParam::new("Bus 2 EQ Low Freq", 120.0_f32, FloatRange::Skewed { min: 40.0_f32, max: 500.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(806))
                 .with_string_to_value(s2v(806)),
-            bus2_chr_depth: FloatParam::new("Bus 2 Chorus Depth", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_eq_lo_gain: FloatParam::new("Bus 2 EQ Low Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
                 .with_value_to_string(v2s(807))
                 .with_string_to_value(s2v(807)),
-            bus2_chr_delay: FloatParam::new("Bus 2 Chorus Delay", 0.012_f32, FloatRange::Linear { min: 0.002_f32, max: 0.03_f32 })
+            bus2_eq_m1_freq: FloatParam::new("Bus 2 EQ Mid 1 Freq", 600.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 4000.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(808))
                 .with_string_to_value(s2v(808)),
-            bus2_chr_fb: FloatParam::new("Bus 2 Chorus Feedback", 0.15_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
+            bus2_eq_m1_gain: FloatParam::new("Bus 2 EQ Mid 1 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
                 .with_value_to_string(v2s(809))
                 .with_string_to_value(s2v(809)),
-            bus2_chr_mix: FloatParam::new("Bus 2 Chorus Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_eq_m2_freq: FloatParam::new("Bus 2 EQ Mid 2 Freq", 2500.0_f32, FloatRange::Skewed { min: 800.0_f32, max: 10000.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(810))
                 .with_string_to_value(s2v(810)),
-            bus2_flg_on: BoolParam::new("Bus 2 Flanger On", false),
-            bus2_flg_rate: FloatParam::new("Bus 2 Flanger Rate", 0.4_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus2_eq_m2_gain: FloatParam::new("Bus 2 EQ Mid 2 Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
+                .with_value_to_string(v2s(811))
+                .with_string_to_value(s2v(811)),
+            bus2_eq_hi_freq: FloatParam::new("Bus 2 EQ High Freq", 8000.0_f32, FloatRange::Skewed { min: 2000.0_f32, max: 16000.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(812))
                 .with_string_to_value(s2v(812)),
-            bus2_flg_depth: FloatParam::new("Bus 2 Flanger Depth", 0.65_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_eq_hi_gain: FloatParam::new("Bus 2 EQ High Gain", 0.0_f32, FloatRange::Linear { min: -18.0_f32, max: 18.0_f32 })
                 .with_value_to_string(v2s(813))
                 .with_string_to_value(s2v(813)),
-            bus2_flg_fb: FloatParam::new("Bus 2 Flanger Feedback", 0.5_f32, FloatRange::Linear { min: -0.95_f32, max: 0.95_f32 })
+            bus2_eq_mix: FloatParam::new("Bus 2 EQ Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(814))
                 .with_string_to_value(s2v(814)),
-            bus2_flg_mix: FloatParam::new("Bus 2 Flanger Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(815))
-                .with_string_to_value(s2v(815)),
-            bus2_phs_on: BoolParam::new("Bus 2 Phaser On", false),
-            bus2_phs_rate: FloatParam::new("Bus 2 Phaser Rate", 0.5_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus2_chr_on: BoolParam::new("Bus 2 Chorus On", false),
+            bus2_chr_rate: FloatParam::new("Bus 2 Chorus Rate", 0.8_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(816))
+                .with_string_to_value(s2v(816)),
+            bus2_chr_depth: FloatParam::new("Bus 2 Chorus Depth", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(817))
                 .with_string_to_value(s2v(817)),
-            bus2_phs_depth: FloatParam::new("Bus 2 Phaser Depth", 0.7_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_chr_delay: FloatParam::new("Bus 2 Chorus Delay", 0.012_f32, FloatRange::Linear { min: 0.002_f32, max: 0.03_f32 })
                 .with_value_to_string(v2s(818))
                 .with_string_to_value(s2v(818)),
-            bus2_phs_freq: FloatParam::new("Bus 2 Phaser Freq", 900.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 6000.0_f32, factor: 0.3_f32 })
+            bus2_chr_fb: FloatParam::new("Bus 2 Chorus Feedback", 0.15_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
                 .with_value_to_string(v2s(819))
                 .with_string_to_value(s2v(819)),
-            bus2_phs_fb: FloatParam::new("Bus 2 Phaser Feedback", 0.5_f32, FloatRange::Linear { min: -0.9_f32, max: 0.9_f32 })
+            bus2_chr_mix: FloatParam::new("Bus 2 Chorus Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(820))
                 .with_string_to_value(s2v(820)),
-            bus2_phs_mix: FloatParam::new("Bus 2 Phaser Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(821))
-                .with_string_to_value(s2v(821)),
-            bus2_dly_on: BoolParam::new("Bus 2 Delay On", false),
-            bus2_dly_mode: IntParam::new("Bus 2 Delay Mode", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(823))
-                .with_string_to_value(s2v_int(823)),
-            bus2_dly_sync: BoolParam::new("Bus 2 Delay Sync", true),
-            bus2_dly_time: FloatParam::new("Bus 2 Delay Time", 0.375_f32, FloatRange::Skewed { min: 0.005_f32, max: 2.0_f32, factor: 0.35_f32 })
+            bus2_flg_on: BoolParam::new("Bus 2 Flanger On", false),
+            bus2_flg_rate: FloatParam::new("Bus 2 Flanger Rate", 0.4_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(822))
+                .with_string_to_value(s2v(822)),
+            bus2_flg_depth: FloatParam::new("Bus 2 Flanger Depth", 0.65_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(823))
+                .with_string_to_value(s2v(823)),
+            bus2_flg_fb: FloatParam::new("Bus 2 Flanger Feedback", 0.5_f32, FloatRange::Linear { min: -0.95_f32, max: 0.95_f32 })
+                .with_value_to_string(v2s(824))
+                .with_string_to_value(s2v(824)),
+            bus2_flg_mix: FloatParam::new("Bus 2 Flanger Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(825))
                 .with_string_to_value(s2v(825)),
-            bus2_dly_div: IntParam::new("Bus 2 Delay Div", 6, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(826))
-                .with_string_to_value(s2v_int(826)),
-            bus2_dly_fb: FloatParam::new("Bus 2 Delay Feedback", 0.4_f32, FloatRange::Linear { min: 0.0_f32, max: 0.95_f32 })
+            bus2_phs_on: BoolParam::new("Bus 2 Phaser On", false),
+            bus2_phs_rate: FloatParam::new("Bus 2 Phaser Rate", 0.5_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(827))
                 .with_string_to_value(s2v(827)),
-            bus2_dly_damp: FloatParam::new("Bus 2 Delay Damp", 6000.0_f32, FloatRange::Skewed { min: 500.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
+            bus2_phs_depth: FloatParam::new("Bus 2 Phaser Depth", 0.7_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(828))
                 .with_string_to_value(s2v(828)),
-            bus2_dly_mix: FloatParam::new("Bus 2 Delay Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_phs_freq: FloatParam::new("Bus 2 Phaser Freq", 900.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 6000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(829))
                 .with_string_to_value(s2v(829)),
-            bus2_rev_on: BoolParam::new("Bus 2 Reverb On", false),
-            bus2_rev_size: FloatParam::new("Bus 2 Reverb Size", 0.65_f32, FloatRange::Linear { min: 0.1_f32, max: 1.0_f32 })
+            bus2_phs_fb: FloatParam::new("Bus 2 Phaser Feedback", 0.5_f32, FloatRange::Linear { min: -0.9_f32, max: 0.9_f32 })
+                .with_value_to_string(v2s(830))
+                .with_string_to_value(s2v(830)),
+            bus2_phs_mix: FloatParam::new("Bus 2 Phaser Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(831))
                 .with_string_to_value(s2v(831)),
-            bus2_rev_decay: FloatParam::new("Bus 2 Reverb Decay", 2.5_f32, FloatRange::Skewed { min: 0.2_f32, max: 15.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(832))
-                .with_string_to_value(s2v(832)),
-            bus2_rev_damp: FloatParam::new("Bus 2 Reverb Damp", 6500.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(833))
-                .with_string_to_value(s2v(833)),
-            bus2_rev_pre: FloatParam::new("Bus 2 Reverb Pre-Delay", 0.015_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.1_f32, factor: 0.5_f32 })
-                .with_value_to_string(v2s(834))
-                .with_string_to_value(s2v(834)),
-            bus2_rev_mix: FloatParam::new("Bus 2 Reverb Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_dly_on: BoolParam::new("Bus 2 Delay On", false),
+            bus2_dly_mode: IntParam::new("Bus 2 Delay Mode", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(833))
+                .with_string_to_value(s2v_int(833)),
+            bus2_dly_sync: BoolParam::new("Bus 2 Delay Sync", true),
+            bus2_dly_time: FloatParam::new("Bus 2 Delay Time", 0.375_f32, FloatRange::Skewed { min: 0.005_f32, max: 2.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(835))
                 .with_string_to_value(s2v(835)),
-            bus2_conv_on: BoolParam::new("Bus 2 Convolve On", false),
-            bus2_conv_ir: IntParam::new("Bus 2 Convolve IR", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(837))
-                .with_string_to_value(s2v_int(837)),
-            bus2_conv_tone: FloatParam::new("Bus 2 Convolve Tone", 14000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
+            bus2_dly_div: IntParam::new("Bus 2 Delay Div", 6, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(836))
+                .with_string_to_value(s2v_int(836)),
+            bus2_dly_fb: FloatParam::new("Bus 2 Delay Feedback", 0.4_f32, FloatRange::Linear { min: 0.0_f32, max: 0.95_f32 })
+                .with_value_to_string(v2s(837))
+                .with_string_to_value(s2v(837)),
+            bus2_dly_damp: FloatParam::new("Bus 2 Delay Damp", 6000.0_f32, FloatRange::Skewed { min: 500.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(838))
                 .with_string_to_value(s2v(838)),
-            bus2_conv_mix: FloatParam::new("Bus 2 Convolve Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_dly_mix: FloatParam::new("Bus 2 Delay Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(839))
                 .with_string_to_value(s2v(839)),
-            bus2_fsh_on: BoolParam::new("Bus 2 Freq Shift On", false),
-            bus2_fsh_hz: FloatParam::new("Bus 2 Freq Shift Hz", 0.0_f32, FloatRange::Linear { min: -1000.0_f32, max: 1000.0_f32 })
+            bus2_rev_on: BoolParam::new("Bus 2 Reverb On", false),
+            bus2_rev_size: FloatParam::new("Bus 2 Reverb Size", 0.65_f32, FloatRange::Linear { min: 0.1_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(841))
                 .with_string_to_value(s2v(841)),
-            bus2_fsh_fine: FloatParam::new("Bus 2 Freq Shift Fine", 0.0_f32, FloatRange::Linear { min: -10.0_f32, max: 10.0_f32 })
+            bus2_rev_decay: FloatParam::new("Bus 2 Reverb Decay", 2.5_f32, FloatRange::Skewed { min: 0.2_f32, max: 15.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(842))
                 .with_string_to_value(s2v(842)),
-            bus2_fsh_fb: FloatParam::new("Bus 2 Freq Shift Feedback", 0.0_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
+            bus2_rev_damp: FloatParam::new("Bus 2 Reverb Damp", 6500.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(843))
                 .with_string_to_value(s2v(843)),
-            bus2_fsh_mix: FloatParam::new("Bus 2 Freq Shift Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_rev_pre: FloatParam::new("Bus 2 Reverb Pre-Delay", 0.015_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.1_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(844))
                 .with_string_to_value(s2v(844)),
-            bus2_util_on: BoolParam::new("Bus 2 Utility On", false),
-            bus2_util_gain: FloatParam::new("Bus 2 Utility Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
-                .with_value_to_string(v2s(846))
-                .with_string_to_value(s2v(846)),
-            bus2_util_width: FloatParam::new("Bus 2 Utility Width", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 2.0_f32 })
-                .with_value_to_string(v2s(847))
-                .with_string_to_value(s2v(847)),
-            bus2_util_mono: FloatParam::new("Bus 2 Utility Mono Bass", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 400.0_f32 })
+            bus2_rev_mix: FloatParam::new("Bus 2 Reverb Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(845))
+                .with_string_to_value(s2v(845)),
+            bus2_conv_on: BoolParam::new("Bus 2 Convolve On", false),
+            bus2_conv_ir: IntParam::new("Bus 2 Convolve IR", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(847))
+                .with_string_to_value(s2v_int(847)),
+            bus2_conv_tone: FloatParam::new("Bus 2 Convolve Tone", 14000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 18000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(848))
                 .with_string_to_value(s2v(848)),
-            bus2_util_mix: FloatParam::new("Bus 2 Utility Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_conv_mix: FloatParam::new("Bus 2 Convolve Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(849))
                 .with_string_to_value(s2v(849)),
-            bus2_split_on: BoolParam::new("Bus 2 Splitter On", false),
-            bus2_split_mode: IntParam::new("Bus 2 Splitter Mode", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(851))
-                .with_string_to_value(s2v_int(851)),
-            bus2_split_freq: FloatParam::new("Bus 2 Splitter Freq", 500.0_f32, FloatRange::Skewed { min: 60.0_f32, max: 8000.0_f32, factor: 0.3_f32 })
+            bus2_fsh_on: BoolParam::new("Bus 2 Freq Shift On", false),
+            bus2_fsh_hz: FloatParam::new("Bus 2 Freq Shift Hz", 0.0_f32, FloatRange::Linear { min: -1000.0_f32, max: 1000.0_f32 })
+                .with_value_to_string(v2s(851))
+                .with_string_to_value(s2v(851)),
+            bus2_fsh_fine: FloatParam::new("Bus 2 Freq Shift Fine", 0.0_f32, FloatRange::Linear { min: -10.0_f32, max: 10.0_f32 })
                 .with_value_to_string(v2s(852))
                 .with_string_to_value(s2v(852)),
-            bus2_split_a: FloatParam::new("Bus 2 Splitter Lane A", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+            bus2_fsh_fb: FloatParam::new("Bus 2 Freq Shift Feedback", 0.0_f32, FloatRange::Linear { min: -0.85_f32, max: 0.85_f32 })
                 .with_value_to_string(v2s(853))
                 .with_string_to_value(s2v(853)),
-            bus2_split_b: FloatParam::new("Bus 2 Splitter Lane B", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+            bus2_fsh_mix: FloatParam::new("Bus 2 Freq Shift Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(854))
                 .with_string_to_value(s2v(854)),
-            bus2_split_mix: FloatParam::new("Bus 2 Splitter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(855))
-                .with_string_to_value(s2v(855)),
-            bus2_hyp_on: BoolParam::new("Bus 2 Hyper/Dim On", false),
-            bus2_hyp_rate: FloatParam::new("Bus 2 Hyper Rate", 1.2_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
+            bus2_util_on: BoolParam::new("Bus 2 Utility On", false),
+            bus2_util_gain: FloatParam::new("Bus 2 Utility Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(856))
+                .with_string_to_value(s2v(856)),
+            bus2_util_width: FloatParam::new("Bus 2 Utility Width", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 2.0_f32 })
                 .with_value_to_string(v2s(857))
                 .with_string_to_value(s2v(857)),
-            bus2_hyp_detune: FloatParam::new("Bus 2 Hyper Detune", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_util_mono: FloatParam::new("Bus 2 Utility Mono Bass", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 400.0_f32 })
                 .with_value_to_string(v2s(858))
                 .with_string_to_value(s2v(858)),
-            bus2_hyp_voices: IntParam::new("Bus 2 Hyper Voices", 4, IntRange::Linear { min: 1, max: 7 })
-                .with_value_to_string(v2s_int(859))
-                .with_string_to_value(s2v_int(859)),
-            bus2_hyp_mix: FloatParam::new("Bus 2 Hyper Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(860))
-                .with_string_to_value(s2v(860)),
-            bus2_dim_size: FloatParam::new("Bus 2 Dimension Size", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(861))
-                .with_string_to_value(s2v(861)),
-            bus2_dim_mix: FloatParam::new("Bus 2 Dimension Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_util_mix: FloatParam::new("Bus 2 Utility Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(859))
+                .with_string_to_value(s2v(859)),
+            bus2_split_on: BoolParam::new("Bus 2 Splitter On", false),
+            bus2_split_mode: IntParam::new("Bus 2 Splitter Mode", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(861))
+                .with_string_to_value(s2v_int(861)),
+            bus2_split_freq: FloatParam::new("Bus 2 Splitter Freq", 500.0_f32, FloatRange::Skewed { min: 60.0_f32, max: 8000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(862))
                 .with_string_to_value(s2v(862)),
-            bus2_comp_on: BoolParam::new("Bus 2 Compressor On", false),
-            bus2_comp_mode: IntParam::new("Bus 2 Compressor Mode", 0, IntRange::Linear { min: 0, max: 1 })
-                .with_value_to_string(v2s_int(864))
-                .with_string_to_value(s2v_int(864)),
-            bus2_comp_thresh: FloatParam::new("Bus 2 Compressor Threshold", -18.0_f32, FloatRange::Linear { min: -60.0_f32, max: 0.0_f32 })
+            bus2_split_a: FloatParam::new("Bus 2 Splitter Lane A", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(863))
+                .with_string_to_value(s2v(863)),
+            bus2_split_b: FloatParam::new("Bus 2 Splitter Lane B", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(864))
+                .with_string_to_value(s2v(864)),
+            bus2_split_mix: FloatParam::new("Bus 2 Splitter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(865))
                 .with_string_to_value(s2v(865)),
-            bus2_comp_ratio: FloatParam::new("Bus 2 Compressor Ratio", 4.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 20.0_f32, factor: 0.4_f32 })
-                .with_value_to_string(v2s(866))
-                .with_string_to_value(s2v(866)),
-            bus2_comp_attack: FloatParam::new("Bus 2 Compressor Attack", 0.005_f32, FloatRange::Skewed { min: 0.0001_f32, max: 0.1_f32, factor: 0.35_f32 })
+            bus2_hyp_on: BoolParam::new("Bus 2 Hyper/Dim On", false),
+            bus2_hyp_rate: FloatParam::new("Bus 2 Hyper Rate", 1.2_f32, FloatRange::Skewed { min: 0.05_f32, max: 10.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(867))
                 .with_string_to_value(s2v(867)),
-            bus2_comp_release: FloatParam::new("Bus 2 Compressor Release", 0.15_f32, FloatRange::Skewed { min: 0.01_f32, max: 1.0_f32, factor: 0.35_f32 })
+            bus2_hyp_detune: FloatParam::new("Bus 2 Hyper Detune", 0.35_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(868))
                 .with_string_to_value(s2v(868)),
-            bus2_comp_gain: FloatParam::new("Bus 2 Compressor Gain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
-                .with_value_to_string(v2s(869))
-                .with_string_to_value(s2v(869)),
-            bus2_comp_mix: FloatParam::new("Bus 2 Compressor Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_hyp_voices: IntParam::new("Bus 2 Hyper Voices", 4, IntRange::Linear { min: 1, max: 7 })
+                .with_value_to_string(v2s_int(869))
+                .with_string_to_value(s2v_int(869)),
+            bus2_hyp_mix: FloatParam::new("Bus 2 Hyper Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(870))
                 .with_string_to_value(s2v(870)),
-            bus2_flt_on: BoolParam::new("Bus 2 Filter On", false),
-            bus2_flt_type: IntParam::new("Bus 2 Filter Type", 1, IntRange::Linear { min: 0, max: 17 })
-                .with_value_to_string(v2s_int(872))
-                .with_string_to_value(s2v_int(872)),
-            bus2_flt_cutoff: FloatParam::new("Bus 2 Filter Cutoff", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(873))
-                .with_string_to_value(s2v(873)),
-            bus2_flt_res: FloatParam::new("Bus 2 Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(874))
-                .with_string_to_value(s2v(874)),
-            bus2_flt_drive: FloatParam::new("Bus 2 Filter Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
+            bus2_dim_size: FloatParam::new("Bus 2 Dimension Size", 0.45_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(871))
+                .with_string_to_value(s2v(871)),
+            bus2_dim_mix: FloatParam::new("Bus 2 Dimension Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(872))
+                .with_string_to_value(s2v(872)),
+            bus2_comp_on: BoolParam::new("Bus 2 Compressor On", false),
+            bus2_comp_mode: IntParam::new("Bus 2 Compressor Mode", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(874))
+                .with_string_to_value(s2v_int(874)),
+            bus2_comp_thresh: FloatParam::new("Bus 2 Compressor Threshold", -18.0_f32, FloatRange::Linear { min: -60.0_f32, max: 0.0_f32 })
                 .with_value_to_string(v2s(875))
                 .with_string_to_value(s2v(875)),
-            bus2_flt_keytrk: FloatParam::new("Bus 2 Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_comp_ratio: FloatParam::new("Bus 2 Compressor Ratio", 4.0_f32, FloatRange::Skewed { min: 1.0_f32, max: 20.0_f32, factor: 0.4_f32 })
                 .with_value_to_string(v2s(876))
                 .with_string_to_value(s2v(876)),
-            bus2_flt_mix: FloatParam::new("Bus 2 Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_comp_attack: FloatParam::new("Bus 2 Compressor Attack", 0.005_f32, FloatRange::Skewed { min: 0.0001_f32, max: 0.1_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(877))
                 .with_string_to_value(s2v(877)),
-            bus2_dist_shape: IntParam::new("Bus 2 Distortion Shape", 0, IntRange::Linear { min: 0, max: 6 })
-                .with_value_to_string(v2s_int(878))
-                .with_string_to_value(s2v_int(878)),
-            bus2_dist_bias: FloatParam::new("Bus 2 Distortion Bias", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+            bus2_comp_release: FloatParam::new("Bus 2 Compressor Release", 0.15_f32, FloatRange::Skewed { min: 0.01_f32, max: 1.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(878))
+                .with_string_to_value(s2v(878)),
+            bus2_comp_gain: FloatParam::new("Bus 2 Compressor Gain", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 36.0_f32 })
                 .with_value_to_string(v2s(879))
                 .with_string_to_value(s2v(879)),
-            bus2_dist_flt: IntParam::new("Bus 2 Distortion Filter", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(880))
-                .with_string_to_value(s2v_int(880)),
-            bus2_dist_flt_morph: FloatParam::new("Bus 2 Distortion Filter Morph", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(881))
-                .with_string_to_value(s2v(881)),
-            bus2_dist_flt_freq: FloatParam::new("Bus 2 Distortion Filter Freq", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
-                .with_value_to_string(v2s(882))
-                .with_string_to_value(s2v(882)),
-            bus2_dist_flt_res: FloatParam::new("Bus 2 Distortion Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_comp_mix: FloatParam::new("Bus 2 Compressor Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(880))
+                .with_string_to_value(s2v(880)),
+            bus2_flt_on: BoolParam::new("Bus 2 Filter On", false),
+            bus2_flt_type: IntParam::new("Bus 2 Filter Type", 1, IntRange::Linear { min: 0, max: 17 })
+                .with_value_to_string(v2s_int(882))
+                .with_string_to_value(s2v_int(882)),
+            bus2_flt_cutoff: FloatParam::new("Bus 2 Filter Cutoff", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(883))
                 .with_string_to_value(s2v(883)),
-            bus2_dist_flt_keytrk: FloatParam::new("Bus 2 Distortion Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_flt_res: FloatParam::new("Bus 2 Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(884))
                 .with_string_to_value(s2v(884)),
-            bus2_flt_gain: FloatParam::new("Bus 2 Filter Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus2_flt_drive: FloatParam::new("Bus 2 Filter Drive", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(885))
                 .with_string_to_value(s2v(885)),
-            bus2_flt_pair: IntParam::new("Bus 2 Filter Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
-                .with_value_to_string(v2s_int(886))
-                .with_string_to_value(s2v_int(886)),
-            bus2_flt_offset: FloatParam::new("Bus 2 Filter Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
+            bus2_flt_keytrk: FloatParam::new("Bus 2 Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(886))
+                .with_string_to_value(s2v(886)),
+            bus2_flt_mix: FloatParam::new("Bus 2 Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(887))
                 .with_string_to_value(s2v(887)),
-            bus2_dist_level: FloatParam::new("Bus 2 Distortion Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
-                .with_value_to_string(v2s(888))
-                .with_string_to_value(s2v(888)),
-            bus2_mb_level: FloatParam::new("Bus 2 Multiband Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_dist_shape: IntParam::new("Bus 2 Distortion Shape", 0, IntRange::Linear { min: 0, max: 6 })
+                .with_value_to_string(v2s_int(888))
+                .with_string_to_value(s2v_int(888)),
+            bus2_dist_bias: FloatParam::new("Bus 2 Distortion Bias", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(889))
                 .with_string_to_value(s2v(889)),
-            bus2_eq_level: FloatParam::new("Bus 2 EQ Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
-                .with_value_to_string(v2s(890))
-                .with_string_to_value(s2v(890)),
-            bus2_chr_level: FloatParam::new("Bus 2 Chorus Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_dist_flt: IntParam::new("Bus 2 Distortion Filter", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(890))
+                .with_string_to_value(s2v_int(890)),
+            bus2_dist_flt_morph: FloatParam::new("Bus 2 Distortion Filter Morph", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(891))
                 .with_string_to_value(s2v(891)),
-            bus2_flg_level: FloatParam::new("Bus 2 Flanger Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_dist_flt_freq: FloatParam::new("Bus 2 Distortion Filter Freq", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
                 .with_value_to_string(v2s(892))
                 .with_string_to_value(s2v(892)),
-            bus2_phs_level: FloatParam::new("Bus 2 Phaser Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_dist_flt_res: FloatParam::new("Bus 2 Distortion Filter Resonance", 0.2_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(893))
                 .with_string_to_value(s2v(893)),
-            bus2_dly_level: FloatParam::new("Bus 2 Delay Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_dist_flt_keytrk: FloatParam::new("Bus 2 Distortion Filter Keytrack", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(894))
                 .with_string_to_value(s2v(894)),
-            bus2_rev_level: FloatParam::new("Bus 2 Reverb Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_flt_gain: FloatParam::new("Bus 2 Filter Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(895))
                 .with_string_to_value(s2v(895)),
-            bus2_conv_level: FloatParam::new("Bus 2 Convolve Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
-                .with_value_to_string(v2s(896))
-                .with_string_to_value(s2v(896)),
-            bus2_fsh_level: FloatParam::new("Bus 2 Freq Shift Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_flt_pair: IntParam::new("Bus 2 Filter Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(896))
+                .with_string_to_value(s2v_int(896)),
+            bus2_flt_offset: FloatParam::new("Bus 2 Filter Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
                 .with_value_to_string(v2s(897))
                 .with_string_to_value(s2v(897)),
-            bus2_util_level: FloatParam::new("Bus 2 Utility Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_dist_level: FloatParam::new("Bus 2 Distortion Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(898))
                 .with_string_to_value(s2v(898)),
-            bus2_split_level: FloatParam::new("Bus 2 Splitter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_mb_level: FloatParam::new("Bus 2 Multiband Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(899))
                 .with_string_to_value(s2v(899)),
-            bus2_hyp_level: FloatParam::new("Bus 2 Hyper/Dim Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_eq_level: FloatParam::new("Bus 2 EQ Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(900))
                 .with_string_to_value(s2v(900)),
-            bus2_comp_level: FloatParam::new("Bus 2 Compressor Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_chr_level: FloatParam::new("Bus 2 Chorus Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(901))
                 .with_string_to_value(s2v(901)),
-            bus2_flt_level: FloatParam::new("Bus 2 Filter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+            bus2_flg_level: FloatParam::new("Bus 2 Flanger Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(902))
                 .with_string_to_value(s2v(902)),
-            bus2_chr_sync: BoolParam::new("Bus 2 Chorus Sync", false),
-            bus2_chr_div: IntParam::new("Bus 2 Chorus Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(904))
-                .with_string_to_value(s2v_int(904)),
-            bus2_flg_sync: BoolParam::new("Bus 2 Flanger Sync", false),
-            bus2_flg_div: IntParam::new("Bus 2 Flanger Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(906))
-                .with_string_to_value(s2v_int(906)),
-            bus2_phs_sync: BoolParam::new("Bus 2 Phaser Sync", false),
-            bus2_phs_div: IntParam::new("Bus 2 Phaser Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(908))
-                .with_string_to_value(s2v_int(908)),
-            bus2_split_freq2: FloatParam::new("Bus 2 Splitter Freq 2", 2500.0_f32, FloatRange::Skewed { min: 120.0_f32, max: 16000.0_f32, factor: 0.3_f32 })
+            bus2_phs_level: FloatParam::new("Bus 2 Phaser Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(903))
+                .with_string_to_value(s2v(903)),
+            bus2_dly_level: FloatParam::new("Bus 2 Delay Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(904))
+                .with_string_to_value(s2v(904)),
+            bus2_rev_level: FloatParam::new("Bus 2 Reverb Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(905))
+                .with_string_to_value(s2v(905)),
+            bus2_conv_level: FloatParam::new("Bus 2 Convolve Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(906))
+                .with_string_to_value(s2v(906)),
+            bus2_fsh_level: FloatParam::new("Bus 2 Freq Shift Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(907))
+                .with_string_to_value(s2v(907)),
+            bus2_util_level: FloatParam::new("Bus 2 Utility Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(908))
+                .with_string_to_value(s2v(908)),
+            bus2_split_level: FloatParam::new("Bus 2 Splitter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(909))
                 .with_string_to_value(s2v(909)),
-            bus2_split_c: FloatParam::new("Bus 2 Splitter Lane C", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+            bus2_hyp_level: FloatParam::new("Bus 2 Hyper/Dim Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(910))
                 .with_string_to_value(s2v(910)),
+            bus2_comp_level: FloatParam::new("Bus 2 Compressor Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(911))
+                .with_string_to_value(s2v(911)),
+            bus2_flt_level: FloatParam::new("Bus 2 Filter Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(912))
+                .with_string_to_value(s2v(912)),
+            bus2_chr_sync: BoolParam::new("Bus 2 Chorus Sync", false),
+            bus2_chr_div: IntParam::new("Bus 2 Chorus Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(914))
+                .with_string_to_value(s2v_int(914)),
+            bus2_flg_sync: BoolParam::new("Bus 2 Flanger Sync", false),
+            bus2_flg_div: IntParam::new("Bus 2 Flanger Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(916))
+                .with_string_to_value(s2v_int(916)),
+            bus2_phs_sync: BoolParam::new("Bus 2 Phaser Sync", false),
+            bus2_phs_div: IntParam::new("Bus 2 Phaser Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(918))
+                .with_string_to_value(s2v_int(918)),
+            bus2_split_freq2: FloatParam::new("Bus 2 Splitter Freq 2", 2500.0_f32, FloatRange::Skewed { min: 120.0_f32, max: 16000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(919))
+                .with_string_to_value(s2v(919)),
+            bus2_split_c: FloatParam::new("Bus 2 Splitter Lane C", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
+                .with_value_to_string(v2s(920))
+                .with_string_to_value(s2v(920)),
             bus2_split_byp_a: BoolParam::new("Bus 2 Splitter Bypass A", false),
             bus2_split_byp_b: BoolParam::new("Bus 2 Splitter Bypass B", false),
             bus2_split_byp_c: BoolParam::new("Bus 2 Splitter Bypass C", false),
             bus2_dist_lane: IntParam::new("Bus 2 Distortion Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(914))
-                .with_string_to_value(s2v_int(914)),
-            bus2_mb_lane: IntParam::new("Bus 2 Multiband Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(915))
-                .with_string_to_value(s2v_int(915)),
-            bus2_eq_lane: IntParam::new("Bus 2 EQ Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(916))
-                .with_string_to_value(s2v_int(916)),
-            bus2_chr_lane: IntParam::new("Bus 2 Chorus Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(917))
-                .with_string_to_value(s2v_int(917)),
-            bus2_flg_lane: IntParam::new("Bus 2 Flanger Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(918))
-                .with_string_to_value(s2v_int(918)),
-            bus2_phs_lane: IntParam::new("Bus 2 Phaser Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(919))
-                .with_string_to_value(s2v_int(919)),
-            bus2_dly_lane: IntParam::new("Bus 2 Delay Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(920))
-                .with_string_to_value(s2v_int(920)),
-            bus2_rev_lane: IntParam::new("Bus 2 Reverb Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(921))
-                .with_string_to_value(s2v_int(921)),
-            bus2_conv_lane: IntParam::new("Bus 2 Convolve Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(922))
-                .with_string_to_value(s2v_int(922)),
-            bus2_fsh_lane: IntParam::new("Bus 2 Freq Shifter Lane", 0, IntRange::Linear { min: 0, max: 3 })
-                .with_value_to_string(v2s_int(923))
-                .with_string_to_value(s2v_int(923)),
-            bus2_util_lane: IntParam::new("Bus 2 Utility Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(924))
                 .with_string_to_value(s2v_int(924)),
-            bus2_hyp_lane: IntParam::new("Bus 2 Hyper/Dim Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus2_mb_lane: IntParam::new("Bus 2 Multiband Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(925))
                 .with_string_to_value(s2v_int(925)),
-            bus2_flt_lane: IntParam::new("Bus 2 Filter Lane", 0, IntRange::Linear { min: 0, max: 3 })
+            bus2_eq_lane: IntParam::new("Bus 2 EQ Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(926))
                 .with_string_to_value(s2v_int(926)),
-            bus2_flg_stereo: FloatParam::new("Bus 2 Flanger Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(927))
-                .with_string_to_value(s2v(927)),
-            bus2_phs_stereo: FloatParam::new("Bus 2 Phaser Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(928))
-                .with_string_to_value(s2v(928)),
-            bus2_phs_poles: IntParam::new("Bus 2 Phaser Poles", 3, IntRange::Linear { min: 0, max: 5 })
+            bus2_chr_lane: IntParam::new("Bus 2 Chorus Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(927))
+                .with_string_to_value(s2v_int(927)),
+            bus2_flg_lane: IntParam::new("Bus 2 Flanger Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(928))
+                .with_string_to_value(s2v_int(928)),
+            bus2_phs_lane: IntParam::new("Bus 2 Phaser Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(929))
                 .with_string_to_value(s2v_int(929)),
-            bus2_phs_depth2: FloatParam::new("Bus 2 Phaser Depth 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(930))
-                .with_string_to_value(s2v(930)),
-            bus2_chr_delay2: FloatParam::new("Bus 2 Chorus Delay 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.03_f32 })
-                .with_value_to_string(v2s(931))
-                .with_string_to_value(s2v(931)),
-            bus2_chr_lpf: FloatParam::new("Bus 2 Chorus LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(932))
-                .with_string_to_value(s2v(932)),
-            bus2_chr_hpf: FloatParam::new("Bus 2 Chorus HPF", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(933))
-                .with_string_to_value(s2v(933)),
-            bus2_rev_type: IntParam::new("Bus 2 Reverb Type", 0, IntRange::Linear { min: 0, max: 5 })
+            bus2_dly_lane: IntParam::new("Bus 2 Delay Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(930))
+                .with_string_to_value(s2v_int(930)),
+            bus2_rev_lane: IntParam::new("Bus 2 Reverb Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(931))
+                .with_string_to_value(s2v_int(931)),
+            bus2_conv_lane: IntParam::new("Bus 2 Convolve Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(932))
+                .with_string_to_value(s2v_int(932)),
+            bus2_fsh_lane: IntParam::new("Bus 2 Freq Shifter Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(933))
+                .with_string_to_value(s2v_int(933)),
+            bus2_util_lane: IntParam::new("Bus 2 Utility Lane", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(934))
                 .with_string_to_value(s2v_int(934)),
-            bus2_rev_spin: FloatParam::new("Bus 2 Reverb Spin", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(935))
-                .with_string_to_value(s2v(935)),
-            bus2_rev_diff: FloatParam::new("Bus 2 Reverb Diffusion", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(936))
-                .with_string_to_value(s2v(936)),
-            bus2_rev_locut: FloatParam::new("Bus 2 Reverb Low Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
+            bus2_hyp_lane: IntParam::new("Bus 2 Hyper/Dim Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(935))
+                .with_string_to_value(s2v_int(935)),
+            bus2_flt_lane: IntParam::new("Bus 2 Filter Lane", 0, IntRange::Linear { min: 0, max: 3 })
+                .with_value_to_string(v2s_int(936))
+                .with_string_to_value(s2v_int(936)),
+            bus2_flg_stereo: FloatParam::new("Bus 2 Flanger Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(937))
                 .with_string_to_value(s2v(937)),
-            bus2_rev_hicut: FloatParam::new("Bus 2 Reverb High Cut", 20000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
+            bus2_phs_stereo: FloatParam::new("Bus 2 Phaser Stereo", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(938))
                 .with_string_to_value(s2v(938)),
+            bus2_phs_poles: IntParam::new("Bus 2 Phaser Poles", 3, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(939))
+                .with_string_to_value(s2v_int(939)),
+            bus2_phs_depth2: FloatParam::new("Bus 2 Phaser Depth 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(940))
+                .with_string_to_value(s2v(940)),
+            bus2_chr_delay2: FloatParam::new("Bus 2 Chorus Delay 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 0.03_f32 })
+                .with_value_to_string(v2s(941))
+                .with_string_to_value(s2v(941)),
+            bus2_chr_lpf: FloatParam::new("Bus 2 Chorus LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(942))
+                .with_string_to_value(s2v(942)),
+            bus2_chr_hpf: FloatParam::new("Bus 2 Chorus HPF", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(943))
+                .with_string_to_value(s2v(943)),
+            bus2_rev_type: IntParam::new("Bus 2 Reverb Type", 0, IntRange::Linear { min: 0, max: 5 })
+                .with_value_to_string(v2s_int(944))
+                .with_string_to_value(s2v_int(944)),
+            bus2_rev_spin: FloatParam::new("Bus 2 Reverb Spin", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(945))
+                .with_string_to_value(s2v(945)),
+            bus2_rev_diff: FloatParam::new("Bus 2 Reverb Diffusion", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(946))
+                .with_string_to_value(s2v(946)),
+            bus2_rev_locut: FloatParam::new("Bus 2 Reverb Low Cut", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(947))
+                .with_string_to_value(s2v(947)),
+            bus2_rev_hicut: FloatParam::new("Bus 2 Reverb High Cut", 20000.0_f32, FloatRange::Skewed { min: 1000.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
+                .with_value_to_string(v2s(948))
+                .with_string_to_value(s2v(948)),
             bus2_rev_width: FloatParam::new("Bus 2 Reverb Width", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 2.0_f32 })
-                .with_value_to_string(v2s(939))
-                .with_string_to_value(s2v(939)),
+                .with_value_to_string(v2s(949))
+                .with_string_to_value(s2v(949)),
             bus2_util_inv_l: BoolParam::new("Bus 2 Utility Invert L", false),
             bus2_util_inv_r: BoolParam::new("Bus 2 Utility Invert R", false),
             bus2_util_hpf: FloatParam::new("Bus 2 Utility HPF", 20.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 2000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(942))
-                .with_string_to_value(s2v(942)),
-            bus2_util_lpf: FloatParam::new("Bus 2 Utility LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(943))
-                .with_string_to_value(s2v(943)),
-            bus2_util_pan: FloatParam::new("Bus 2 Utility Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(944))
-                .with_string_to_value(s2v(944)),
-            bus2_eq_lo_type: IntParam::new("Bus 2 EQ Low Type", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(945))
-                .with_string_to_value(s2v_int(945)),
-            bus2_eq_lo_q: FloatParam::new("Bus 2 EQ Low Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(946))
-                .with_string_to_value(s2v(946)),
-            bus2_eq_m1_q: FloatParam::new("Bus 2 EQ Mid 1 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(947))
-                .with_string_to_value(s2v(947)),
-            bus2_eq_m2_q: FloatParam::new("Bus 2 EQ Mid 2 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(948))
-                .with_string_to_value(s2v(948)),
-            bus2_eq_hi_type: IntParam::new("Bus 2 EQ High Type", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(949))
-                .with_string_to_value(s2v_int(949)),
-            bus2_eq_hi_q: FloatParam::new("Bus 2 EQ High Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(950))
-                .with_string_to_value(s2v(950)),
-            bus2_dly_link: BoolParam::new("Bus 2 Delay Link", true),
-            bus2_dly_off_l: FloatParam::new("Bus 2 Delay Offset L", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
                 .with_value_to_string(v2s(952))
                 .with_string_to_value(s2v(952)),
-            bus2_dly_off_r: FloatParam::new("Bus 2 Delay Offset R", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
+            bus2_util_lpf: FloatParam::new("Bus 2 Utility LPF", 20000.0_f32, FloatRange::Skewed { min: 200.0_f32, max: 20000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(953))
                 .with_string_to_value(s2v(953)),
-            bus2_dly_bp: BoolParam::new("Bus 2 Delay Band-pass", false),
-            bus2_dly_bp_freq: FloatParam::new("Bus 2 Delay BP Freq", 1000.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 10000.0_f32, factor: 0.3_f32 })
-                .with_value_to_string(v2s(955))
-                .with_string_to_value(s2v(955)),
-            bus2_dly_bp_q: FloatParam::new("Bus 2 Delay BP Q", 1.0_f32, FloatRange::Skewed { min: 0.5_f32, max: 10.0_f32, factor: 0.35_f32 })
+            bus2_util_pan: FloatParam::new("Bus 2 Utility Pan", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(954))
+                .with_string_to_value(s2v(954)),
+            bus2_eq_lo_type: IntParam::new("Bus 2 EQ Low Type", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(955))
+                .with_string_to_value(s2v_int(955)),
+            bus2_eq_lo_q: FloatParam::new("Bus 2 EQ Low Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(956))
                 .with_string_to_value(s2v(956)),
-            bus2_fsh_dir: IntParam::new("Bus 2 Freq Shift Direction", 0, IntRange::Linear { min: 0, max: 1 })
-                .with_value_to_string(v2s_int(957))
-                .with_string_to_value(s2v_int(957)),
-            bus2_fsh_bal: FloatParam::new("Bus 2 Freq Shift Balance", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_eq_m1_q: FloatParam::new("Bus 2 EQ Mid 1 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(957))
+                .with_string_to_value(s2v(957)),
+            bus2_eq_m2_q: FloatParam::new("Bus 2 EQ Mid 2 Q", 1.0_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(958))
                 .with_string_to_value(s2v(958)),
-            bus2_fsh_delay: FloatParam::new("Bus 2 Freq Shift Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.35_f32 })
-                .with_value_to_string(v2s(959))
-                .with_string_to_value(s2v(959)),
-            bus2_fsh_sync: BoolParam::new("Bus 2 Freq Shift Delay Sync", false),
-            bus2_fsh_div: IntParam::new("Bus 2 Freq Shift Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
-                .with_value_to_string(v2s_int(961))
-                .with_string_to_value(s2v_int(961)),
-            bus2_fsh_blur: FloatParam::new("Bus 2 Freq Shift Blur", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_eq_hi_type: IntParam::new("Bus 2 EQ High Type", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(959))
+                .with_string_to_value(s2v_int(959)),
+            bus2_eq_hi_q: FloatParam::new("Bus 2 EQ High Q", 0.70710677_f32, FloatRange::Skewed { min: 0.1_f32, max: 10.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(960))
+                .with_string_to_value(s2v(960)),
+            bus2_dly_link: BoolParam::new("Bus 2 Delay Link", true),
+            bus2_dly_off_l: FloatParam::new("Bus 2 Delay Offset L", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
                 .with_value_to_string(v2s(962))
                 .with_string_to_value(s2v(962)),
-            bus2_fsh_retrig: BoolParam::new("Bus 2 Freq Shift Retrig", false),
-            bus2_send_osc1: FloatParam::new("Bus 2 Send Osc 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(964))
-                .with_string_to_value(s2v(964)),
-            bus2_send_osc2: FloatParam::new("Bus 2 Send Osc 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_dly_off_r: FloatParam::new("Bus 2 Delay Offset R", 1.0_f32, FloatRange::Linear { min: 0.5_f32, max: 2.0_f32 })
+                .with_value_to_string(v2s(963))
+                .with_string_to_value(s2v(963)),
+            bus2_dly_bp: BoolParam::new("Bus 2 Delay Band-pass", false),
+            bus2_dly_bp_freq: FloatParam::new("Bus 2 Delay BP Freq", 1000.0_f32, FloatRange::Skewed { min: 100.0_f32, max: 10000.0_f32, factor: 0.3_f32 })
                 .with_value_to_string(v2s(965))
                 .with_string_to_value(s2v(965)),
-            bus2_send_osc3: FloatParam::new("Bus 2 Send Osc 3", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_dly_bp_q: FloatParam::new("Bus 2 Delay BP Q", 1.0_f32, FloatRange::Skewed { min: 0.5_f32, max: 10.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(966))
                 .with_string_to_value(s2v(966)),
-            bus2_send_sub: FloatParam::new("Bus 2 Send Sub", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(967))
-                .with_string_to_value(s2v(967)),
-            bus2_send_noise: FloatParam::new("Bus 2 Send Noise", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_fsh_dir: IntParam::new("Bus 2 Freq Shift Direction", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(967))
+                .with_string_to_value(s2v_int(967)),
+            bus2_fsh_bal: FloatParam::new("Bus 2 Freq Shift Balance", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(968))
                 .with_string_to_value(s2v(968)),
-            bus2_level: FloatParam::new("Bus 2 Level", 1.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 2.0_f32, factor: 0.33333334_f32 })
+            bus2_fsh_delay: FloatParam::new("Bus 2 Freq Shift Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.35_f32 })
                 .with_value_to_string(v2s(969))
                 .with_string_to_value(s2v(969)),
-            flt1_slope: IntParam::new("Filter 1 Slope", 0, IntRange::Linear { min: 0, max: 4 })
-                .with_value_to_string(v2s_int(970))
-                .with_string_to_value(s2v_int(970)),
-            flt2_slope: IntParam::new("Filter 2 Slope", 0, IntRange::Linear { min: 0, max: 4 })
+            bus2_fsh_sync: BoolParam::new("Bus 2 Freq Shift Delay Sync", false),
+            bus2_fsh_div: IntParam::new("Bus 2 Freq Shift Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
                 .with_value_to_string(v2s_int(971))
                 .with_string_to_value(s2v_int(971)),
-            flt1_fat: FloatParam::new("Filter 1 Fat", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_fsh_blur: FloatParam::new("Bus 2 Freq Shift Blur", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(972))
                 .with_string_to_value(s2v(972)),
-            flt2_fat: FloatParam::new("Filter 2 Fat", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(973))
-                .with_string_to_value(s2v(973)),
-            flt1_gain: FloatParam::new("Filter 1 Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus2_fsh_retrig: BoolParam::new("Bus 2 Freq Shift Retrig", false),
+            bus2_conv_pre: FloatParam::new("Bus 2 Convolve Pre-Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 0.25_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(974))
                 .with_string_to_value(s2v(974)),
-            flt2_gain: FloatParam::new("Filter 2 Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus2_conv_attack: FloatParam::new("Bus 2 Convolve Attack", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 1.0_f32, factor: 0.5_f32 })
                 .with_value_to_string(v2s(975))
                 .with_string_to_value(s2v(975)),
-            flt1_pair: IntParam::new("Filter 1 Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
-                .with_value_to_string(v2s_int(976))
-                .with_string_to_value(s2v_int(976)),
-            flt2_pair: IntParam::new("Filter 2 Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
-                .with_value_to_string(v2s_int(977))
-                .with_string_to_value(s2v_int(977)),
-            flt1_offset: FloatParam::new("Filter 1 Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
+            bus2_conv_decay: FloatParam::new("Bus 2 Convolve Decay", 1.0_f32, FloatRange::Linear { min: 0.05_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(976))
+                .with_string_to_value(s2v(976)),
+            bus2_conv_damp: FloatParam::new("Bus 2 Convolve Damp", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(977))
+                .with_string_to_value(s2v(977)),
+            bus2_conv_gain: FloatParam::new("Bus 2 Convolve IR Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(978))
                 .with_string_to_value(s2v(978)),
-            flt2_offset: FloatParam::new("Filter 2 Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
+            bus2_send_osc1: FloatParam::new("Bus 2 Send Osc 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(979))
                 .with_string_to_value(s2v(979)),
-            sub_shape_x: IntParam::new("Sub Shape Extended", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(980))
-                .with_string_to_value(s2v_int(980)),
-            sub_oct_shift: IntParam::new("Sub Octave Shift", 0, IntRange::Linear { min: -3, max: 5 })
-                .with_value_to_string(v2s_int(981))
-                .with_string_to_value(s2v_int(981)),
-            sub_coarse: FloatParam::new("Sub Coarse", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+            bus2_send_osc2: FloatParam::new("Bus 2 Send Osc 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(980))
+                .with_string_to_value(s2v(980)),
+            bus2_send_osc3: FloatParam::new("Bus 2 Send Osc 3", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(981))
+                .with_string_to_value(s2v(981)),
+            bus2_send_sub: FloatParam::new("Bus 2 Send Sub", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(982))
                 .with_string_to_value(s2v(982)),
-            sub_track: IntParam::new("Sub Pitch Source", 0, IntRange::Linear { min: 0, max: 1 })
-                .with_value_to_string(v2s_int(983))
-                .with_string_to_value(s2v_int(983)),
-            sub_phase: FloatParam::new("Sub Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            bus2_send_noise: FloatParam::new("Bus 2 Send Noise", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(983))
+                .with_string_to_value(s2v(983)),
+            bus2_level: FloatParam::new("Bus 2 Level", 1.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 2.0_f32, factor: 0.33333334_f32 })
                 .with_value_to_string(v2s(984))
                 .with_string_to_value(s2v(984)),
-            sub_phase_mode: IntParam::new("Sub Phase Mode", 0, IntRange::Linear { min: 0, max: 2 })
+            flt1_slope: IntParam::new("Filter 1 Slope", 0, IntRange::Linear { min: 0, max: 4 })
                 .with_value_to_string(v2s_int(985))
                 .with_string_to_value(s2v_int(985)),
-            direct_out: BoolParam::new("Direct Out", false),
-            bus1_send_flt1: FloatParam::new("Bus 1 Send Filter 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            flt2_slope: IntParam::new("Filter 2 Slope", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(986))
+                .with_string_to_value(s2v_int(986)),
+            flt1_fat: FloatParam::new("Filter 1 Fat", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(987))
                 .with_string_to_value(s2v(987)),
-            bus1_send_flt2: FloatParam::new("Bus 1 Send Filter 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            flt2_fat: FloatParam::new("Filter 2 Fat", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(988))
                 .with_string_to_value(s2v(988)),
-            bus1_out: IntParam::new("Bus 1 Output", 0, IntRange::Linear { min: 0, max: 2 })
-                .with_value_to_string(v2s_int(989))
-                .with_string_to_value(s2v_int(989)),
-            bus2_send_flt1: FloatParam::new("Bus 2 Send Filter 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+            flt1_gain: FloatParam::new("Filter 1 Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(989))
+                .with_string_to_value(s2v(989)),
+            flt2_gain: FloatParam::new("Filter 2 Gain", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
                 .with_value_to_string(v2s(990))
                 .with_string_to_value(s2v(990)),
-            bus2_send_flt2: FloatParam::new("Bus 2 Send Filter 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
-                .with_value_to_string(v2s(991))
-                .with_string_to_value(s2v(991)),
-            bus2_out: IntParam::new("Bus 2 Output", 0, IntRange::Linear { min: 0, max: 2 })
+            flt1_pair: IntParam::new("Filter 1 Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(991))
+                .with_string_to_value(s2v_int(991)),
+            flt2_pair: IntParam::new("Filter 2 Dual Pair", 0, IntRange::Linear { min: 0, max: 11 })
                 .with_value_to_string(v2s_int(992))
                 .with_string_to_value(s2v_int(992)),
+            flt1_offset: FloatParam::new("Filter 1 Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
+                .with_value_to_string(v2s(993))
+                .with_string_to_value(s2v(993)),
+            flt2_offset: FloatParam::new("Filter 2 Dual Offset", -12.0_f32, FloatRange::Linear { min: -48.0_f32, max: 48.0_f32 })
+                .with_value_to_string(v2s(994))
+                .with_string_to_value(s2v(994)),
+            sub_shape_x: IntParam::new("Sub Shape Extended", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(995))
+                .with_string_to_value(s2v_int(995)),
+            sub_oct_shift: IntParam::new("Sub Octave Shift", 0, IntRange::Linear { min: -3, max: 5 })
+                .with_value_to_string(v2s_int(996))
+                .with_string_to_value(s2v_int(996)),
+            sub_coarse: FloatParam::new("Sub Coarse", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(997))
+                .with_string_to_value(s2v(997)),
+            sub_track: IntParam::new("Sub Pitch Source", 0, IntRange::Linear { min: 0, max: 1 })
+                .with_value_to_string(v2s_int(998))
+                .with_string_to_value(s2v_int(998)),
+            sub_phase: FloatParam::new("Sub Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(999))
+                .with_string_to_value(s2v(999)),
+            sub_phase_mode: IntParam::new("Sub Phase Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1000))
+                .with_string_to_value(s2v_int(1000)),
+            direct_out: BoolParam::new("Direct Out", false),
+            bus1_send_flt1: FloatParam::new("Bus 1 Send Filter 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1002))
+                .with_string_to_value(s2v(1002)),
+            bus1_send_flt2: FloatParam::new("Bus 1 Send Filter 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1003))
+                .with_string_to_value(s2v(1003)),
+            bus1_out: IntParam::new("Bus 1 Output", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1004))
+                .with_string_to_value(s2v_int(1004)),
+            bus2_send_flt1: FloatParam::new("Bus 2 Send Filter 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1005))
+                .with_string_to_value(s2v(1005)),
+            bus2_send_flt2: FloatParam::new("Bus 2 Send Filter 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1006))
+                .with_string_to_value(s2v(1006)),
+            bus2_out: IntParam::new("Bus 2 Output", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1007))
+                .with_string_to_value(s2v_int(1007)),
         }
     }
 }
@@ -6260,493 +6350,508 @@ impl SchachtelParams {
         out[502] = self.fx_fsh_div.value() as f32;
         out[503] = self.fx_fsh_blur.value();
         out[504] = if self.fx_fsh_retrig.value() { 1.0 } else { 0.0 };
-        out[505] = if self.arp_on.value() { 1.0 } else { 0.0 };
-        out[506] = self.arp_mode.value() as f32;
-        out[507] = self.arp_rate.value() as f32;
-        out[508] = self.arp_octaves.value() as f32;
-        out[509] = self.arp_gate.value();
-        out[510] = self.arp_swing.value();
-        out[511] = if self.arp_latch.value() { 1.0 } else { 0.0 };
-        out[512] = if self.arp_retrig.value() { 1.0 } else { 0.0 };
-        out[513] = if self.seq_on.value() { 1.0 } else { 0.0 };
-        out[514] = self.seq_len.value() as f32;
-        out[515] = self.lfo5_shape.value() as f32;
-        out[516] = self.lfo5_mode.value() as f32;
-        out[517] = if self.lfo5_sync.value() { 1.0 } else { 0.0 };
-        out[518] = self.lfo5_rate.value();
-        out[519] = self.lfo5_div.value() as f32;
-        out[520] = self.lfo5_phase.value();
-        out[521] = self.lfo5_delay.value();
-        out[522] = self.lfo5_rise.value();
-        out[523] = self.lfo5_smooth.value();
-        out[524] = self.lfo6_shape.value() as f32;
-        out[525] = self.lfo6_mode.value() as f32;
-        out[526] = if self.lfo6_sync.value() { 1.0 } else { 0.0 };
-        out[527] = self.lfo6_rate.value();
-        out[528] = self.lfo6_div.value() as f32;
-        out[529] = self.lfo6_phase.value();
-        out[530] = self.lfo6_delay.value();
-        out[531] = self.lfo6_rise.value();
-        out[532] = self.lfo6_smooth.value();
-        out[533] = self.lfo7_shape.value() as f32;
-        out[534] = self.lfo7_mode.value() as f32;
-        out[535] = if self.lfo7_sync.value() { 1.0 } else { 0.0 };
-        out[536] = self.lfo7_rate.value();
-        out[537] = self.lfo7_div.value() as f32;
-        out[538] = self.lfo7_phase.value();
-        out[539] = self.lfo7_delay.value();
-        out[540] = self.lfo7_rise.value();
-        out[541] = self.lfo7_smooth.value();
-        out[542] = self.lfo8_shape.value() as f32;
-        out[543] = self.lfo8_mode.value() as f32;
-        out[544] = if self.lfo8_sync.value() { 1.0 } else { 0.0 };
-        out[545] = self.lfo8_rate.value();
-        out[546] = self.lfo8_div.value() as f32;
-        out[547] = self.lfo8_phase.value();
-        out[548] = self.lfo8_delay.value();
-        out[549] = self.lfo8_rise.value();
-        out[550] = self.lfo8_smooth.value();
-        out[551] = if self.osc1_keytrack.value() { 1.0 } else { 0.0 };
-        out[552] = self.osc1_phase.value();
-        out[553] = self.osc1_key_lo.value() as f32;
-        out[554] = self.osc1_key_hi.value() as f32;
-        out[555] = if self.osc2_keytrack.value() { 1.0 } else { 0.0 };
-        out[556] = self.osc2_phase.value();
-        out[557] = self.osc2_key_lo.value() as f32;
-        out[558] = self.osc2_key_hi.value() as f32;
-        out[559] = if self.osc3_keytrack.value() { 1.0 } else { 0.0 };
-        out[560] = self.osc3_phase.value();
-        out[561] = self.osc3_key_lo.value() as f32;
-        out[562] = self.osc3_key_hi.value() as f32;
-        out[563] = if self.flt_split.value() { 1.0 } else { 0.0 };
-        out[564] = self.flt1_spread.value();
-        out[565] = self.flt2_spread.value();
-        out[566] = self.env4_attack.value();
-        out[567] = self.env4_decay.value();
-        out[568] = self.env4_sustain.value();
-        out[569] = self.env4_release.value();
-        out[570] = self.env5_attack.value();
-        out[571] = self.env5_decay.value();
-        out[572] = self.env5_sustain.value();
-        out[573] = self.env5_release.value();
-        out[574] = self.env6_attack.value();
-        out[575] = self.env6_decay.value();
-        out[576] = self.env6_sustain.value();
-        out[577] = self.env6_release.value();
-        out[578] = self.cc1_num.value() as f32;
-        out[579] = self.cc2_num.value() as f32;
-        out[580] = self.cc3_num.value() as f32;
-        out[581] = self.cc4_num.value() as f32;
-        out[582] = self.fm_flt1_osc1.value();
-        out[583] = self.fm_flt1_osc2.value();
-        out[584] = self.fm_flt1_osc3.value();
-        out[585] = self.fm_flt2_osc1.value();
-        out[586] = self.fm_flt2_osc2.value();
-        out[587] = self.fm_flt2_osc3.value();
-        out[588] = if self.bus1_dist_on.value() { 1.0 } else { 0.0 };
-        out[589] = self.bus1_dist_mode.value() as f32;
-        out[590] = self.bus1_dist_drive.value();
-        out[591] = self.bus1_dist_tone.value();
-        out[592] = self.bus1_dist_mix.value();
-        out[593] = if self.bus1_mb_on.value() { 1.0 } else { 0.0 };
-        out[594] = self.bus1_mb_amt.value();
-        out[595] = self.bus1_mb_time.value();
-        out[596] = self.bus1_mb_low.value();
-        out[597] = self.bus1_mb_mid.value();
-        out[598] = self.bus1_mb_high.value();
-        out[599] = self.bus1_mb_mix.value();
-        out[600] = self.bus1_mb_up.value();
-        out[601] = self.bus1_mb_down.value();
-        out[602] = self.bus1_mb_in.value();
-        out[603] = self.bus1_mb_out.value();
-        out[604] = if self.bus1_eq_on.value() { 1.0 } else { 0.0 };
-        out[605] = self.bus1_eq_lo_freq.value();
-        out[606] = self.bus1_eq_lo_gain.value();
-        out[607] = self.bus1_eq_m1_freq.value();
-        out[608] = self.bus1_eq_m1_gain.value();
-        out[609] = self.bus1_eq_m2_freq.value();
-        out[610] = self.bus1_eq_m2_gain.value();
-        out[611] = self.bus1_eq_hi_freq.value();
-        out[612] = self.bus1_eq_hi_gain.value();
-        out[613] = self.bus1_eq_mix.value();
-        out[614] = if self.bus1_chr_on.value() { 1.0 } else { 0.0 };
-        out[615] = self.bus1_chr_rate.value();
-        out[616] = self.bus1_chr_depth.value();
-        out[617] = self.bus1_chr_delay.value();
-        out[618] = self.bus1_chr_fb.value();
-        out[619] = self.bus1_chr_mix.value();
-        out[620] = if self.bus1_flg_on.value() { 1.0 } else { 0.0 };
-        out[621] = self.bus1_flg_rate.value();
-        out[622] = self.bus1_flg_depth.value();
-        out[623] = self.bus1_flg_fb.value();
-        out[624] = self.bus1_flg_mix.value();
-        out[625] = if self.bus1_phs_on.value() { 1.0 } else { 0.0 };
-        out[626] = self.bus1_phs_rate.value();
-        out[627] = self.bus1_phs_depth.value();
-        out[628] = self.bus1_phs_freq.value();
-        out[629] = self.bus1_phs_fb.value();
-        out[630] = self.bus1_phs_mix.value();
-        out[631] = if self.bus1_dly_on.value() { 1.0 } else { 0.0 };
-        out[632] = self.bus1_dly_mode.value() as f32;
-        out[633] = if self.bus1_dly_sync.value() { 1.0 } else { 0.0 };
-        out[634] = self.bus1_dly_time.value();
-        out[635] = self.bus1_dly_div.value() as f32;
-        out[636] = self.bus1_dly_fb.value();
-        out[637] = self.bus1_dly_damp.value();
-        out[638] = self.bus1_dly_mix.value();
-        out[639] = if self.bus1_rev_on.value() { 1.0 } else { 0.0 };
-        out[640] = self.bus1_rev_size.value();
-        out[641] = self.bus1_rev_decay.value();
-        out[642] = self.bus1_rev_damp.value();
-        out[643] = self.bus1_rev_pre.value();
-        out[644] = self.bus1_rev_mix.value();
-        out[645] = if self.bus1_conv_on.value() { 1.0 } else { 0.0 };
-        out[646] = self.bus1_conv_ir.value() as f32;
-        out[647] = self.bus1_conv_tone.value();
-        out[648] = self.bus1_conv_mix.value();
-        out[649] = if self.bus1_fsh_on.value() { 1.0 } else { 0.0 };
-        out[650] = self.bus1_fsh_hz.value();
-        out[651] = self.bus1_fsh_fine.value();
-        out[652] = self.bus1_fsh_fb.value();
-        out[653] = self.bus1_fsh_mix.value();
-        out[654] = if self.bus1_util_on.value() { 1.0 } else { 0.0 };
-        out[655] = self.bus1_util_gain.value();
-        out[656] = self.bus1_util_width.value();
-        out[657] = self.bus1_util_mono.value();
-        out[658] = self.bus1_util_mix.value();
-        out[659] = if self.bus1_split_on.value() { 1.0 } else { 0.0 };
-        out[660] = self.bus1_split_mode.value() as f32;
-        out[661] = self.bus1_split_freq.value();
-        out[662] = self.bus1_split_a.value();
-        out[663] = self.bus1_split_b.value();
-        out[664] = self.bus1_split_mix.value();
-        out[665] = if self.bus1_hyp_on.value() { 1.0 } else { 0.0 };
-        out[666] = self.bus1_hyp_rate.value();
-        out[667] = self.bus1_hyp_detune.value();
-        out[668] = self.bus1_hyp_voices.value() as f32;
-        out[669] = self.bus1_hyp_mix.value();
-        out[670] = self.bus1_dim_size.value();
-        out[671] = self.bus1_dim_mix.value();
-        out[672] = if self.bus1_comp_on.value() { 1.0 } else { 0.0 };
-        out[673] = self.bus1_comp_mode.value() as f32;
-        out[674] = self.bus1_comp_thresh.value();
-        out[675] = self.bus1_comp_ratio.value();
-        out[676] = self.bus1_comp_attack.value();
-        out[677] = self.bus1_comp_release.value();
-        out[678] = self.bus1_comp_gain.value();
-        out[679] = self.bus1_comp_mix.value();
-        out[680] = if self.bus1_flt_on.value() { 1.0 } else { 0.0 };
-        out[681] = self.bus1_flt_type.value() as f32;
-        out[682] = self.bus1_flt_cutoff.value();
-        out[683] = self.bus1_flt_res.value();
-        out[684] = self.bus1_flt_drive.value();
-        out[685] = self.bus1_flt_keytrk.value();
-        out[686] = self.bus1_flt_mix.value();
-        out[687] = self.bus1_dist_shape.value() as f32;
-        out[688] = self.bus1_dist_bias.value();
-        out[689] = self.bus1_dist_flt.value() as f32;
-        out[690] = self.bus1_dist_flt_morph.value();
-        out[691] = self.bus1_dist_flt_freq.value();
-        out[692] = self.bus1_dist_flt_res.value();
-        out[693] = self.bus1_dist_flt_keytrk.value();
-        out[694] = self.bus1_flt_gain.value();
-        out[695] = self.bus1_flt_pair.value() as f32;
-        out[696] = self.bus1_flt_offset.value();
-        out[697] = self.bus1_dist_level.value();
-        out[698] = self.bus1_mb_level.value();
-        out[699] = self.bus1_eq_level.value();
-        out[700] = self.bus1_chr_level.value();
-        out[701] = self.bus1_flg_level.value();
-        out[702] = self.bus1_phs_level.value();
-        out[703] = self.bus1_dly_level.value();
-        out[704] = self.bus1_rev_level.value();
-        out[705] = self.bus1_conv_level.value();
-        out[706] = self.bus1_fsh_level.value();
-        out[707] = self.bus1_util_level.value();
-        out[708] = self.bus1_split_level.value();
-        out[709] = self.bus1_hyp_level.value();
-        out[710] = self.bus1_comp_level.value();
-        out[711] = self.bus1_flt_level.value();
-        out[712] = if self.bus1_chr_sync.value() { 1.0 } else { 0.0 };
-        out[713] = self.bus1_chr_div.value() as f32;
-        out[714] = if self.bus1_flg_sync.value() { 1.0 } else { 0.0 };
-        out[715] = self.bus1_flg_div.value() as f32;
-        out[716] = if self.bus1_phs_sync.value() { 1.0 } else { 0.0 };
-        out[717] = self.bus1_phs_div.value() as f32;
-        out[718] = self.bus1_split_freq2.value();
-        out[719] = self.bus1_split_c.value();
-        out[720] = if self.bus1_split_byp_a.value() { 1.0 } else { 0.0 };
-        out[721] = if self.bus1_split_byp_b.value() { 1.0 } else { 0.0 };
-        out[722] = if self.bus1_split_byp_c.value() { 1.0 } else { 0.0 };
-        out[723] = self.bus1_dist_lane.value() as f32;
-        out[724] = self.bus1_mb_lane.value() as f32;
-        out[725] = self.bus1_eq_lane.value() as f32;
-        out[726] = self.bus1_chr_lane.value() as f32;
-        out[727] = self.bus1_flg_lane.value() as f32;
-        out[728] = self.bus1_phs_lane.value() as f32;
-        out[729] = self.bus1_dly_lane.value() as f32;
-        out[730] = self.bus1_rev_lane.value() as f32;
-        out[731] = self.bus1_conv_lane.value() as f32;
-        out[732] = self.bus1_fsh_lane.value() as f32;
-        out[733] = self.bus1_util_lane.value() as f32;
-        out[734] = self.bus1_hyp_lane.value() as f32;
-        out[735] = self.bus1_flt_lane.value() as f32;
-        out[736] = self.bus1_flg_stereo.value();
-        out[737] = self.bus1_phs_stereo.value();
-        out[738] = self.bus1_phs_poles.value() as f32;
-        out[739] = self.bus1_phs_depth2.value();
-        out[740] = self.bus1_chr_delay2.value();
-        out[741] = self.bus1_chr_lpf.value();
-        out[742] = self.bus1_chr_hpf.value();
-        out[743] = self.bus1_rev_type.value() as f32;
-        out[744] = self.bus1_rev_spin.value();
-        out[745] = self.bus1_rev_diff.value();
-        out[746] = self.bus1_rev_locut.value();
-        out[747] = self.bus1_rev_hicut.value();
-        out[748] = self.bus1_rev_width.value();
-        out[749] = if self.bus1_util_inv_l.value() { 1.0 } else { 0.0 };
-        out[750] = if self.bus1_util_inv_r.value() { 1.0 } else { 0.0 };
-        out[751] = self.bus1_util_hpf.value();
-        out[752] = self.bus1_util_lpf.value();
-        out[753] = self.bus1_util_pan.value();
-        out[754] = self.bus1_eq_lo_type.value() as f32;
-        out[755] = self.bus1_eq_lo_q.value();
-        out[756] = self.bus1_eq_m1_q.value();
-        out[757] = self.bus1_eq_m2_q.value();
-        out[758] = self.bus1_eq_hi_type.value() as f32;
-        out[759] = self.bus1_eq_hi_q.value();
-        out[760] = if self.bus1_dly_link.value() { 1.0 } else { 0.0 };
-        out[761] = self.bus1_dly_off_l.value();
-        out[762] = self.bus1_dly_off_r.value();
-        out[763] = if self.bus1_dly_bp.value() { 1.0 } else { 0.0 };
-        out[764] = self.bus1_dly_bp_freq.value();
-        out[765] = self.bus1_dly_bp_q.value();
-        out[766] = self.bus1_fsh_dir.value() as f32;
-        out[767] = self.bus1_fsh_bal.value();
-        out[768] = self.bus1_fsh_delay.value();
-        out[769] = if self.bus1_fsh_sync.value() { 1.0 } else { 0.0 };
-        out[770] = self.bus1_fsh_div.value() as f32;
-        out[771] = self.bus1_fsh_blur.value();
-        out[772] = if self.bus1_fsh_retrig.value() { 1.0 } else { 0.0 };
-        out[773] = self.bus1_send_osc1.value();
-        out[774] = self.bus1_send_osc2.value();
-        out[775] = self.bus1_send_osc3.value();
-        out[776] = self.bus1_send_sub.value();
-        out[777] = self.bus1_send_noise.value();
-        out[778] = self.bus1_level.value();
-        out[779] = if self.bus2_dist_on.value() { 1.0 } else { 0.0 };
-        out[780] = self.bus2_dist_mode.value() as f32;
-        out[781] = self.bus2_dist_drive.value();
-        out[782] = self.bus2_dist_tone.value();
-        out[783] = self.bus2_dist_mix.value();
-        out[784] = if self.bus2_mb_on.value() { 1.0 } else { 0.0 };
-        out[785] = self.bus2_mb_amt.value();
-        out[786] = self.bus2_mb_time.value();
-        out[787] = self.bus2_mb_low.value();
-        out[788] = self.bus2_mb_mid.value();
-        out[789] = self.bus2_mb_high.value();
-        out[790] = self.bus2_mb_mix.value();
-        out[791] = self.bus2_mb_up.value();
-        out[792] = self.bus2_mb_down.value();
-        out[793] = self.bus2_mb_in.value();
-        out[794] = self.bus2_mb_out.value();
-        out[795] = if self.bus2_eq_on.value() { 1.0 } else { 0.0 };
-        out[796] = self.bus2_eq_lo_freq.value();
-        out[797] = self.bus2_eq_lo_gain.value();
-        out[798] = self.bus2_eq_m1_freq.value();
-        out[799] = self.bus2_eq_m1_gain.value();
-        out[800] = self.bus2_eq_m2_freq.value();
-        out[801] = self.bus2_eq_m2_gain.value();
-        out[802] = self.bus2_eq_hi_freq.value();
-        out[803] = self.bus2_eq_hi_gain.value();
-        out[804] = self.bus2_eq_mix.value();
-        out[805] = if self.bus2_chr_on.value() { 1.0 } else { 0.0 };
-        out[806] = self.bus2_chr_rate.value();
-        out[807] = self.bus2_chr_depth.value();
-        out[808] = self.bus2_chr_delay.value();
-        out[809] = self.bus2_chr_fb.value();
-        out[810] = self.bus2_chr_mix.value();
-        out[811] = if self.bus2_flg_on.value() { 1.0 } else { 0.0 };
-        out[812] = self.bus2_flg_rate.value();
-        out[813] = self.bus2_flg_depth.value();
-        out[814] = self.bus2_flg_fb.value();
-        out[815] = self.bus2_flg_mix.value();
-        out[816] = if self.bus2_phs_on.value() { 1.0 } else { 0.0 };
-        out[817] = self.bus2_phs_rate.value();
-        out[818] = self.bus2_phs_depth.value();
-        out[819] = self.bus2_phs_freq.value();
-        out[820] = self.bus2_phs_fb.value();
-        out[821] = self.bus2_phs_mix.value();
-        out[822] = if self.bus2_dly_on.value() { 1.0 } else { 0.0 };
-        out[823] = self.bus2_dly_mode.value() as f32;
-        out[824] = if self.bus2_dly_sync.value() { 1.0 } else { 0.0 };
-        out[825] = self.bus2_dly_time.value();
-        out[826] = self.bus2_dly_div.value() as f32;
-        out[827] = self.bus2_dly_fb.value();
-        out[828] = self.bus2_dly_damp.value();
-        out[829] = self.bus2_dly_mix.value();
-        out[830] = if self.bus2_rev_on.value() { 1.0 } else { 0.0 };
-        out[831] = self.bus2_rev_size.value();
-        out[832] = self.bus2_rev_decay.value();
-        out[833] = self.bus2_rev_damp.value();
-        out[834] = self.bus2_rev_pre.value();
-        out[835] = self.bus2_rev_mix.value();
-        out[836] = if self.bus2_conv_on.value() { 1.0 } else { 0.0 };
-        out[837] = self.bus2_conv_ir.value() as f32;
-        out[838] = self.bus2_conv_tone.value();
-        out[839] = self.bus2_conv_mix.value();
-        out[840] = if self.bus2_fsh_on.value() { 1.0 } else { 0.0 };
-        out[841] = self.bus2_fsh_hz.value();
-        out[842] = self.bus2_fsh_fine.value();
-        out[843] = self.bus2_fsh_fb.value();
-        out[844] = self.bus2_fsh_mix.value();
-        out[845] = if self.bus2_util_on.value() { 1.0 } else { 0.0 };
-        out[846] = self.bus2_util_gain.value();
-        out[847] = self.bus2_util_width.value();
-        out[848] = self.bus2_util_mono.value();
-        out[849] = self.bus2_util_mix.value();
-        out[850] = if self.bus2_split_on.value() { 1.0 } else { 0.0 };
-        out[851] = self.bus2_split_mode.value() as f32;
-        out[852] = self.bus2_split_freq.value();
-        out[853] = self.bus2_split_a.value();
-        out[854] = self.bus2_split_b.value();
-        out[855] = self.bus2_split_mix.value();
-        out[856] = if self.bus2_hyp_on.value() { 1.0 } else { 0.0 };
-        out[857] = self.bus2_hyp_rate.value();
-        out[858] = self.bus2_hyp_detune.value();
-        out[859] = self.bus2_hyp_voices.value() as f32;
-        out[860] = self.bus2_hyp_mix.value();
-        out[861] = self.bus2_dim_size.value();
-        out[862] = self.bus2_dim_mix.value();
-        out[863] = if self.bus2_comp_on.value() { 1.0 } else { 0.0 };
-        out[864] = self.bus2_comp_mode.value() as f32;
-        out[865] = self.bus2_comp_thresh.value();
-        out[866] = self.bus2_comp_ratio.value();
-        out[867] = self.bus2_comp_attack.value();
-        out[868] = self.bus2_comp_release.value();
-        out[869] = self.bus2_comp_gain.value();
-        out[870] = self.bus2_comp_mix.value();
-        out[871] = if self.bus2_flt_on.value() { 1.0 } else { 0.0 };
-        out[872] = self.bus2_flt_type.value() as f32;
-        out[873] = self.bus2_flt_cutoff.value();
-        out[874] = self.bus2_flt_res.value();
-        out[875] = self.bus2_flt_drive.value();
-        out[876] = self.bus2_flt_keytrk.value();
-        out[877] = self.bus2_flt_mix.value();
-        out[878] = self.bus2_dist_shape.value() as f32;
-        out[879] = self.bus2_dist_bias.value();
-        out[880] = self.bus2_dist_flt.value() as f32;
-        out[881] = self.bus2_dist_flt_morph.value();
-        out[882] = self.bus2_dist_flt_freq.value();
-        out[883] = self.bus2_dist_flt_res.value();
-        out[884] = self.bus2_dist_flt_keytrk.value();
-        out[885] = self.bus2_flt_gain.value();
-        out[886] = self.bus2_flt_pair.value() as f32;
-        out[887] = self.bus2_flt_offset.value();
-        out[888] = self.bus2_dist_level.value();
-        out[889] = self.bus2_mb_level.value();
-        out[890] = self.bus2_eq_level.value();
-        out[891] = self.bus2_chr_level.value();
-        out[892] = self.bus2_flg_level.value();
-        out[893] = self.bus2_phs_level.value();
-        out[894] = self.bus2_dly_level.value();
-        out[895] = self.bus2_rev_level.value();
-        out[896] = self.bus2_conv_level.value();
-        out[897] = self.bus2_fsh_level.value();
-        out[898] = self.bus2_util_level.value();
-        out[899] = self.bus2_split_level.value();
-        out[900] = self.bus2_hyp_level.value();
-        out[901] = self.bus2_comp_level.value();
-        out[902] = self.bus2_flt_level.value();
-        out[903] = if self.bus2_chr_sync.value() { 1.0 } else { 0.0 };
-        out[904] = self.bus2_chr_div.value() as f32;
-        out[905] = if self.bus2_flg_sync.value() { 1.0 } else { 0.0 };
-        out[906] = self.bus2_flg_div.value() as f32;
-        out[907] = if self.bus2_phs_sync.value() { 1.0 } else { 0.0 };
-        out[908] = self.bus2_phs_div.value() as f32;
-        out[909] = self.bus2_split_freq2.value();
-        out[910] = self.bus2_split_c.value();
-        out[911] = if self.bus2_split_byp_a.value() { 1.0 } else { 0.0 };
-        out[912] = if self.bus2_split_byp_b.value() { 1.0 } else { 0.0 };
-        out[913] = if self.bus2_split_byp_c.value() { 1.0 } else { 0.0 };
-        out[914] = self.bus2_dist_lane.value() as f32;
-        out[915] = self.bus2_mb_lane.value() as f32;
-        out[916] = self.bus2_eq_lane.value() as f32;
-        out[917] = self.bus2_chr_lane.value() as f32;
-        out[918] = self.bus2_flg_lane.value() as f32;
-        out[919] = self.bus2_phs_lane.value() as f32;
-        out[920] = self.bus2_dly_lane.value() as f32;
-        out[921] = self.bus2_rev_lane.value() as f32;
-        out[922] = self.bus2_conv_lane.value() as f32;
-        out[923] = self.bus2_fsh_lane.value() as f32;
-        out[924] = self.bus2_util_lane.value() as f32;
-        out[925] = self.bus2_hyp_lane.value() as f32;
-        out[926] = self.bus2_flt_lane.value() as f32;
-        out[927] = self.bus2_flg_stereo.value();
-        out[928] = self.bus2_phs_stereo.value();
-        out[929] = self.bus2_phs_poles.value() as f32;
-        out[930] = self.bus2_phs_depth2.value();
-        out[931] = self.bus2_chr_delay2.value();
-        out[932] = self.bus2_chr_lpf.value();
-        out[933] = self.bus2_chr_hpf.value();
-        out[934] = self.bus2_rev_type.value() as f32;
-        out[935] = self.bus2_rev_spin.value();
-        out[936] = self.bus2_rev_diff.value();
-        out[937] = self.bus2_rev_locut.value();
-        out[938] = self.bus2_rev_hicut.value();
-        out[939] = self.bus2_rev_width.value();
-        out[940] = if self.bus2_util_inv_l.value() { 1.0 } else { 0.0 };
-        out[941] = if self.bus2_util_inv_r.value() { 1.0 } else { 0.0 };
-        out[942] = self.bus2_util_hpf.value();
-        out[943] = self.bus2_util_lpf.value();
-        out[944] = self.bus2_util_pan.value();
-        out[945] = self.bus2_eq_lo_type.value() as f32;
-        out[946] = self.bus2_eq_lo_q.value();
-        out[947] = self.bus2_eq_m1_q.value();
-        out[948] = self.bus2_eq_m2_q.value();
-        out[949] = self.bus2_eq_hi_type.value() as f32;
-        out[950] = self.bus2_eq_hi_q.value();
-        out[951] = if self.bus2_dly_link.value() { 1.0 } else { 0.0 };
-        out[952] = self.bus2_dly_off_l.value();
-        out[953] = self.bus2_dly_off_r.value();
-        out[954] = if self.bus2_dly_bp.value() { 1.0 } else { 0.0 };
-        out[955] = self.bus2_dly_bp_freq.value();
-        out[956] = self.bus2_dly_bp_q.value();
-        out[957] = self.bus2_fsh_dir.value() as f32;
-        out[958] = self.bus2_fsh_bal.value();
-        out[959] = self.bus2_fsh_delay.value();
-        out[960] = if self.bus2_fsh_sync.value() { 1.0 } else { 0.0 };
-        out[961] = self.bus2_fsh_div.value() as f32;
-        out[962] = self.bus2_fsh_blur.value();
-        out[963] = if self.bus2_fsh_retrig.value() { 1.0 } else { 0.0 };
-        out[964] = self.bus2_send_osc1.value();
-        out[965] = self.bus2_send_osc2.value();
-        out[966] = self.bus2_send_osc3.value();
-        out[967] = self.bus2_send_sub.value();
-        out[968] = self.bus2_send_noise.value();
-        out[969] = self.bus2_level.value();
-        out[970] = self.flt1_slope.value() as f32;
-        out[971] = self.flt2_slope.value() as f32;
-        out[972] = self.flt1_fat.value();
-        out[973] = self.flt2_fat.value();
-        out[974] = self.flt1_gain.value();
-        out[975] = self.flt2_gain.value();
-        out[976] = self.flt1_pair.value() as f32;
-        out[977] = self.flt2_pair.value() as f32;
-        out[978] = self.flt1_offset.value();
-        out[979] = self.flt2_offset.value();
-        out[980] = self.sub_shape_x.value() as f32;
-        out[981] = self.sub_oct_shift.value() as f32;
-        out[982] = self.sub_coarse.value();
-        out[983] = self.sub_track.value() as f32;
-        out[984] = self.sub_phase.value();
-        out[985] = self.sub_phase_mode.value() as f32;
-        out[986] = if self.direct_out.value() { 1.0 } else { 0.0 };
-        out[987] = self.bus1_send_flt1.value();
-        out[988] = self.bus1_send_flt2.value();
-        out[989] = self.bus1_out.value() as f32;
-        out[990] = self.bus2_send_flt1.value();
-        out[991] = self.bus2_send_flt2.value();
-        out[992] = self.bus2_out.value() as f32;
+        out[505] = self.fx_conv_pre.value();
+        out[506] = self.fx_conv_attack.value();
+        out[507] = self.fx_conv_decay.value();
+        out[508] = self.fx_conv_damp.value();
+        out[509] = self.fx_conv_gain.value();
+        out[510] = if self.arp_on.value() { 1.0 } else { 0.0 };
+        out[511] = self.arp_mode.value() as f32;
+        out[512] = self.arp_rate.value() as f32;
+        out[513] = self.arp_octaves.value() as f32;
+        out[514] = self.arp_gate.value();
+        out[515] = self.arp_swing.value();
+        out[516] = if self.arp_latch.value() { 1.0 } else { 0.0 };
+        out[517] = if self.arp_retrig.value() { 1.0 } else { 0.0 };
+        out[518] = if self.seq_on.value() { 1.0 } else { 0.0 };
+        out[519] = self.seq_len.value() as f32;
+        out[520] = self.lfo5_shape.value() as f32;
+        out[521] = self.lfo5_mode.value() as f32;
+        out[522] = if self.lfo5_sync.value() { 1.0 } else { 0.0 };
+        out[523] = self.lfo5_rate.value();
+        out[524] = self.lfo5_div.value() as f32;
+        out[525] = self.lfo5_phase.value();
+        out[526] = self.lfo5_delay.value();
+        out[527] = self.lfo5_rise.value();
+        out[528] = self.lfo5_smooth.value();
+        out[529] = self.lfo6_shape.value() as f32;
+        out[530] = self.lfo6_mode.value() as f32;
+        out[531] = if self.lfo6_sync.value() { 1.0 } else { 0.0 };
+        out[532] = self.lfo6_rate.value();
+        out[533] = self.lfo6_div.value() as f32;
+        out[534] = self.lfo6_phase.value();
+        out[535] = self.lfo6_delay.value();
+        out[536] = self.lfo6_rise.value();
+        out[537] = self.lfo6_smooth.value();
+        out[538] = self.lfo7_shape.value() as f32;
+        out[539] = self.lfo7_mode.value() as f32;
+        out[540] = if self.lfo7_sync.value() { 1.0 } else { 0.0 };
+        out[541] = self.lfo7_rate.value();
+        out[542] = self.lfo7_div.value() as f32;
+        out[543] = self.lfo7_phase.value();
+        out[544] = self.lfo7_delay.value();
+        out[545] = self.lfo7_rise.value();
+        out[546] = self.lfo7_smooth.value();
+        out[547] = self.lfo8_shape.value() as f32;
+        out[548] = self.lfo8_mode.value() as f32;
+        out[549] = if self.lfo8_sync.value() { 1.0 } else { 0.0 };
+        out[550] = self.lfo8_rate.value();
+        out[551] = self.lfo8_div.value() as f32;
+        out[552] = self.lfo8_phase.value();
+        out[553] = self.lfo8_delay.value();
+        out[554] = self.lfo8_rise.value();
+        out[555] = self.lfo8_smooth.value();
+        out[556] = if self.osc1_keytrack.value() { 1.0 } else { 0.0 };
+        out[557] = self.osc1_phase.value();
+        out[558] = self.osc1_key_lo.value() as f32;
+        out[559] = self.osc1_key_hi.value() as f32;
+        out[560] = if self.osc2_keytrack.value() { 1.0 } else { 0.0 };
+        out[561] = self.osc2_phase.value();
+        out[562] = self.osc2_key_lo.value() as f32;
+        out[563] = self.osc2_key_hi.value() as f32;
+        out[564] = if self.osc3_keytrack.value() { 1.0 } else { 0.0 };
+        out[565] = self.osc3_phase.value();
+        out[566] = self.osc3_key_lo.value() as f32;
+        out[567] = self.osc3_key_hi.value() as f32;
+        out[568] = if self.flt_split.value() { 1.0 } else { 0.0 };
+        out[569] = self.flt1_spread.value();
+        out[570] = self.flt2_spread.value();
+        out[571] = self.env4_attack.value();
+        out[572] = self.env4_decay.value();
+        out[573] = self.env4_sustain.value();
+        out[574] = self.env4_release.value();
+        out[575] = self.env5_attack.value();
+        out[576] = self.env5_decay.value();
+        out[577] = self.env5_sustain.value();
+        out[578] = self.env5_release.value();
+        out[579] = self.env6_attack.value();
+        out[580] = self.env6_decay.value();
+        out[581] = self.env6_sustain.value();
+        out[582] = self.env6_release.value();
+        out[583] = self.cc1_num.value() as f32;
+        out[584] = self.cc2_num.value() as f32;
+        out[585] = self.cc3_num.value() as f32;
+        out[586] = self.cc4_num.value() as f32;
+        out[587] = self.fm_flt1_osc1.value();
+        out[588] = self.fm_flt1_osc2.value();
+        out[589] = self.fm_flt1_osc3.value();
+        out[590] = self.fm_flt2_osc1.value();
+        out[591] = self.fm_flt2_osc2.value();
+        out[592] = self.fm_flt2_osc3.value();
+        out[593] = if self.bus1_dist_on.value() { 1.0 } else { 0.0 };
+        out[594] = self.bus1_dist_mode.value() as f32;
+        out[595] = self.bus1_dist_drive.value();
+        out[596] = self.bus1_dist_tone.value();
+        out[597] = self.bus1_dist_mix.value();
+        out[598] = if self.bus1_mb_on.value() { 1.0 } else { 0.0 };
+        out[599] = self.bus1_mb_amt.value();
+        out[600] = self.bus1_mb_time.value();
+        out[601] = self.bus1_mb_low.value();
+        out[602] = self.bus1_mb_mid.value();
+        out[603] = self.bus1_mb_high.value();
+        out[604] = self.bus1_mb_mix.value();
+        out[605] = self.bus1_mb_up.value();
+        out[606] = self.bus1_mb_down.value();
+        out[607] = self.bus1_mb_in.value();
+        out[608] = self.bus1_mb_out.value();
+        out[609] = if self.bus1_eq_on.value() { 1.0 } else { 0.0 };
+        out[610] = self.bus1_eq_lo_freq.value();
+        out[611] = self.bus1_eq_lo_gain.value();
+        out[612] = self.bus1_eq_m1_freq.value();
+        out[613] = self.bus1_eq_m1_gain.value();
+        out[614] = self.bus1_eq_m2_freq.value();
+        out[615] = self.bus1_eq_m2_gain.value();
+        out[616] = self.bus1_eq_hi_freq.value();
+        out[617] = self.bus1_eq_hi_gain.value();
+        out[618] = self.bus1_eq_mix.value();
+        out[619] = if self.bus1_chr_on.value() { 1.0 } else { 0.0 };
+        out[620] = self.bus1_chr_rate.value();
+        out[621] = self.bus1_chr_depth.value();
+        out[622] = self.bus1_chr_delay.value();
+        out[623] = self.bus1_chr_fb.value();
+        out[624] = self.bus1_chr_mix.value();
+        out[625] = if self.bus1_flg_on.value() { 1.0 } else { 0.0 };
+        out[626] = self.bus1_flg_rate.value();
+        out[627] = self.bus1_flg_depth.value();
+        out[628] = self.bus1_flg_fb.value();
+        out[629] = self.bus1_flg_mix.value();
+        out[630] = if self.bus1_phs_on.value() { 1.0 } else { 0.0 };
+        out[631] = self.bus1_phs_rate.value();
+        out[632] = self.bus1_phs_depth.value();
+        out[633] = self.bus1_phs_freq.value();
+        out[634] = self.bus1_phs_fb.value();
+        out[635] = self.bus1_phs_mix.value();
+        out[636] = if self.bus1_dly_on.value() { 1.0 } else { 0.0 };
+        out[637] = self.bus1_dly_mode.value() as f32;
+        out[638] = if self.bus1_dly_sync.value() { 1.0 } else { 0.0 };
+        out[639] = self.bus1_dly_time.value();
+        out[640] = self.bus1_dly_div.value() as f32;
+        out[641] = self.bus1_dly_fb.value();
+        out[642] = self.bus1_dly_damp.value();
+        out[643] = self.bus1_dly_mix.value();
+        out[644] = if self.bus1_rev_on.value() { 1.0 } else { 0.0 };
+        out[645] = self.bus1_rev_size.value();
+        out[646] = self.bus1_rev_decay.value();
+        out[647] = self.bus1_rev_damp.value();
+        out[648] = self.bus1_rev_pre.value();
+        out[649] = self.bus1_rev_mix.value();
+        out[650] = if self.bus1_conv_on.value() { 1.0 } else { 0.0 };
+        out[651] = self.bus1_conv_ir.value() as f32;
+        out[652] = self.bus1_conv_tone.value();
+        out[653] = self.bus1_conv_mix.value();
+        out[654] = if self.bus1_fsh_on.value() { 1.0 } else { 0.0 };
+        out[655] = self.bus1_fsh_hz.value();
+        out[656] = self.bus1_fsh_fine.value();
+        out[657] = self.bus1_fsh_fb.value();
+        out[658] = self.bus1_fsh_mix.value();
+        out[659] = if self.bus1_util_on.value() { 1.0 } else { 0.0 };
+        out[660] = self.bus1_util_gain.value();
+        out[661] = self.bus1_util_width.value();
+        out[662] = self.bus1_util_mono.value();
+        out[663] = self.bus1_util_mix.value();
+        out[664] = if self.bus1_split_on.value() { 1.0 } else { 0.0 };
+        out[665] = self.bus1_split_mode.value() as f32;
+        out[666] = self.bus1_split_freq.value();
+        out[667] = self.bus1_split_a.value();
+        out[668] = self.bus1_split_b.value();
+        out[669] = self.bus1_split_mix.value();
+        out[670] = if self.bus1_hyp_on.value() { 1.0 } else { 0.0 };
+        out[671] = self.bus1_hyp_rate.value();
+        out[672] = self.bus1_hyp_detune.value();
+        out[673] = self.bus1_hyp_voices.value() as f32;
+        out[674] = self.bus1_hyp_mix.value();
+        out[675] = self.bus1_dim_size.value();
+        out[676] = self.bus1_dim_mix.value();
+        out[677] = if self.bus1_comp_on.value() { 1.0 } else { 0.0 };
+        out[678] = self.bus1_comp_mode.value() as f32;
+        out[679] = self.bus1_comp_thresh.value();
+        out[680] = self.bus1_comp_ratio.value();
+        out[681] = self.bus1_comp_attack.value();
+        out[682] = self.bus1_comp_release.value();
+        out[683] = self.bus1_comp_gain.value();
+        out[684] = self.bus1_comp_mix.value();
+        out[685] = if self.bus1_flt_on.value() { 1.0 } else { 0.0 };
+        out[686] = self.bus1_flt_type.value() as f32;
+        out[687] = self.bus1_flt_cutoff.value();
+        out[688] = self.bus1_flt_res.value();
+        out[689] = self.bus1_flt_drive.value();
+        out[690] = self.bus1_flt_keytrk.value();
+        out[691] = self.bus1_flt_mix.value();
+        out[692] = self.bus1_dist_shape.value() as f32;
+        out[693] = self.bus1_dist_bias.value();
+        out[694] = self.bus1_dist_flt.value() as f32;
+        out[695] = self.bus1_dist_flt_morph.value();
+        out[696] = self.bus1_dist_flt_freq.value();
+        out[697] = self.bus1_dist_flt_res.value();
+        out[698] = self.bus1_dist_flt_keytrk.value();
+        out[699] = self.bus1_flt_gain.value();
+        out[700] = self.bus1_flt_pair.value() as f32;
+        out[701] = self.bus1_flt_offset.value();
+        out[702] = self.bus1_dist_level.value();
+        out[703] = self.bus1_mb_level.value();
+        out[704] = self.bus1_eq_level.value();
+        out[705] = self.bus1_chr_level.value();
+        out[706] = self.bus1_flg_level.value();
+        out[707] = self.bus1_phs_level.value();
+        out[708] = self.bus1_dly_level.value();
+        out[709] = self.bus1_rev_level.value();
+        out[710] = self.bus1_conv_level.value();
+        out[711] = self.bus1_fsh_level.value();
+        out[712] = self.bus1_util_level.value();
+        out[713] = self.bus1_split_level.value();
+        out[714] = self.bus1_hyp_level.value();
+        out[715] = self.bus1_comp_level.value();
+        out[716] = self.bus1_flt_level.value();
+        out[717] = if self.bus1_chr_sync.value() { 1.0 } else { 0.0 };
+        out[718] = self.bus1_chr_div.value() as f32;
+        out[719] = if self.bus1_flg_sync.value() { 1.0 } else { 0.0 };
+        out[720] = self.bus1_flg_div.value() as f32;
+        out[721] = if self.bus1_phs_sync.value() { 1.0 } else { 0.0 };
+        out[722] = self.bus1_phs_div.value() as f32;
+        out[723] = self.bus1_split_freq2.value();
+        out[724] = self.bus1_split_c.value();
+        out[725] = if self.bus1_split_byp_a.value() { 1.0 } else { 0.0 };
+        out[726] = if self.bus1_split_byp_b.value() { 1.0 } else { 0.0 };
+        out[727] = if self.bus1_split_byp_c.value() { 1.0 } else { 0.0 };
+        out[728] = self.bus1_dist_lane.value() as f32;
+        out[729] = self.bus1_mb_lane.value() as f32;
+        out[730] = self.bus1_eq_lane.value() as f32;
+        out[731] = self.bus1_chr_lane.value() as f32;
+        out[732] = self.bus1_flg_lane.value() as f32;
+        out[733] = self.bus1_phs_lane.value() as f32;
+        out[734] = self.bus1_dly_lane.value() as f32;
+        out[735] = self.bus1_rev_lane.value() as f32;
+        out[736] = self.bus1_conv_lane.value() as f32;
+        out[737] = self.bus1_fsh_lane.value() as f32;
+        out[738] = self.bus1_util_lane.value() as f32;
+        out[739] = self.bus1_hyp_lane.value() as f32;
+        out[740] = self.bus1_flt_lane.value() as f32;
+        out[741] = self.bus1_flg_stereo.value();
+        out[742] = self.bus1_phs_stereo.value();
+        out[743] = self.bus1_phs_poles.value() as f32;
+        out[744] = self.bus1_phs_depth2.value();
+        out[745] = self.bus1_chr_delay2.value();
+        out[746] = self.bus1_chr_lpf.value();
+        out[747] = self.bus1_chr_hpf.value();
+        out[748] = self.bus1_rev_type.value() as f32;
+        out[749] = self.bus1_rev_spin.value();
+        out[750] = self.bus1_rev_diff.value();
+        out[751] = self.bus1_rev_locut.value();
+        out[752] = self.bus1_rev_hicut.value();
+        out[753] = self.bus1_rev_width.value();
+        out[754] = if self.bus1_util_inv_l.value() { 1.0 } else { 0.0 };
+        out[755] = if self.bus1_util_inv_r.value() { 1.0 } else { 0.0 };
+        out[756] = self.bus1_util_hpf.value();
+        out[757] = self.bus1_util_lpf.value();
+        out[758] = self.bus1_util_pan.value();
+        out[759] = self.bus1_eq_lo_type.value() as f32;
+        out[760] = self.bus1_eq_lo_q.value();
+        out[761] = self.bus1_eq_m1_q.value();
+        out[762] = self.bus1_eq_m2_q.value();
+        out[763] = self.bus1_eq_hi_type.value() as f32;
+        out[764] = self.bus1_eq_hi_q.value();
+        out[765] = if self.bus1_dly_link.value() { 1.0 } else { 0.0 };
+        out[766] = self.bus1_dly_off_l.value();
+        out[767] = self.bus1_dly_off_r.value();
+        out[768] = if self.bus1_dly_bp.value() { 1.0 } else { 0.0 };
+        out[769] = self.bus1_dly_bp_freq.value();
+        out[770] = self.bus1_dly_bp_q.value();
+        out[771] = self.bus1_fsh_dir.value() as f32;
+        out[772] = self.bus1_fsh_bal.value();
+        out[773] = self.bus1_fsh_delay.value();
+        out[774] = if self.bus1_fsh_sync.value() { 1.0 } else { 0.0 };
+        out[775] = self.bus1_fsh_div.value() as f32;
+        out[776] = self.bus1_fsh_blur.value();
+        out[777] = if self.bus1_fsh_retrig.value() { 1.0 } else { 0.0 };
+        out[778] = self.bus1_conv_pre.value();
+        out[779] = self.bus1_conv_attack.value();
+        out[780] = self.bus1_conv_decay.value();
+        out[781] = self.bus1_conv_damp.value();
+        out[782] = self.bus1_conv_gain.value();
+        out[783] = self.bus1_send_osc1.value();
+        out[784] = self.bus1_send_osc2.value();
+        out[785] = self.bus1_send_osc3.value();
+        out[786] = self.bus1_send_sub.value();
+        out[787] = self.bus1_send_noise.value();
+        out[788] = self.bus1_level.value();
+        out[789] = if self.bus2_dist_on.value() { 1.0 } else { 0.0 };
+        out[790] = self.bus2_dist_mode.value() as f32;
+        out[791] = self.bus2_dist_drive.value();
+        out[792] = self.bus2_dist_tone.value();
+        out[793] = self.bus2_dist_mix.value();
+        out[794] = if self.bus2_mb_on.value() { 1.0 } else { 0.0 };
+        out[795] = self.bus2_mb_amt.value();
+        out[796] = self.bus2_mb_time.value();
+        out[797] = self.bus2_mb_low.value();
+        out[798] = self.bus2_mb_mid.value();
+        out[799] = self.bus2_mb_high.value();
+        out[800] = self.bus2_mb_mix.value();
+        out[801] = self.bus2_mb_up.value();
+        out[802] = self.bus2_mb_down.value();
+        out[803] = self.bus2_mb_in.value();
+        out[804] = self.bus2_mb_out.value();
+        out[805] = if self.bus2_eq_on.value() { 1.0 } else { 0.0 };
+        out[806] = self.bus2_eq_lo_freq.value();
+        out[807] = self.bus2_eq_lo_gain.value();
+        out[808] = self.bus2_eq_m1_freq.value();
+        out[809] = self.bus2_eq_m1_gain.value();
+        out[810] = self.bus2_eq_m2_freq.value();
+        out[811] = self.bus2_eq_m2_gain.value();
+        out[812] = self.bus2_eq_hi_freq.value();
+        out[813] = self.bus2_eq_hi_gain.value();
+        out[814] = self.bus2_eq_mix.value();
+        out[815] = if self.bus2_chr_on.value() { 1.0 } else { 0.0 };
+        out[816] = self.bus2_chr_rate.value();
+        out[817] = self.bus2_chr_depth.value();
+        out[818] = self.bus2_chr_delay.value();
+        out[819] = self.bus2_chr_fb.value();
+        out[820] = self.bus2_chr_mix.value();
+        out[821] = if self.bus2_flg_on.value() { 1.0 } else { 0.0 };
+        out[822] = self.bus2_flg_rate.value();
+        out[823] = self.bus2_flg_depth.value();
+        out[824] = self.bus2_flg_fb.value();
+        out[825] = self.bus2_flg_mix.value();
+        out[826] = if self.bus2_phs_on.value() { 1.0 } else { 0.0 };
+        out[827] = self.bus2_phs_rate.value();
+        out[828] = self.bus2_phs_depth.value();
+        out[829] = self.bus2_phs_freq.value();
+        out[830] = self.bus2_phs_fb.value();
+        out[831] = self.bus2_phs_mix.value();
+        out[832] = if self.bus2_dly_on.value() { 1.0 } else { 0.0 };
+        out[833] = self.bus2_dly_mode.value() as f32;
+        out[834] = if self.bus2_dly_sync.value() { 1.0 } else { 0.0 };
+        out[835] = self.bus2_dly_time.value();
+        out[836] = self.bus2_dly_div.value() as f32;
+        out[837] = self.bus2_dly_fb.value();
+        out[838] = self.bus2_dly_damp.value();
+        out[839] = self.bus2_dly_mix.value();
+        out[840] = if self.bus2_rev_on.value() { 1.0 } else { 0.0 };
+        out[841] = self.bus2_rev_size.value();
+        out[842] = self.bus2_rev_decay.value();
+        out[843] = self.bus2_rev_damp.value();
+        out[844] = self.bus2_rev_pre.value();
+        out[845] = self.bus2_rev_mix.value();
+        out[846] = if self.bus2_conv_on.value() { 1.0 } else { 0.0 };
+        out[847] = self.bus2_conv_ir.value() as f32;
+        out[848] = self.bus2_conv_tone.value();
+        out[849] = self.bus2_conv_mix.value();
+        out[850] = if self.bus2_fsh_on.value() { 1.0 } else { 0.0 };
+        out[851] = self.bus2_fsh_hz.value();
+        out[852] = self.bus2_fsh_fine.value();
+        out[853] = self.bus2_fsh_fb.value();
+        out[854] = self.bus2_fsh_mix.value();
+        out[855] = if self.bus2_util_on.value() { 1.0 } else { 0.0 };
+        out[856] = self.bus2_util_gain.value();
+        out[857] = self.bus2_util_width.value();
+        out[858] = self.bus2_util_mono.value();
+        out[859] = self.bus2_util_mix.value();
+        out[860] = if self.bus2_split_on.value() { 1.0 } else { 0.0 };
+        out[861] = self.bus2_split_mode.value() as f32;
+        out[862] = self.bus2_split_freq.value();
+        out[863] = self.bus2_split_a.value();
+        out[864] = self.bus2_split_b.value();
+        out[865] = self.bus2_split_mix.value();
+        out[866] = if self.bus2_hyp_on.value() { 1.0 } else { 0.0 };
+        out[867] = self.bus2_hyp_rate.value();
+        out[868] = self.bus2_hyp_detune.value();
+        out[869] = self.bus2_hyp_voices.value() as f32;
+        out[870] = self.bus2_hyp_mix.value();
+        out[871] = self.bus2_dim_size.value();
+        out[872] = self.bus2_dim_mix.value();
+        out[873] = if self.bus2_comp_on.value() { 1.0 } else { 0.0 };
+        out[874] = self.bus2_comp_mode.value() as f32;
+        out[875] = self.bus2_comp_thresh.value();
+        out[876] = self.bus2_comp_ratio.value();
+        out[877] = self.bus2_comp_attack.value();
+        out[878] = self.bus2_comp_release.value();
+        out[879] = self.bus2_comp_gain.value();
+        out[880] = self.bus2_comp_mix.value();
+        out[881] = if self.bus2_flt_on.value() { 1.0 } else { 0.0 };
+        out[882] = self.bus2_flt_type.value() as f32;
+        out[883] = self.bus2_flt_cutoff.value();
+        out[884] = self.bus2_flt_res.value();
+        out[885] = self.bus2_flt_drive.value();
+        out[886] = self.bus2_flt_keytrk.value();
+        out[887] = self.bus2_flt_mix.value();
+        out[888] = self.bus2_dist_shape.value() as f32;
+        out[889] = self.bus2_dist_bias.value();
+        out[890] = self.bus2_dist_flt.value() as f32;
+        out[891] = self.bus2_dist_flt_morph.value();
+        out[892] = self.bus2_dist_flt_freq.value();
+        out[893] = self.bus2_dist_flt_res.value();
+        out[894] = self.bus2_dist_flt_keytrk.value();
+        out[895] = self.bus2_flt_gain.value();
+        out[896] = self.bus2_flt_pair.value() as f32;
+        out[897] = self.bus2_flt_offset.value();
+        out[898] = self.bus2_dist_level.value();
+        out[899] = self.bus2_mb_level.value();
+        out[900] = self.bus2_eq_level.value();
+        out[901] = self.bus2_chr_level.value();
+        out[902] = self.bus2_flg_level.value();
+        out[903] = self.bus2_phs_level.value();
+        out[904] = self.bus2_dly_level.value();
+        out[905] = self.bus2_rev_level.value();
+        out[906] = self.bus2_conv_level.value();
+        out[907] = self.bus2_fsh_level.value();
+        out[908] = self.bus2_util_level.value();
+        out[909] = self.bus2_split_level.value();
+        out[910] = self.bus2_hyp_level.value();
+        out[911] = self.bus2_comp_level.value();
+        out[912] = self.bus2_flt_level.value();
+        out[913] = if self.bus2_chr_sync.value() { 1.0 } else { 0.0 };
+        out[914] = self.bus2_chr_div.value() as f32;
+        out[915] = if self.bus2_flg_sync.value() { 1.0 } else { 0.0 };
+        out[916] = self.bus2_flg_div.value() as f32;
+        out[917] = if self.bus2_phs_sync.value() { 1.0 } else { 0.0 };
+        out[918] = self.bus2_phs_div.value() as f32;
+        out[919] = self.bus2_split_freq2.value();
+        out[920] = self.bus2_split_c.value();
+        out[921] = if self.bus2_split_byp_a.value() { 1.0 } else { 0.0 };
+        out[922] = if self.bus2_split_byp_b.value() { 1.0 } else { 0.0 };
+        out[923] = if self.bus2_split_byp_c.value() { 1.0 } else { 0.0 };
+        out[924] = self.bus2_dist_lane.value() as f32;
+        out[925] = self.bus2_mb_lane.value() as f32;
+        out[926] = self.bus2_eq_lane.value() as f32;
+        out[927] = self.bus2_chr_lane.value() as f32;
+        out[928] = self.bus2_flg_lane.value() as f32;
+        out[929] = self.bus2_phs_lane.value() as f32;
+        out[930] = self.bus2_dly_lane.value() as f32;
+        out[931] = self.bus2_rev_lane.value() as f32;
+        out[932] = self.bus2_conv_lane.value() as f32;
+        out[933] = self.bus2_fsh_lane.value() as f32;
+        out[934] = self.bus2_util_lane.value() as f32;
+        out[935] = self.bus2_hyp_lane.value() as f32;
+        out[936] = self.bus2_flt_lane.value() as f32;
+        out[937] = self.bus2_flg_stereo.value();
+        out[938] = self.bus2_phs_stereo.value();
+        out[939] = self.bus2_phs_poles.value() as f32;
+        out[940] = self.bus2_phs_depth2.value();
+        out[941] = self.bus2_chr_delay2.value();
+        out[942] = self.bus2_chr_lpf.value();
+        out[943] = self.bus2_chr_hpf.value();
+        out[944] = self.bus2_rev_type.value() as f32;
+        out[945] = self.bus2_rev_spin.value();
+        out[946] = self.bus2_rev_diff.value();
+        out[947] = self.bus2_rev_locut.value();
+        out[948] = self.bus2_rev_hicut.value();
+        out[949] = self.bus2_rev_width.value();
+        out[950] = if self.bus2_util_inv_l.value() { 1.0 } else { 0.0 };
+        out[951] = if self.bus2_util_inv_r.value() { 1.0 } else { 0.0 };
+        out[952] = self.bus2_util_hpf.value();
+        out[953] = self.bus2_util_lpf.value();
+        out[954] = self.bus2_util_pan.value();
+        out[955] = self.bus2_eq_lo_type.value() as f32;
+        out[956] = self.bus2_eq_lo_q.value();
+        out[957] = self.bus2_eq_m1_q.value();
+        out[958] = self.bus2_eq_m2_q.value();
+        out[959] = self.bus2_eq_hi_type.value() as f32;
+        out[960] = self.bus2_eq_hi_q.value();
+        out[961] = if self.bus2_dly_link.value() { 1.0 } else { 0.0 };
+        out[962] = self.bus2_dly_off_l.value();
+        out[963] = self.bus2_dly_off_r.value();
+        out[964] = if self.bus2_dly_bp.value() { 1.0 } else { 0.0 };
+        out[965] = self.bus2_dly_bp_freq.value();
+        out[966] = self.bus2_dly_bp_q.value();
+        out[967] = self.bus2_fsh_dir.value() as f32;
+        out[968] = self.bus2_fsh_bal.value();
+        out[969] = self.bus2_fsh_delay.value();
+        out[970] = if self.bus2_fsh_sync.value() { 1.0 } else { 0.0 };
+        out[971] = self.bus2_fsh_div.value() as f32;
+        out[972] = self.bus2_fsh_blur.value();
+        out[973] = if self.bus2_fsh_retrig.value() { 1.0 } else { 0.0 };
+        out[974] = self.bus2_conv_pre.value();
+        out[975] = self.bus2_conv_attack.value();
+        out[976] = self.bus2_conv_decay.value();
+        out[977] = self.bus2_conv_damp.value();
+        out[978] = self.bus2_conv_gain.value();
+        out[979] = self.bus2_send_osc1.value();
+        out[980] = self.bus2_send_osc2.value();
+        out[981] = self.bus2_send_osc3.value();
+        out[982] = self.bus2_send_sub.value();
+        out[983] = self.bus2_send_noise.value();
+        out[984] = self.bus2_level.value();
+        out[985] = self.flt1_slope.value() as f32;
+        out[986] = self.flt2_slope.value() as f32;
+        out[987] = self.flt1_fat.value();
+        out[988] = self.flt2_fat.value();
+        out[989] = self.flt1_gain.value();
+        out[990] = self.flt2_gain.value();
+        out[991] = self.flt1_pair.value() as f32;
+        out[992] = self.flt2_pair.value() as f32;
+        out[993] = self.flt1_offset.value();
+        out[994] = self.flt2_offset.value();
+        out[995] = self.sub_shape_x.value() as f32;
+        out[996] = self.sub_oct_shift.value() as f32;
+        out[997] = self.sub_coarse.value();
+        out[998] = self.sub_track.value() as f32;
+        out[999] = self.sub_phase.value();
+        out[1000] = self.sub_phase_mode.value() as f32;
+        out[1001] = if self.direct_out.value() { 1.0 } else { 0.0 };
+        out[1002] = self.bus1_send_flt1.value();
+        out[1003] = self.bus1_send_flt2.value();
+        out[1004] = self.bus1_out.value() as f32;
+        out[1005] = self.bus2_send_flt1.value();
+        out[1006] = self.bus2_send_flt2.value();
+        out[1007] = self.bus2_out.value() as f32;
     }
 }

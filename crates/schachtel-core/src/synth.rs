@@ -3308,6 +3308,11 @@ fn rack_params(
             preset: IrPreset::from_index(v(Pid::FxConvIr) as u32),
             tone_hz: v(Pid::FxConvTone),
             mix: (v(Pid::FxConvMix) + m.get(ModTarget::FxConvMix)).clamp(0.0, 1.0),
+            predelay_s: v(Pid::FxConvPre),
+            attack_s: v(Pid::FxConvAttack),
+            decay: v(Pid::FxConvDecay),
+            damp: v(Pid::FxConvDamp),
+            ir_gain_db: v(Pid::FxConvGain),
         },
         freq_shift: FreqShiftParams {
             shift_hz: (v(Pid::FxFshHz) + m.get(ModTarget::FxFshHz) * 500.0).clamp(-1000.0, 1000.0),

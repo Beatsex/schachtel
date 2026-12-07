@@ -745,7 +745,7 @@ mod tests {
         }
         let mut out_l = src_l.clone();
         let mut out_r = src_r.clone();
-        let params = ConvolveParams { preset: IrPreset::Room, tone_hz: 18_000.0, mix: 1.0 };
+        let params = ConvolveParams { preset: IrPreset::Room, tone_hz: 18_000.0, mix: 1.0, ..Default::default() };
         for chunk in (0..n).step_by(CONTROL_BLOCK) {
             conv.process(&mut out_l[chunk..chunk + CONTROL_BLOCK], &mut out_r[chunk..chunk + CONTROL_BLOCK], params);
         }

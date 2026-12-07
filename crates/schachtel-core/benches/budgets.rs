@@ -575,6 +575,58 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Convolve, default and shaped (#70): attack + decay + damp + pre-delay.
+        name: "16v x 3 wt osc + FX: convolve",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::FxConvOn, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve attack, decay, damp, pre-delay",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [
+                (Pid::FxConvOn, 1.0),
+                (Pid::FxConvAttack, 0.05),
+                (Pid::FxConvDecay, 0.6),
+                (Pid::FxConvDamp, 0.5),
+                (Pid::FxConvPre, 0.03),
+            ] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve Hall",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::FxConvOn, 1.0);
+            s.set_param(Pid::FxConvIr, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve Hall, damp",
+        budget_pct: 8.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxConvOn, 1.0), (Pid::FxConvIr, 2.0), (Pid::FxConvDamp, 0.5)] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,

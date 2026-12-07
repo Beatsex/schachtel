@@ -31,6 +31,9 @@ marked **(sound)**.
 - Frequency shifter: Balance (from the shift as set to its mirror, both sidebands in between),
   Opposite direction for the right channel, a delay (free or synced, up to 1 s) with Blur inside
   the feedback loop for shifting echoes, and Retrig per note. Existing presets sound the same.
+- Convolve: Pre-Delay (up to 250 ms), Attack (fade-in of the IR), Decay (fade-out, 100 % = none),
+  Damp (highs die away faster along the IR) and IR Gain. Shape changes crossfade and the
+  pre-delay glides, so changes don't click. Existing presets sound the same.
 
 ## [0.2.0] - unreleased
 

@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-993 parameters.
+1008 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -515,6 +515,11 @@ never changes. Ranges and defaults are shown in display units.
 | FX Freq Shift Delay Div | `fx_fsh_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced frequency shifter delay (up to 1 s). |
 | FX Freq Shift Blur | `fx_fsh_blur` | 0 % to 100 % | 0 % | Frequency shifter wow on the feedback delay (up to 8 ms). |
 | FX Freq Shift Retrig | `fx_fsh_retrig` | Off, On | Off | Restart the frequency shifter oscillator on each note. |
+| FX Convolve Pre-Delay | `fx_conv_pre` | 0.0 ms to 250.0 ms | 0.0 ms | Convolve pre-delay before the impulse response. |
+| FX Convolve Attack | `fx_conv_attack` | 0.0 ms to 1.00 s | 0.0 ms | Convolve fade-in of the impulse response. |
+| FX Convolve Decay | `fx_conv_decay` | 5 % to 100 % | 100 % | Convolve fade-out of the impulse response (100 % = no fade). |
+| FX Convolve Damp | `fx_conv_damp` | 0 % to 100 % | 0 % | Convolve: how much faster the highs die away along the impulse response. |
+| FX Convolve IR Gain | `fx_conv_gain` | -24.0 dB to 12.0 dB | 0.0 dB | Convolve impulse response gain in dB. |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -783,6 +788,11 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Freq Shift Delay Div | `bus1_fsh_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: Tempo-synced frequency shifter delay (up to 1 s). |
 | Bus 1 Freq Shift Blur | `bus1_fsh_blur` | 0 % to 100 % | 0 % | FX bus 1: Frequency shifter wow on the feedback delay (up to 8 ms). |
 | Bus 1 Freq Shift Retrig | `bus1_fsh_retrig` | Off, On | Off | FX bus 1: Restart the frequency shifter oscillator on each note. |
+| Bus 1 Convolve Pre-Delay | `bus1_conv_pre` | 0.0 ms to 250.0 ms | 0.0 ms | FX bus 1: Convolve pre-delay before the impulse response. |
+| Bus 1 Convolve Attack | `bus1_conv_attack` | 0.0 ms to 1.00 s | 0.0 ms | FX bus 1: Convolve fade-in of the impulse response. |
+| Bus 1 Convolve Decay | `bus1_conv_decay` | 5 % to 100 % | 100 % | FX bus 1: Convolve fade-out of the impulse response (100 % = no fade). |
+| Bus 1 Convolve Damp | `bus1_conv_damp` | 0 % to 100 % | 0 % | FX bus 1: Convolve: how much faster the highs die away along the impulse response. |
+| Bus 1 Convolve IR Gain | `bus1_conv_gain` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 1: Convolve impulse response gain in dB. |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -974,6 +984,11 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Freq Shift Delay Div | `bus2_fsh_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: Tempo-synced frequency shifter delay (up to 1 s). |
 | Bus 2 Freq Shift Blur | `bus2_fsh_blur` | 0 % to 100 % | 0 % | FX bus 2: Frequency shifter wow on the feedback delay (up to 8 ms). |
 | Bus 2 Freq Shift Retrig | `bus2_fsh_retrig` | Off, On | Off | FX bus 2: Restart the frequency shifter oscillator on each note. |
+| Bus 2 Convolve Pre-Delay | `bus2_conv_pre` | 0.0 ms to 250.0 ms | 0.0 ms | FX bus 2: Convolve pre-delay before the impulse response. |
+| Bus 2 Convolve Attack | `bus2_conv_attack` | 0.0 ms to 1.00 s | 0.0 ms | FX bus 2: Convolve fade-in of the impulse response. |
+| Bus 2 Convolve Decay | `bus2_conv_decay` | 5 % to 100 % | 100 % | FX bus 2: Convolve fade-out of the impulse response (100 % = no fade). |
+| Bus 2 Convolve Damp | `bus2_conv_damp` | 0 % to 100 % | 0 % | FX bus 2: Convolve: how much faster the highs die away along the impulse response. |
+| Bus 2 Convolve IR Gain | `bus2_conv_gain` | -24.0 dB to 12.0 dB | 0.0 dB | FX bus 2: Convolve impulse response gain in dB. |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |

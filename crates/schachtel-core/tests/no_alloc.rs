@@ -648,6 +648,36 @@ fn freq_shifter_extensions_allocate_nothing() {
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
 
+/// Convolve pre-delay, attack, decay, damp and IR gain (#70), incl. shape changes.
+#[test]
+fn convolve_shaping_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in [(Pid::FxConvOn, 1.0), (Pid::FxConvPre, 0.05), (Pid::FxConvGain, -3.0)] {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block % 8 == 0 {
+                let k = (block / 8) as f32;
+                s.set_param(Pid::FxConvDecay, 1.0 - 0.15 * k);
+                s.set_param(Pid::FxConvAttack, 0.05 * k);
+                s.set_param(Pid::FxConvDamp, 0.2 * k);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
 /// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
 #[test]
 fn bus_routing_and_direct_out_allocate_nothing() {
