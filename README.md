@@ -69,41 +69,45 @@ like the front panel of a hardware instrument, and every region shows what it is
 
 ### SIGNAL FLOW
 
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontFamily": "ui-monospace, SFMono-Regular, Consolas, monospace", "fontSize": "13px", "background": "#e8e4dc", "primaryColor": "#f2efe9", "primaryTextColor": "#171614", "primaryBorderColor": "#1c1b19", "lineColor": "#3f3d38", "clusterBkg": "#e8e4dc", "clusterBorder": "#1c1b19", "edgeLabelBackground": "#e8e4dc"}}}%%
-flowchart LR
-    subgraph VOICE["VOICE × 16 · one MPE note each"]
-        O1["OSC 1"] & O2["OSC 2"] & O3["OSC 3"]
-        SUB["SUB"] & NZ["NOISE"]
-        O1 & O2 & O3 & SUB & NZ --> F1["FLT 1"] & F2["FLT 2"]
-    end
-    MOD["MOD<br/>LFO · ENV · MACRO · MPE<br/>64-route matrix"] -. FM · PM · AM, routes .-> VOICE
-    F1 & F2 --> RACK["FX RACK<br/>10 slots"]
-    F1 & F2 -. sends .-> B1["FX BUS 1"] & B2["FX BUS 2"]
-    B1 & B2 --> RACK
-    RACK --> LIM["LIMITER<br/>−0.3 dBFS"] --> OUT(("OUT"))
-    F1 & F2 -. direct out .-> OUT
+Per note, five sources run through the mixer, two filters and the amp envelope. The sum of all 16
+voices goes through the FX rack, with two FX buses fed by sends beside it, then master gain and the
+safety limiter.
 
-    classDef osc1 fill:#f2efe9,stroke:#2845c6,stroke-width:2px,color:#2845c6
-    classDef osc2 fill:#f2efe9,stroke:#4d6b00,stroke-width:2px,color:#4d6b00
-    classDef osc3 fill:#f2efe9,stroke:#006b54,stroke-width:2px,color:#006b54
-    classDef subosc fill:#f2efe9,stroke:#6741c8,stroke-width:2px,color:#6741c8
-    classDef noise fill:#f2efe9,stroke:#3f3d38,stroke-width:2px,color:#3f3d38
-    classDef flt1 fill:#f2efe9,stroke:#c84b11,stroke-width:2px,color:#c84b11
-    classDef flt2 fill:#f2efe9,stroke:#a3124d,stroke-width:2px,color:#a3124d
-    classDef mod fill:#f2efe9,stroke:#a8182d,stroke-width:2px,color:#a8182d
-    classDef ink fill:#f2efe9,stroke:#1c1b19,stroke-width:1px,color:#171614
-    class O1 osc1
-    class O2 osc2
-    class O3 osc3
-    class SUB subosc
-    class NZ noise
-    class F1 flt1
-    class F2 flt2
-    class MOD mod
-    class RACK,B1,B2,LIM,OUT ink
-    linkStyle 10 stroke:#a8182d,stroke-width:1.5px
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/signal-flow-obsidian.svg">
+  <img src="assets/readme/signal-flow-bone.svg" width="100%" alt="Signal flow. MIDI/MPE and the arpeggiator/sequencer feed 16 voices. Per voice: Osc 1–3, Sub and Noise go to a mixer (level, pan, route to Filter 1, Filter 2, both or direct); Filter 1 and 2 run serial, parallel or split into the amp (Env 1); a direct path skips the filters. The sum of 16 voices goes to the FX rack (10 slots, 26 modules); sends feed Bus 1 and Bus 2, each with its own rack, which return to the output or the main FX. Then master gain, the limiter at −0.3 dBFS and output L/R. An optional Direct Out bypasses the FX rack.">
+</picture>
+
+### FM / PM / AM PER VOICE
+
+| SOURCE | → OSC 1 | → OSC 2 | → OSC 3 |
+|---|:---:|:---:|:---:|
+| Osc 1 | **`FB`** | `+1` | `+1` |
+| Osc 2 | `direct` | **`FB`** | `+1` |
+| Osc 3 | `direct` | `direct` | **`FB`** |
+| Sub | `direct` | `direct` | `direct` |
+| Noise | `direct` | `direct` | `direct` |
+| Filter 1 | `+32` | `+32` | `+32` |
+| Filter 2 | `+32` | `+32` | `+32` |
+
+- **`direct`:** within the same sample, in the order Osc 3 → 2 → 1, on the block path.
+- **`+1`:** one sample later; switches that voice to the per-sample path.
+- **`FB`:** self-feedback through a `5 kHz` low-pass.
+- **`+32`:** the filter output, one control block later.
+
+Each carrier picks PM, FM or AM. Osc 2 and 3 can hard-sync to Osc 1. An oscillator that receives FM
+runs through a `5 Hz` DC blocker. The spectral engine can also take an oscillator, the sub or noise
+as its spectral modulator (vocode, morph, gate).
+
+### MODULATION
+
+| SOURCES (`37`) | → | MOD MATRIX | → | TARGETS |
+|---|:---:|---|:---:|---|
+| **Envelopes** Env 1–6 (Env 1 is the amp envelope)<br>**LFOs** LFO 1–8: free, retrig, env, tempo sync<br>**Macros** Macro 1–8<br>**Per note** velocity, keytrack, random, lift<br>**MIDI / MPE** mod wheel, CC A–D, pitch bend, aftertouch, slide<br>**Step sequencer** mod lanes 1 and 2 | → | `64` routes; only active routes cost CPU. Per route: amount, aux source, curve (5 presets or drawn), uni/bipolar, mute. Control rate `32` samples. | → | Osc level, pitch, position, warps<br>FM amounts<br>Granular, spectral, stretch<br>Filter 1 and 2<br>Amp, envelopes, LFO rate<br>FX rack parameters |
+
+> [!NOTE]
+> The **FX rack** hears only global sources: LFOs, macros, mod wheel, CC and sequencer lanes. The
+> **FX buses** are not modulatable.
 
 ### BUILT FOR LOW CPU
 

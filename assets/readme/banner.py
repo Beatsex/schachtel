@@ -49,14 +49,35 @@ def load_fonts():
         data = base64.b64decode(re.search(r"base64,([A-Za-z0-9+/=]+)", block).group(1))
         fonts[family] = TTFont(io.BytesIO(data))
     mono = instancer.instantiateVariableFont(fonts["Geist Mono"], {"wght": 500})
-    return {"serif": fonts["Instrument Serif"], "mono": mono}
+    light = instancer.instantiateVariableFont(fonts["Geist Mono"], {"wght": 400})
+    return {"serif": fonts["Instrument Serif"], "mono": mono, "mono400": light}
+
+
+ARROW = "\u2192"  # not in Geist Mono: drawn as a path two cells ("aa") wide
+
+
+def glyph_name(cmap, ch):
+    return cmap.get(ord("a" if ch == ARROW else ch), ".notdef")
+
+
+def advance(hmtx, cmap, ch):
+    """Advance of `ch` in font units; the drawn arrow takes two cells."""
+    return hmtx[glyph_name(cmap, ch)][0] * (2 if ch == ARROW else 1)
+
+
+def arrow(x, y, adv, size):
+    """Path commands for a right arrow in a cell `adv` wide at baseline `y`."""
+    m, h, t = y - 0.3 * size, 0.22 * size, 0.045 * size
+    x0, x1 = x + 0.08 * size, x + adv - 0.08 * size
+    return (f"M{x0:.1f} {m - t:.1f}H{x1 - h:.1f}V{m - h:.1f}L{x1:.1f} {m:.1f}L{x1 - h:.1f} {m + h:.1f}"
+            f"V{m + t:.1f}H{x0:.1f}Z")
 
 
 def measure(font, s, size, tracking=0.0):
     """Advance width of `s` in px at `size`, with `tracking` in em between glyphs."""
     cmap, hmtx = font.getBestCmap(), font["hmtx"]
     scale = size / font["head"].unitsPerEm
-    return sum(hmtx[cmap.get(ord(ch), ".notdef")][0] * scale for ch in s) + tracking * size * (len(s) - 1)
+    return sum(advance(hmtx, cmap, ch) * scale for ch in s) + tracking * size * (len(s) - 1)
 
 
 def text(font, s, x, y, size, fill, tracking=0.0, anchor="start"):
@@ -66,19 +87,22 @@ def text(font, s, x, y, size, fill, tracking=0.0, anchor="start"):
     glyphs = font.getGlyphSet()
     hmtx = font["hmtx"]
     scale = size / upm
-    names = [cmap.get(ord(c), ".notdef") for c in s]
-    adv = [hmtx[n][0] * scale + tracking * size for n in names]
+    names = [glyph_name(cmap, c) for c in s]
+    adv = [advance(hmtx, cmap, ch) * scale + tracking * size for ch in s]
     width = sum(adv) - (tracking * size if s else 0)
     if anchor == "end":
         x -= width
     elif anchor == "middle":
         x -= width / 2
     pen = SVGPathPen(glyphs, ntos=lambda v: f"{v:.1f}".rstrip("0").rstrip("."))
-    cx = x
-    for n, a in zip(names, adv):
-        glyphs[n].draw(TransformPen(pen, (scale, 0, 0, -scale, cx, y)))
+    cx, extra = x, ""
+    for ch, n, a in zip(s, names, adv):
+        if ch == ARROW:
+            extra += arrow(cx, y, a - tracking * size, size)
+        else:
+            glyphs[n].draw(TransformPen(pen, (scale, 0, 0, -scale, cx, y)))
         cx += a
-    return f'<path fill="{fill}" d="{pen.getCommands()}"/>'
+    return f'<path fill="{fill}" d="{pen.getCommands()}{extra}"/>'
 
 
 def wave(t, ph):
