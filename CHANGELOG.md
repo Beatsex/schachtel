@@ -78,6 +78,10 @@ marked **(sound)**.
 
 ### Changed
 
+- **(sound)** The built-in wavetables Analog Mini, Juno Saw, Oberheim Tri-Saw, MS Sync, Hoover
+  Detune and Acid Reese are rebuilt from the waveforms of the instruments they are named after
+  (Minimoog, Juno DCO, SEM, MS-20, Alpha Juno PWM saw, TB-303 plus a Reese saw pair). Patches
+  that use them sound different, and positions point to different shapes.
 - **(sound)** Filter type Acid is rebuilt after the TB-303's diode ladder: the stages saturate on
   loud input, the bass holds when resonance goes up, and the resonance peak stays on the cutoff up
   to 15 kHz. Resonant settings keep their level; at resonance 0 the filter is about 5 dB quieter.
