@@ -25,6 +25,9 @@ marked **(sound)**.
 - EQ: Q per band, and the outer bands switch between shelf, peak and pass (high-pass on the low
   band, low-pass on the high band). A type change crossfades over 10 ms. Existing presets sound
   the same.
+- Delay: separate left/right time scale (Offset L/R) with Link, a band-pass inside the loop, and
+  a new mode "Tap > Delay" (a single tap at the left time feeding a repeating delay at the right
+  time). Switches fade over 10 ms. Existing presets sound the same.
 
 ## [0.2.0] - unreleased
 

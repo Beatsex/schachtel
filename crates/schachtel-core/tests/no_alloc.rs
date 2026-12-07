@@ -581,6 +581,37 @@ fn eq_band_types_allocate_nothing() {
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
 
+/// Delay offsets, link, band-pass and Tap > Delay (#70), incl. mode and link changes.
+#[test]
+fn delay_extensions_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    for (p, v) in
+        [(Pid::FxDlyOn, 1.0), (Pid::FxDlySync, 0.0), (Pid::FxDlyTime, 0.05), (Pid::FxDlyOffR, 1.5), (Pid::FxDlyBp, 1.0)]
+    {
+        s.set_param(p, v);
+    }
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..48 {
+            if block % 8 == 0 {
+                s.set_param(Pid::FxDlyMode, ((block / 8) % 4) as f32);
+                s.set_param(Pid::FxDlyLink, ((block / 8) % 2) as f32);
+                s.set_param(Pid::FxDlyBp, ((block / 16) % 2) as f32);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
 /// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
 #[test]
 fn bus_routing_and_direct_out_allocate_nothing() {

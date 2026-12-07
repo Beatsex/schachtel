@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-954 parameters.
+972 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -374,7 +374,7 @@ never changes. Ranges and defaults are shown in display units.
 | FX Phaser Feedback | `fx_phs_fb` | -90 % to 90 % | 50 % | Phaser feedback amount. |
 | FX Phaser Mix | `fx_phs_mix` | 0 % to 100 % | 50 % | Phaser dry/wet mix. |
 | FX Delay On | `fx_dly_on` | Off, On | Off | Enable stereo/ping-pong/tape Delay. |
-| FX Delay Mode | `fx_dly_mode` | Stereo, Ping-Pong, Tape | Stereo | Delay topology (Stereo, Ping-Pong, Tape). |
+| FX Delay Mode | `fx_dly_mode` | Stereo, Ping-Pong, Tape, Tap > Delay | Stereo | Delay topology (Stereo, Ping-Pong, Tape, Tap > Delay). |
 | FX Delay Sync | `fx_dly_sync` | Off, On | On | Sync delay time to host tempo. |
 | FX Delay Time | `fx_dly_time` | 5.0 ms to 2.00 s | 375.0 ms | Free delay time in seconds. |
 | FX Delay Div | `fx_dly_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/8D | Tempo-synced delay musical division. |
@@ -502,6 +502,12 @@ never changes. Ranges and defaults are shown in display units.
 | FX EQ Mid 2 Q | `fx_eq_m2_q` | 0.10 to 10.00 | 1.00 | EQ mid 2 peak Q. |
 | FX EQ High Type | `fx_eq_hi_type` | Shelf, Peak, Low-pass | Shelf | EQ high band type: shelf, peak or low-pass (gain ignored). |
 | FX EQ High Q | `fx_eq_hi_q` | 0.10 to 10.00 | 0.71 | EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
+| FX Delay Link | `fx_dly_link` | Off, On | On | Delay: the right time follows the left (Offset R is ignored). |
+| FX Delay Offset L | `fx_dly_off_l` | 0.50 to 2.00 | 1.00 | Delay left time scale (x0.5..x2 of the time or division). |
+| FX Delay Offset R | `fx_dly_off_r` | 0.50 to 2.00 | 1.00 | Delay right time scale (x0.5..x2) while Link is off. |
+| FX Delay Band-pass | `fx_dly_bp` | Off, On | Off | Delay: band-pass the repeats inside the loop. |
+| FX Delay BP Freq | `fx_dly_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | Delay band-pass centre frequency. |
+| FX Delay BP Q | `fx_dly_bp_q` | 0.50 to 10.00 | 1.00 | Delay band-pass Q (low = wide). |
 | Arp On | `arp_on` | Off, On | Off | Enable arpeggiator / step sequencer before voice allocation. |
 | Arp Mode | `arp_mode` | Up, Down, Up-Down, As Played, Random, Chord | Up | Arpeggiator note order mode. |
 | Arp Rate | `arp_rate` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/16 | Arpeggiator tempo-synced step rate. |
@@ -629,7 +635,7 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Phaser Feedback | `bus1_phs_fb` | -90 % to 90 % | 50 % | FX bus 1: phaser feedback amount. |
 | Bus 1 Phaser Mix | `bus1_phs_mix` | 0 % to 100 % | 100 % | FX bus 1: phaser dry/wet mix. Wet by default, as on a return. |
 | Bus 1 Delay On | `bus1_dly_on` | Off, On | Off | FX bus 1: enable stereo/ping-pong/tape Delay. |
-| Bus 1 Delay Mode | `bus1_dly_mode` | Stereo, Ping-Pong, Tape | Stereo | FX bus 1: delay topology (Stereo, Ping-Pong, Tape). |
+| Bus 1 Delay Mode | `bus1_dly_mode` | Stereo, Ping-Pong, Tape, Tap > Delay | Stereo | FX bus 1: delay topology (Stereo, Ping-Pong, Tape, Tap > Delay). |
 | Bus 1 Delay Sync | `bus1_dly_sync` | Off, On | On | FX bus 1: sync delay time to host tempo. |
 | Bus 1 Delay Time | `bus1_dly_time` | 5.0 ms to 2.00 s | 375.0 ms | FX bus 1: free delay time in seconds. |
 | Bus 1 Delay Div | `bus1_dly_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/8D | FX bus 1: tempo-synced delay musical division. |
@@ -757,6 +763,12 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 EQ Mid 2 Q | `bus1_eq_m2_q` | 0.10 to 10.00 | 1.00 | FX bus 1: EQ mid 2 peak Q. |
 | Bus 1 EQ High Type | `bus1_eq_hi_type` | Shelf, Peak, Low-pass | Shelf | FX bus 1: EQ high band type: shelf, peak or low-pass (gain ignored). |
 | Bus 1 EQ High Q | `bus1_eq_hi_q` | 0.10 to 10.00 | 0.71 | FX bus 1: EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 1 Delay Link | `bus1_dly_link` | Off, On | On | FX bus 1: Delay: the right time follows the left (Offset R is ignored). |
+| Bus 1 Delay Offset L | `bus1_dly_off_l` | 0.50 to 2.00 | 1.00 | FX bus 1: Delay left time scale (x0.5..x2 of the time or division). |
+| Bus 1 Delay Offset R | `bus1_dly_off_r` | 0.50 to 2.00 | 1.00 | FX bus 1: Delay right time scale (x0.5..x2) while Link is off. |
+| Bus 1 Delay Band-pass | `bus1_dly_bp` | Off, On | Off | FX bus 1: Delay: band-pass the repeats inside the loop. |
+| Bus 1 Delay BP Freq | `bus1_dly_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | FX bus 1: Delay band-pass centre frequency. |
+| Bus 1 Delay BP Q | `bus1_dly_bp_q` | 0.50 to 10.00 | 1.00 | FX bus 1: Delay band-pass Q (low = wide). |
 | Bus 1 Send Osc 1 | `bus1_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 2 | `bus1_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 1 (post level and pan, before the filters). |
 | Bus 1 Send Osc 3 | `bus1_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 1 (post level and pan, before the filters). |
@@ -807,7 +819,7 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Phaser Feedback | `bus2_phs_fb` | -90 % to 90 % | 50 % | FX bus 2: phaser feedback amount. |
 | Bus 2 Phaser Mix | `bus2_phs_mix` | 0 % to 100 % | 100 % | FX bus 2: phaser dry/wet mix. Wet by default, as on a return. |
 | Bus 2 Delay On | `bus2_dly_on` | Off, On | Off | FX bus 2: enable stereo/ping-pong/tape Delay. |
-| Bus 2 Delay Mode | `bus2_dly_mode` | Stereo, Ping-Pong, Tape | Stereo | FX bus 2: delay topology (Stereo, Ping-Pong, Tape). |
+| Bus 2 Delay Mode | `bus2_dly_mode` | Stereo, Ping-Pong, Tape, Tap > Delay | Stereo | FX bus 2: delay topology (Stereo, Ping-Pong, Tape, Tap > Delay). |
 | Bus 2 Delay Sync | `bus2_dly_sync` | Off, On | On | FX bus 2: sync delay time to host tempo. |
 | Bus 2 Delay Time | `bus2_dly_time` | 5.0 ms to 2.00 s | 375.0 ms | FX bus 2: free delay time in seconds. |
 | Bus 2 Delay Div | `bus2_dly_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/8D | FX bus 2: tempo-synced delay musical division. |
@@ -935,6 +947,12 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 EQ Mid 2 Q | `bus2_eq_m2_q` | 0.10 to 10.00 | 1.00 | FX bus 2: EQ mid 2 peak Q. |
 | Bus 2 EQ High Type | `bus2_eq_hi_type` | Shelf, Peak, Low-pass | Shelf | FX bus 2: EQ high band type: shelf, peak or low-pass (gain ignored). |
 | Bus 2 EQ High Q | `bus2_eq_hi_q` | 0.10 to 10.00 | 0.71 | FX bus 2: EQ high band Q (shelf slope up to 2, peak width or pass resonance). |
+| Bus 2 Delay Link | `bus2_dly_link` | Off, On | On | FX bus 2: Delay: the right time follows the left (Offset R is ignored). |
+| Bus 2 Delay Offset L | `bus2_dly_off_l` | 0.50 to 2.00 | 1.00 | FX bus 2: Delay left time scale (x0.5..x2 of the time or division). |
+| Bus 2 Delay Offset R | `bus2_dly_off_r` | 0.50 to 2.00 | 1.00 | FX bus 2: Delay right time scale (x0.5..x2) while Link is off. |
+| Bus 2 Delay Band-pass | `bus2_dly_bp` | Off, On | Off | FX bus 2: Delay: band-pass the repeats inside the loop. |
+| Bus 2 Delay BP Freq | `bus2_dly_bp_freq` | 100 Hz to 10.00 kHz | 1.00 kHz | FX bus 2: Delay band-pass centre frequency. |
+| Bus 2 Delay BP Q | `bus2_dly_bp_q` | 0.50 to 10.00 | 1.00 | FX bus 2: Delay band-pass Q (low = wide). |
 | Bus 2 Send Osc 1 | `bus2_send_osc1` | 0 % to 100 % | 0 % | Osc 1 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 2 | `bus2_send_osc2` | 0 % to 100 % | 0 % | Osc 2 send level into FX bus 2 (post level and pan, before the filters). |
 | Bus 2 Send Osc 3 | `bus2_send_osc3` | 0 % to 100 % | 0 % | Osc 3 send level into FX bus 2 (post level and pan, before the filters). |

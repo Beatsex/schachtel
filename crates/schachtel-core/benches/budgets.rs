@@ -528,6 +528,19 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Delay extensions (#70): unlinked L/R times + band-pass in the loop.
+        name: "16v x 3 wt osc + FX: delay L/R offsets, band-pass",
+        budget_pct: 6.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            for (p, v) in [(Pid::FxDlyOn, 1.0), (Pid::FxDlyLink, 0.0), (Pid::FxDlyOffR, 1.5), (Pid::FxDlyBp, 1.0)] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Single-band compressor in Limit mode (#62): per-sample true-peak + sliding min + box.
         name: "16v x 3 wt osc + FX: compressor (Limit)",
         budget_pct: 6.0,

@@ -1141,7 +1141,7 @@ registry! {
 
     // 7. Delay (Stereo / Ping-Pong / Tape, tempo-synced)
     FxDlyOn => boolean("fx_dly_on", "FX Delay On", "Dly On", false, "Enable stereo/ping-pong/tape Delay."),
-    FxDlyMode => choice("fx_dly_mode", "FX Delay Mode", "Dly Mod", FX_DELAY_OPTIONS, 0, "Delay topology (Stereo, Ping-Pong, Tape)."),
+    FxDlyMode => choice("fx_dly_mode", "FX Delay Mode", "Dly Mod", FX_DELAY_OPTIONS, 0, "Delay topology (Stereo, Ping-Pong, Tape, Tap > Delay)."),
     FxDlySync => boolean("fx_dly_sync", "FX Delay Sync", "Dly Snc", true, "Sync delay time to host tempo."),
     FxDlyTime => float("fx_dly_time", "FX Delay Time", "Dly Tm", Unit::Seconds, (0.005, 2.0, 0.375, 0.35), SMOOTH, "Free delay time in seconds."),
     FxDlyDiv => choice("fx_dly_div", "FX Delay Div", "Dly Div", LFO_DIV_OPTIONS, 6, "Tempo-synced delay musical division."),
@@ -1282,6 +1282,12 @@ registry! {
     FxEqM2Q => float("fx_eq_m2_q", "FX EQ Mid 2 Q", "EQ M2Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "EQ mid 2 peak Q."),
     FxEqHiType => choice("fx_eq_hi_type", "FX EQ High Type", "EQ HiT", EQ_HI_TYPE_OPTIONS, 0, "EQ high band type: shelf, peak or low-pass (gain ignored)."),
     FxEqHiQ => float("fx_eq_hi_q", "FX EQ High Q", "EQ HiQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "EQ high band Q (shelf slope up to 2, peak width or pass resonance)."),
+    FxDlyLink => boolean("fx_dly_link", "FX Delay Link", "Dly Lnk", true, "Delay: the right time follows the left (Offset R is ignored)."),
+    FxDlyOffL => float("fx_dly_off_l", "FX Delay Offset L", "Dly OfL", Unit::None, (0.5, 2.0, 1.0, 1.0), SMOOTH, "Delay left time scale (x0.5..x2 of the time or division)."),
+    FxDlyOffR => float("fx_dly_off_r", "FX Delay Offset R", "Dly OfR", Unit::None, (0.5, 2.0, 1.0, 1.0), SMOOTH, "Delay right time scale (x0.5..x2) while Link is off."),
+    FxDlyBp => boolean("fx_dly_bp", "FX Delay Band-pass", "Dly BP", false, "Delay: band-pass the repeats inside the loop."),
+    FxDlyBpFreq => float("fx_dly_bp_freq", "FX Delay BP Freq", "Dly BPF", Unit::FreqHz, (100.0, 10_000.0, 1_000.0, 0.3), SMOOTH, "Delay band-pass centre frequency."),
+    FxDlyBpQ => float("fx_dly_bp_q", "FX Delay BP Q", "Dly BPQ", Unit::None, (0.5, 10.0, 1.0, 0.35), SMOOTH, "Delay band-pass Q (low = wide)."),
 
     // Arpeggiator & 32-step Sequencer (M5e).
     ArpOn => boolean("arp_on", "Arp On", "Arp On", false, "Enable arpeggiator / step sequencer before voice allocation."),
@@ -1452,7 +1458,7 @@ registry! {
     Bus1PhsFb => float("bus1_phs_fb", "Bus 1 Phaser Feedback", "1Phs Fb", Unit::Percent, (-0.9, 0.9, 0.5, 1.0), SMOOTH, "FX bus 1: phaser feedback amount."),
     Bus1PhsMix => float("bus1_phs_mix", "Bus 1 Phaser Mix", "1Phs Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 1: phaser dry/wet mix. Wet by default, as on a return."),
     Bus1DlyOn => boolean("bus1_dly_on", "Bus 1 Delay On", "1Dly On", false, "FX bus 1: enable stereo/ping-pong/tape Delay."),
-    Bus1DlyMode => choice("bus1_dly_mode", "Bus 1 Delay Mode", "1Dly Mod", FX_DELAY_OPTIONS, 0, "FX bus 1: delay topology (Stereo, Ping-Pong, Tape)."),
+    Bus1DlyMode => choice("bus1_dly_mode", "Bus 1 Delay Mode", "1Dly Mod", FX_DELAY_OPTIONS, 0, "FX bus 1: delay topology (Stereo, Ping-Pong, Tape, Tap > Delay)."),
     Bus1DlySync => boolean("bus1_dly_sync", "Bus 1 Delay Sync", "1Dly Snc", true, "FX bus 1: sync delay time to host tempo."),
     Bus1DlyTime => float("bus1_dly_time", "Bus 1 Delay Time", "1Dly Tm", Unit::Seconds, (0.005, 2.0, 0.375, 0.35), SMOOTH, "FX bus 1: free delay time in seconds."),
     Bus1DlyDiv => choice("bus1_dly_div", "Bus 1 Delay Div", "1Dly Div", LFO_DIV_OPTIONS, 6, "FX bus 1: tempo-synced delay musical division."),
@@ -1580,6 +1586,12 @@ registry! {
     Bus1EqM2Q => float("bus1_eq_m2_q", "Bus 1 EQ Mid 2 Q", "1EQ M2Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "FX bus 1: EQ mid 2 peak Q."),
     Bus1EqHiType => choice("bus1_eq_hi_type", "Bus 1 EQ High Type", "1EQ HiT", EQ_HI_TYPE_OPTIONS, 0, "FX bus 1: EQ high band type: shelf, peak or low-pass (gain ignored)."),
     Bus1EqHiQ => float("bus1_eq_hi_q", "Bus 1 EQ High Q", "1EQ HiQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "FX bus 1: EQ high band Q (shelf slope up to 2, peak width or pass resonance)."),
+    Bus1DlyLink => boolean("bus1_dly_link", "Bus 1 Delay Link", "1Dly Lnk", true, "FX bus 1: Delay: the right time follows the left (Offset R is ignored)."),
+    Bus1DlyOffL => float("bus1_dly_off_l", "Bus 1 Delay Offset L", "1Dly OfL", Unit::None, (0.5, 2.0, 1.0, 1.0), SMOOTH, "FX bus 1: Delay left time scale (x0.5..x2 of the time or division)."),
+    Bus1DlyOffR => float("bus1_dly_off_r", "Bus 1 Delay Offset R", "1Dly OfR", Unit::None, (0.5, 2.0, 1.0, 1.0), SMOOTH, "FX bus 1: Delay right time scale (x0.5..x2) while Link is off."),
+    Bus1DlyBp => boolean("bus1_dly_bp", "Bus 1 Delay Band-pass", "1Dly BP", false, "FX bus 1: Delay: band-pass the repeats inside the loop."),
+    Bus1DlyBpFreq => float("bus1_dly_bp_freq", "Bus 1 Delay BP Freq", "1Dly BPF", Unit::FreqHz, (100.0, 10_000.0, 1_000.0, 0.3), SMOOTH, "FX bus 1: Delay band-pass centre frequency."),
+    Bus1DlyBpQ => float("bus1_dly_bp_q", "Bus 1 Delay BP Q", "1Dly BPQ", Unit::None, (0.5, 10.0, 1.0, 0.35), SMOOTH, "FX bus 1: Delay band-pass Q (low = wide)."),
     Bus1SendOsc1 => float("bus1_send_osc1", "Bus 1 Send Osc 1", "O1>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc2 => float("bus1_send_osc2", "Bus 1 Send Osc 2", "O2>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 1 (post level and pan, before the filters)."),
     Bus1SendOsc3 => float("bus1_send_osc3", "Bus 1 Send Osc 3", "O3>B1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 1 (post level and pan, before the filters)."),
@@ -1633,7 +1645,7 @@ registry! {
     Bus2PhsFb => float("bus2_phs_fb", "Bus 2 Phaser Feedback", "2Phs Fb", Unit::Percent, (-0.9, 0.9, 0.5, 1.0), SMOOTH, "FX bus 2: phaser feedback amount."),
     Bus2PhsMix => float("bus2_phs_mix", "Bus 2 Phaser Mix", "2Phs Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "FX bus 2: phaser dry/wet mix. Wet by default, as on a return."),
     Bus2DlyOn => boolean("bus2_dly_on", "Bus 2 Delay On", "2Dly On", false, "FX bus 2: enable stereo/ping-pong/tape Delay."),
-    Bus2DlyMode => choice("bus2_dly_mode", "Bus 2 Delay Mode", "2Dly Mod", FX_DELAY_OPTIONS, 0, "FX bus 2: delay topology (Stereo, Ping-Pong, Tape)."),
+    Bus2DlyMode => choice("bus2_dly_mode", "Bus 2 Delay Mode", "2Dly Mod", FX_DELAY_OPTIONS, 0, "FX bus 2: delay topology (Stereo, Ping-Pong, Tape, Tap > Delay)."),
     Bus2DlySync => boolean("bus2_dly_sync", "Bus 2 Delay Sync", "2Dly Snc", true, "FX bus 2: sync delay time to host tempo."),
     Bus2DlyTime => float("bus2_dly_time", "Bus 2 Delay Time", "2Dly Tm", Unit::Seconds, (0.005, 2.0, 0.375, 0.35), SMOOTH, "FX bus 2: free delay time in seconds."),
     Bus2DlyDiv => choice("bus2_dly_div", "Bus 2 Delay Div", "2Dly Div", LFO_DIV_OPTIONS, 6, "FX bus 2: tempo-synced delay musical division."),
@@ -1761,6 +1773,12 @@ registry! {
     Bus2EqM2Q => float("bus2_eq_m2_q", "Bus 2 EQ Mid 2 Q", "2EQ M2Q", Unit::None, (0.1, 10.0, 1.0, 0.35), SMOOTH, "FX bus 2: EQ mid 2 peak Q."),
     Bus2EqHiType => choice("bus2_eq_hi_type", "Bus 2 EQ High Type", "2EQ HiT", EQ_HI_TYPE_OPTIONS, 0, "FX bus 2: EQ high band type: shelf, peak or low-pass (gain ignored)."),
     Bus2EqHiQ => float("bus2_eq_hi_q", "Bus 2 EQ High Q", "2EQ HiQ", Unit::None, (0.1, 10.0, std::f32::consts::FRAC_1_SQRT_2, 0.35), SMOOTH, "FX bus 2: EQ high band Q (shelf slope up to 2, peak width or pass resonance)."),
+    Bus2DlyLink => boolean("bus2_dly_link", "Bus 2 Delay Link", "2Dly Lnk", true, "FX bus 2: Delay: the right time follows the left (Offset R is ignored)."),
+    Bus2DlyOffL => float("bus2_dly_off_l", "Bus 2 Delay Offset L", "2Dly OfL", Unit::None, (0.5, 2.0, 1.0, 1.0), SMOOTH, "FX bus 2: Delay left time scale (x0.5..x2 of the time or division)."),
+    Bus2DlyOffR => float("bus2_dly_off_r", "Bus 2 Delay Offset R", "2Dly OfR", Unit::None, (0.5, 2.0, 1.0, 1.0), SMOOTH, "FX bus 2: Delay right time scale (x0.5..x2) while Link is off."),
+    Bus2DlyBp => boolean("bus2_dly_bp", "Bus 2 Delay Band-pass", "2Dly BP", false, "FX bus 2: Delay: band-pass the repeats inside the loop."),
+    Bus2DlyBpFreq => float("bus2_dly_bp_freq", "Bus 2 Delay BP Freq", "2Dly BPF", Unit::FreqHz, (100.0, 10_000.0, 1_000.0, 0.3), SMOOTH, "FX bus 2: Delay band-pass centre frequency."),
+    Bus2DlyBpQ => float("bus2_dly_bp_q", "Bus 2 Delay BP Q", "2Dly BPQ", Unit::None, (0.5, 10.0, 1.0, 0.35), SMOOTH, "FX bus 2: Delay band-pass Q (low = wide)."),
     Bus2SendOsc1 => float("bus2_send_osc1", "Bus 2 Send Osc 1", "O1>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 1 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc2 => float("bus2_send_osc2", "Bus 2 Send Osc 2", "O2>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 2 send level into FX bus 2 (post level and pan, before the filters)."),
     Bus2SendOsc3 => float("bus2_send_osc3", "Bus 2 Send Osc 3", "O3>B2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "Osc 3 send level into FX bus 2 (post level and pan, before the filters)."),
@@ -1834,8 +1852,8 @@ pub const FX_LEVEL_PIDS: [Pid; 15] = [
     Pid::FxFltLevel,
 ];
 
-/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_eq_hi_q`).
-pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxEqHiQ as usize;
+/// Registry indices of the main FX rack's parameters (`fx_dist_on` ..= `fx_dly_bp_q`).
+pub const FX_RACK_PARAMS: core::ops::RangeInclusive<usize> = Pid::FxDistOn as usize..=Pid::FxDlyBpQ as usize;
 /// Where each FX bus's copy of the rack parameters starts: bus `b`'s copy of main parameter `i`
 /// sits at `BUS_FX_BASE[b] + (i - FX_RACK_PARAMS.start())`.
 pub const BUS_FX_BASE: [usize; 2] = [Pid::Bus1DistOn as usize, Pid::Bus2DistOn as usize];
@@ -1877,7 +1895,7 @@ pub const FX_DIST_SHAPE_OPTIONS: &[&str] =
 pub const FX_DIST_FILTER_OPTIONS: &[&str] = &["Off", "Pre", "Post"];
 
 /// Delay mode names (`fx_dly_mode`).
-pub const FX_DELAY_OPTIONS: &[&str] = &["Stereo", "Ping-Pong", "Tape"];
+pub const FX_DELAY_OPTIONS: &[&str] = &["Stereo", "Ping-Pong", "Tape", "Tap > Delay"];
 
 /// Convolve IR preset names (`fx_conv_ir`).
 pub const FX_CONVOLVE_OPTIONS: &[&str] = &["Room", "Plate", "Hall", "Spring"];

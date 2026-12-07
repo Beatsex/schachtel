@@ -922,6 +922,7 @@ pub fn import_serum2(
                             let dm = match mode_s.to_ascii_lowercase().as_str() {
                                 s if s.contains("ping") => 1.0,
                                 s if s.contains("tape") => 2.0,
+                                s if s.contains("tap") => 3.0,
                                 _ => 0.0,
                             };
                             set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);

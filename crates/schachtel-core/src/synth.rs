@@ -3276,6 +3276,11 @@ fn rack_params(val: &impl Fn(usize) -> f32, off: usize, m: &ModOffsets, bpm: f32
             feedback: (v(Pid::FxDlyFb) + m.get(ModTarget::FxDlyFb) * 0.5).clamp(0.0, 0.95),
             damp_hz: v(Pid::FxDlyDamp),
             mix: (v(Pid::FxDlyMix) + m.get(ModTarget::FxDlyMix)).clamp(0.0, 1.0),
+            offset: [v(Pid::FxDlyOffL), v(Pid::FxDlyOffR)],
+            link: v(Pid::FxDlyLink) >= 0.5,
+            bp_on: v(Pid::FxDlyBp) >= 0.5,
+            bp_hz: v(Pid::FxDlyBpFreq),
+            bp_q: v(Pid::FxDlyBpQ),
         },
         reverb: ReverbParams {
             size: v(Pid::FxRevSize),
