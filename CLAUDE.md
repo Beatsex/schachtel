@@ -57,6 +57,7 @@ CPU is a feature. Every change to audio code keeps or improves the bench numbers
 - **PaulXStretch (GPL) and Vital (GPL):** never copy or translate their code. Stretch is built from the public-domain paulstretch_python and our own algorithm notes; Vital source may be read only for file-format field names and units. GPL would allow porting, but the user keeps this rule until they lift it.
 - **Preset import:** interoperability only. No decompiling or disassembling Serum, Phase Plant or Vital; no circumventing encryption, signatures or DRM (stop and report instead). Allowed: public docs, file bytes, black-box diffing of presets the user saves.
 - **No third-party presets, wavetables or samples** in the repo, tests or factory content. Private fixtures go in git-ignored `tests/fixtures/private/`.
+- **Exception: factory impulse responses** (decided Dec 2026) under CC0, CC BY 4.0 or CC BY-SA 4.0 only, never NC/ND or unclear terms. Each file's source, author, licence and our changes are listed in `docs/LICENSES.md`, and its attribution ships with the installers. Our processed versions of BY-SA files stay BY-SA and are marked as changed.
 - Sound-design features may be inspired by other synths; names, UI, code and assets are our own.
 
 ## Code style
