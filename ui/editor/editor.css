@@ -326,6 +326,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .wte-frames canvas { flex: none; width: 56px; height: 36px; background: var(--studio-well); border: 1px solid var(--studio-rule); cursor: pointer; }
 .wte-frames canvas.is-in-range { border-color: var(--osc-1); box-shadow: inset 0 0 0 1px var(--osc-1); }
 .wte-frames canvas.is-sel { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.wte-frames canvas.is-drop { border-color: var(--osc-2); box-shadow: inset 0 0 0 2px var(--osc-2); }
+.wte-box .more-btn.is-on { background: var(--osc-1); color: var(--studio-well); border-color: var(--osc-1); }
 .wte-frame-ops { display: flex; gap: 4px; align-items: center; flex: none; }
 .wte-formula-row { display: flex; gap: 6px; align-items: center; }
 .wte-formula { flex: 1; min-width: 0; padding: 2px 6px; border: 1px solid var(--studio-rule); background: var(--studio-well); color: var(--ink); font: 500 11.5px/18px var(--font-mono); user-select: text; -webkit-user-select: text; }

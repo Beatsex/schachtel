@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1566 parameters.
+1567 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1576,3 +1576,4 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 3 Spectral Filter Cut | `osc3_sp_flt_cut` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Osc 3 spectral filter cutoff (comb and wavetable: the spacing of the peaks). |
 | Osc 3 Spectral Filter Sharp | `osc3_sp_flt_sharp` | 0 % to 100 % | 50 % | Osc 3 spectral filter sharpness: steeper slopes, narrower bands and peaks. |
 | Osc 3 Spectral Filter Mix | `osc3_sp_flt_mix` | 0 % to 100 % | 100 % | Osc 3 spectral filter wet/dry. |
+| Analog Drift | `drift` | 0 % to 100 % | 0 % | Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable). |

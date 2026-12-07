@@ -597,38 +597,124 @@ where
     from_spectra_infallible(name, spectra)
 }
 
-/// Clean-room "Analog Mini": 64 frames morphing Triangle -> Warm Saw -> Fat Square -> Narrow Pulse.
-pub fn analog_mini() -> Wavetable {
-    const FRAMES: usize = 64;
-    let n = FRAME_SIZE as f32;
-    let mut spectra = Vec::with_capacity(FRAMES);
-    for fi in 0..FRAMES {
-        let pos = fi as f32 / (FRAMES - 1) as f32 * 3.0; // 0..3
-        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
-        for (k, bin) in s.iter_mut().enumerate().take(256).skip(1) {
-            let kf = k as f32;
-            let roll = 1.0 / (1.0 + (kf / 48.0).powi(2));
-            let tri = if k % 2 == 1 {
-                8.0 / (std::f32::consts::PI * std::f32::consts::PI * kf * kf)
-                    * if (k / 2) % 2 == 0 { 1.0 } else { -1.0 }
-            } else {
-                0.0
-            };
-            let saw = (2.0 / std::f32::consts::PI / kf) * roll;
-            let sq = if k % 2 == 1 { (4.0 / std::f32::consts::PI / kf) * roll } else { 0.0 };
-            let pulse = (2.0 / std::f32::consts::PI / kf) * (std::f32::consts::PI * kf * 0.15).sin() * roll;
-            let a = if pos <= 1.0 {
-                tri + (saw - tri) * pos
-            } else if pos <= 2.0 {
-                saw + (sq - saw) * (pos - 1.0)
-            } else {
-                sq + (pulse - sq) * (pos - 2.0)
-            };
-            *bin = Complex::new(0.0, -a * n * 0.5);
-        }
-        spectra.push(s);
+/// Smoothstep of `(x - a) / (b - a)` clamped to 0..1: crossfade weight between two keyframes.
+fn ease(x: f32, a: f32, b: f32) -> f32 {
+    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Pulse of duty `d` (0..1): +1 for the last `d` of the cycle (`p` in 0..1), else -1; falls with a saw reset.
+fn pulse_wave(p: f32, d: f32) -> f32 {
+    if p >= 1.0 - d {
+        1.0
+    } else {
+        -1.0
     }
-    from_spectra_infallible("Analog Mini", spectra)
+}
+
+/// Rising ramp -1..1 over one cycle (`p` in 0..1).
+fn saw_wave(p: f32) -> f32 {
+    2.0 * p - 1.0
+}
+
+/// Triangle, rising through zero at p = 0.5.
+fn tri_wave(p: f32) -> f32 {
+    (2.0 / std::f32::consts::PI) * (std::f32::consts::TAU * (p - 0.5)).sin().asin()
+}
+
+/// Builds `frames` frames of [`FRAME_SIZE`] samples: `fill(frame, out)` writes each frame (so per-frame
+/// setup such as [`key_segment`] runs once per frame), then every frame is rounded by [`soften_frames`].
+fn build_frames(frames: usize, soften: f32, mut fill: impl FnMut(usize, &mut [f32])) -> Vec<f32> {
+    let mut flat = vec![0.0f32; frames * FRAME_SIZE];
+    for (fi, out) in flat.chunks_exact_mut(FRAME_SIZE).enumerate() {
+        fill(fi, out);
+    }
+    soften_frames(&mut flat, soften);
+    flat
+}
+
+/// Writes `f(phase)` into every sample of a frame (`phase` in 0..1).
+fn fill_phase(out: &mut [f32], f: impl Fn(f32) -> f32) {
+    for (i, v) in out.iter_mut().enumerate() {
+        *v = f(i as f32 / FRAME_SIZE as f32);
+    }
+}
+
+/// RMS of a frame after removing its mean.
+fn frame_rms(x: &[f32]) -> f32 {
+    let mean = x.iter().sum::<f32>() / x.len() as f32;
+    (x.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / x.len() as f32).sqrt()
+}
+
+/// Removes each frame's mean and divides it by `max(1, dc-free peak)`: frames that stay below full scale
+/// are untouched, so the gain follows the peak smoothly and the later whole-table peak normalization
+/// does not make tables with narrow pulses (dc-free peak up to 1.8) quieter than the others.
+fn level_frames(flat: &mut [f32]) {
+    for frame in flat.chunks_exact_mut(FRAME_SIZE) {
+        let mean = frame.iter().sum::<f32>() / FRAME_SIZE as f32;
+        frame.iter_mut().for_each(|v| *v -= mean);
+        let peak = frame.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        if peak > 1.0 {
+            frame.iter_mut().for_each(|v| *v /= peak);
+        }
+    }
+}
+
+/// Circular one-pole lowpass per frame (`tau` samples): runs the loop twice so the second pass
+/// starts from the steady state and the frame stays seamless. The rounding is per harmonic (a fixed
+/// corner at a fixed harmonic number of the frame), so it is key-tracked: it rolls off at the same
+/// multiple of the played pitch, not at a fixed frequency.
+fn soften_frames(flat: &mut [f32], tau: f32) {
+    if tau <= 0.0 {
+        return;
+    }
+    let a = (-1.0 / tau).exp();
+    for frame in flat.chunks_exact_mut(FRAME_SIZE) {
+        let mut y = frame[FRAME_SIZE - 1];
+        for pass in 0..2 {
+            for v in frame.iter_mut() {
+                y = a * y + (1.0 - a) * *v;
+                if pass == 1 {
+                    *v = y;
+                }
+            }
+        }
+    }
+}
+
+/// Keyframe index `j` and eased mix `m` for frame `fi` between keyframes at frames `keys`.
+fn key_segment(fi: usize, keys: &[usize]) -> (usize, f32) {
+    let j = keys.windows(2).position(|w| fi < w[1]).unwrap_or(keys.len() - 2);
+    (j, ease(fi as f32, keys[j] as f32, keys[j + 1] as f32))
+}
+
+/// Frames of the six Minimoog waveform-switch shapes in [`analog_mini`].
+const ANALOG_MINI_KEYS: [usize; 6] = [0, 13, 25, 38, 50, 63];
+
+/// "Analog Mini": Minimoog Model D oscillator waveforms in switch order (triangle, sharktooth,
+/// sawtooth, square, wide rectangle ~30 %, narrow rectangle ~12 %). The first three steps crossfade
+/// waveforms; the pulse steps interpolate the pulse width. Mild, key-tracked edge rounding.
+pub fn analog_mini() -> Wavetable {
+    const WIDTHS: [f32; 3] = [0.5, 0.30, 0.12];
+    let shapes: [&dyn Fn(f32) -> f32; 4] = [
+        &tri_wave,
+        // Sharktooth: asymmetric triangle, 75 % rise / 25 % fall.
+        &|p| if p < 0.75 { -1.0 + 2.0 * p / 0.75 } else { 1.0 - 2.0 * (p - 0.75) / 0.25 },
+        &saw_wave,
+        &|p| pulse_wave(p, 0.5),
+    ];
+    let mut flat = build_frames(64, 1.5, |fi, out| {
+        let (j, m) = key_segment(fi, &ANALOG_MINI_KEYS);
+        if j < 3 {
+            let (a, b) = (shapes[j], shapes[j + 1]);
+            fill_phase(out, |p| (1.0 - m) * a(p) + m * b(p));
+        } else {
+            let d = WIDTHS[j - 3] + (WIDTHS[j - 2] - WIDTHS[j - 3]) * m;
+            fill_phase(out, |p| pulse_wave(p, d));
+        }
+    });
+    level_frames(&mut flat);
+    from_samples_infallible("Analog Mini", &flat)
 }
 
 /// Clean-room "PWM Sweep": 64 frames sweeping duty cycle from 50% square to 5% narrow pulse.
@@ -750,71 +836,132 @@ pub fn digital_fm() -> Wavetable {
     }
 }
 
-/// Clean-room "Acid Reese": 64 frames of phase-dispersed resonant saw/square bass sweep.
+/// "Acid Reese": TB-303 oscillator shapes then the Reese technique. Frames 0-31: 303 square (the bent
+/// saw through a tanh waveshaper thresholded at the saw's value at p = 0.5, ~50 % duty, flattened tops
+/// with rounded sloped edges) -> bent 303 saw, so the sweep is seamless. Frames 32-63: two 303 saws summed
+/// with a phase offset sweeping 0 -> pi (odd harmonics cancel at the end), RMS-matched to frame 31.
+/// Detune beating comes from modulating the position; filter and resonance are left to the filter.
 pub fn acid_reese() -> Wavetable {
-    const FRAMES: usize = 64;
-    let n = FRAME_SIZE as f32;
-    let mut spectra = Vec::with_capacity(FRAMES);
-    for fi in 0..FRAMES {
-        let t = fi as f32 / (FRAMES - 1) as f32;
-        let res_k = 4.0 + t * 28.0;
-        let mut s = vec![Complex::new(0.0f32, 0.0); FRAME_SIZE / 2 + 1];
-        for (k, bin) in s.iter_mut().enumerate().take(192).skip(1) {
-            let kf = k as f32;
-            let base = (2.0 / std::f32::consts::PI / kf) * if k % 2 == 1 { 1.1 } else { 0.65 };
-            let peak = 0.7 * (-((kf - res_k) / 2.8).powi(2)).exp();
-            let a = base + peak * 0.5;
-            let ph = (kf * 0.35 * t).sin() * 1.4;
-            *bin = Complex::new(a * ph.sin() * n * 0.5, -a * ph.cos() * n * 0.5);
+    const BEND: f32 = 1.5;
+    const DRIVE: f32 = 5.0;
+    let saw303 = |p: f32| 2.0 * (1.0 - (-BEND * p).exp()) / (1.0 - (-BEND).exp()) - 1.0;
+    let mid = saw303(0.5);
+    // Each side of the threshold is scaled to +-1 before the tanh, so both flats saturate equally.
+    let sq303 = |p: f32| {
+        let u = saw303(p) - mid;
+        (DRIVE * if u > 0.0 { u / (1.0 - mid) } else { u / (1.0 + mid) }).tanh() / DRIVE.tanh()
+    };
+    let mut flat = build_frames(64, 1.0, |fi, out| {
+        if fi < 32 {
+            // 303 square -> 303 saw, so frame 31 (saw) joins the Reese half (offset 0 = one saw).
+            let m = fi as f32 / 31.0;
+            fill_phase(out, |p| (1.0 - m) * sq303(p) + m * saw303(p));
+        } else {
+            let phi = (fi - 32) as f32 / 31.0 * 0.5;
+            fill_phase(out, |p| saw303(p) + saw303((p + phi).fract()));
         }
-        spectra.push(s);
+    });
+    level_frames(&mut flat);
+    let target = frame_rms(&flat[31 * FRAME_SIZE..32 * FRAME_SIZE]);
+    for frame in flat[32 * FRAME_SIZE..].chunks_exact_mut(FRAME_SIZE) {
+        let g = target / frame_rms(frame).max(1e-6);
+        frame.iter_mut().for_each(|v| *v *= g);
     }
-    from_spectra_infallible("Acid Reese", spectra)
+    level_frames(&mut flat);
+    from_samples_infallible("Acid Reese", &flat)
 }
 
-/// Clean-room "Juno Saw": warm DCO sawtooth + sub-square blend with gentle analog rolloff.
+/// "Juno Saw": Roland Juno-60/106 DCO waveforms: linear ramp with a short finite reset (0.2 % of the
+/// cycle, ~4 samples), crossfading through a saw + pulse mix to a pulse that sweeps 50 % -> 10 % width
+/// (PWM). The DCO's sub-square (octave down) cannot fit in one cycle; use schachtel's own sub oscillator.
 pub fn juno_saw() -> Wavetable {
-    synth_spectral_table("Juno Saw", 220, |t, k| {
-        let kf = k as f32;
-        let roll = 1.0 / (1.0 + (kf / (24.0 + t * 80.0)).powi(2));
-        let saw = (2.0 / std::f32::consts::PI / kf) * roll;
-        let sub_sq = if k % 2 == 1 { (1.5 / std::f32::consts::PI / kf) * t * roll } else { 0.0 };
-        (saw + sub_sq, 0.0)
-    })
+    const RESET: f32 = 0.002;
+    let dco_saw = |p: f32| {
+        if p < 1.0 - RESET {
+            -1.0 + 2.0 * p / (1.0 - RESET)
+        } else {
+            1.0 - 2.0 * (p - (1.0 - RESET)) / RESET
+        }
+    };
+    let mut flat = build_frames(64, 0.75, |fi, out| {
+        if fi < 28 {
+            let (j, m) = key_segment(fi, &[0, 14, 28]);
+            let (a, b): (&dyn Fn(f32) -> f32, &dyn Fn(f32) -> f32) = match j {
+                0 => (&dco_saw, &|p| 0.5 * (dco_saw(p) + pulse_wave(p, 0.5))),
+                _ => (&|p| 0.5 * (dco_saw(p) + pulse_wave(p, 0.5)), &|p| pulse_wave(p, 0.5)),
+            };
+            fill_phase(out, |p| (1.0 - m) * a(p) + m * b(p));
+        } else {
+            let d = 0.5 - 0.4 * (fi - 28) as f32 / 35.0;
+            fill_phase(out, |p| pulse_wave(p, d));
+        }
+    });
+    level_frames(&mut flat);
+    from_samples_infallible("Juno Saw", &flat)
 }
 
-/// Clean-room "Oberheim Tri-Saw": smooth triangle -> notched SEM saw -> brassy pulse.
+/// "Oberheim Tri-Saw": Oberheim SEM VCO waveforms (saw and variable-width pulse; the SEM has no
+/// triangle, the name stays for preset compatibility): saw -> saw + pulse mix -> square -> 10 % pulse.
 pub fn oberheim_tri_saw() -> Wavetable {
-    synth_spectral_table("Oberheim Tri-Saw", 200, |t, k| {
-        let kf = k as f32;
-        let notch = 1.0 - 0.65 * (-((kf - (3.0 + t * 14.0)) / 2.2).powi(2)).exp();
-        let saw = (2.0 / std::f32::consts::PI / kf) * notch;
-        let tri = if k % 2 == 1 { 8.0 / (std::f32::consts::PI * std::f32::consts::PI * kf * kf) } else { 0.0 };
-        (tri * (1.0 - t) + saw * t, kf * 0.04 * t)
-    })
+    let mut flat = build_frames(64, 1.0, |fi, out| {
+        if fi < 22 {
+            let (j, m) = key_segment(fi, &[0, 11, 22]);
+            let (a, b): (&dyn Fn(f32) -> f32, &dyn Fn(f32) -> f32) = match j {
+                0 => (&saw_wave, &|p| 0.5 * (saw_wave(p) + pulse_wave(p, 0.5))),
+                _ => (&|p| 0.5 * (saw_wave(p) + pulse_wave(p, 0.5)), &|p| pulse_wave(p, 0.5)),
+            };
+            fill_phase(out, |p| (1.0 - m) * a(p) + m * b(p));
+        } else {
+            let d = 0.5 - 0.4 * (fi - 22) as f32 / 41.0;
+            fill_phase(out, |p| pulse_wave(p, d));
+        }
+    });
+    level_frames(&mut flat);
+    from_samples_infallible("Oberheim Tri-Saw", &flat)
 }
 
-/// Clean-room "MS Sync": hard-sync harmonic sweep (slave ratio 1.0 -> 6.0).
+/// Frames of the first segments of [`ms_sync`]: triangle, saw, 50 % pulse.
+const MS_SHAPE_KEYS: [usize; 3] = [0, 5, 10];
+/// Last frame of the 50 % -> 10 % PWM segment of [`ms_sync`] (the edge moves ~24 samples per frame).
+const MS_PWM_END: usize = 44;
+/// Frames of the ring-mod keyframes in [`ms_sync`] (pulse 10 %, then VCO2 ratios 2..5).
+const MS_RING_KEYS: [usize; 5] = [MS_PWM_END, 49, 54, 59, 63];
+
+/// "MS Sync": Korg MS-20 VCO1 triangle -> saw -> pulse (50 % -> 10 % width, interpolated width), then
+/// ring modulation of a saw by a square at integer ratios 2..5 (ratio 1 would just be a triangle),
+/// RMS-matched to the last pulse frame. The MS-20 has no hard sync as far as we know (unverified for
+/// every revision); the name stays for preset compatibility. Edges are slightly rounded (key-tracked).
 pub fn ms_sync() -> Wavetable {
-    const FRAMES: usize = 64;
-    let mut flat = Vec::with_capacity(FRAMES * FRAME_SIZE);
-    for fi in 0..FRAMES {
-        let ratio = 1.0 + (fi as f32 / (FRAMES - 1) as f32) * 5.0;
-        let mut frame = [0.0f32; FRAME_SIZE];
-        let mut mean = 0.0f32;
-        for (si, dst) in frame.iter_mut().enumerate() {
-            let ph = si as f32 / FRAME_SIZE as f32;
-            let sp = (ph * ratio).fract();
-            let v = 2.0 * sp - 1.0;
-            *dst = v;
-            mean += v;
+    let ring = |p: f32, r: f32| saw_wave(p) * pulse_wave((p * r).fract(), 0.5);
+    let mut flat = build_frames(64, 2.0, |fi, out| {
+        if fi < MS_SHAPE_KEYS[2] {
+            let (j, m) = key_segment(fi, &MS_SHAPE_KEYS);
+            let (a, b): (&dyn Fn(f32) -> f32, &dyn Fn(f32) -> f32) = match j {
+                0 => (&tri_wave, &saw_wave),
+                _ => (&saw_wave, &|p| pulse_wave(p, 0.5)),
+            };
+            fill_phase(out, |p| (1.0 - m) * a(p) + m * b(p));
+        } else if fi <= MS_PWM_END {
+            let d = 0.5 - 0.4 * (fi - MS_SHAPE_KEYS[2]) as f32 / (MS_PWM_END - MS_SHAPE_KEYS[2]) as f32;
+            fill_phase(out, |p| pulse_wave(p, d));
+        } else {
+            let (j, m) = key_segment(fi, &MS_RING_KEYS);
+            let (a, b): (&dyn Fn(f32) -> f32, &dyn Fn(f32) -> f32) = match j {
+                0 => (&|p| pulse_wave(p, 0.1), &|p| ring(p, 2.0)),
+                1 => (&|p| ring(p, 2.0), &|p| ring(p, 3.0)),
+                2 => (&|p| ring(p, 3.0), &|p| ring(p, 4.0)),
+                _ => (&|p| ring(p, 4.0), &|p| ring(p, 5.0)),
+            };
+            fill_phase(out, |p| (1.0 - m) * a(p) + m * b(p));
         }
-        mean /= FRAME_SIZE as f32;
-        for v in &mut frame {
-            *v -= mean;
-        }
-        flat.extend_from_slice(&frame);
+    });
+    level_frames(&mut flat);
+    let target = frame_rms(&flat[MS_PWM_END * FRAME_SIZE..(MS_PWM_END + 1) * FRAME_SIZE]);
+    for frame in flat[(MS_PWM_END + 1) * FRAME_SIZE..].chunks_exact_mut(FRAME_SIZE) {
+        let g = target / frame_rms(frame).max(1e-6);
+        frame.iter_mut().for_each(|v| *v *= g);
     }
+    level_frames(&mut flat);
     from_samples_infallible("MS Sync", &flat)
 }
 
@@ -916,14 +1063,16 @@ pub fn donk_fm_bass() -> Wavetable {
     from_samples_infallible("Donk FM Bass", &flat)
 }
 
-/// Clean-room "Hoover Detune": dense PWM-like stacked harmonic cluster.
+/// "Hoover Detune": Roland Alpha Juno "PWM saw": a saw multiplied by a pulse, so the saw is gated off
+/// for the rest of the cycle; pulse width sweeps 100 % (plain saw) -> 25 %. Detune and chorus come
+/// from schachtel's unison and FX, not from the table.
 pub fn hoover_detune() -> Wavetable {
-    synth_spectral_table("Hoover Detune", 180, |t, k| {
-        let kf = k as f32;
-        let mod_amp = 0.55 + 0.45 * (kf * (0.8 + t * 1.8)).sin();
-        let a = (1.6 / kf.powf(0.9)) * mod_amp;
-        (a, kf * 0.33 * (1.0 + t * 3.0))
-    })
+    let mut flat = build_frames(64, 1.0, |fi, out| {
+        let pw = 1.0 - 0.75 * fi as f32 / 63.0;
+        fill_phase(out, |p| if p < pw { saw_wave(p) } else { 0.0 });
+    });
+    level_frames(&mut flat);
+    from_samples_infallible("Hoover Detune", &flat)
 }
 
 /// Clean-room "Sub Harmonics": clean 808/sub fundamental morphing into warm odd/even harmonics.
@@ -1208,6 +1357,173 @@ mod tests {
                 let dc = sum / FRAME_SIZE as f32;
                 assert!(dc.abs() < 1e-3, "{name} frame {fi} DC offset {dc}");
                 assert!(peak > 0.2 && peak <= 1.001, "{name} frame {fi} peak {peak}");
+            }
+        }
+    }
+
+    /// Harmonic amplitudes 1..=n of base frame `fi` (index 0 is harmonic 1).
+    fn harmonics(t: &Wavetable, fi: usize, n: usize) -> Vec<f32> {
+        let spec = t.spectrum(fi).expect("builtin tables keep spectra");
+        (1..=n).map(|k| spec[k].norm() / (FRAME_SIZE as f32 / 2.0)).collect()
+    }
+
+    #[test]
+    fn analog_mini_follows_the_switch_shapes() {
+        let t = analog_mini();
+        assert_eq!(t.num_frames(), 64);
+        let tri = harmonics(&t, ANALOG_MINI_KEYS[0], 12);
+        assert!(tri[1] < tri[0] * 1e-3 && tri[3] < tri[0] * 1e-3, "triangle has even harmonics");
+        assert!((tri[2] / tri[0] - 1.0 / 9.0).abs() < 0.01, "triangle h3/h1 {}", tri[2] / tri[0]);
+        assert!((tri[4] / tri[0] - 1.0 / 25.0).abs() < 0.005, "triangle h5/h1 {}", tri[4] / tri[0]);
+        let saw = harmonics(&t, ANALOG_MINI_KEYS[2], 12);
+        assert!((saw[1] / saw[0] - 0.5).abs() < 0.03 && (saw[3] / saw[0] - 0.25).abs() < 0.03, "saw {saw:?}");
+        let sq = harmonics(&t, ANALOG_MINI_KEYS[3], 12);
+        assert!(sq[1] < sq[0] * 0.01, "square h2 not below -40 dB: {}", sq[1] / sq[0]);
+        assert!((sq[2] / sq[0] - 1.0 / 3.0).abs() < 0.03);
+        let narrow = harmonics(&t, ANALOG_MINI_KEYS[5], 12);
+        // 12 % duty: first notch of |sin(pi k d)| / k near k = 1/d = 8.3.
+        assert!(narrow[7] < 0.3 * narrow[6] && narrow[7] < narrow[8], "no notch at h8: {narrow:?}");
+    }
+
+    #[test]
+    fn juno_saw_has_all_harmonics_and_pwm_range() {
+        let t = juno_saw();
+        // The 0.2 % reset (~4 samples) keeps 1/k up to h32.
+        let saw = harmonics(&t, 0, 32);
+        for (i, a) in saw.iter().enumerate() {
+            let k = (i + 1) as f32;
+            assert!((a * k / saw[0] - 1.0).abs() < 0.05, "h{} not ~1/k: {saw:?}", i + 1);
+        }
+        let sq = harmonics(&t, 28, 8);
+        assert!(sq[1] < sq[0] * 0.01, "pulse at 50 % has even harmonics");
+        let narrow = harmonics(&t, 63, 16);
+        assert!(narrow[1] > narrow[0] * 0.5, "10 % pulse should keep even harmonics: {narrow:?}");
+    }
+
+    #[test]
+    fn oberheim_has_saw_square_and_narrow_pulse_but_no_triangle() {
+        let t = oberheim_tri_saw();
+        let saw = harmonics(&t, 0, 8);
+        assert!((saw[1] / saw[0] - 0.5).abs() < 0.03, "frame 0 should be a saw (h2/h1 = 1/2): {saw:?}");
+        assert!(saw[2] / saw[0] > 0.25, "a triangle would have h3/h1 = 1/9");
+        let mix = harmonics(&t, 11, 8);
+        assert!(mix[1] > 0.1 * mix[0], "saw + pulse mix keeps even harmonics");
+        let sq = harmonics(&t, 22, 8);
+        assert!(sq[1] < sq[0] * 0.01 && (sq[2] / sq[0] - 1.0 / 3.0).abs() < 0.03);
+        let narrow = harmonics(&t, 63, 16);
+        assert!(narrow[1] > narrow[0] * 0.5, "10 % pulse: {narrow:?}");
+    }
+
+    #[test]
+    fn ms_sync_ring_frames_have_sidebands() {
+        let t = ms_sync();
+        let tri = harmonics(&t, 0, 8);
+        assert!(tri[1] < tri[0] * 1e-3 && tri[2] < tri[0] * 0.15, "frame 0 should be a triangle");
+        let saw = harmonics(&t, MS_SHAPE_KEYS[1], 8);
+        assert!((saw[1] / saw[0] - 0.5).abs() < 0.03, "saw keyframe should be a saw: {saw:?}");
+        // A saw ring-modulated by a square at ratio 5 moves energy to h +- 4 (sidebands): the
+        // spectrum is no longer 1/k and has strong components a plain saw lacks.
+        let ring = harmonics(&t, 63, 16);
+        let saw_n = |k: usize| 1.0 / k as f32;
+        let dev = (1..=16).map(|k| (ring[k - 1] / ring[0] - saw_n(k) / saw_n(1)).abs()).fold(0.0f32, f32::max);
+        assert!(dev > 0.3, "ring frame still looks like a plain saw: {ring:?}");
+        assert!(ring[4] > 0.15 * ring.iter().cloned().fold(0.0, f32::max), "no sideband at h5: {ring:?}");
+        // The first ring frame must not repeat frame 0 (ratio 1 would be a triangle) nor drop in level.
+        let rms = |fi: usize| frame_rms(&t.frame(0, fi)[1..=FRAME_SIZE]);
+        assert!((rms(MS_RING_KEYS[1]) / rms(MS_PWM_END) - 1.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn hoover_gates_the_saw_progressively() {
+        let t = hoover_detune();
+        let first = harmonics(&t, 0, 12);
+        assert!(first.iter().enumerate().all(|(i, a)| (a * (i + 1) as f32 / first[0] - 1.0).abs() < 0.05), "{first:?}");
+        let last = harmonics(&t, 63, 12);
+        let dev =
+            last.iter().enumerate().map(|(i, a)| (a * (i + 1) as f32 / last[0] - 1.0).abs()).fold(0.0f32, f32::max);
+        assert!(dev > 0.3, "gated saw should deviate from 1/k: {last:?}");
+    }
+
+    #[test]
+    fn acid_reese_offset_pi_cancels_odd_harmonics() {
+        let t = acid_reese();
+        let last = harmonics(&t, 63, 12);
+        for i in [0, 2, 4, 6] {
+            assert!(last[i] < last[1] * 1e-3, "odd h{} survives at offset pi: {last:?}", i + 1);
+        }
+        assert!(last[1] > 0.0);
+        let first = harmonics(&t, 32, 6);
+        assert!(first[0] > first[1], "offset 0 is a single saw-like shape: {first:?}");
+        let square = harmonics(&t, 0, 6);
+        assert!(square[1] < 0.15 * square[0] && square[2] > square[1], "303 square is ~50 % duty: {square:?}");
+        let d: f32 = (1..=FRAME_SIZE).map(|i| (t.frame(0, 31)[i] - t.frame(0, 32)[i]).abs()).fold(0.0, f32::max);
+        assert!(d < 1e-4, "frame 31 -> 32 steps by {d}");
+        // Level compensation: the Reese frames keep a similar RMS.
+        let rms = |fi: usize| {
+            let f = t.frame(0, fi);
+            (f[1..=FRAME_SIZE].iter().map(|v| v * v).sum::<f32>() / FRAME_SIZE as f32).sqrt()
+        };
+        for fi in [32, 40, 48, 56, 63] {
+            assert!((rms(fi) / rms(32) - 1.0).abs() < 0.05, "frame {fi} rms {} vs {}", rms(fi), rms(32));
+        }
+    }
+
+    fn plain_saw_rms() -> f32 {
+        let t = hoover_detune();
+        frame_rms(&t.frame(0, 0)[1..=FRAME_SIZE])
+    }
+
+    #[test]
+    fn rebuilt_analog_tables_are_level_matched() {
+        let saw = plain_saw_rms();
+        for (t, saw_like) in [
+            (analog_mini(), true),
+            (juno_saw(), true),
+            (oberheim_tri_saw(), true),
+            (ms_sync(), true),
+            (hoover_detune(), true),
+            (acid_reese(), false),
+        ] {
+            let r0 = frame_rms(&t.frame(0, 0)[1..=FRAME_SIZE]);
+            if saw_like {
+                let db = 20.0 * (r0 / saw).log10();
+                assert!(db.abs() < 3.0, "{}: frame 0 is {db} dB from a plain saw", t.name());
+            }
+            for fi in 0..64 {
+                let db = 20.0 * (frame_rms(&t.frame(0, fi)[1..=FRAME_SIZE]) / r0).log10();
+                assert!(db.abs() < 6.0, "{}: frame {fi} is {db} dB from frame 0", t.name());
+            }
+        }
+    }
+
+    #[test]
+    fn rebuilt_analog_tables_have_no_steps_at_keyframes() {
+        let cases: [(Wavetable, &[usize]); 5] = [
+            (analog_mini(), &ANALOG_MINI_KEYS),
+            (juno_saw(), &[14, 28]),
+            (oberheim_tri_saw(), &[11, 22]),
+            (ms_sync(), &[5, 10, 44, 49, 54, 59]),
+            (acid_reese(), &[31, 32]),
+        ];
+        for (t, keys) in cases {
+            let diff = |fi: usize| {
+                let (a, b) = (t.frame(0, fi), t.frame(0, fi + 1));
+                (1..=FRAME_SIZE).map(|i| (a[i] - b[i]).abs()).sum::<f32>() / FRAME_SIZE as f32
+            };
+            let mut all: Vec<f32> = (0..63).map(diff).collect();
+            all.sort_by(|a, b| a.total_cmp(b));
+            let median = all[all.len() / 2];
+            for &k in keys {
+                for fi in [k.saturating_sub(1), k] {
+                    if fi < 63 {
+                        assert!(
+                            diff(fi) <= 2.0 * median + 1e-6,
+                            "{}: step {} at key {k}, median {median}",
+                            t.name(),
+                            diff(fi)
+                        );
+                    }
+                }
             }
         }
     }

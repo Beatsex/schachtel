@@ -9,6 +9,11 @@ marked **(sound)**.
 
 ### Added
 
+- Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
+  wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
+  moves a little, like an analog oscillator that isn't perfectly stable. Every voice and
+  oscillator drifts on its own; unison lanes drift together. At 0 % (the default) nothing changes
+  and it costs nothing.
 - Sub oscillator: Rounded Rect and 25 % Pulse waveforms, octave range -4..+4, continuous Coarse
   (±24 semitones, also a mod-matrix target "Sub Pitch"), pitch source Osc 1 or the played note,
   start phase, and phase modes Retrigger / Contiguous / Random. Existing presets sound the same.
@@ -59,14 +64,16 @@ marked **(sound)**.
   the harmonics of the current wavetable frame as the filter curve) with cutoff, sharpness and mix.
   All new controls are on the Spectral engine's More page.
 - Wavetable editor: EDIT next to the wavetable menu opens the osc's frames. Draw on the wave with
-  X/Y grid snap (pencil, line, sine, half/quarter sine, ramp up/down, smooth, noise, nudge), draw
-  harmonic levels and phases 1-128 (All / Odd / Even filter + harmonic ops: clear HF/LF, remove
-  fundamental, saw/square, randomize, progressive fade, octave shift), select frame ranges with
-  Shift+Click (copy/paste, delete, reduce/double, sort by centroid/peak/fundamental/RMS/reverse/shuffle),
-  evaluate formulas across frames (`x`, `z`, `y`, `q`, `N` with presets), apply single/range/all ops
-  (normalize, remove DC, invert, reverse, fade/x-fade edges, smooth, FFT low-pass, sample redux,
-  remove fundamental, zero phases, basic shapes, PWM table), morph (crossfade, spectral, spectral
-  zero-phase), undo, and export to 16-bit PCM or 32-bit float WAV with a `clm ` chunk in
+  X/Y grid snap (pencil, line, sine, half/quarter sine, ramp up/down, smooth, noise, nudge) or
+  toggle a 3D stacked view with frame scrubbing, draw harmonic levels and phases 1-128 (All / Odd /
+  Even filter + harmonic ops: clear HF/LF, remove fundamental, saw/square, randomize, progressive
+  fade, octave shift), select frame ranges with Shift+Click (drag thumbnails to reorder, drop an
+  audio file onto a thumbnail to replace that single frame, copy/paste, delete, reduce/double, sort
+  by centroid/peak/fundamental/RMS/reverse/shuffle), evaluate formulas across frames (`x`, `z`, `y`,
+  `q`, `N` with presets), apply single/range/all ops (normalize, remove DC, invert, reverse,
+  fade/x-fade edges, smooth, FFT low-pass, sample redux, remove fundamental, zero phases, basic
+  shapes, PWM table), morph (crossfade, spectral, spectral zero-phase), LIVE auto-apply audition,
+  undo, and export to 16-bit PCM or 32-bit float WAV with a `clm ` chunk in
   `Documents/schachtel/Wavetables`. APPLY embeds the table in the preset, so it travels with it;
   older versions play the default table instead (and drop the embedded frames if they save the
   preset again). An embedded table adds up to about 2.8 MB per oscillator to the preset and to the
@@ -76,6 +83,13 @@ marked **(sound)**.
 
 ### Changed
 
+- **(sound)** The built-in wavetables Analog Mini, Juno Saw, Oberheim Tri-Saw, MS Sync, Hoover
+  Detune and Acid Reese are rebuilt from the waveforms of the instruments they are named after
+  (Minimoog, Juno DCO, SEM, MS-20, Alpha Juno PWM saw, TB-303 plus a Reese saw pair). Patches
+  that use them sound different, and positions point to different shapes.
+- **(sound)** Filter type Acid is rebuilt after the TB-303's diode ladder: the stages saturate on
+  loud input, the bass holds when resonance goes up, and the resonance peak stays on the cutoff up
+  to 15 kHz. Resonant settings keep their level; at resonance 0 the filter is about 5 dB quieter.
 - **(sound)** The oscillator's Unison, Detune, Width, Stack, Curve and Blend now also apply to the
   Granular engine (one grain per unison voice). Presets that left Unison above 1 on a granular
   oscillator get thicker; set Unison to 1 for the old sound.

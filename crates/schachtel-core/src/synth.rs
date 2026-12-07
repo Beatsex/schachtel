@@ -40,6 +40,7 @@ use schachtel_engines::{
     SEQ_STEPS,
 };
 
+use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
 use crate::params::{
@@ -274,6 +275,8 @@ struct VoiceDsp {
     glide_target: f32,
     /// Portamento / glide increment in semitones per sample (`0.0` when inactive).
     glide_step: f32,
+    /// Analog Drift state (only advanced while the drift amount is non-zero).
+    drift: VoiceDrift,
 }
 
 impl Default for VoiceDsp {
@@ -318,6 +321,7 @@ impl Default for VoiceDsp {
             glide_note: 60.0,
             glide_target: 60.0,
             glide_step: 0.0,
+            drift: VoiceDrift::default(),
         }
     }
 }
@@ -403,6 +407,8 @@ pub struct Synth {
     sustain: bool,
     note_counter: u32,
     tilt_coef: f32,
+    /// Analog Drift rates for the current sample rate.
+    drift_rates: DriftRates,
     /// One-pole coefficient of the self-feedback lowpass (at 1× and at 2× the sample rate).
     fb_coef: f32,
     fb_coef_2x: f32,
@@ -520,6 +526,7 @@ impl Synth {
             sustain: false,
             note_counter: 0,
             tilt_coef: Tilt::coef(48_000.0),
+            drift_rates: DriftRates::new(48_000.0),
             fb_coef: 0.0,
             fb_coef_2x: 0.0,
             fade_step: 1.0 / (STEAL_FADE_S * 48_000.0),
@@ -731,6 +738,7 @@ impl Synth {
             r.prepare(self.sample_rate);
         }
         self.tilt_coef = Tilt::coef(self.sample_rate);
+        self.drift_rates = DriftRates::new(self.sample_rate);
         self.fb_coef = 1.0 - (-TAU * FB_LOWPASS_HZ / self.sample_rate).exp();
         self.fb_coef_2x = 1.0 - (-TAU * FB_LOWPASS_HZ / (2.0 * self.sample_rate)).exp();
         self.fade_step = 1.0 / (STEAL_FADE_S * self.sample_rate).max(1.0);
@@ -1568,6 +1576,7 @@ impl Synth {
             lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
         }
         d.note_rand = XorShift32::new(hash_seed(seed, 0x2A4D)).next_unipolar();
+        d.drift.note_on(seed, &self.drift_rates);
         d.prev_mod = ModOffsets::default();
         d.fade = 1.0;
         d.sub.set_phase(sub_phase);
@@ -1760,6 +1769,7 @@ impl Synth {
         let (noise_gl, noise_gr) = pan_gains(val(Pid::NoisePan));
         let noise_flt = val(Pid::NoiseFlt) as u32;
         let gain = ramp(Pid::Gain);
+        let drift_amt = ramp(Pid::Drift);
 
         // Filter 1 & 2 control-rate parameters (zero cost when both are off and settled).
         let flt_targets = self.filter_on_flags();
@@ -2482,6 +2492,36 @@ impl Synth {
                             if bus != s {
                                 sp_mod_bus[s] = Some(bus);
                                 sp_mod_needed[bus] = true;
+                            }
+                        }
+                    }
+                }
+
+                // Analog Drift: control-rate wander of each osc's pitch (cents) and wavetable position.
+                // One branch per block; nothing runs (RNG, lowpass) while the amount is 0. Unison
+                // lanes share their osc's drift. The sub follows Osc 1's offset, so it inherits it.
+                let drift_a = if mod_active {
+                    [
+                        (drift_amt[0] + m0.get(ModTarget::Drift)).clamp(0.0, 1.0),
+                        (drift_amt[1] + m1.get(ModTarget::Drift)).clamp(0.0, 1.0),
+                    ]
+                } else {
+                    drift_amt
+                };
+                if drift_a[0] > 0.0 || drift_a[1] > 0.0 {
+                    // The block-end value serves both edges: pitch and position stay constant within
+                    // the block (the wavetable keeps its constant-frequency kernel; the step is tiny).
+                    let (_, w) = d.drift.advance(n, &self.drift_rates);
+                    let stat = d.drift.stat();
+                    for (s, sb) in slot_v.iter_mut().enumerate() {
+                        let st = stat[s] * DRIFT_STATIC_CENTS;
+                        for (o, &a) in sb.offset_semis.iter_mut().zip(&drift_a) {
+                            *o += a * (w[s] * DRIFT_PITCH_CENTS + st) * 0.01;
+                        }
+                        if self.slots[s].voice_kind(v) == OscKind::Wavetable {
+                            let frames = self.slots[s].wavetable_ref().table().num_frames();
+                            for (p, &a) in sb.pos.iter_mut().zip(&drift_a) {
+                                *p = drift_pos(*p, a, w[3 + s], frames);
                             }
                         }
                     }

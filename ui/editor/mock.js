@@ -220,6 +220,14 @@
         case 'wt-export':
           recv({ t: 'wt-exported', slot: m.slot, ok: true, path: 'Documents/schachtel/Wavetables/' + (m.name || 'Edited') + '.wav' });
           break;
+        case 'wt-drop-frame': {
+          var df = new Float32Array(2048);
+          for (var di = 0; di < 2048; di++) df[di] = di < 1024 ? 0.75 : -0.75;
+          var du = new Uint8Array(df.buffer), ds = '';
+          for (var dbi = 0; dbi < du.length; dbi += 0x8000) ds += String.fromCharCode.apply(null, /** @type {any} */ (du.subarray(dbi, dbi + 0x8000)));
+          setTimeout(function () { recv({ t: 'wt-frame-replaced', slot: m.slot, frame: m.frame, name: 'dropped_cycle', data: btoa(ds) }); }, 10);
+          break;
+        }
         case 'fx-order':
           var rk = m.rack || 0;
           if (rk >= 0 && rk < 3) mockFxOrder[rk] = (m.order || []).slice(0, 10);

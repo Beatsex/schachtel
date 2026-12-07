@@ -1741,8 +1741,8 @@
   // them back (`wt-set`) to embed in the preset, or exports (`wt-export`) as a WAV with a `clm `
   // chunk. Base64 of little-endian f32 both ways.
   var WT_N = 2048, WT_MAX = 256, WT_HARM = 128;
-  /** @type {{slot: number, frames: Float32Array[], cur: number, selA: number, selB: number, clip: Float32Array[], undo: Float32Array[][], drag: any, harmDrag: any, phaseDrag: any, applying: string|null}} */
-  var wte = { slot: -1, frames: [], cur: 0, selA: 0, selB: 0, clip: [], undo: [], drag: null, harmDrag: null, phaseDrag: null, applying: null };
+  /** @type {{slot: number, frames: Float32Array[], cur: number, selA: number, selB: number, clip: Float32Array[], undo: Float32Array[][], drag: any, harmDrag: any, phaseDrag: any, applying: string|null, live: boolean, liveTimer: any, view3d: boolean, dragThumb: number|null, dropFrame: number|null}} */
+  var wte = { slot: -1, frames: [], cur: 0, selA: 0, selB: 0, clip: [], undo: [], drag: null, harmDrag: null, phaseDrag: null, applying: null, live: false, liveTimer: null, view3d: false, dragThumb: null, dropFrame: null };
 
   /** @param {string} s */
   function b64ToF32(s) {
@@ -1929,6 +1929,63 @@
       }
     }
   }
+  /** Draw a 3D isometric stacked view of the table's frames into canvas `c`. @param {HTMLCanvasElement} c */
+  function wteDraw3D(c) {
+    var g = c.getContext('2d');
+    if (!g || !wte.frames.length) return;
+    var w = c.width, h = c.height, n = wte.frames.length;
+    g.clearRect(0, 0, w, h);
+    var accent = cssVar(c, '--osc-1', '#e8a33d');
+    var ink = cssVar(c, '--ink', '#ddd');
+    var well = cssVar(c, '--studio-well', '#1a1a1a');
+    var r = wteRange();
+    // Draw at most 40 evenly spaced ribbons back-to-front, always including `wte.cur`.
+    var maxRibbons = 40, indices = [];
+    if (n <= maxRibbons) {
+      for (var i = 0; i < n; i++) indices.push(i);
+    } else {
+      for (var j = 0; j < maxRibbons; j++) indices.push(Math.round(j * (n - 1) / (maxRibbons - 1)));
+      if (indices.indexOf(wte.cur) < 0) { indices.push(wte.cur); indices.sort(function (a, b) { return a - b; }); }
+    }
+    var padX = 28, padTop = 26, padBot = 24, depthX = 48, depthY = h - padTop - padBot - 44;
+    var waveW = w - padX * 2 - depthX, amp = 22;
+    var pts = 160;
+    for (var ri = indices.length - 1; ri >= 0; ri--) {
+      var fi = indices[ri];
+      var t = n > 1 ? fi / (n - 1) : 0; // 0 = front, 1 = back
+      var ox = padX + t * depthX;
+      var oy = h - padBot - 22 - t * depthY;
+      var f = wte.frames[fi];
+      g.beginPath();
+      g.moveTo(ox, oy + amp);
+      for (var px = 0; px <= pts; px++) {
+        var s = f[Math.min(WT_N - 1, Math.floor(px / pts * WT_N))];
+        g.lineTo(ox + px / pts * waveW, oy - s * amp);
+      }
+      g.lineTo(ox + waveW, oy + amp);
+      g.closePath();
+      g.fillStyle = well;
+      g.globalAlpha = 0.78;
+      g.fill();
+      g.beginPath();
+      for (var px2 = 0; px2 <= pts; px2++) {
+        var s2 = f[Math.min(WT_N - 1, Math.floor(px2 / pts * WT_N))];
+        var gx = ox + px2 / pts * waveW, gy = oy - s2 * amp;
+        if (px2 === 0) g.moveTo(gx, gy); else g.lineTo(gx, gy);
+      }
+      var isCur = fi === wte.cur, inRange = r[1] > r[0] && fi >= r[0] && fi <= r[1];
+      g.globalAlpha = isCur ? 1 : inRange ? 0.85 : 0.38;
+      g.strokeStyle = isCur ? accent : inRange ? accent : ink;
+      g.lineWidth = isCur ? 2.2 : 1.1;
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+  function wteScheduleLive() {
+    if (!wte.live || wte.slot < 0 || !wte.frames.length) return;
+    clearTimeout(wte.liveTimer);
+    wte.liveTimer = setTimeout(function () { wteApply(true); }, 150);
+  }
   function wteRenderFrames() {
     var strip = $('#wte-frames');
     var r = wteRange();
@@ -1936,6 +1993,7 @@
     while (strip.children.length < wte.frames.length) {
       var c = document.createElement('canvas');
       c.width = 112; c.height = 72;
+      c.draggable = true;
       c.setAttribute('role', 'option');
       c.addEventListener('click', function (e) {
         var idx = Array.prototype.indexOf.call(strip.children, e.currentTarget);
@@ -1948,6 +2006,42 @@
           wte.selB = idx;
         }
         wteRender();
+      });
+      c.addEventListener('dragstart', function (e) {
+        wte.dragThumb = Array.prototype.indexOf.call(strip.children, e.currentTarget);
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(wte.dragThumb)); }
+      });
+      c.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        var idx = Array.prototype.indexOf.call(strip.children, e.currentTarget);
+        if (wte.dragThumb === null) {
+          wte.dropFrame = idx;
+          Array.prototype.forEach.call(strip.children, function (el, k) { el.classList.toggle('is-drop', k === idx); });
+        }
+      });
+      c.addEventListener('dragleave', function (e) {
+        /** @type {HTMLElement} */ (e.currentTarget).classList.remove('is-drop');
+      });
+      c.addEventListener('drop', function (e) {
+        e.preventDefault();
+        var to = Array.prototype.indexOf.call(strip.children, e.currentTarget);
+        Array.prototype.forEach.call(strip.children, function (el) { el.classList.remove('is-drop'); });
+        if (wte.dragThumb !== null) {
+          var from = wte.dragThumb;
+          wte.dragThumb = null;
+          if (from !== to && from >= 0 && to >= 0 && from < wte.frames.length && to < wte.frames.length) {
+            wtePush();
+            var moved = wte.frames.splice(from, 1)[0];
+            wte.frames.splice(to, 0, moved);
+            wte.cur = to; wte.selA = to; wte.selB = to;
+            wteRender();
+            wteScheduleLive();
+          }
+        }
+      });
+      c.addEventListener('dragend', function () {
+        wte.dragThumb = null;
+        Array.prototype.forEach.call(strip.children, function (el) { el.classList.remove('is-drop'); });
       });
       strip.appendChild(c);
     }
@@ -1967,7 +2061,8 @@
     wte.selA = Math.max(0, Math.min(max, wte.selA));
     wte.selB = Math.max(0, Math.min(max, wte.selB));
     wteRenderFrames();
-    wteDrawWave(/** @type {HTMLCanvasElement} */ ($('#wte-wave')), wte.frames[wte.cur], 2, true);
+    var wc = /** @type {HTMLCanvasElement} */ ($('#wte-wave'));
+    if (wte.view3d) wteDraw3D(wc); else wteDrawWave(wc, wte.frames[wte.cur], 2, true);
     wteDrawHarm();
     var r = wteRange();
     $('#wte-frame-lbl').textContent = r[1] > r[0]
@@ -1976,7 +2071,8 @@
   }
   /** Only the selected frame changed (cheap redraw while drawing). */
   function wteRenderCur() {
-    wteDrawWave(/** @type {HTMLCanvasElement} */ ($('#wte-wave')), wte.frames[wte.cur], 2, true);
+    var wc = /** @type {HTMLCanvasElement} */ ($('#wte-wave'));
+    if (wte.view3d) wteDraw3D(wc); else wteDrawWave(wc, wte.frames[wte.cur], 2, true);
     var th = /** @type {HTMLCanvasElement} */ ($('#wte-frames').children[wte.cur]);
     if (th) wteDrawWave(th, wte.frames[wte.cur], 2, false);
   }
@@ -1987,6 +2083,8 @@
     wte.frames = [];
     wte.undo = [];
     wte.cur = 0; wte.selA = 0; wte.selB = 0;
+    wte.dropFrame = null; wte.dragThumb = null;
+    clearTimeout(wte.liveTimer);
     $('#wte-title').textContent = 'Osc ' + (slot + 1) + ' · Wavetable';
     $('#wte-frames').innerHTML = '';
     ['#wte-wave', '#wte-harm', '#wte-phase'].forEach(function (id) {
@@ -1998,7 +2096,7 @@
     wteStatus('Loading the table…');
     send({ t: 'wt-get', slot: slot });
   }
-  function wteClose() { $('#wte-box').hidden = true; wte.slot = -1; wte.applying = null; }
+  function wteClose() { clearTimeout(wte.liveTimer); $('#wte-box').hidden = true; wte.slot = -1; wte.applying = null; wte.dropFrame = null; }
   /** The host's table list arrived: confirms a pending APPLY. @param {any} m */
   function wteTables(m) {
     if (wte.applying === null || wte.slot < 0 || !m.slots || m.slots[wte.slot] !== wte.applying) return;
@@ -2009,6 +2107,18 @@
   function wteExported(m) {
     if (wte.slot < 0 || m.slot !== wte.slot) return;
     wteStatus(m.ok ? ('Exported: ' + m.path) : ('Export failed: ' + (m.text || 'unknown error')));
+  }
+  /** A single frame was replaced by dropping an audio file onto its thumbnail. @param {any} m */
+  function wteFrameReplaced(m) {
+    if (m.slot !== wte.slot || typeof m.data !== 'string' || typeof m.frame !== 'number') return;
+    var f = b64ToF32(m.data);
+    if (f.length < WT_N || m.frame < 0 || m.frame >= wte.frames.length) return;
+    wtePush();
+    wte.frames[m.frame] = f.slice(0, WT_N);
+    wte.cur = m.frame; wte.selA = m.frame; wte.selB = m.frame;
+    wteRender();
+    wteScheduleLive();
+    wteStatus('Replaced frame ' + (m.frame + 1) + (m.name ? ' from ' + m.name : ''));
   }
   /** A host error for `slot`: shown in the editor when it is open on that slot. @param {string} text @param {number|null} slot */
   function wteError(text, slot) {
@@ -2025,17 +2135,18 @@
     for (var i = 0; i < n; i++) wte.frames.push(all.slice(i * WT_N, (i + 1) * WT_N));
     wte.cur = 0; wte.selA = 0; wte.selB = 0;
     /** @type {HTMLInputElement} */ ($('#wte-name')).value = m.name || 'Edited';
-    wteStatus(n + ' frame' + (n === 1 ? '' : 's') + ' · Shift+Click selects a range');
+    wteStatus(n + ' frame' + (n === 1 ? '' : 's') + ' · Shift+Click range · drag thumbnails to reorder');
     wteRender();
   }
-  function wteApply() {
+  /** @param {boolean=} quiet */
+  function wteApply(quiet) {
     if (wte.slot < 0 || !wte.frames.length) return;
     var all = new Float32Array(wte.frames.length * WT_N);
     wte.frames.forEach(function (f, i) { all.set(f, i * WT_N); });
     var name = /** @type {HTMLInputElement} */ ($('#wte-name')).value.trim() || 'Edited';
     wte.applying = name;
     send({ t: 'wt-set', slot: wte.slot, name: name, frames: wte.frames.length, data: f32ToB64(all) });
-    wteStatus('Applying…');
+    if (!quiet) wteStatus('Applying…');
   }
   /** @param {string} mode */
   function wteExport(mode) {
@@ -2596,6 +2707,7 @@
       wte.frames[fi] = dstF;
     }
     wteRender();
+    wteScheduleLive();
     wteStatus('Formula applied to ' + targets.length + ' frame' + (targets.length === 1 ? '' : 's'));
   }
 
@@ -2609,10 +2721,28 @@
       b.addEventListener('click', function () { wteOpen(+(/** @type {HTMLElement} */ (b)).dataset.wte); });
     });
     $('#wte-close').addEventListener('click', wteClose);
-    $('#wte-apply').addEventListener('click', wteApply);
+    $('#wte-apply').addEventListener('click', function () { wteApply(false); });
+    var liveBtn = $('#wte-live');
+    if (liveBtn) {
+      liveBtn.addEventListener('click', function () {
+        wte.live = !wte.live;
+        liveBtn.classList.toggle('is-on', wte.live);
+        liveBtn.setAttribute('aria-pressed', String(wte.live));
+        if (wte.live) wteScheduleLive();
+      });
+    }
+    var viewBtn = $('#wte-view');
+    if (viewBtn) {
+      viewBtn.addEventListener('click', function () {
+        wte.view3d = !wte.view3d;
+        viewBtn.classList.toggle('is-on', wte.view3d);
+        viewBtn.setAttribute('aria-pressed', String(wte.view3d));
+        wteRender();
+      });
+    }
     $('#wte-undo').addEventListener('click', function () {
       var prev = wte.undo.pop();
-      if (prev) { wte.frames = prev; wteRender(); }
+      if (prev) { wte.frames = prev; wteRender(); wteScheduleLive(); }
     });
     var copySel = function () {
       if (!wte.frames.length) return;
@@ -2632,6 +2762,7 @@
       wte.selB = r[1] + ins.length;
       wte.cur = wte.selA;
       wteRender();
+      wteScheduleLive();
       wteStatus('Pasted ' + ins.length + ' frame' + (ins.length === 1 ? '' : 's'));
     };
     $('#wte-copy').addEventListener('click', copySel);
@@ -2651,6 +2782,7 @@
       wte.frames.splice(wte.cur + 1, 0, wte.frames[wte.cur].slice());
       wte.cur++; wte.selA = wte.cur; wte.selB = wte.cur;
       wteRender();
+      wteScheduleLive();
     });
     $('#wte-del').addEventListener('click', function () {
       if (wte.frames.length <= 1) return;
@@ -2661,6 +2793,7 @@
       wte.cur = Math.min(r[0], wte.frames.length - 1);
       wte.selA = wte.cur; wte.selB = wte.cur;
       wteRender();
+      wteScheduleLive();
     });
     [['#wte-left', -1], ['#wte-right', 1]].forEach(function (d) {
       $(/** @type {string} */ (d[0])).addEventListener('click', function () {
@@ -2670,18 +2803,19 @@
         var t = wte.frames[j]; wte.frames[j] = wte.frames[wte.cur]; wte.frames[wte.cur] = t;
         wte.cur = j; wte.selA = j; wte.selB = j;
         wteRender();
+        wteScheduleLive();
       });
     });
 
     var opSel = /** @type {HTMLSelectElement} */ ($('#wte-op'));
-    opSel.addEventListener('change', function () { if (opSel.value) wteFrameOp(opSel.value); opSel.value = ''; });
+    opSel.addEventListener('change', function () { if (opSel.value) { wteFrameOp(opSel.value); wteScheduleLive(); } opSel.value = ''; });
     var harmOpSel = /** @type {HTMLSelectElement} */ ($('#wte-harm-op'));
-    harmOpSel.addEventListener('change', function () { if (harmOpSel.value) wteHarmOp(harmOpSel.value); harmOpSel.value = ''; });
+    harmOpSel.addEventListener('change', function () { if (harmOpSel.value) { wteHarmOp(harmOpSel.value); wteScheduleLive(); } harmOpSel.value = ''; });
     var sortSel = /** @type {HTMLSelectElement} */ ($('#wte-sort'));
-    sortSel.addEventListener('change', function () { if (sortSel.value) wteSort(sortSel.value); sortSel.value = ''; });
+    sortSel.addEventListener('change', function () { if (sortSel.value) { wteSort(sortSel.value); wteScheduleLive(); } sortSel.value = ''; });
     var morphSel = /** @type {HTMLSelectElement} */ ($('#wte-morph'));
     morphSel.addEventListener('change', function () {
-      if (morphSel.value) wteMorph(morphSel.value, +(/** @type {HTMLInputElement} */ ($('#wte-morph-n')).value));
+      if (morphSel.value) { wteMorph(morphSel.value, +(/** @type {HTMLInputElement} */ ($('#wte-morph-n')).value)); wteScheduleLive(); }
       morphSel.value = '';
     });
     var expSel = /** @type {HTMLSelectElement} */ ($('#wte-export'));
@@ -2724,9 +2858,22 @@
         }
       }
     };
+    /** Scrub frame index from vertical pointer position when in 3D view. @param {PointerEvent} e */
+    var scrub3d = function (e) {
+      var r = wave.getBoundingClientRect();
+      var y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      var idx = Math.round((1 - y) * Math.max(0, wte.frames.length - 1));
+      if (idx !== wte.cur) { wte.cur = idx; wte.selA = idx; wte.selB = idx; wteRender(); }
+    };
     wave.addEventListener('pointerdown', function (e) {
       var f = wte.frames[wte.cur];
       if (!f || e.button !== 0) return;
+      if (wte.view3d) {
+        wave.setPointerCapture(e.pointerId);
+        wte.drag = { tool: 'scrub3d' };
+        scrub3d(e);
+        return;
+      }
       wtePush();
       wave.setPointerCapture(e.pointerId);
       var p = wtePoint(wave, e);
@@ -2747,6 +2894,7 @@
     });
     wave.addEventListener('pointermove', function (e) {
       if (!wte.drag) return;
+      if (wte.drag.tool === 'scrub3d') { scrub3d(e); return; }
       var f = wte.frames[wte.cur], p = wtePoint(wave, e), tool = wte.drag.tool;
       if (tool === 'pencil') {
         var gr = wteGrid();
@@ -2765,7 +2913,13 @@
       wte.drag.last = p;
       wteRenderCur();
     });
-    var endWave = function () { if (wte.drag) { wte.drag = null; wteDrawHarm(); } };
+    var endWave = function () {
+      if (wte.drag) {
+        var wasDraw = wte.drag.tool !== 'scrub3d';
+        wte.drag = null;
+        if (wasDraw) { wteDrawHarm(); wteScheduleLive(); }
+      }
+    };
     wave.addEventListener('pointerup', endWave);
     wave.addEventListener('pointercancel', endWave);
 
@@ -2808,7 +2962,7 @@
       wte.frames[wte.cur] = wtFromSpectrum(d.sp);
       wteRenderCur(); wteDrawHarm();
     });
-    var endHarm = function () { if (wte.harmDrag) { wte.harmDrag = null; wteDrawHarm(); } };
+    var endHarm = function () { if (wte.harmDrag) { wte.harmDrag = null; wteDrawHarm(); wteScheduleLive(); } };
     harm.addEventListener('pointerup', endHarm);
     harm.addEventListener('pointercancel', endHarm);
 
@@ -2851,7 +3005,7 @@
         wte.frames[wte.cur] = wtFromSpectrum(d.sp);
         wteRenderCur(); wteDrawHarm();
       });
-      var endPhase = function () { if (wte.phaseDrag) { wte.phaseDrag = null; wteDrawHarm(); } };
+      var endPhase = function () { if (wte.phaseDrag) { wte.phaseDrag = null; wteDrawHarm(); wteScheduleLive(); } };
       phaseC.addEventListener('pointerup', endPhase);
       phaseC.addEventListener('pointercancel', endPhase);
     }
@@ -2909,8 +3063,13 @@
         case 'samples': samples(m.list || []); break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
+          $$('#wte-frames canvas.is-drop').forEach(function (el) { el.classList.remove('is-drop'); });
           hideDropZones();
-          if (dropSlot !== null && dropMode && dropMode.indexOf('as:') === 0) {
+          if (wte.slot >= 0 && wte.dropFrame !== null) {
+            send({ t: 'wt-drop-frame', slot: wte.slot, frame: wte.dropFrame });
+            wteStatus('Loading dropped audio into frame ' + (wte.dropFrame + 1) + '…');
+            wte.dropFrame = null;
+          } else if (dropSlot !== null && dropMode && dropMode.indexOf('as:') === 0) {
             // Load as a sample and switch the osc to that engine (Sampler, Granular, Spectral);
             // granular and spectral are set to read the sample, not the wavetable.
             var dn = dropSlot + 1, eng = +dropMode.slice(3), tp = params['osc' + dn + '_type'];
@@ -2943,6 +3102,7 @@
           wteTables(m);
           break;
         case 'wt-frames': wteFrames(m); break;
+        case 'wt-frame-replaced': wteFrameReplaced(m); break;
         case 'wt-exported': wteExported(m); break;
         case 'wt-switch':
           if (typeof m.slot === 'number') {

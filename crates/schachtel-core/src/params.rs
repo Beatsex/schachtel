@@ -2556,6 +2556,8 @@ registry! {
         "Osc 3 spectral filter sharpness: steeper slopes, narrower bands and peaks."),
     Osc3SpFltMix => float("osc3_sp_flt_mix", "Osc 3 Spectral Filter Mix", "O3 SFMx", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
         "Osc 3 spectral filter wet/dry."),
+    Drift => float("drift", "Analog Drift", "Drift", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable)."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.

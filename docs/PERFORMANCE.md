@@ -6,6 +6,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 | Patch | Target |
 |---|---|
 | 16 voices × 3 wavetable oscs, unison 1, sub + noise | < 5 % |
+| same, Analog Drift 100 % (also with Position 0) | < 5.5 % |
 | same, unison 4 | < 12 % |
 | same + PM matrix active (2 routes) | < 18 % |
 | 8 voices × 1 Spectral osc, FFT 2048 | < 15 % |
