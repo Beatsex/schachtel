@@ -7,6 +7,23 @@ Serum 2 presets. It comes as a CLAP, VST3 and Audio Unit plugin and as a standal
 
 schachtel is in public beta: expect rough edges, and please report them (see "Reporting problems").
 
+## What is inside
+
+- **Oscillators:** wavetable (unison up to 16, warps, spectral warps), sampler, granular, spectral
+  and stretch engines. Drop audio files (WAV, AIFF, FLAC, MP3, Ogg) on an oscillator to use them as
+  samples or wavetables, or draw and edit a table in the built-in wavetable editor; tables are saved
+  inside the preset.
+- **Filters:** two per voice, in serial, parallel or split routing. Types include ladder, Moog,
+  Acid, SVF, comb, formant, phaser, shelf, bell and dual, with drive, slope and keytrack.
+- **Effects:** a 10-slot rack plus two send buses. 15 modules, including distortion, multiband
+  compressor, compressor and limiter, EQ, filter, chorus, flanger, phaser, delay, reverb,
+  convolution, frequency shifter, Hyper/Dimension, utility and splitter. Most modules can be used
+  twice.
+- **Modulation:** 8 LFOs (drawable shapes), 6 envelopes, 8 macros, a 64-slot mod matrix and full
+  MPE.
+- **Play:** arpeggiator and 32-step sequencer, mono, legato and glide, a built-in output limiter.
+- **Import:** Vital and Serum 2 presets and wavetables.
+
 ## Download and install
 
 All downloads are on the [Releases page](https://github.com/Beatsex/schachtel/releases). Open the
@@ -72,6 +89,12 @@ the standalone app). They are built in: use the header's preset box. The preset 
 `.vital` and Serum 2 `.SerumPreset` files and turns them into schachtel presets plus a report of what
 was mapped, approximated or dropped. The importer is an approximation, not an identical copy of the
 sound.
+
+## More documentation
+
+[CHANGELOG.md](CHANGELOG.md) · [docs/PARAMETERS.md](docs/PARAMETERS.md) ·
+[docs/IMPORT.md](docs/IMPORT.md) · [docs/COMMANDS.md](docs/COMMANDS.md) (developer commands) ·
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Reporting problems
 
