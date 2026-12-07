@@ -3,6 +3,7 @@
 
 use std::f32::consts::TAU;
 
+use super::modulation::read_hermite;
 use crate::lfo::SYNC_DIV_BEATS;
 
 /// Delay routing and character mode.
@@ -148,8 +149,8 @@ impl Delay {
         self.buf_r.resize(need, 0.0);
         self.mask = need - 1;
         let max_d = (need - 4) as f32;
-        self.cur_delay = self.cur_delay.clamp(1.0, max_d);
-        self.cur_delay_r = self.cur_delay_r.clamp(1.0, max_d);
+        self.cur_delay = self.cur_delay.clamp(2.0, max_d);
+        self.cur_delay_r = self.cur_delay_r.clamp(2.0, max_d);
         self.reset();
     }
 
@@ -181,9 +182,9 @@ impl Delay {
             p.time_s.clamp(0.005, 2.0)
         };
         let max_d = (self.buf_l.len().saturating_sub(4)) as f32;
-        let target_d = (target_s * p.offset[0].clamp(0.5, 2.0) * self.sr).clamp(1.0, max_d);
+        let target_d = (target_s * p.offset[0].clamp(0.5, 2.0) * self.sr).clamp(2.0, max_d);
         let target_d_r =
-            if p.link { target_d } else { (target_s * p.offset[1].clamp(0.5, 2.0) * self.sr).clamp(1.0, max_d) };
+            if p.link { target_d } else { (target_s * p.offset[1].clamp(0.5, 2.0) * self.sr).clamp(2.0, max_d) };
         // Off, unlinked defaults and other modes keep the original single-time loop below.
         let tap = p.mode == DelayMode::TapDelay;
         if tap
@@ -210,8 +211,8 @@ impl Delay {
             let mut d_r = self.cur_delay;
             if p.mode == DelayMode::Tape {
                 let wow = (self.wow_phase * TAU).sin() * 0.0012 * self.sr;
-                d_l = (d_l + wow).clamp(1.0, max_d);
-                d_r = (d_r - wow * 0.8).clamp(1.0, max_d);
+                d_l = (d_l + wow).clamp(2.0, max_d);
+                d_r = (d_r - wow * 0.8).clamp(2.0, max_d);
                 self.wow_phase += wow_inc;
                 if self.wow_phase >= 1.0 {
                     self.wow_phase -= 1.0;
@@ -219,8 +220,9 @@ impl Delay {
             }
 
             let w = self.write;
-            let rd_l = read_linear(&self.buf_l, w, mask, d_l);
-            let rd_r = read_linear(&self.buf_r, w, mask, d_r);
+            // 4-point Hermite: repeats keep their highs and time changes stay clean (#75).
+            let rd_l = read_hermite(&self.buf_l, w, mask, d_l);
+            let rd_r = read_hermite(&self.buf_r, w, mask, d_r);
 
             self.lp_l += lp_a * (rd_l - self.lp_l);
             self.lp_r += lp_a * (rd_r - self.lp_r);
@@ -306,15 +308,15 @@ impl Delay {
             let (mut d_l, mut d_r) = (self.cur_delay, self.cur_delay_r);
             if mode == DelayMode::Tape {
                 let wow = (self.wow_phase * TAU).sin() * 0.0012 * self.sr;
-                d_l = (d_l + wow).clamp(1.0, max_d);
-                d_r = (d_r - wow * 0.8).clamp(1.0, max_d);
+                d_l = (d_l + wow).clamp(2.0, max_d);
+                d_r = (d_r - wow * 0.8).clamp(2.0, max_d);
                 self.wow_phase += wow_inc;
                 if self.wow_phase >= 1.0 {
                     self.wow_phase -= 1.0;
                 }
             }
             let w = self.write;
-            let mut rd = [read_linear(&self.buf_l, w, mask, d_l), read_linear(&self.buf_r, w, mask, d_r)];
+            let mut rd = [read_hermite(&self.buf_l, w, mask, d_l), read_hermite(&self.buf_r, w, mask, d_r)];
             if self.bp_w > 0.0 || p.bp_on {
                 self.bp_w = if self.bp_w < bp_target {
                     (self.bp_w + bp_step).min(1.0)
@@ -375,16 +377,6 @@ impl Delay {
     }
 }
 
-#[inline]
-fn read_linear(buf: &[f32], write_idx: usize, mask: usize, delay_samples: f32) -> f32 {
-    let di = delay_samples as usize;
-    let frac = delay_samples - di as f32;
-    let i0 = write_idx.wrapping_sub(di);
-    let a = buf[i0 & mask];
-    let b = buf[i0.wrapping_sub(1) & mask];
-    a + (b - a) * frac
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,10 +411,10 @@ mod tests {
     #[test]
     // The hashes depend on the platform's libm (exp/sin/tanh), so they are pinned on Linux x86-64.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    fn defaults_render_bit_exact_as_before() {
-        // Hashes rendered by the delay before #70 (commit 144cc26): Stereo (sync), Ping-Pong (free),
-        // Tape (sync).
-        let want = [0xde58_3407_4cdd_b9ed_u64, 0x096d_a800_416e_5432, 0x1a20_c779_2b0e_64f0];
+    fn defaults_render_pinned() {
+        // Hashes of the default loop (Stereo sync, Ping-Pong free, Tape sync), pinned when the
+        // reads moved to Hermite interpolation (#75); before that they matched commit 144cc26.
+        let want = [0xde58_3407_4cdd_b9ed_u64, 0xc9c4_5659_e59a_92b3, 0x01c2_0880_d5fe_77cf];
         for (mode, want) in want.into_iter().enumerate() {
             let mut d = Delay::new(SR);
             let p = DelayParams {
@@ -444,6 +436,47 @@ mod tests {
             }
             assert_eq!(h, want, "mode {mode}");
         }
+    }
+
+    #[test]
+    fn repeats_keep_their_highs() {
+        // A 10 kHz burst through 8 repeats at a delay near a half sample (the worst case for the
+        // interpolation; the smoother settles a little above 2400.5). Relative to the first repeat the 8th keeps 0.56 with Hermite reads and
+        // 0.22 with the old linear ones (~2 dB lost per repeat); the loop's damping low-pass at
+        // its top setting accounts for most of what Hermite still loses.
+        let fb = 0.9f32;
+        let d_samples = 2400.5;
+        let p = DelayParams {
+            sync: false,
+            time_s: d_samples / SR,
+            feedback: fb,
+            mix: 1.0,
+            damp_hz: 24_000.0,
+            ..Default::default()
+        };
+        let mut d = Delay::new(SR);
+        let burst = 1200;
+        let tone = |t: usize| if t < burst { (TAU * 10_000.0 * t as f32 / SR).sin() * 0.25 } else { 0.0 };
+        let mut out = Vec::new();
+        // Let the time smoother settle on the target first (silence in).
+        for _ in 0..3000 {
+            let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
+            d.process(&mut l, &mut r, p);
+        }
+        for b in 0..(9 * 2400 + 2400) / 32 {
+            let mut l: [f32; 32] = std::array::from_fn(|i| tone(b * 32 + i));
+            let mut r = l;
+            d.process(&mut l, &mut r, p);
+            out.extend(l);
+        }
+        let rms = |k: usize| {
+            let a = (k as f32 * d_samples) as usize + 200;
+            (out[a..a + 800].iter().map(|x| x * x).sum::<f32>() / 800.0).sqrt()
+        };
+        let first = rms(1);
+        let eighth = rms(8) / fb.powi(7);
+        let ratio = eighth / first;
+        assert!(ratio > 0.45, "8th repeat lost too much at 10 kHz: {ratio}");
     }
 
     #[test]

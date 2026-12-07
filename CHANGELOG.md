@@ -41,6 +41,12 @@ marked **(sound)**.
   instance. Serum 2 presets with a repeated FX type import it into the second instance. An FX
   order that lists a module twice is now rejected.
 
+### Changed
+
+- Delay: the delay lines are read with 4-point Hermite interpolation instead of linear, so
+  repeats keep their highs (a 10 kHz tone lost about 2 dB per repeat before) and time changes
+  sound cleaner. Ping-Pong, Tape and free-time delays in existing projects sound brighter.
+
 ## [0.2.0] - unreleased
 
 First public beta. From this version on, parameter IDs, ranges, options and defaults are frozen
