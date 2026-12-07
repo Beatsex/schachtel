@@ -11,14 +11,21 @@ schachtel is in public beta: expect rough edges, and please report them (see "Re
 
 - **Oscillators:** wavetable (unison up to 16, warps, spectral warps), sampler, granular, spectral
   and stretch engines. Drop audio files (WAV, AIFF, FLAC, MP3, Ogg) on an oscillator to use them as
-  samples or wavetables, or draw and edit a table in the built-in wavetable editor; tables are saved
-  inside the preset.
+  samples or wavetables, or draw and edit a table in the built-in wavetable editor (live audition,
+  3D view, drag to reorder frames); tables are saved inside the preset.
 - **Filters:** two per voice, in serial, parallel or split routing. Types include ladder, Moog,
-  Acid, SVF, comb, formant, phaser, shelf, bell and dual, with drive, slope and keytrack.
+  Acid (modelled after the TB-303 diode ladder), SVF, comb, formant, phaser, shelf, bell and dual,
+  with drive, slope and keytrack.
 - **Effects:** a 10-slot rack plus two send buses. 15 modules, including distortion, multiband
   compressor, compressor and limiter, EQ, filter, chorus, flanger, phaser, delay, reverb,
   convolution, frequency shifter, Hyper/Dimension, utility and splitter. Most modules can be used
-  twice.
+  twice. Convolve supports mono, stereo and true-stereo impulse responses; factory rooms and plates
+  (six HybridReverb2 rooms, four Dragonfly plate and tank renders) come with the convolution
+  update (#70).
+- **Analog character:** the six analog-named wavetables (Analog Mini, Juno Saw, Oberheim Tri-Saw,
+  MS Sync, Hoover Detune, Acid Reese) are rebuilt from the waveforms of the instruments they are
+  named after, and the global **Drift** control adds the slow pitch and position wander of real
+  oscillators (zero cost at 0).
 - **Modulation:** 8 LFOs (drawable shapes), 6 envelopes, 8 macros, a 64-slot mod matrix and full
   MPE.
 - **Play:** arpeggiator and 32-step sequencer, mono, legato and glide, a built-in output limiter.
