@@ -3508,8 +3508,13 @@ fn parse_fx_order(ids: &[String]) -> Option<[FxModuleId; FX_SLOTS]> {
         return None;
     }
     let mut order = DEFAULT_FX_ORDER;
-    for (dst, s) in order.iter_mut().zip(ids) {
-        *dst = FxModuleId::from_id(s)?;
+    for (i, s) in ids.iter().enumerate() {
+        let id = FxModuleId::from_id(s)?;
+        // A module may sit in one slot only: twice would run one state twice per block.
+        if order[..i].contains(&id) {
+            return None;
+        }
+        order[i] = id;
     }
     Some(order)
 }

@@ -278,3 +278,25 @@ fn filter_module_in_the_rack_darkens_and_keytracks() {
     let tracked = brightness(&mut make(true, 1.0));
     assert!(tracked < wet * 0.8, "keytrack: wet {wet}, tracked {tracked}");
 }
+
+#[test]
+fn fx_order_with_a_module_twice_is_rejected() {
+    let mut s = Synth::new();
+    s.prepare(SR, 128);
+    let mut custom = DEFAULT_FX_ORDER;
+    custom.swap(0, 1);
+    let mut patch = Patch::default();
+    patch.blobs.fx_order = custom.iter().map(|id| id.id().to_string()).collect();
+    patch.blobs.bus_fx_order[0] = patch.blobs.fx_order.clone();
+    s.apply_blobs(&patch.blobs);
+    assert_eq!(s.fx_order(), &custom);
+    assert_eq!(s.bus_fx_order(0), &custom);
+    // The same module in two slots would run one state twice: the main rack keeps its order,
+    // a bus falls back to the default.
+    let dup = patch.blobs.fx_order[0].clone();
+    patch.blobs.fx_order[1] = dup.clone();
+    patch.blobs.bus_fx_order[0][1] = dup;
+    s.apply_blobs(&patch.blobs);
+    assert_eq!(s.fx_order(), &custom);
+    assert_eq!(s.bus_fx_order(0), &DEFAULT_FX_ORDER);
+}
