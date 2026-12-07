@@ -365,6 +365,15 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                         ("kParamFreq".into(), CborValue::Float(0.5)),
                         ("kParamReso".into(), CborValue::Float(40.0)),
                     ]),
+                    CborValue::Map(vec![
+                        ("type".into(), CborValue::Int(0)), // a second Distortion (#71)
+                        ("kUIParamMixOrGain".into(), CborValue::Float(25.0)),
+                        ("kParamDrive".into(), CborValue::Float(30.0)),
+                    ]),
+                    CborValue::Map(vec![
+                        ("type".into(), CborValue::Int(0)), // a third one: dropped
+                        ("kParamDrive".into(), CborValue::Float(5.0)),
+                    ]),
                 ]),
             )]),
         ),
@@ -416,6 +425,18 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(patch.blobs.fx_order[1], "distortion");
     assert_eq!(patch.blobs.fx_order[2], "multiband");
     assert_eq!(patch.blobs.fx_order[3], "filter");
+    // A repeated type goes to its second instance; the first keeps its own values (#71).
+    assert_eq!(patch.blobs.fx_order[4], "distortion2");
+    assert_eq!(patch.params.get("fx_dist_drive"), Some(&18.0));
+    assert_eq!(patch.params.get("fx_dist_mix"), Some(&0.5));
+    assert_eq!(patch.params.get("fx_dist2_on"), Some(&1.0));
+    assert_eq!(patch.params.get("fx_dist2_drive"), Some(&30.0));
+    assert_eq!(patch.params.get("fx_dist2_mix"), Some(&0.25));
+    assert_eq!(patch.blobs.fx_order.iter().filter(|m| m.starts_with("distortion")).count(), 2);
+    assert!(
+        report.items.iter().any(|e| e.source == "FXRack0.type(0)" && e.status == MappingStatus::Dropped),
+        "the third Distortion is reported as dropped"
+    );
     assert!(matches!(patch.blobs.wavetables[0], schachtel_core::TableRef::File { .. }));
     assert!(report.dropped >= 1, "LFO9 (index 8) should be reported as dropped");
 

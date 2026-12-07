@@ -38,7 +38,8 @@ marked **(sound)**.
   Reverb, Frequency Shifter, Utility and Filter, in the main rack and both buses (for example two
   delays in series). Each has its own parameters (`fx_dly2_time`, `bus1_rev2_size`, …) and goes
   into the rack order as `delay2`, `reverb2`, …. Modulation-matrix targets stay on the first
-  instance. An FX order that lists a module twice is now rejected.
+  instance. Serum 2 presets with a repeated FX type import it into the second instance. An FX
+  order that lists a module twice is now rejected.
 
 ## [0.2.0] - unreleased
 
