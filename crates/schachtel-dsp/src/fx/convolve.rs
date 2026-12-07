@@ -1,4 +1,5 @@
-//! Uniform-partitioned FFT stereo Convolution FX (IR ≤ 4 s, zero audio-thread allocation).
+//! Uniform-partitioned FFT stereo Convolution FX (IR ≤ 4 s, mono, stereo or true-stereo IRs,
+//! zero audio-thread allocation).
 //!
 //! Uses `PART_SIZE = 256` samples (`FFT_SIZE = 512`) overlap-save partitioned convolution.
 //! Impulse responses are pre-FFT'd off the audio thread into [`PreparedIr`] and installed
@@ -90,23 +91,78 @@ impl Default for ConvolveParams {
 /// Longest pre-delay in seconds.
 pub const MAX_PREDELAY_S: f32 = 0.25;
 
-/// Pre-FFT'd uniform-partitioned stereo impulse response (built off the audio thread).
+/// Channel layout of a [`PreparedIr`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IrLayout {
+    /// One IR path, used on both channels (L→L, R→R).
+    Mono,
+    /// Two paths: L→L and R→R.
+    Stereo,
+    /// True stereo, four paths in the order LL, LR, RL, RR (input → output).
+    TrueStereo,
+}
+
+impl IrLayout {
+    /// Number of IR paths stored for this layout (1, 2 or 4).
+    pub fn paths(self) -> usize {
+        match self {
+            IrLayout::Mono => 1,
+            IrLayout::Stereo => 2,
+            IrLayout::TrueStereo => 4,
+        }
+    }
+
+    /// `(input channel, path)` terms summed into output channel `ch` (0 = L, 1 = R).
+    fn terms(self, ch: usize) -> &'static [(usize, usize)] {
+        match (self, ch) {
+            (IrLayout::Mono, 0) => &[(0, 0)],
+            (IrLayout::Mono, _) => &[(1, 0)],
+            (IrLayout::Stereo, 0) => &[(0, 0)],
+            (IrLayout::Stereo, _) => &[(1, 1)],
+            (IrLayout::TrueStereo, 0) => &[(0, 0), (1, 2)],
+            (IrLayout::TrueStereo, _) => &[(0, 1), (1, 3)],
+        }
+    }
+}
+
+/// Pre-FFT'd uniform-partitioned impulse response (built off the audio thread). Fields are
+/// private so a value can only come from the constructors, whose sizes always agree.
 #[derive(Clone)]
 pub struct PreparedIr {
+    /// Sample rate in Hz the partitions were built for; [`Convolve`] plays the IR only at this rate.
+    sample_rate: f32,
     /// Number of active partitions (`1..=MAX_PARTITIONS`).
-    pub num_parts: usize,
-    /// Flattened left-channel partition spectra (`num_parts * BINS`), pre-scaled by `1 / FFT_SIZE`.
-    pub spec_l: Vec<Complex<f32>>,
-    /// Flattened right-channel partition spectra (`num_parts * BINS`), pre-scaled by `1 / FFT_SIZE`.
-    pub spec_r: Vec<Complex<f32>>,
+    num_parts: usize,
+    /// Channel layout (number and meaning of the paths in `spec`).
+    layout: IrLayout,
+    /// Partition spectra, path-major (`paths × num_parts × BINS`), pre-scaled by `1 / FFT_SIZE`.
+    spec: Vec<Complex<f32>>,
 }
 
 impl PreparedIr {
+    /// Prepare a mono impulse response (used on both channels), truncated to [`MAX_IR_SECONDS`].
+    /// Call off the audio thread.
+    pub fn from_mono(ir: &[f32], sample_rate: f32) -> Self {
+        Self::from_paths(&[ir], IrLayout::Mono, sample_rate)
+    }
+
     /// Prepare a stereo impulse response (truncated to [`MAX_IR_SECONDS`] at `sample_rate`).
     /// Call off the audio thread.
     pub fn from_stereo(ir_l: &[f32], ir_r: &[f32], sample_rate: f32) -> Self {
-        let max_len = ((MAX_IR_SECONDS * sample_rate.max(1.0)) as usize).min(MAX_PARTITIONS * PART_SIZE);
-        let len = ir_l.len().max(ir_r.len()).clamp(1, max_len);
+        Self::from_paths(&[ir_l, ir_r], IrLayout::Stereo, sample_rate)
+    }
+
+    /// Prepare a true-stereo impulse response from its paths `[LL, LR, RL, RR]` (input → output),
+    /// truncated to [`MAX_IR_SECONDS`]. Call off the audio thread.
+    pub fn from_true_stereo(paths: [&[f32]; 4], sample_rate: f32) -> Self {
+        Self::from_paths(&paths, IrLayout::TrueStereo, sample_rate)
+    }
+
+    fn from_paths(paths: &[&[f32]], layout: IrLayout, sample_rate: f32) -> Self {
+        debug_assert_eq!(paths.len(), layout.paths());
+        let sr = sample_rate.max(1.0);
+        let max_len = ((MAX_IR_SECONDS * sr) as usize).min(MAX_PARTITIONS * PART_SIZE);
+        let len = paths.iter().map(|p| p.len()).max().unwrap_or(1).clamp(1, max_len);
         let num_parts = len.div_ceil(PART_SIZE).clamp(1, MAX_PARTITIONS);
 
         let mut planner = RealFftPlanner::<f32>::new();
@@ -116,33 +172,48 @@ impl PreparedIr {
         let mut freq_buf = vec![Complex::new(0.0, 0.0); BINS];
         let scale = 1.0 / FFT_SIZE as f32;
 
-        let mut spec_l = vec![Complex::new(0.0, 0.0); num_parts * BINS];
-        let mut spec_r = vec![Complex::new(0.0, 0.0); num_parts * BINS];
-
-        for p in 0..num_parts {
-            let start = p * PART_SIZE;
-            // Left channel partition
-            time_buf.fill(0.0);
-            if start < ir_l.len() {
-                let n = (ir_l.len() - start).min(PART_SIZE);
-                time_buf[..n].copy_from_slice(&ir_l[start..start + n]);
-            }
-            let _ = r2c.process_with_scratch(&mut time_buf, &mut freq_buf, &mut scratch);
-            for (dst, &src) in spec_l[p * BINS..(p + 1) * BINS].iter_mut().zip(freq_buf.iter()) {
-                *dst = src * scale;
-            }
-            // Right channel partition
-            time_buf.fill(0.0);
-            if start < ir_r.len() {
-                let n = (ir_r.len() - start).min(PART_SIZE);
-                time_buf[..n].copy_from_slice(&ir_r[start..start + n]);
-            }
-            let _ = r2c.process_with_scratch(&mut time_buf, &mut freq_buf, &mut scratch);
-            for (dst, &src) in spec_r[p * BINS..(p + 1) * BINS].iter_mut().zip(freq_buf.iter()) {
-                *dst = src * scale;
+        let mut spec = vec![Complex::new(0.0, 0.0); paths.len() * num_parts * BINS];
+        for (k, ir) in paths.iter().enumerate() {
+            for p in 0..num_parts {
+                let start = p * PART_SIZE;
+                time_buf.fill(0.0);
+                if start < ir.len() {
+                    let n = (ir.len() - start).min(PART_SIZE);
+                    time_buf[..n].copy_from_slice(&ir[start..start + n]);
+                }
+                let _ = r2c.process_with_scratch(&mut time_buf, &mut freq_buf, &mut scratch);
+                let at = (k * num_parts + p) * BINS;
+                for (dst, &src) in spec[at..at + BINS].iter_mut().zip(freq_buf.iter()) {
+                    *dst = src * scale;
+                }
             }
         }
-        Self { num_parts, spec_l, spec_r }
+        Self { sample_rate: sr, num_parts, layout, spec }
+    }
+
+    /// Sample rate in Hz the partitions were built for.
+    pub fn sample_rate(&self) -> f32 {
+        self.sample_rate
+    }
+
+    /// Number of 256-sample partitions (`1..=MAX_PARTITIONS`).
+    pub fn num_parts(&self) -> usize {
+        self.num_parts
+    }
+
+    /// Channel layout.
+    pub fn layout(&self) -> IrLayout {
+        self.layout
+    }
+
+    /// Partition spectra, path-major (`paths × num_parts × BINS`), pre-scaled by `1 / FFT_SIZE`.
+    pub fn spectra(&self) -> &[Complex<f32>] {
+        &self.spec
+    }
+
+    /// Spectra of path `k` (`num_parts × BINS`).
+    fn path(&self, k: usize) -> &[Complex<f32>] {
+        &self.spec[k * self.num_parts * BINS..(k + 1) * self.num_parts * BINS]
     }
 
     /// Synthesize a deterministic studio IR for a built-in [`IrPreset`].
@@ -477,9 +548,11 @@ impl Convolve {
 
     fn convolve_partition(&mut self, preset_idx: usize) {
         let shape_changed = self.update_shape();
+        // A custom IR prepared for another sample rate (stale after a rate change) never plays;
+        // the built-in does until the re-prepared one arrives.
         let ir = match &self.custom {
-            Some(c) => c.as_ref(),
-            None => self.builtins[preset_idx].as_ref(),
+            Some(c) if c.sample_rate == self.sr => c.as_ref(),
+            _ => self.builtins[preset_idx].as_ref(),
         };
         let n_all = ir.num_parts.min(self.fdl_cap);
         let head = self.fdl_head;
@@ -505,15 +578,23 @@ impl Convolve {
 
         let (shape, n_parts) = self.shape.view(n_all);
         let (prev, prev_parts) = self.prev_shape.view(n_all);
-        for (ch, (fdl, spec)) in [(&self.fdl_l, &ir.spec_l), (&self.fdl_r, &ir.spec_r)].into_iter().enumerate() {
-            // Complex MAC across partitions, then IFFT.
-            mac(&mut self.acc_buf, fdl, spec, head, self.fdl_cap, n_parts, shape);
+        let fdls = [&self.fdl_l[..], &self.fdl_r[..]];
+        for ch in 0..2 {
+            // Complex MAC across partitions (one term per IR path feeding this output), then IFFT.
+            let terms = ir.layout.terms(ch);
+            self.acc_buf.fill(Complex::new(0.0, 0.0));
+            for &(input, path) in terms {
+                mac(&mut self.acc_buf, fdls[input], ir.path(path), head, self.fdl_cap, n_parts, shape);
+            }
             let _ = self.c2r.process_with_scratch(&mut self.acc_buf, &mut self.time_tmp, &mut self.scratch_inv);
             self.out_buf[ch].copy_from_slice(&self.time_tmp[PART_SIZE..FFT_SIZE]);
             if shape_changed {
                 // Overlap-save gives no continuity across partitions: render this partition
                 // with the old weights too and crossfade, so a shape change never clicks.
-                mac(&mut self.acc_buf, fdl, spec, head, self.fdl_cap, prev_parts, prev);
+                self.acc_buf.fill(Complex::new(0.0, 0.0));
+                for &(input, path) in terms {
+                    mac(&mut self.acc_buf, fdls[input], ir.path(path), head, self.fdl_cap, prev_parts, prev);
+                }
                 let _ = self.c2r.process_with_scratch(&mut self.acc_buf, &mut self.time_tmp, &mut self.scratch_inv);
                 for (i, (o, &old)) in self.out_buf[ch].iter_mut().zip(&self.time_tmp[PART_SIZE..]).enumerate() {
                     let t = (i as f32 + 0.5) / PART_SIZE as f32;
@@ -526,8 +607,8 @@ impl Convolve {
     }
 }
 
-/// Complex multiply-accumulate of the input spectra history with the IR partitions; `shape`
-/// carries per-partition gains and optional per-partition high damping bases.
+/// Complex multiply-accumulate (added onto `acc`) of the input spectra history with the IR
+/// partitions; `shape` carries per-partition gains and optional per-partition high damping bases.
 ///
 /// The damping is a zero-phase per-bin weight on a 512-point spectrum, so its short kernel
 /// wraps around inside the partition; on noise-like IRs this is inaudible.
@@ -541,7 +622,6 @@ fn mac(
     n_parts: usize,
     shape: Shape<'_>,
 ) {
-    acc.fill(Complex::new(0.0, 0.0));
     for p in 0..n_parts {
         let slot = (head + cap - p) % cap;
         let x_slice = &fdl[slot * BINS..(slot + 1) * BINS];
@@ -753,5 +833,149 @@ mod shape_tests {
         check(true, d, late, &|blk| if blk < 3000 { d } else { late });
         let ramp = |blk: usize| ConvolveParams { predelay_s: blk.saturating_sub(3000).min(300) as f32 * 1e-4, ..d };
         check(true, d, late, &ramp);
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    const SR: f32 = 48_000.0;
+
+    fn noise(t: usize, seed: u32) -> f32 {
+        let x = (t as u32)
+            .wrapping_add(seed.wrapping_mul(0x9E37_79B9))
+            .wrapping_mul(2_654_435_761)
+            .rotate_left(13)
+            .wrapping_mul(2_246_822_519);
+        (x >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
+    }
+
+    /// Wet-only render of `(in_l, in_r)` through `ir`, in 64-sample blocks.
+    fn render(ir: PreparedIr, in_l: &[f32], in_r: &[f32], p: ConvolveParams) -> (Vec<f32>, Vec<f32>) {
+        let mut c = Convolve::new(SR);
+        let _ = c.set_custom_ir(Some(Arc::new(ir)));
+        let p = ConvolveParams { mix: 1.0, tone_hz: 18_000.0, ..p };
+        let (mut ol, mut or) = (Vec::new(), Vec::new());
+        for (bl, br) in in_l.chunks(64).zip(in_r.chunks(64)) {
+            let (mut l, mut r) = (bl.to_vec(), br.to_vec());
+            c.process(&mut l, &mut r, p);
+            ol.extend(l);
+            or.extend(r);
+        }
+        (ol, or)
+    }
+
+    /// Direct time-domain convolution, delayed by the convolver's latency.
+    fn direct(x: &[f32], h: &[f32]) -> Vec<f32> {
+        (0..x.len())
+            .map(|n| {
+                let Some(m) = n.checked_sub(PART_SIZE) else { return 0.0 };
+                h.iter().enumerate().take(m + 1).map(|(k, hk)| hk * x[m - k]).sum()
+            })
+            .collect()
+    }
+
+    fn max_err(a: &[f32], b: &[f32]) -> f32 {
+        a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max)
+    }
+
+    fn signal(n: usize, seed: u32) -> Vec<f32> {
+        (0..n).map(|t| 0.5 * noise(t, seed)).collect()
+    }
+
+    #[test]
+    fn unit_impulse_is_identity_for_every_layout() {
+        let (xl, xr) = (signal(4096, 1), signal(4096, 2));
+        let d: &[f32] = &[1.0];
+        let z: &[f32] = &[0.0];
+        for ir in [
+            PreparedIr::from_mono(d, SR),
+            PreparedIr::from_stereo(d, d, SR),
+            PreparedIr::from_true_stereo([d, z, z, d], SR),
+        ] {
+            let layout = ir.layout();
+            let (ol, or) = render(ir, &xl, &xr, ConvolveParams::default());
+            let (el, er) = (direct(&xl, d), direct(&xr, d));
+            let err = max_err(&ol, &el).max(max_err(&or, &er));
+            assert!(err < 3e-5, "{layout:?} identity error {err} (> -90 dB)");
+        }
+    }
+
+    #[test]
+    fn true_stereo_cross_path_moves_left_to_right() {
+        let xl = signal(4096, 3);
+        let silent = vec![0.0; 4096];
+        let d: &[f32] = &[1.0];
+        let z: &[f32] = &[0.0];
+        // Only LR = δ: the left input comes out on the right only.
+        let (ol, or) = render(PreparedIr::from_true_stereo([z, d, z, z], SR), &xl, &silent, ConvolveParams::default());
+        assert!(ol.iter().all(|v| v.abs() < 1e-6), "left output leaked");
+        assert!(max_err(&or, &direct(&xl, d)) < 3e-5);
+        // Only RL = δ: the right input comes out on the left only.
+        let (ol, or) = render(PreparedIr::from_true_stereo([z, z, d, z], SR), &silent, &xl, ConvolveParams::default());
+        assert!(or.iter().all(|v| v.abs() < 1e-6), "right output leaked");
+        assert!(max_err(&ol, &direct(&xl, d)) < 3e-5);
+    }
+
+    #[test]
+    fn random_true_stereo_ir_matches_direct_convolution() {
+        let (xl, xr) = (signal(6000, 4), signal(6000, 5));
+        // 700 samples per path: three partitions, the last one ragged.
+        let h: Vec<Vec<f32>> = (0..4).map(|k| (0..700).map(|t| 0.1 * noise(t, 10 + k)).collect()).collect();
+        let ir = PreparedIr::from_true_stereo([&h[0], &h[1], &h[2], &h[3]], SR);
+        let (ol, or) = render(ir, &xl, &xr, ConvolveParams::default());
+        let sum = |a: Vec<f32>, b: Vec<f32>| a.iter().zip(&b).map(|(x, y)| x + y).collect::<Vec<_>>();
+        let el = sum(direct(&xl, &h[0]), direct(&xr, &h[2]));
+        let er = sum(direct(&xl, &h[1]), direct(&xr, &h[3]));
+        let peak = el.iter().chain(&er).fold(0.0f32, |m, v| m.max(v.abs()));
+        let err = max_err(&ol, &el).max(max_err(&or, &er));
+        assert!(err < 3e-5 * peak.max(1.0), "true-stereo error {err} (peak {peak})");
+        // Mono: one path on both channels.
+        let (ol, or) = render(PreparedIr::from_mono(&h[0], SR), &xl, &xr, ConvolveParams::default());
+        assert!(max_err(&ol, &direct(&xl, &h[0])).max(max_err(&or, &direct(&xr, &h[0]))) < 3e-5 * peak.max(1.0));
+    }
+
+    #[test]
+    fn ir_for_another_sample_rate_is_ignored() {
+        let (xl, xr) = (signal(4096, 6), signal(4096, 7));
+        // A silent IR at 44.1 kHz in a 48 kHz convolver: the built-in Room plays instead.
+        let z: &[f32] = &[0.0];
+        let (ol, _) = render(PreparedIr::from_stereo(z, z, 44_100.0), &xl, &xr, ConvolveParams::default());
+        assert!(ol.iter().map(|v| v * v).sum::<f32>() > 1e-3, "stale IR played");
+    }
+
+    #[test]
+    fn shaped_true_stereo_matches_stereo_through_shape_changes() {
+        // [h, 0, 0, h] true stereo is the stereo IR [h, h] with two extra all-zero terms, which add
+        // exactly ±0: the outputs must be bit-identical, also while shape changes crossfade.
+        let n = 24_000;
+        let (xl, xr) = (signal(n, 8), signal(n, 9));
+        let h: Vec<f32> = (0..24_000).map(|t| noise(t, 20) * (-(t as f32) / 6000.0).exp()).collect();
+        let z = vec![0.0; h.len()];
+        let run = |ir: PreparedIr| {
+            let mut c = Convolve::new(SR);
+            let _ = c.set_custom_ir(Some(Arc::new(ir)));
+            let (mut ol, mut or) = (Vec::new(), Vec::new());
+            for (b, (bl, br)) in xl.chunks(64).zip(xr.chunks(64)).enumerate() {
+                let p = match b / 60 {
+                    0 => ConvolveParams::default(),
+                    1 => ConvolveParams { attack_s: 0.1, decay: 0.5, ..Default::default() },
+                    2 => ConvolveParams { damp: 0.7, ..Default::default() },
+                    _ => ConvolveParams { decay: 0.3, damp: 0.4, predelay_s: 0.01, ..Default::default() },
+                };
+                let p = ConvolveParams { mix: 1.0, tone_hz: 18_000.0, ..p };
+                let (mut l, mut r) = (bl.to_vec(), br.to_vec());
+                c.process(&mut l, &mut r, p);
+                ol.extend(l);
+                or.extend(r);
+            }
+            (ol, or)
+        };
+        let ts = run(PreparedIr::from_true_stereo([&h, &z, &z, &h], SR));
+        let st = run(PreparedIr::from_stereo(&h, &h, SR));
+        assert!(ts.0.iter().chain(&ts.1).all(|v| v.is_finite()));
+        assert!(ts.0.iter().any(|v| v.abs() > 1e-3));
+        assert_eq!(ts, st);
     }
 }

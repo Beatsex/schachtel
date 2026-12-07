@@ -22,7 +22,9 @@ use std::sync::Arc;
 use crate::CONTROL_BLOCK;
 
 pub use comp::{CompParams, Compressor, LIMIT_LOOKAHEAD_S};
-pub use convolve::{Convolve, ConvolveParams, IrPreset, PreparedIr, PART_SIZE as CONVOLVE_LATENCY};
+pub use convolve::{
+    Convolve, ConvolveParams, IrLayout, IrPreset, PreparedIr, MAX_IR_SECONDS, PART_SIZE as CONVOLVE_LATENCY,
+};
 pub use delay::{Delay, DelayMode, DelayParams};
 pub use distortion::{DistFilterPos, DistMode, DistParams, DistShape, Distortion};
 pub use eq::{Eq4, EqParams};

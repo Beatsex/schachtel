@@ -678,6 +678,42 @@ fn convolve_shaping_allocates_nothing() {
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
 
+/// User IRs (#70 part 2): true-stereo and mono custom IRs through shape changes.
+#[test]
+fn convolve_true_stereo_and_mono_irs_allocate_nothing() {
+    for layout in [schachtel_core::IrLayout::TrueStereo, schachtel_core::IrLayout::Mono] {
+        let mut s = Synth::new();
+        s.prepare(48_000.0, 128);
+        s.set_param(Pid::FxConvOn, 1.0);
+        let h: Vec<f32> = (0..24_000).map(|t| ((t as f32 * 0.37).sin() * (-(t as f32) / 4000.0).exp()) * 0.2).collect();
+        let ir = match layout {
+            schachtel_core::IrLayout::Mono => schachtel_core::PreparedIr::from_mono(&h, 48_000.0),
+            _ => schachtel_core::PreparedIr::from_true_stereo([&h, &h[..12_000], &h[..6000], &h], 48_000.0),
+        };
+        let _ = s.set_convolve_ir(Some(std::sync::Arc::new(ir)));
+        let mut l = vec![0.0f32; 128];
+        let mut r = vec![0.0f32; 128];
+        s.queue_midi(0, [0x90, 60, 110]);
+        let mut peak = 0.0f32;
+        assert_no_alloc(|| {
+            for block in 0..48 {
+                if block % 8 == 0 {
+                    let k = (block / 8) as f32;
+                    s.set_param(Pid::FxConvDecay, 1.0 - 0.15 * k);
+                    s.set_param(Pid::FxConvAttack, 0.05 * k);
+                    s.set_param(Pid::FxConvDamp, 0.2 * k);
+                }
+                s.process(&mut l, &mut r);
+                for &x in l.iter().chain(r.iter()) {
+                    assert!(x.is_finite());
+                    peak = peak.max(x.abs());
+                }
+            }
+        });
+        assert!(peak > 0.01, "{layout:?}: expected audible output, peak={peak}");
+    }
+}
+
 /// FX bus routing (#68): filter sends, bus 1 → bus 2 → main FX, and Direct Out.
 #[test]
 fn bus_routing_and_direct_out_allocate_nothing() {
