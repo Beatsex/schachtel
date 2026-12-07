@@ -59,14 +59,16 @@ marked **(sound)**.
   the harmonics of the current wavetable frame as the filter curve) with cutoff, sharpness and mix.
   All new controls are on the Spectral engine's More page.
 - Wavetable editor: EDIT next to the wavetable menu opens the osc's frames. Draw on the wave with
-  X/Y grid snap (pencil, line, sine, half/quarter sine, ramp up/down, smooth, noise, nudge), draw
-  harmonic levels and phases 1-128 (All / Odd / Even filter + harmonic ops: clear HF/LF, remove
-  fundamental, saw/square, randomize, progressive fade, octave shift), select frame ranges with
-  Shift+Click (copy/paste, delete, reduce/double, sort by centroid/peak/fundamental/RMS/reverse/shuffle),
-  evaluate formulas across frames (`x`, `z`, `y`, `q`, `N` with presets), apply single/range/all ops
-  (normalize, remove DC, invert, reverse, fade/x-fade edges, smooth, FFT low-pass, sample redux,
-  remove fundamental, zero phases, basic shapes, PWM table), morph (crossfade, spectral, spectral
-  zero-phase), undo, and export to 16-bit PCM or 32-bit float WAV with a `clm ` chunk in
+  X/Y grid snap (pencil, line, sine, half/quarter sine, ramp up/down, smooth, noise, nudge) or
+  toggle a 3D stacked view with frame scrubbing, draw harmonic levels and phases 1-128 (All / Odd /
+  Even filter + harmonic ops: clear HF/LF, remove fundamental, saw/square, randomize, progressive
+  fade, octave shift), select frame ranges with Shift+Click (drag thumbnails to reorder, drop an
+  audio file onto a thumbnail to replace that single frame, copy/paste, delete, reduce/double, sort
+  by centroid/peak/fundamental/RMS/reverse/shuffle), evaluate formulas across frames (`x`, `z`, `y`,
+  `q`, `N` with presets), apply single/range/all ops (normalize, remove DC, invert, reverse,
+  fade/x-fade edges, smooth, FFT low-pass, sample redux, remove fundamental, zero phases, basic
+  shapes, PWM table), morph (crossfade, spectral, spectral zero-phase), LIVE auto-apply audition,
+  undo, and export to 16-bit PCM or 32-bit float WAV with a `clm ` chunk in
   `Documents/schachtel/Wavetables`. APPLY embeds the table in the preset, so it travels with it;
   older versions play the default table instead (and drop the embedded frames if they save the
   preset again). An embedded table adds up to about 2.8 MB per oscillator to the preset and to the

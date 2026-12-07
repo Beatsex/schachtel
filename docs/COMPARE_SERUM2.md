@@ -59,7 +59,7 @@ planned yet; the user decides).
 | Switch to Wavetable from a sample engine | "WT" button on the sample box (Auto import, first zone of a multi-zone map) | NEW |
 | Noise plays a sample, with pitch | `GAPS.md` | PLANNED M5f |
 | 3D wavetable view toggle | 2D stacked frames today | GAP |
-| Wavetable editor: draw, harmonics view, frame strip, formula, import/export | EDIT button: frame strip with Shift+Click range selection, copy/paste, sort (centroid / peak / fundamental / RMS / reverse / shuffle), X/Y grid snap, draw tools (pencil, line, sine, half/quarter sine, ramp, smooth, noise, nudge), harmonics 1–128 magnitude + phase drawing with Odd/Even filter & harmonic ops, single/sel/all frame ops, formula parser with presets, morph (crossfade / spectral / spectral 0φ), undo, embedded tables (`TableRef::Embedded`), WAV 16/32-bit export with `clm ` chunk. Missing: 3D view, drop on individual thumbnail | NEW |
+| Wavetable editor: draw, harmonics view, frame strip, formula, import/export | EDIT button: frame strip with Shift+Click range selection, drag-to-reorder, drop audio on thumbnail to replace single frame, copy/paste, sort (centroid / peak / fundamental / RMS / reverse / shuffle), X/Y grid snap, draw tools (pencil, line, sine, half/quarter sine, ramp, smooth, noise, nudge), 2D/3D view toggle with 3D scrub, harmonics 1–128 magnitude + phase drawing with Odd/Even filter & harmonic ops, single/sel/all frame ops, formula parser with presets, morph (crossfade / spectral / spectral 0φ), LIVE auto-apply audition, undo, embedded tables (`TableRef::Embedded`), WAV 16/32-bit export with `clm ` chunk | NEW |
 
 ### Modulation panel
 | Idea | Notes | State |

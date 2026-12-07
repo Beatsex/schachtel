@@ -287,6 +287,27 @@ try {
       const expSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wt-export').at(-1));
       check(expSent && expSent.slot === 0 && expSent.frames === 11 && expSent.bits === 32, 'Export sends wt-export with all frames and bit depth');
       check((await page.locator('#wte-status').textContent()).startsWith('Exported:'), 'Export confirmation shows saved path');
+      // Part 3: 3D view toggle + scrub, LIVE toggle, and drop audio onto thumbnail
+      await page.click('#wte-view');
+      check((await page.locator('#wte-view').getAttribute('aria-pressed')) === 'true', '3D view toggle activates 3D stacked view');
+      await page.mouse.move(wbox.x + wbox.width * 0.5, wbox.y + wbox.height * 0.1);
+      await page.mouse.down();
+      await page.mouse.up();
+      check((await page.locator('#wte-frame-lbl').textContent()).includes('Frame 10') || (await page.locator('#wte-frame-lbl').textContent()).includes('Frame 11'), 'clicking near top of 3D view scrubs to back frames');
+      await page.click('#wte-view');
+      await page.evaluate(() => {
+        const th = document.querySelectorAll('#wte-frames canvas')[2];
+        th.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true }));
+        window.schachtel.receive({ t: 'dropped' });
+      });
+      await page.waitForTimeout(50);
+      const df2 = await page.evaluate(() => window.schachtelWte(2));
+      check(Math.abs(df2[10] - 0.75) < 1e-4 && Math.abs(df2[1500] - (-0.75)) < 1e-4, 'dropping audio onto a thumbnail replaces only that frame');
+      await page.click('#wte-live');
+      await page.waitForTimeout(200);
+      const liveSet = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wt-set').length);
+      check(liveSet >= 1, 'LIVE toggle auto-applies edits to the osc');
+      await page.click('#wte-live');
       await page.click('#wte-apply');
       await page.waitForTimeout(50);
       const setSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wt-set').at(-1));

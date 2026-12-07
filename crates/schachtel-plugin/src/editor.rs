@@ -170,6 +170,8 @@ fn convert(handle: RawWindowHandle) -> Option<rwh06::RawWindowHandle> {
 struct PendingFrames {
     slot: usize,
     name: String,
+    /// When `Some(i)`, the single resampled frame replaces frame `i` in the open wavetable editor.
+    replace_frame: Option<usize>,
     done: std::sync::mpsc::Receiver<Result<Vec<f32>, String>>,
 }
 
@@ -268,16 +270,23 @@ impl WindowHandler for Handler {
         let mut frames_done = Vec::new();
         self.pending_frames.borrow_mut().retain(|p| match p.done.try_recv() {
             Ok(r) => {
-                frames_done.push((p.slot, p.name.clone(), r));
+                frames_done.push((p.slot, p.name.clone(), p.replace_frame, r));
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
         });
-        for (slot, name, result) in frames_done {
-            let msg = match result.and_then(|f| schachtel_core::tables::embed_samples(&name, &f)) {
+        for (slot, name, replace_frame, result) in frames_done {
+            let msg = match result.and_then(|f| {
+                let slice = if replace_frame.is_some() && f.len() >= 2048 { &f[..2048] } else { &f[..] };
+                schachtel_core::tables::embed_samples(&name, slice)
+            }) {
                 Ok(schachtel_core::TableRef::Embedded { name, frames, data }) => {
-                    json!({"t": "wt-frames", "slot": slot, "name": name, "frames": frames, "data": data})
+                    if let Some(frame) = replace_frame {
+                        json!({"t": "wt-frame-replaced", "slot": slot, "frame": frame, "name": name, "data": data})
+                    } else {
+                        json!({"t": "wt-frames", "slot": slot, "name": name, "frames": frames, "data": data})
+                    }
                 }
                 Ok(_) => continue,
                 Err(text) => json!({"t": "sample-error", "text": text, "slot": slot}),
@@ -530,7 +539,26 @@ impl Editor for WebEditor {
                             };
                             let name = import_bridge::table_label(&source);
                             let done = loader.table_samples(source);
-                            pending_frames.borrow_mut().push(PendingFrames { slot, name, done });
+                            pending_frames.borrow_mut().push(PendingFrames { slot, name, replace_frame: None, done });
+                        }
+                        // Wavetable editor: replace one frame with the first cycle of a dropped audio file.
+                        Some("wt-drop-frame") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let Some(frame) = msg["frame"].as_u64().map(|f| f as usize).filter(|f| *f < 256) else {
+                                return;
+                            };
+                            let Some(paths) = dropped.borrow_mut().take() else { return };
+                            let Some(first) = paths.into_iter().next() else { return };
+                            let name = first.file_stem().and_then(|s| s.to_str()).unwrap_or("Frame").to_string();
+                            let done = loader.table_samples(schachtel_core::TableRef::Cycles { paths: vec![first] });
+                            pending_frames.borrow_mut().push(PendingFrames {
+                                slot,
+                                name,
+                                replace_frame: Some(frame),
+                                done,
+                            });
                         }
                         // Wavetable editor: the edited frames become osc `slot`'s table, embedded in
                         // the preset. Built on the worker; saved once it plays (like a drop).

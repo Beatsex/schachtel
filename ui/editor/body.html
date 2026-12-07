@@ -76,12 +76,13 @@
         <option value="sel-32">Selection 32-bit float</option>
         <option value="sel-16">Selection 16-bit PCM</option>
       </select>
+      <button class="more-btn" id="wte-live" aria-pressed="false" title="Auto-apply edits to the osc for live auditioning">LIVE</button>
       <button class="more-btn" id="wte-undo" title="Undo (Ctrl+Z)">UNDO</button>
       <button class="more-btn" id="wte-apply" title="Use this table on the osc (saved in the preset)">APPLY</button>
       <button class="ib" id="wte-close" aria-label="Close wavetable editor" title="Close">×</button>
     </div>
     <div class="wte-frames-row">
-      <div class="wte-frames" id="wte-frames" role="listbox" aria-label="Frames (Shift+Click for range)"></div>
+      <div class="wte-frames" id="wte-frames" role="listbox" aria-label="Frames (Shift+Click for range, drag to reorder, drop audio to replace)"></div>
       <div class="wte-frame-ops">
         <button class="more-btn" id="wte-add" title="Duplicate the selected frame after it">+</button>
         <button class="more-btn" id="wte-del" title="Remove selected frame(s)">−</button>
@@ -120,6 +121,7 @@
       <div class="wte-col">
         <div class="wte-tools">
           <span class="cell-lbl" id="wte-frame-lbl">Frame 1 / 1</span>
+          <button class="more-btn" id="wte-view" aria-pressed="false" title="Toggle 2D waveform / 3D stacked table view">3D</button>
           <span class="grow"></span>
           <select class="flt-sel" id="wte-scope" aria-label="Operation scope" title="Scope for Ops and Formula">
             <option value="sel">Sel</option>
