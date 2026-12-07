@@ -27,11 +27,13 @@ use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::stft::{
     spectrum_to_bands, Complex, StftOverlap, StftPlan, FFT_SIZE, SPECTRAL_LATENCY, SPECTRUM_BANDS, SPECTRUM_BINS,
 };
-use schachtel_dsp::wavetable::{Frame, Wavetable, FRAME_SIZE};
+use schachtel_dsp::wavetable::{Frame, Wavetable, FRAME_SIZE, GUARD_PRE};
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 
 use crate::engine::{Engine, ModFrame};
+use crate::granular::{GrainLoop, ScanMode};
 use crate::sampler::SampleMap;
+use schachtel_dsp::lfo::SYNC_DIV_BEATS;
 
 /// Maximum sample playback pitch ratio (~16× = +4 octaves).
 const MAX_RATIO: f64 = 16.0;
@@ -133,6 +135,48 @@ impl SpectralModMode {
     }
 }
 
+/// Spectral filter mask shape (`oscN_sp_flt_mode` registry enum).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpectralFilterMode {
+    /// No mask (0 CPU).
+    #[default]
+    Off,
+    /// Low-pass mask above the cutoff.
+    LowPass,
+    /// High-pass mask below the cutoff.
+    HighPass,
+    /// Band around the cutoff (width from sharpness).
+    BandPass,
+    /// Notch around the cutoff.
+    Notch,
+    /// Harmonic comb: peaks at multiples of the cutoff.
+    Comb,
+    /// Three formant peaks at 1×, 2.4× and 4.3× the cutoff.
+    Formant,
+    /// The harmonic magnitudes of the slot's wavetable frame, harmonic `h` at `h × cutoff`.
+    Wavetable,
+}
+
+impl SpectralFilterMode {
+    /// From registry choice index.
+    #[inline]
+    pub const fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::LowPass,
+            2 => Self::HighPass,
+            3 => Self::BandPass,
+            4 => Self::Notch,
+            5 => Self::Comb,
+            6 => Self::Formant,
+            7 => Self::Wavetable,
+            _ => Self::Off,
+        }
+    }
+}
+
+/// Harmonics of the wavetable frame used as a filter mask.
+const WT_MASK_HARMONICS: usize = 64;
+
 /// Per-voice mod-matrix offsets applied once per STFT hop (frame rate).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SpectralVoiceMod {
@@ -172,7 +216,8 @@ pub struct SpectralSettings {
     pub source: SpectralSource,
     /// Freeze magnitudes (skips analysis FFT, advances phases continuously).
     pub freeze: bool,
-    /// Time-stretch / scan speed (`-2..+2`; `0` = freeze position, `1` = original sample speed).
+    /// Time-stretch / scan speed knob (`-2..+2`; `0` = freeze position, `1` = original sample
+    /// speed); scan range, key track and tempo modes scale it up to `±64`.
     pub speed: f32,
     /// Temporal magnitude blur (`0..1`).
     pub blur: f32,
@@ -200,6 +245,35 @@ pub struct SpectralSettings {
     pub root: f32,
     /// Global quality index (`0` Eco 2×, `1` Normal 4×, `2` High 8× overlap).
     pub quality: u32,
+    /// Speed knob range multiplier (`1`, `2` or `4` for ±200 / 400 / 800 %).
+    pub scan_range: f32,
+    /// Reverse the scan direction.
+    pub scan_reverse: bool,
+    /// Scale the scan speed with the note (`×2` per octave above C4).
+    pub scan_keytrack: bool,
+    /// Scan mode (Free, tempo lock, one pass per tempo division).
+    pub scan_mode: ScanMode,
+    /// Tempo division index into [`SYNC_DIV_BEATS`] for [`ScanMode::LengthToBpm`].
+    pub scan_div: usize,
+    /// Sample read loop (Off = bounce at the sample ends as before).
+    pub loop_mode: GrainLoop,
+    /// Loop region start and end (`0..1` of the sample; end before start reverses the scan).
+    pub loop_start: f32,
+    pub loop_end: f32,
+    /// Forward-loop crossfade (`0..0.5` of the loop length).
+    pub crossfade: f32,
+    /// Reset phases on detected onsets so drums stay crisp when stretched.
+    pub transients: bool,
+    /// Spectral filter mask shape.
+    pub flt_mode: SpectralFilterMode,
+    /// Spectral filter cutoff in Hz (`20..20000`).
+    pub flt_cut_hz: f32,
+    /// Spectral filter sharpness (`0..1`).
+    pub flt_sharp: f32,
+    /// Spectral filter wet/dry (`0..1`).
+    pub flt_mix: f32,
+    /// Wavetable position of the frame used by [`SpectralFilterMode::Wavetable`] (`0..1`).
+    pub flt_wt_pos: f32,
 }
 
 impl Default for SpectralSettings {
@@ -221,6 +295,21 @@ impl Default for SpectralSettings {
             motion_rate_hz: 0.8,
             root: 60.0,
             quality: 1,
+            scan_range: 1.0,
+            scan_reverse: false,
+            scan_keytrack: false,
+            scan_mode: ScanMode::Free,
+            scan_div: 11,
+            loop_mode: GrainLoop::Off,
+            loop_start: 0.0,
+            loop_end: 1.0,
+            crossfade: 0.0,
+            transients: false,
+            flt_mode: SpectralFilterMode::Off,
+            flt_cut_hz: 1000.0,
+            flt_sharp: 0.5,
+            flt_mix: 1.0,
+            flt_wt_pos: 0.0,
         }
     }
 }
@@ -238,7 +327,8 @@ pub struct SpectralVoice {
     overlap: StftOverlap,
     /// Accumulated scan offset from `Speed` (frames for Sample, 0..1 cycles for Wavetable).
     scan_offset: f64,
-    /// Actual sample frame index read on the previous hop (`< 0.0` before hop 0).
+    /// Sample frame position read on the previous hop (`-inf` before hop 0; unfolded in a
+    /// Forward loop).
     last_read_pos: f64,
     /// Continuous wavetable phase across hops (`0..FRAME_SIZE`).
     wt_phase: f64,
@@ -271,6 +361,10 @@ pub struct SpectralVoice {
     /// Per-voice Spectral Motion control-point LFO phases & irrational rate multipliers.
     motion_phase: [f32; MOTION_CTRL_POINTS],
     motion_mul: [f32; MOTION_CTRL_POINTS],
+    /// Hops left before another onset may trigger (transient hold-off, ~40 ms).
+    tr_hold: u16,
+    /// Onset decision of the current hop (made on channel 0, reused for channel 1).
+    tr_now: bool,
     rng: XorShift32,
 }
 
@@ -284,7 +378,7 @@ impl Default for SpectralVoice {
             zone: 0,
             overlap: StftOverlap::Normal,
             scan_offset: 0.0,
-            last_read_pos: -1.0,
+            last_read_pos: f64::NEG_INFINITY,
             wt_phase: 0.0,
             read_rev: false,
             ola_pos: 0,
@@ -302,6 +396,8 @@ impl Default for SpectralVoice {
             swap_faded: 0,
             motion_phase: [0.0; MOTION_CTRL_POINTS],
             motion_mul: [1.0; MOTION_CTRL_POINTS],
+            tr_hold: 0,
+            tr_now: false,
             rng: XorShift32::new(1),
         }
     }
@@ -434,6 +530,21 @@ fn reflect_with_dir(p: f64, hi: f64) -> (f64, bool) {
     }
 }
 
+/// Sample loop region in frames (see [`SpectralEngine::loop_frames`]).
+#[derive(Clone, Copy, Debug)]
+struct SpLoop {
+    ls: f64,
+    le: f64,
+    /// Forward crossfade length before `le`.
+    xf: f64,
+    /// Forward wrap distance (loop length, or loop length minus the fade when the fade must stay
+    /// inside the loop).
+    jump: f64,
+    ping_pong: bool,
+    /// Loop end before loop start: the scan runs backwards.
+    reversed: bool,
+}
+
 /// Spectral synthesizer for one oscillator slot (shared `StftPlan` and scratch buffers, flat heap
 /// slabs for all 16 voices).
 pub struct SpectralEngine {
@@ -494,6 +605,14 @@ pub struct SpectralEngine {
     bin_ctrl_idx: Box<[u8; SPECTRUM_BINS]>,
     bin_ctrl_frac: Box<[f32; SPECTRUM_BINS]>,
     voice_eq_gain: Box<[f32; SPECTRUM_BINS]>,
+    /// Cached spectral filter mask (`1.0` everywhere when off), part of `bin_gain`.
+    flt_gain: Box<[f32; SPECTRUM_BINS]>,
+    /// Harmonic magnitudes (peak 1) of the wavetable frame used as a filter mask.
+    wt_harm: [f32; WT_MASK_HARMONICS],
+    /// `(table address, frame)` that `wt_harm` was computed from.
+    wt_harm_key: (usize, usize),
+    /// Host tempo in BPM for synced scan.
+    tempo_bpm: f32,
 }
 
 impl SpectralEngine {
@@ -557,6 +676,10 @@ impl SpectralEngine {
             bin_ctrl_idx,
             bin_ctrl_frac,
             voice_eq_gain: Box::new([1.0; SPECTRUM_BINS]),
+            flt_gain: Box::new([1.0; SPECTRUM_BINS]),
+            wt_harm: [0.0; WT_MASK_HARMONICS],
+            wt_harm_key: (0, usize::MAX),
+            tempo_bpm: 120.0,
         };
         e.prepare(48_000.0, CONTROL_BLOCK);
         e
@@ -602,11 +725,27 @@ impl SpectralEngine {
 
     /// Update spectral settings for following control blocks.
     pub fn set_settings(&mut self, s: SpectralSettings) {
-        let eq_changed = (s.tilt_db - self.settings.tilt_db).abs() > 1e-4
-            || (s.lo_cut_hz - self.settings.lo_cut_hz).abs() > 1e-2
-            || (s.hi_cut_hz - self.settings.hi_cut_hz).abs() > 1e-2;
+        let o = &self.settings;
+        let eq_changed = (s.tilt_db - o.tilt_db).abs() > 1e-4
+            || (s.lo_cut_hz - o.lo_cut_hz).abs() > 1e-2
+            || (s.hi_cut_hz - o.hi_cut_hz).abs() > 1e-2
+            || s.flt_mode != o.flt_mode
+            || (s.flt_mode != SpectralFilterMode::Off
+                && ((s.flt_cut_hz - o.flt_cut_hz).abs() > 1e-2
+                    || (s.flt_sharp - o.flt_sharp).abs() > 1e-4
+                    || (s.flt_mix - o.flt_mix).abs() > 1e-4
+                    || (s.flt_mode == SpectralFilterMode::Wavetable
+                        && self.wt_frame_key(s.flt_wt_pos) != self.wt_harm_key)));
         if eq_changed {
             self.gain_dirty = true;
+        }
+        // Loop mode switch: Off reads a folded position, Forward an unfolded one, so the previous
+        // read position means nothing in the new mode; the next hop re-estimates frequencies
+        // from the frame alone instead of from a bogus displacement.
+        if s.loop_mode != self.settings.loop_mode {
+            for v in &mut self.voices {
+                v.last_read_pos = f64::NEG_INFINITY;
+            }
         }
         // Source switch invalidates cached per-channel polar/frozen state and sample read tracking.
         if s.source != self.settings.source {
@@ -617,7 +756,7 @@ impl SpectralEngine {
                     v.has_blur = false;
                     v.unfreeze_pending = false;
                     v.scan_offset = 0.0;
-                    v.last_read_pos = -1.0;
+                    v.last_read_pos = f64::NEG_INFINITY;
                     v.read_rev = false;
                 }
             }
@@ -667,7 +806,36 @@ impl SpectralEngine {
 
     /// Swap the wavetable immediately and return the old one to drop off the audio thread.
     pub fn swap_table(&mut self, table: Arc<Wavetable>) -> Arc<Wavetable> {
+        // A later table may reuse the freed address: never trust the old mask key.
+        self.wt_harm_key = (0, usize::MAX);
+        if self.settings.flt_mode == SpectralFilterMode::Wavetable {
+            self.gain_dirty = true;
+        }
         std::mem::replace(&mut self.table, table)
+    }
+
+    /// Wavetable position `0..1` for the Wavetable filter mask; rebuilds only in that mode and
+    /// only when the position lands on another frame.
+    #[inline]
+    pub fn set_filter_wt_pos(&mut self, pos: f32) {
+        self.settings.flt_wt_pos = pos;
+        if self.settings.flt_mode == SpectralFilterMode::Wavetable && self.wt_frame_key(pos) != self.wt_harm_key {
+            self.gain_dirty = true;
+        }
+    }
+
+    /// `(table address, frame index)` that the Wavetable filter mask uses at `pos`.
+    #[inline]
+    fn wt_frame_key(&self, pos: f32) -> (usize, usize) {
+        let nf = self.table.num_frames().max(1);
+        let fi = ((pos.clamp(0.0, 1.0) * (nf - 1) as f32).round() as usize).min(nf - 1);
+        (Arc::as_ptr(&self.table) as usize, fi)
+    }
+
+    /// Host tempo in BPM for synced scan (control rate; `20..400`).
+    #[inline]
+    pub fn set_tempo(&mut self, bpm: f32) {
+        self.tempo_bpm = if bpm.is_finite() { bpm.clamp(20.0, 400.0) } else { 120.0 };
     }
 
     /// Replace the sample map without clicks: if any voice plays Sample mode, fade out over ~2 ms
@@ -682,7 +850,7 @@ impl SpectralEngine {
             for v in &mut self.voices {
                 if v.active {
                     v.zone = self.map.pick(v.note, v.vel) as u16;
-                    v.last_read_pos = -1.0;
+                    v.last_read_pos = f64::NEG_INFINITY;
                     v.scan_offset = 0.0;
                 }
             }
@@ -713,7 +881,7 @@ impl SpectralEngine {
                 v.swap_faded = 0;
                 if in_sample_mode {
                     v.scan_offset = 0.0;
-                    v.last_read_pos = -1.0;
+                    v.last_read_pos = f64::NEG_INFINITY;
                     v.read_rev = false;
                     v.has_prev = false;
                     v.has_blur = false;
@@ -851,7 +1019,235 @@ impl SpectralEngine {
     fn rebuild_bin_gain(&mut self) {
         let s = self.settings;
         Self::compute_eq_curve(self.sample_rate, s.tilt_db, s.lo_cut_hz, s.hi_cut_hz, &mut self.bin_gain);
+        self.rebuild_filter_mask();
+        if s.flt_mode != SpectralFilterMode::Off {
+            for (g, f) in self.bin_gain.iter_mut().zip(self.flt_gain.iter()) {
+                *g *= *f;
+            }
+        }
         self.gain_dirty = false;
+    }
+
+    /// Harmonic magnitudes of the wavetable frame at `pos` (DFT of the first harmonics; only
+    /// recomputed when the table or frame changes).
+    fn update_wt_harmonics(&mut self, pos: f32) {
+        let key = self.wt_frame_key(pos);
+        if key == self.wt_harm_key {
+            return;
+        }
+        self.wt_harm_key = key;
+        let fi = key.1;
+        let mut peak = 0.0f32;
+        if let Some(spec) = self.table.spectrum(fi) {
+            // Stored base harmonics: O(64) instead of a 64 × 2048 DFT.
+            for (h, out) in self.wt_harm.iter_mut().enumerate() {
+                *out = spec.get(h + 1).map_or(0.0, |c| c.norm());
+                peak = peak.max(*out);
+            }
+            if peak > 1e-9 {
+                for m in &mut self.wt_harm {
+                    *m /= peak;
+                }
+            }
+            return;
+        }
+        let frame = self.table.frame(0, fi);
+        let x = &frame[GUARD_PRE..GUARD_PRE + FRAME_SIZE];
+        for (h, out) in self.wt_harm.iter_mut().enumerate() {
+            // Rotate a unit phasor instead of calling sin/cos per sample.
+            let w = TAU * (h + 1) as f32 / FRAME_SIZE as f32;
+            let (sw, cw) = w.sin_cos();
+            let (mut c, mut sn) = (1.0f32, 0.0f32);
+            let (mut re, mut im) = (0.0f32, 0.0f32);
+            for &v in x {
+                re += v * c;
+                im -= v * sn;
+                let nc = c * cw - sn * sw;
+                sn = sn * cw + c * sw;
+                c = nc;
+            }
+            *out = (re * re + im * im).sqrt();
+            peak = peak.max(*out);
+        }
+        if peak > 1e-9 {
+            for m in &mut self.wt_harm {
+                *m /= peak;
+            }
+        }
+    }
+
+    /// Rebuild the spectral filter mask `flt_gain` from the settings.
+    fn rebuild_filter_mask(&mut self) {
+        let s = self.settings;
+        if s.flt_mode == SpectralFilterMode::Off {
+            self.flt_gain.fill(1.0);
+            return;
+        }
+        if s.flt_mode == SpectralFilterMode::Wavetable {
+            self.update_wt_harmonics(s.flt_wt_pos);
+        }
+        let bin_hz = self.sample_rate / FFT_SIZE as f32;
+        let cut = s.flt_cut_hz.clamp(20.0, 20_000.0);
+        let sharp = s.flt_sharp.clamp(0.0, 1.0);
+        let mix = s.flt_mix.clamp(0.0, 1.0);
+        // Slope order 1..16 for the pass masks, band width 2 .. 1/8 octave, comb exponent 1..16.
+        let order = 1.0 + 15.0 * sharp * sharp;
+        let width_oct = 2.0 * (1.0 / 16.0f32).powf(sharp);
+        let inv_w2 = 1.0 / (width_oct * width_oct * 0.36);
+        let comb_exp = 1.0 + 15.0 * sharp;
+        for (k, out) in self.flt_gain.iter_mut().enumerate() {
+            let f = (k as f32 * bin_hz).max(1.0);
+            let x = f / cut;
+            let oct = x.log2();
+            let band = |o: f32| (-(o * o) * inv_w2).exp();
+            let g = match s.flt_mode {
+                SpectralFilterMode::Off => 1.0,
+                SpectralFilterMode::LowPass => 1.0 / (1.0 + x.powf(2.0 * order)).sqrt(),
+                SpectralFilterMode::HighPass => 1.0 / (1.0 + x.recip().powf(2.0 * order)).sqrt(),
+                SpectralFilterMode::BandPass => band(oct),
+                SpectralFilterMode::Notch => 1.0 - band(oct),
+                SpectralFilterMode::Comb => (0.5 + 0.5 * (TAU * x).cos()).powf(comb_exp),
+                SpectralFilterMode::Formant => (band(oct) + 0.7 * band(oct - 1.263) + 0.5 * band(oct - 2.104)).min(1.0),
+                SpectralFilterMode::Wavetable => {
+                    // Harmonic h (1-based) sits at h × cut; linear between harmonics.
+                    let hpos = x - 1.0;
+                    if hpos < 0.0 {
+                        self.wt_harm[0] * x.clamp(0.0, 1.0)
+                    } else if hpos >= (WT_MASK_HARMONICS - 1) as f32 {
+                        0.0
+                    } else {
+                        let i = hpos as usize;
+                        let t = hpos - i as f32;
+                        self.wt_harm[i] + t * (self.wt_harm[i + 1] - self.wt_harm[i])
+                    }
+                }
+            };
+            *out = 1.0 - mix + mix * g;
+        }
+    }
+
+    /// Scan speed of `voice` (in original-speed units) from the Speed knob value `knob` and the
+    /// scan options. In Bars mode one pass through the sample (or loop region) takes `scan_div`.
+    fn scan_speed(&self, voice: usize, knob: f32) -> f32 {
+        let s = &self.settings;
+        let base = match s.scan_mode {
+            ScanMode::Free => knob * s.scan_range,
+            ScanMode::TempoLock => knob * s.scan_range * self.tempo_bpm / 120.0,
+            ScanMode::LengthToBpm => {
+                let div_s = SYNC_DIV_BEATS[s.scan_div.min(SYNC_DIV_BEATS.len() - 1)] as f32 * 60.0 / self.tempo_bpm;
+                let pass_s = match s.source {
+                    SpectralSource::Wavetable => 1.0,
+                    SpectralSource::Sample => {
+                        let z = self.map.zone(self.voices[voice].zone as usize);
+                        let span = match self.loop_frames((z.sample.len().saturating_sub(1)) as f64) {
+                            Some(lp) if lp.ping_pong => lp.le - lp.ls,
+                            Some(lp) => lp.jump,
+                            None => z.sample.len() as f64,
+                        };
+                        (span / z.sample.rate().max(1.0) as f64) as f32
+                    }
+                };
+                pass_s / div_s.max(1e-3)
+            }
+        };
+        if base == 0.0 {
+            return 0.0;
+        }
+        let dir = if s.scan_reverse { -1.0 } else { 1.0 };
+        let kt = if s.scan_keytrack { ((self.voices[voice].note as f32 - 60.0) / 12.0).exp2() } else { 1.0 };
+        (base * dir * kt).clamp(-64.0, 64.0)
+    }
+
+    /// Sample loop region in frames for a sample whose last frame is `hi`, or `None` when the loop
+    /// is off or too short.
+    fn loop_frames(&self, hi: f64) -> Option<SpLoop> {
+        let s = &self.settings;
+        if s.loop_mode == GrainLoop::Off || hi <= 0.0 {
+            return None;
+        }
+        let a = s.loop_start.clamp(0.0, 1.0) as f64 * hi;
+        let b = s.loop_end.clamp(0.0, 1.0) as f64 * hi;
+        let (ls, le) = (a.min(b), a.max(b));
+        let l = le - ls;
+        if l < 64.0 {
+            return None;
+        }
+        let xf = if s.loop_mode == GrainLoop::Forward { (s.crossfade.clamp(0.0, 0.5) as f64 * l).floor() } else { 0.0 };
+        let jump = if ls >= xf { l } else { l - xf };
+        Some(SpLoop { ls, le, xf, jump, ping_pong: s.loop_mode == GrainLoop::PingPong, reversed: b < a })
+    }
+
+    /// Fill `frame_in` from the looped sample signal around `read_pos` (unfolded for Forward,
+    /// folded for Ping-Pong): Forward wraps by `jump` with a crossfade before `le`, Ping-Pong
+    /// bounces between `ls` and `le`.
+    #[allow(clippy::too_many_arguments)]
+    fn fill_loop_frame(
+        frame_in: &mut [f32; FFT_SIZE],
+        sample: &SampleData,
+        ch: usize,
+        read_pos: f64,
+        pitch_ratio: f64,
+        gain: f32,
+        hermite_on: bool,
+        lp: SpLoop,
+    ) {
+        if sample.len() <= 1 || gain == 0.0 {
+            frame_in.fill(0.0);
+            return;
+        }
+        if hermite_on {
+            Self::fill_loop_frame_run::<true>(frame_in, sample, ch, read_pos, pitch_ratio, gain, lp);
+        } else {
+            Self::fill_loop_frame_run::<false>(frame_in, sample, ch, read_pos, pitch_ratio, gain, lp);
+        }
+    }
+
+    /// [`Self::fill_loop_frame`] monomorphized on the interpolator (no per-sample dispatch).
+    fn fill_loop_frame_run<const HERMITE: bool>(
+        frame_in: &mut [f32; FFT_SIZE],
+        sample: &SampleData,
+        ch: usize,
+        read_pos: f64,
+        pitch_ratio: f64,
+        gain: f32,
+        lp: SpLoop,
+    ) {
+        let buf = sample.guarded(ch);
+        let hi = (sample.len().saturating_sub(1)) as f64;
+        let read = |p: f64| -> f32 { read_sample::<HERMITE>(buf, p.clamp(0.0, hi)) };
+        let half = (FFT_SIZE / 2) as f64;
+        let start = read_pos - half * pitch_ratio;
+        let len = lp.le - lp.ls;
+        if lp.ping_pong {
+            let period = 2.0 * len;
+            let mut t = (start - lp.ls).rem_euclid(period);
+            for dst in frame_in.iter_mut() {
+                let x = if t < len { t } else { period - t };
+                *dst = read(lp.ls + x) * gain;
+                t += pitch_ratio;
+                if t >= period {
+                    t -= period;
+                }
+            }
+        } else {
+            let mut p = lp.ls + (start - lp.ls).rem_euclid(lp.jump);
+            let fade_from = lp.le - lp.xf;
+            let inv_xf = if lp.xf > 0.0 { 1.0 / lp.xf } else { 0.0 };
+            for dst in frame_in.iter_mut() {
+                let mut v = read(p);
+                if lp.xf > 0.0 && p > fade_from {
+                    // Equal-power like the granular loop: the seam material is usually only
+                    // loosely correlated, where a linear fade would dip.
+                    let t = ((p - fade_from) * inv_xf).min(1.0) as f32;
+                    v = v * (1.0 - t).sqrt() + read(p - lp.jump) * t.sqrt();
+                }
+                *dst = v * gain;
+                p += pitch_ratio;
+                while p >= lp.le {
+                    p -= lp.jump;
+                }
+            }
+        }
     }
 
     /// Effective per-voice settings combining slot settings with frame-rate mod-matrix offsets.
@@ -859,7 +1255,7 @@ impl SpectralEngine {
     fn effective_settings(&self, voice: usize) -> SpectralSettings {
         let mut s = self.settings;
         let m = self.voice_mod[voice];
-        s.speed = (s.speed + m.speed).clamp(-2.0, 2.0);
+        s.speed = self.scan_speed(voice, (s.speed + m.speed).clamp(-2.0, 2.0));
         s.blur = (s.blur + m.blur).clamp(0.0, 1.0);
         s.bin_shift_hz = (s.bin_shift_hz + m.bin_shift_hz).clamp(-500.0, 500.0);
         s.tilt_db = (s.tilt_db + m.tilt_db).clamp(-12.0, 12.0);
@@ -1304,6 +1700,7 @@ impl SpectralEngine {
         let hop_f = hop as f32;
 
         // 2. Polar magnitude + instantaneous frequency estimation (or reuse frozen state).
+        let mut transient = false;
         if !frozen_active {
             for k in 0..SPECTRUM_BINS {
                 let c = self.spec_ana[k];
@@ -1311,7 +1708,34 @@ impl SpectralEngine {
                 self.phase_tmp[k] = fast_atan2(c.im, c.re);
             }
             let has_mag_prev = had_prev || self.voices[voice].has_blur;
-            let eff_blur_alpha = if has_blur && has_mag_prev { blur_alpha } else { 1.0 };
+            if s.transients && had_prev {
+                if ch == 0 {
+                    // Onset: positive spectral flux well above the previous frame's energy,
+                    // at most one per ~40 ms so swells under heavy blur do not chatter.
+                    let v = &mut self.voices[voice];
+                    if v.tr_hold > 0 {
+                        v.tr_hold -= 1;
+                    } else {
+                        let prev = &self.blur_mag[bin_off..bin_end];
+                        let (mut rise, mut total) = (0.0f32, 0.0f32);
+                        for k in 1..SPECTRUM_BINS {
+                            rise += (self.mag_tmp[k] - prev[k]).max(0.0);
+                            total += prev[k];
+                        }
+                        transient = rise > 0.6 * total + 1e-4;
+                        if transient {
+                            let hop_s = hop as f32 / self.sample_rate.max(1.0);
+                            v.tr_hold = (0.04 / hop_s.max(1e-6)).ceil().min(u16::MAX as f32) as u16;
+                        }
+                    }
+                    self.voices[voice].tr_now = transient;
+                } else {
+                    // Stereo: both channels follow channel 0 so the image stays put at onsets.
+                    transient = self.voices[voice].tr_now;
+                }
+            }
+            // An onset skips the blur so the attack is not smeared.
+            let eff_blur_alpha = if has_blur && has_mag_prev && !transient { blur_alpha } else { 1.0 };
             let use_phase_diff = had_prev && !unfreeze_pending && eff_ana_hop.abs() >= 1.0;
 
             let blur_slice = &mut self.blur_mag[bin_off..bin_end];
@@ -1396,6 +1820,11 @@ impl SpectralEngine {
             for k in 1..(SPECTRUM_BINS - 1) {
                 prev_syn_slice[k] = wrap_pi(prev_syn_slice[k] + self.shifted_freq[k] * hop_f);
             }
+        }
+        if transient && !has_shift {
+            // Phase reset on the onset: the attack resynthesizes with its own phases (crisp)
+            // instead of the vocoder's accumulated ones.
+            prev_syn_slice.copy_from_slice(&self.phase_tmp[..]);
         }
 
         // 5. Apply cross-osc spectral modulation & spectral motion to magnitudes.
@@ -1526,6 +1955,11 @@ impl SpectralEngine {
         let use_voice_eq = self.voice_mod[voice].has_eq_mod();
         if use_voice_eq {
             Self::compute_eq_curve(self.sample_rate, s.tilt_db, s.lo_cut_hz, s.hi_cut_hz, &mut self.voice_eq_gain);
+            if s.flt_mode != SpectralFilterMode::Off {
+                for (g, f) in self.voice_eq_gain.iter_mut().zip(self.flt_gain.iter()) {
+                    *g *= *f;
+                }
+            }
         }
         let mod_active = s.mod_src != SpectralModSource::Off && s.mod_amt > 1e-4 && self.mod_filled[voice];
         if mod_active {
@@ -1595,8 +2029,23 @@ impl SpectralEngine {
 
                 // Combine continuous `origin` (`Pos + MPE Slide`) with accumulated `scan_offset`
                 // and compute the *actual* displacement since the previous hop for exact phase math.
-                let read_p = reflect_pos(origin as f64 * hi + self.voices[voice].scan_offset, hi);
-                let eff_ana_hop = if self.voices[voice].last_read_pos >= 0.0 {
+                // With a loop, Pos spans the loop region; Forward reads an unfolded position (the
+                // frame fill wraps it) so the hop distance stays continuous across the seam.
+                let lp = self.loop_frames(hi);
+                let read_p = match lp {
+                    None => reflect_pos(origin as f64 * hi + self.voices[voice].scan_offset, hi),
+                    Some(lp) => {
+                        let len = lp.le - lp.ls;
+                        let raw = lp.ls + origin as f64 * len + self.voices[voice].scan_offset;
+                        if lp.ping_pong {
+                            let t = (raw - lp.ls).rem_euclid(2.0 * len);
+                            lp.ls + if t < len { t } else { 2.0 * len - t }
+                        } else {
+                            raw
+                        }
+                    }
+                };
+                let eff_ana_hop = if self.voices[voice].last_read_pos.is_finite() {
                     ((read_p - self.voices[voice].last_read_pos) / pitch_ratio) as f32
                 } else {
                     0.0
@@ -1609,7 +2058,27 @@ impl SpectralEngine {
 
                 if !frozen_active {
                     let sample = &*self.map.zone(z_idx).sample;
-                    Self::fill_sample_frame(&mut self.frame_in, sample, 0, read_p, pitch_ratio, z_gain, hermite_on);
+                    match lp {
+                        Some(lp) => Self::fill_loop_frame(
+                            &mut self.frame_in,
+                            sample,
+                            0,
+                            read_p,
+                            pitch_ratio,
+                            z_gain,
+                            hermite_on,
+                            lp,
+                        ),
+                        None => Self::fill_sample_frame(
+                            &mut self.frame_in,
+                            sample,
+                            0,
+                            read_p,
+                            pitch_ratio,
+                            z_gain,
+                            hermite_on,
+                        ),
+                    }
                 }
                 (ran_polar, ran_blur) = self.process_hop_channel(
                     voice,
@@ -1627,7 +2096,27 @@ impl SpectralEngine {
                 if stereo {
                     if !frozen_active {
                         let sample = &*self.map.zone(z_idx).sample;
-                        Self::fill_sample_frame(&mut self.frame_in, sample, 1, read_p, pitch_ratio, z_gain, hermite_on);
+                        match lp {
+                            Some(lp) => Self::fill_loop_frame(
+                                &mut self.frame_in,
+                                sample,
+                                1,
+                                read_p,
+                                pitch_ratio,
+                                z_gain,
+                                hermite_on,
+                                lp,
+                            ),
+                            None => Self::fill_sample_frame(
+                                &mut self.frame_in,
+                                sample,
+                                1,
+                                read_p,
+                                pitch_ratio,
+                                z_gain,
+                                hermite_on,
+                            ),
+                        }
                     }
                     let _ = self.process_hop_channel(
                         voice,
@@ -1653,7 +2142,24 @@ impl SpectralEngine {
                 }
 
                 // Advance scan offset with ping-pong reflection when not frozen.
-                if !frozen_active {
+                if let (false, Some(lp)) = (frozen_active, lp) {
+                    let v = &mut self.voices[voice];
+                    v.last_read_pos = read_p;
+                    if s.speed != 0.0 {
+                        let sp = if lp.reversed { -s.speed as f64 } else { s.speed as f64 };
+                        v.scan_offset += sp * hop as f64 * (smp_rate as f64 / self.sample_rate as f64);
+                    }
+                    // Keep the offset bounded; Forward shifts the last read position along so the
+                    // next hop distance stays continuous.
+                    let period = if lp.ping_pong { 2.0 * (lp.le - lp.ls) } else { lp.jump };
+                    let k = (v.scan_offset / period).floor();
+                    if k != 0.0 {
+                        v.scan_offset -= k * period;
+                        if !lp.ping_pong {
+                            v.last_read_pos -= k * period;
+                        }
+                    }
+                } else if !frozen_active {
                     self.voices[voice].last_read_pos = read_p;
                     if hi > 0.0 && s.speed != 0.0 {
                         let signed_speed = if self.voices[voice].read_rev { -s.speed as f64 } else { s.speed as f64 };
@@ -1776,7 +2282,7 @@ impl Engine for SpectralEngine {
             zone,
             overlap: ov,
             scan_offset: 0.0,
-            last_read_pos: -1.0,
+            last_read_pos: f64::NEG_INFINITY,
             wt_phase: 0.0,
             read_rev: false,
             ola_pos: 0,
@@ -1794,6 +2300,8 @@ impl Engine for SpectralEngine {
             swap_faded: 0,
             motion_phase,
             motion_mul,
+            tr_hold: 0,
+            tr_now: false,
             rng,
         };
         if !was_active {
@@ -2193,5 +2701,155 @@ mod tests {
             }
         }
         assert!(retired.is_some(), "sample swap should retire old Arc after ~2 ms");
+    }
+
+    fn sample_engine(sample: Arc<SampleData>) -> SpectralEngine {
+        let mut eng = SpectralEngine::new(Arc::new(basic_shapes()), Arc::new(SampleMap::single(sample)));
+        eng.prepare(SR, CONTROL_BLOCK);
+        eng
+    }
+
+    #[test]
+    fn scan_range_reverse_keytrack_and_bars_set_the_scan_speed() {
+        let mut eng = sample_engine(sine_sample(220.0, SR, 2.0));
+        let base = SpectralSettings { source: SpectralSource::Sample, ..Default::default() };
+        eng.set_settings(base);
+        eng.note_on(0, 72, 1.0, 1);
+        assert!((eng.scan_speed(0, 0.5) - 0.5).abs() < 1e-6);
+        eng.set_settings(SpectralSettings { scan_range: 4.0, scan_reverse: true, ..base });
+        assert!((eng.scan_speed(0, 0.5) + 2.0).abs() < 1e-6);
+        eng.set_settings(SpectralSettings { scan_keytrack: true, ..base });
+        assert!((eng.scan_speed(0, 0.5) - 1.0).abs() < 1e-5, "one octave up doubles the scan");
+        eng.set_tempo(240.0);
+        eng.set_settings(SpectralSettings { scan_mode: ScanMode::TempoLock, ..base });
+        assert!((eng.scan_speed(0, 0.5) - 1.0).abs() < 1e-5, "Lock scales with tempo / 120");
+        // Bars: a 2 s sample over one bar (4 beats) at 240 BPM = 1 s -> speed 2.
+        let bar = SYNC_DIV_BEATS.iter().position(|&b| (b - 4.0).abs() < 1e-6).unwrap();
+        eng.set_settings(SpectralSettings { scan_mode: ScanMode::LengthToBpm, scan_div: bar, ..base });
+        assert!((eng.scan_speed(0, 0.5) - 2.0).abs() < 0.01, "got {}", eng.scan_speed(0, 0.5));
+    }
+
+    #[test]
+    fn forward_and_ping_pong_loops_keep_playing_past_the_sample_end() {
+        // A 330 Hz sine only inside 10..70 % of the sample, silence around it. Without a loop
+        // the read position reflects through the silent ends; a 20..60 % loop never reaches them.
+        let n = (SR * 0.5) as usize;
+        let v: Vec<f32> = (0..n)
+            .map(|i| {
+                let on = i > n / 10 && i < n * 7 / 10;
+                if on {
+                    (std::f32::consts::TAU * 330.0 * i as f32 / SR).sin()
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let sample = Arc::new(SampleData::from_channels(&[&v], SR).unwrap());
+        for lp in [GrainLoop::Off, GrainLoop::Forward, GrainLoop::PingPong] {
+            let mut eng = sample_engine(sample.clone());
+            eng.set_settings(SpectralSettings {
+                source: SpectralSource::Sample,
+                speed: 1.0,
+                blur: 0.0,
+                loop_mode: lp,
+                loop_start: 0.2,
+                loop_end: 0.6,
+                crossfade: 0.3,
+                ..Default::default()
+            });
+            eng.note_on(0, 60, 1.0, 7);
+            let (l, _) = render(&mut eng, 0, 261.6256, 0.0, 96_000);
+            assert!(l.iter().all(|v| v.is_finite()));
+            let quietest = l[24_000..].chunks(1_024).map(rms).fold(f32::MAX, f32::min);
+            if lp == GrainLoop::Off {
+                assert!(quietest < 0.05, "no loop: reaches the silent ends, quietest={quietest}");
+            } else {
+                // Continuity: no block-to-block energy holes while wrapping.
+                assert!(quietest > 0.2, "{lp:?}: dropout at a loop wrap (rms {quietest})");
+                // No seam clicks: the steepest step stays near a clean sine's (2π·330/48k ≈ 0.043).
+                let peak = l[24_000..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                let step = l[24_000..].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+                assert!(step < 0.08 * peak.max(1e-6), "{lp:?}: click at a loop seam (step {step}, peak {peak})");
+                let hz = zc_hz(&l[60_000..90_000]);
+                assert!((hz - 330.0).abs() < 4.0, "{lp:?}: pitch {hz}");
+            }
+        }
+    }
+
+    #[test]
+    fn transient_preservation_keeps_attacks_sharp_under_blur() {
+        // Silence, then a decaying 2 kHz burst at 0.25 s.
+        let n = (SR * 0.6) as usize;
+        let on = (SR * 0.25) as usize;
+        let v: Vec<f32> = (0..n)
+            .map(|i| {
+                if i < on {
+                    0.0
+                } else {
+                    let t = (i - on) as f32 / SR;
+                    (std::f32::consts::TAU * 2_000.0 * t).sin() * (-t * 20.0).exp()
+                }
+            })
+            .collect();
+        let sample = Arc::new(SampleData::from_channels(&[&v], SR).unwrap());
+        let mut early = [0.0f32; 2];
+        for (i, tr) in [false, true].into_iter().enumerate() {
+            let mut eng = sample_engine(sample.clone());
+            eng.set_settings(SpectralSettings {
+                source: SpectralSource::Sample,
+                speed: 1.0,
+                blur: 0.95,
+                transients: tr,
+                ..Default::default()
+            });
+            eng.note_on(0, 60, 1.0, 7);
+            let (l, _) = render(&mut eng, 0, 261.6256, 0.0, 24_000);
+            // Energy in the first 30 ms after the onset (latency of one FFT frame included).
+            early[i] = rms(&l[on..on + (SR * 0.06) as usize]);
+        }
+        assert!(early[1] > early[0] * 1.3, "transients on should keep the attack: off={} on={}", early[0], early[1]);
+    }
+
+    #[test]
+    fn spectral_filter_modes_shape_the_spectrum() {
+        let mut eng =
+            SpectralEngine::new(Arc::new(basic_shapes()), Arc::new(SampleMap::single(Arc::new(SampleData::silent()))));
+        eng.prepare(SR, CONTROL_BLOCK);
+        let base = SpectralSettings { source: SpectralSource::Wavetable, blur: 0.0, ..Default::default() };
+        let level = |eng: &mut SpectralEngine, s: SpectralSettings, seed: u32| {
+            eng.set_settings(s);
+            eng.note_on(0, 60, 1.0, seed);
+            let (l, _) = render(eng, 0, 440.0, 0.0, 16_000);
+            assert!(l.iter().all(|v| v.is_finite()));
+            rms(&l[6_000..])
+        };
+        let off = level(&mut eng, base, 1);
+        assert!(off > 0.3);
+        let mix0 =
+            level(&mut eng, SpectralSettings { flt_mode: SpectralFilterMode::HighPass, flt_mix: 0.0, ..base }, 1);
+        assert!((mix0 - off).abs() < 1e-4, "mix 0 is transparent: {off} vs {mix0}");
+        let hp =
+            SpectralSettings { flt_mode: SpectralFilterMode::HighPass, flt_cut_hz: 3_000.0, flt_sharp: 1.0, ..base };
+        assert!(level(&mut eng, hp, 1) < off * 0.05, "high pass far above a sine removes it");
+        let lp =
+            SpectralSettings { flt_mode: SpectralFilterMode::LowPass, flt_cut_hz: 3_000.0, flt_sharp: 1.0, ..base };
+        assert!(level(&mut eng, lp, 1) > off * 0.9, "low pass above a sine keeps it");
+        let notch = SpectralSettings { flt_mode: SpectralFilterMode::Notch, flt_cut_hz: 440.0, flt_sharp: 0.8, ..base };
+        assert!(level(&mut eng, notch, 1) < off * 0.2, "notch on the sine removes it");
+        let bp = SpectralSettings { flt_mode: SpectralFilterMode::BandPass, flt_cut_hz: 440.0, flt_sharp: 0.8, ..base };
+        assert!(level(&mut eng, bp, 1) > off * 0.8, "band pass on the sine keeps it");
+        for m in [SpectralFilterMode::Comb, SpectralFilterMode::Formant, SpectralFilterMode::Wavetable] {
+            let r = level(&mut eng, SpectralSettings { flt_mode: m, flt_cut_hz: 440.0, ..base }, 2);
+            assert!(r > 0.01 && r < off * 1.5, "{m:?}: rms {r}");
+        }
+        // Wavetable mode: harmonic 1 of the sine frame sits at the cutoff; a cutoff an octave
+        // below puts the sine on harmonic 2, which a sine frame does not have.
+        let wt = SpectralSettings { flt_mode: SpectralFilterMode::Wavetable, flt_cut_hz: 220.0, ..base };
+        assert!(level(&mut eng, wt, 3) < off * 0.1, "sine frame has no 2nd harmonic");
+        // Moving the position to the saw frame (middle) opens the 2nd harmonic.
+        eng.set_filter_wt_pos(0.5);
+        eng.note_on(0, 60, 1.0, 4);
+        let (l, _) = render(&mut eng, 0, 440.0, 0.0, 16_000);
+        assert!(rms(&l[6_000..]) > off * 0.2, "last frame has a 2nd harmonic: {}", rms(&l[6_000..]));
     }
 }

@@ -425,3 +425,41 @@ fn sixteen_voices_across_all_qualities_bounded() {
         assert!(bands.iter().copied().max().unwrap_or(0) > 10, "quality {q}: bands should be non-zero");
     }
 }
+
+#[test]
+fn spectral_filter_params_and_position_reach_the_engine() {
+    // Middle C on the wavetable source: high pass far above it removes the sound.
+    let level = |setup: &dyn Fn(&mut Synth), tweak: &dyn Fn(&mut Synth)| -> f32 {
+        let mut s = synth();
+        s.set_param(Pid::Osc1Type, 3.0);
+        s.set_param(Pid::Osc1SpBlur, 0.0);
+        setup(&mut s);
+        s.queue_midi(0, [0x90, 60, 100]);
+        render_stereo(&mut s, 12_000);
+        tweak(&mut s);
+        let (l, _) = render_stereo(&mut s, 12_000);
+        assert!(l.iter().all(|v| v.is_finite()));
+        rms(&l[6_000..])
+    };
+    let off = level(&|_| {}, &|_| {});
+    assert!(off > 0.05, "spectral osc sounds: {off}");
+    let hp = level(
+        &|s| {
+            s.set_param(Pid::Osc1SpFltMode, 2.0); // High Pass
+            s.set_param(Pid::Osc1SpFltCut, 8_000.0);
+            s.set_param(Pid::Osc1SpFltSharp, 1.0);
+        },
+        &|_| {},
+    );
+    assert!(hp < off * 0.1, "high pass reaches the engine: off={off} hp={hp}");
+    // Wavetable filter with the cutoff an octave below the note: the sine frame (Pos 0) has no
+    // 2nd harmonic, the saw frame (Pos 0.5) does; turning Pos mid-note must update the mask.
+    let wt_setup = |s: &mut Synth| {
+        s.set_param(Pid::Osc1SpFltMode, 7.0); // Wavetable
+        s.set_param(Pid::Osc1SpFltCut, 130.81);
+        s.set_param(Pid::Osc1Pos, 0.0);
+    };
+    let sine_frame = level(&wt_setup, &|_| {});
+    let saw_frame = level(&wt_setup, &|s| s.set_param(Pid::Osc1Pos, 0.5));
+    assert!(saw_frame > sine_frame * 3.0, "Pos drives the wavetable mask: {sine_frame} -> {saw_frame}");
+}

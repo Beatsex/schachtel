@@ -4618,6 +4618,105 @@ pub struct SchachtelParams {
     /// Osc 3 when unison grains start: Together, Even (spread over the spawn period), Exp (gaps grow) or Random.
     #[id = "osc3_gr_uni_spawn"]
     pub osc3_gr_uni_spawn: IntParam,
+    /// Osc 1 range of the spectral Speed knob (plus or minus 200, 400 or 800 %).
+    #[id = "osc1_sp_scan_range"]
+    pub osc1_sp_scan_range: IntParam,
+    /// Osc 1 reverses the spectral scan direction.
+    #[id = "osc1_sp_scan_rev"]
+    pub osc1_sp_scan_rev: BoolParam,
+    /// Osc 1 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below.
+    #[id = "osc1_sp_scan_kt"]
+    pub osc1_sp_scan_kt: BoolParam,
+    /// Osc 1 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div).
+    #[id = "osc1_sp_scan_mode"]
+    pub osc1_sp_scan_mode: IntParam,
+    /// Osc 1 time for one pass through the sample (or loop region) in Bars scan mode.
+    #[id = "osc1_sp_scan_div"]
+    pub osc1_sp_scan_div: IntParam,
+    /// Osc 1 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends.
+    #[id = "osc1_sp_loop"]
+    pub osc1_sp_loop: IntParam,
+    /// Osc 1 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases.
+    #[id = "osc1_sp_transients"]
+    pub osc1_sp_transients: BoolParam,
+    /// Osc 1 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position.
+    #[id = "osc1_sp_flt_mode"]
+    pub osc1_sp_flt_mode: IntParam,
+    /// Osc 1 spectral filter cutoff (comb and wavetable: the spacing of the peaks).
+    #[id = "osc1_sp_flt_cut"]
+    pub osc1_sp_flt_cut: FloatParam,
+    /// Osc 1 spectral filter sharpness: steeper slopes, narrower bands and peaks.
+    #[id = "osc1_sp_flt_sharp"]
+    pub osc1_sp_flt_sharp: FloatParam,
+    /// Osc 1 spectral filter wet/dry.
+    #[id = "osc1_sp_flt_mix"]
+    pub osc1_sp_flt_mix: FloatParam,
+    /// Osc 2 range of the spectral Speed knob (plus or minus 200, 400 or 800 %).
+    #[id = "osc2_sp_scan_range"]
+    pub osc2_sp_scan_range: IntParam,
+    /// Osc 2 reverses the spectral scan direction.
+    #[id = "osc2_sp_scan_rev"]
+    pub osc2_sp_scan_rev: BoolParam,
+    /// Osc 2 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below.
+    #[id = "osc2_sp_scan_kt"]
+    pub osc2_sp_scan_kt: BoolParam,
+    /// Osc 2 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div).
+    #[id = "osc2_sp_scan_mode"]
+    pub osc2_sp_scan_mode: IntParam,
+    /// Osc 2 time for one pass through the sample (or loop region) in Bars scan mode.
+    #[id = "osc2_sp_scan_div"]
+    pub osc2_sp_scan_div: IntParam,
+    /// Osc 2 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends.
+    #[id = "osc2_sp_loop"]
+    pub osc2_sp_loop: IntParam,
+    /// Osc 2 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases.
+    #[id = "osc2_sp_transients"]
+    pub osc2_sp_transients: BoolParam,
+    /// Osc 2 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position.
+    #[id = "osc2_sp_flt_mode"]
+    pub osc2_sp_flt_mode: IntParam,
+    /// Osc 2 spectral filter cutoff (comb and wavetable: the spacing of the peaks).
+    #[id = "osc2_sp_flt_cut"]
+    pub osc2_sp_flt_cut: FloatParam,
+    /// Osc 2 spectral filter sharpness: steeper slopes, narrower bands and peaks.
+    #[id = "osc2_sp_flt_sharp"]
+    pub osc2_sp_flt_sharp: FloatParam,
+    /// Osc 2 spectral filter wet/dry.
+    #[id = "osc2_sp_flt_mix"]
+    pub osc2_sp_flt_mix: FloatParam,
+    /// Osc 3 range of the spectral Speed knob (plus or minus 200, 400 or 800 %).
+    #[id = "osc3_sp_scan_range"]
+    pub osc3_sp_scan_range: IntParam,
+    /// Osc 3 reverses the spectral scan direction.
+    #[id = "osc3_sp_scan_rev"]
+    pub osc3_sp_scan_rev: BoolParam,
+    /// Osc 3 spectral scan key tracking: the speed doubles per octave above C4 and halves per octave below.
+    #[id = "osc3_sp_scan_kt"]
+    pub osc3_sp_scan_kt: BoolParam,
+    /// Osc 3 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div).
+    #[id = "osc3_sp_scan_mode"]
+    pub osc3_sp_scan_mode: IntParam,
+    /// Osc 3 time for one pass through the sample (or loop region) in Bars scan mode.
+    #[id = "osc3_sp_scan_div"]
+    pub osc3_sp_scan_div: IntParam,
+    /// Osc 3 spectral sample loop between Loop Start and Loop End (Forward crossfades by Loop Fade); Off bounces at the sample ends.
+    #[id = "osc3_sp_loop"]
+    pub osc3_sp_loop: IntParam,
+    /// Osc 3 keeps attacks crisp when stretching: detected onsets restart the resynthesis phases.
+    #[id = "osc3_sp_transients"]
+    pub osc3_sp_transients: BoolParam,
+    /// Osc 3 spectral filter mask: low/high/band pass, notch, harmonic comb, formants, or the harmonics of the oscillator's wavetable frame at Position.
+    #[id = "osc3_sp_flt_mode"]
+    pub osc3_sp_flt_mode: IntParam,
+    /// Osc 3 spectral filter cutoff (comb and wavetable: the spacing of the peaks).
+    #[id = "osc3_sp_flt_cut"]
+    pub osc3_sp_flt_cut: FloatParam,
+    /// Osc 3 spectral filter sharpness: steeper slopes, narrower bands and peaks.
+    #[id = "osc3_sp_flt_sharp"]
+    pub osc3_sp_flt_sharp: FloatParam,
+    /// Osc 3 spectral filter wet/dry.
+    #[id = "osc3_sp_flt_mix"]
+    pub osc3_sp_flt_mix: FloatParam,
 }
 
 impl Default for SchachtelParams {
@@ -8832,6 +8931,87 @@ impl Default for SchachtelParams {
             osc3_gr_uni_spawn: IntParam::new("Osc 3 Grain Spawn Pattern", 0, IntRange::Linear { min: 0, max: 3 })
                 .with_value_to_string(v2s_int(1532))
                 .with_string_to_value(s2v_int(1532)),
+            osc1_sp_scan_range: IntParam::new("Osc 1 Spectral Scan Range", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1533))
+                .with_string_to_value(s2v_int(1533)),
+            osc1_sp_scan_rev: BoolParam::new("Osc 1 Spectral Scan Reverse", false),
+            osc1_sp_scan_kt: BoolParam::new("Osc 1 Spectral Scan Key Track", false),
+            osc1_sp_scan_mode: IntParam::new("Osc 1 Spectral Scan Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1536))
+                .with_string_to_value(s2v_int(1536)),
+            osc1_sp_scan_div: IntParam::new("Osc 1 Spectral Scan Div", 11, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1537))
+                .with_string_to_value(s2v_int(1537)),
+            osc1_sp_loop: IntParam::new("Osc 1 Spectral Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1538))
+                .with_string_to_value(s2v_int(1538)),
+            osc1_sp_transients: BoolParam::new("Osc 1 Spectral Transients", false),
+            osc1_sp_flt_mode: IntParam::new("Osc 1 Spectral Filter", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1540))
+                .with_string_to_value(s2v_int(1540)),
+            osc1_sp_flt_cut: FloatParam::new("Osc 1 Spectral Filter Cut", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(1541))
+                .with_string_to_value(s2v(1541)),
+            osc1_sp_flt_sharp: FloatParam::new("Osc 1 Spectral Filter Sharp", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1542))
+                .with_string_to_value(s2v(1542)),
+            osc1_sp_flt_mix: FloatParam::new("Osc 1 Spectral Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1543))
+                .with_string_to_value(s2v(1543)),
+            osc2_sp_scan_range: IntParam::new("Osc 2 Spectral Scan Range", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1544))
+                .with_string_to_value(s2v_int(1544)),
+            osc2_sp_scan_rev: BoolParam::new("Osc 2 Spectral Scan Reverse", false),
+            osc2_sp_scan_kt: BoolParam::new("Osc 2 Spectral Scan Key Track", false),
+            osc2_sp_scan_mode: IntParam::new("Osc 2 Spectral Scan Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1547))
+                .with_string_to_value(s2v_int(1547)),
+            osc2_sp_scan_div: IntParam::new("Osc 2 Spectral Scan Div", 11, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1548))
+                .with_string_to_value(s2v_int(1548)),
+            osc2_sp_loop: IntParam::new("Osc 2 Spectral Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1549))
+                .with_string_to_value(s2v_int(1549)),
+            osc2_sp_transients: BoolParam::new("Osc 2 Spectral Transients", false),
+            osc2_sp_flt_mode: IntParam::new("Osc 2 Spectral Filter", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1551))
+                .with_string_to_value(s2v_int(1551)),
+            osc2_sp_flt_cut: FloatParam::new("Osc 2 Spectral Filter Cut", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(1552))
+                .with_string_to_value(s2v(1552)),
+            osc2_sp_flt_sharp: FloatParam::new("Osc 2 Spectral Filter Sharp", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1553))
+                .with_string_to_value(s2v(1553)),
+            osc2_sp_flt_mix: FloatParam::new("Osc 2 Spectral Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1554))
+                .with_string_to_value(s2v(1554)),
+            osc3_sp_scan_range: IntParam::new("Osc 3 Spectral Scan Range", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1555))
+                .with_string_to_value(s2v_int(1555)),
+            osc3_sp_scan_rev: BoolParam::new("Osc 3 Spectral Scan Reverse", false),
+            osc3_sp_scan_kt: BoolParam::new("Osc 3 Spectral Scan Key Track", false),
+            osc3_sp_scan_mode: IntParam::new("Osc 3 Spectral Scan Mode", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1558))
+                .with_string_to_value(s2v_int(1558)),
+            osc3_sp_scan_div: IntParam::new("Osc 3 Spectral Scan Div", 11, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1559))
+                .with_string_to_value(s2v_int(1559)),
+            osc3_sp_loop: IntParam::new("Osc 3 Spectral Loop", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1560))
+                .with_string_to_value(s2v_int(1560)),
+            osc3_sp_transients: BoolParam::new("Osc 3 Spectral Transients", false),
+            osc3_sp_flt_mode: IntParam::new("Osc 3 Spectral Filter", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1562))
+                .with_string_to_value(s2v_int(1562)),
+            osc3_sp_flt_cut: FloatParam::new("Osc 3 Spectral Filter Cut", 1000.0_f32, FloatRange::Skewed { min: 20.0_f32, max: 20000.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(1563))
+                .with_string_to_value(s2v(1563)),
+            osc3_sp_flt_sharp: FloatParam::new("Osc 3 Spectral Filter Sharp", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1564))
+                .with_string_to_value(s2v(1564)),
+            osc3_sp_flt_mix: FloatParam::new("Osc 3 Spectral Filter Mix", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1565))
+                .with_string_to_value(s2v(1565)),
         }
     }
 }
@@ -10372,5 +10552,38 @@ impl SchachtelParams {
         out[1530] = self.osc3_gr_uni_start.value();
         out[1531] = self.osc3_gr_uni_span.value();
         out[1532] = self.osc3_gr_uni_spawn.value() as f32;
+        out[1533] = self.osc1_sp_scan_range.value() as f32;
+        out[1534] = if self.osc1_sp_scan_rev.value() { 1.0 } else { 0.0 };
+        out[1535] = if self.osc1_sp_scan_kt.value() { 1.0 } else { 0.0 };
+        out[1536] = self.osc1_sp_scan_mode.value() as f32;
+        out[1537] = self.osc1_sp_scan_div.value() as f32;
+        out[1538] = self.osc1_sp_loop.value() as f32;
+        out[1539] = if self.osc1_sp_transients.value() { 1.0 } else { 0.0 };
+        out[1540] = self.osc1_sp_flt_mode.value() as f32;
+        out[1541] = self.osc1_sp_flt_cut.value();
+        out[1542] = self.osc1_sp_flt_sharp.value();
+        out[1543] = self.osc1_sp_flt_mix.value();
+        out[1544] = self.osc2_sp_scan_range.value() as f32;
+        out[1545] = if self.osc2_sp_scan_rev.value() { 1.0 } else { 0.0 };
+        out[1546] = if self.osc2_sp_scan_kt.value() { 1.0 } else { 0.0 };
+        out[1547] = self.osc2_sp_scan_mode.value() as f32;
+        out[1548] = self.osc2_sp_scan_div.value() as f32;
+        out[1549] = self.osc2_sp_loop.value() as f32;
+        out[1550] = if self.osc2_sp_transients.value() { 1.0 } else { 0.0 };
+        out[1551] = self.osc2_sp_flt_mode.value() as f32;
+        out[1552] = self.osc2_sp_flt_cut.value();
+        out[1553] = self.osc2_sp_flt_sharp.value();
+        out[1554] = self.osc2_sp_flt_mix.value();
+        out[1555] = self.osc3_sp_scan_range.value() as f32;
+        out[1556] = if self.osc3_sp_scan_rev.value() { 1.0 } else { 0.0 };
+        out[1557] = if self.osc3_sp_scan_kt.value() { 1.0 } else { 0.0 };
+        out[1558] = self.osc3_sp_scan_mode.value() as f32;
+        out[1559] = self.osc3_sp_scan_div.value() as f32;
+        out[1560] = self.osc3_sp_loop.value() as f32;
+        out[1561] = if self.osc3_sp_transients.value() { 1.0 } else { 0.0 };
+        out[1562] = self.osc3_sp_flt_mode.value() as f32;
+        out[1563] = self.osc3_sp_flt_cut.value();
+        out[1564] = self.osc3_sp_flt_sharp.value();
+        out[1565] = self.osc3_sp_flt_mix.value();
     }
 }

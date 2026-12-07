@@ -201,6 +201,19 @@ try {
       const asSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'sample').at(-1));
       const ty = await page.evaluate(() => { const p = window.schachtel.param('osc1_type'); return Math.round(p.v * 4); });
       check(asSent && asSent.slot === 0 && ty === 3, 'the Spectral zone loads a sample into a Spectral osc');
+      // "WT" on the sample box asks the host to cut the slot's sample into a wavetable; the osc
+      // switches engine only when the host reports the table built.
+      const toWt = page.locator('.sample[data-slot="0"] .sample-to-wt');
+      check(await toWt.isVisible(), 'a loaded sample offers Switch to Wavetable');
+      await toWt.click();
+      await page.waitForTimeout(50);
+      const toWtSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wavetable-file').at(-1));
+      check(toWtSent && toWtSent.slot === 0 && toWtSent.from_sample === true, 'Switch to Wavetable sends the slot and from_sample');
+      const tyBefore = await page.evaluate(() => Math.round(window.schachtel.param('osc1_type').v * 4));
+      await page.evaluate(() => window.schachtel.receive({ t: 'wt-switch', slot: 0 }));
+      await page.waitForTimeout(50);
+      const tyAfter = await page.evaluate(() => Math.round(window.schachtel.param('osc1_type').v * 4));
+      check(tyBefore === 3 && tyAfter === 0, 'the osc switches to Wavetable once the table is built');
       await page.selectOption('select[data-param="osc1_type"]', '0');
       await page.waitForTimeout(100);
 
