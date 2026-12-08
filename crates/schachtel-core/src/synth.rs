@@ -363,10 +363,12 @@ const LFO_RATE_TARGETS: [ModTarget; 8] = [
 /// The synthesizer core shared by every front end.
 pub struct Synth {
     sample_rate: f32,
-    values: [f32; NUM_PARAMS],
-    smooth: [LinearSmoother; NUM_PARAMS],
+    // The three parameter-sized arrays are boxed: inline they made `Synth` ~190 KB, and a host
+    // that creates the plugin on a small main-thread stack (Windows: 1 MB) overflowed it.
+    values: Box<[f32; NUM_PARAMS]>,
+    smooth: Box<[LinearSmoother; NUM_PARAMS]>,
     /// Each parameter's `(start, end)` value over the current control block.
-    ramps: [(f32, f32); NUM_PARAMS],
+    ramps: Box<[(f32, f32); NUM_PARAMS]>,
     /// Bit per parameter whose ramp must be advanced next block (ramping, or just settled);
     /// settled parameters keep their `ramps` entry and cost nothing per block.
     ramp_dirty: [u64; RAMP_WORDS],
@@ -380,7 +382,7 @@ pub struct Synth {
     /// Pre-baked custom MSEG LFO curves for LFO 1..8 (`LfoShape::Custom`).
     lfo_curves: [LfoCurveLut; 8],
     /// 64-slot modulation matrix (zero-cost when empty).
-    mod_matrix: ModMatrix,
+    mod_matrix: Box<ModMatrix>,
     /// Osc slots, voice state and filters live on the heap (built in place by [`boxed_array`]):
     /// inline they made `Synth` ~180 KB, and the copies made while a host creates the plugin
     /// overflowed the 1 MB main-thread stack on Windows.
@@ -492,16 +494,15 @@ impl Synth {
         let basic = Arc::new(schachtel_dsp::wavetable::basic_shapes());
         let (worker, audio_side, loader) = tables::spawn(basic.clone());
         let silent = Arc::new(SampleMap::single(Arc::new(SampleData::silent())));
-        let values = default_values();
-        let mut smooth = [LinearSmoother::new(0.0); NUM_PARAMS];
-        for (s, v) in smooth.iter_mut().zip(values) {
-            s.reset(v);
-        }
+        let defaults = default_values();
+        let values: Box<[f32; NUM_PARAMS]> = boxed_array(|i| defaults[i]);
+        let smooth: Box<[LinearSmoother; NUM_PARAMS]> = boxed_array(|i| LinearSmoother::new(defaults[i]));
+        let ramps: Box<[(f32, f32); NUM_PARAMS]> = boxed_array(|i| (defaults[i], defaults[i]));
         let mut synth = Self {
             sample_rate: 48_000.0,
             values,
             smooth,
-            ramps: values.map(|v| (v, v)),
+            ramps,
             ramp_dirty: [0; RAMP_WORDS],
             adsr: AdsrCoefs::new(0.005, 0.3, 0.8, 0.2, 48_000.0),
             adsr_dirty: true,
@@ -509,7 +510,7 @@ impl Synth {
             mod_adsr_dirty: [true; MOD_ENVS],
             global_lfos: std::array::from_fn(|i| Lfo::new(101 + i as u32)),
             lfo_curves: [LfoCurveLut::default(); 8],
-            mod_matrix: ModMatrix::default(),
+            mod_matrix: Box::default(),
             slots: boxed_array(|_| OscEngine::new(basic.clone(), silent.clone())),
             sub_tables: Arc::new(SubTables::new()),
             sub_last_voice: None,
@@ -774,7 +775,7 @@ impl Synth {
         for s in self.slots.iter_mut() {
             s.reset();
         }
-        for (s, v) in self.smooth.iter_mut().zip(self.values) {
+        for (s, v) in self.smooth.iter_mut().zip(self.values.iter().copied()) {
             s.reset(v);
         }
         self.ramp_dirty = [u64::MAX; RAMP_WORDS];
@@ -1672,7 +1673,7 @@ impl Synth {
                 }
             }
         }
-        let ramps = self.ramps;
+        let ramps = *self.ramps;
         let val = |p: Pid| ramps[p as usize].1;
         let ramp = |p: Pid| [ramps[p as usize].0, ramps[p as usize].1];
         // Slide/pressure one-pole for this block length; expression routing amounts.

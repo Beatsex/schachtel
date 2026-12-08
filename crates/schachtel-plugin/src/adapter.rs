@@ -13,7 +13,7 @@ pub const BLOBS_KEY: &str = "blobs";
 /// The synth plus what the adapter needs to feed it.
 pub struct Core {
     /// The core synth.
-    pub synth: Synth,
+    pub synth: Box<Synth>,
     /// Table sources last requested, so re-initialization doesn't reload unchanged tables.
     requested: Option<PatchBlobs>,
 }
@@ -27,7 +27,7 @@ impl Default for Core {
 impl Core {
     /// New core (allocates; spawns the table worker).
     pub fn new() -> Self {
-        Self { synth: Synth::new(), requested: None }
+        Self { synth: Box::new(Synth::new()), requested: None }
     }
 
     /// Request every slot's wavetable from the worker without waiting, only if the sources changed

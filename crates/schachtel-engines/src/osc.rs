@@ -65,11 +65,13 @@ pub struct OscVoiceState {
 pub struct OscEngine {
     kind: OscKind,
     voice_kind: [OscKind; MAX_VOICES],
-    wt: WavetableEngine,
-    smp: SamplerEngine,
-    gr: GranularEngine,
-    sp: SpectralEngine,
-    st: StretchEngine,
+    // Boxed: the five engines inline made a slot ~57 KB, and three slots plus their temporaries
+    // overflowed the small stack a host may give the thread that creates the plugin.
+    wt: Box<WavetableEngine>,
+    smp: Box<SamplerEngine>,
+    gr: Box<GranularEngine>,
+    sp: Box<SpectralEngine>,
+    st: Box<StretchEngine>,
 }
 
 impl OscEngine {
@@ -78,11 +80,11 @@ impl OscEngine {
         Self {
             kind: OscKind::Wavetable,
             voice_kind: [OscKind::Wavetable; MAX_VOICES],
-            wt: WavetableEngine::new(table.clone()),
-            smp: SamplerEngine::new(samples.clone()),
-            gr: GranularEngine::new(table.clone(), samples.clone()),
-            sp: SpectralEngine::new(table.clone(), samples.clone()),
-            st: StretchEngine::new(table, samples),
+            wt: Box::new(WavetableEngine::new(table.clone())),
+            smp: Box::new(SamplerEngine::new(samples.clone())),
+            gr: Box::new(GranularEngine::new(table.clone(), samples.clone())),
+            sp: Box::new(SpectralEngine::new(table.clone(), samples.clone())),
+            st: Box::new(StretchEngine::new(table, samples)),
         }
     }
 

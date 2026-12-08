@@ -62,9 +62,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: System libraries for the standalone (ALSA, JACK, X11, GL)
+        # A slow mirror once stretched this step to 21 minutes and the job hit its 30-minute limit
+        # in the tests. Fail fast on a stalled download instead (re-run the job), and retry.
+        timeout-minutes: 8
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libjack-jackd2-dev libx11-xcb-dev libxcursor-dev \
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y libasound2-dev libjack-jackd2-dev libx11-xcb-dev libxcursor-dev \
             libgl-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxrandr-dev pkg-config zstd
 
       - uses: dtolnay/rust-toolchain@stable
