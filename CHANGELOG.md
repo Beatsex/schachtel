@@ -46,6 +46,9 @@ marked **(sound)**.
   gold and leaf green accents and a soft warm glow from below.
 - Drag an Env or LFO tab onto any knob that can be modulated to add a route from that source
   (amount 50 %). While dragging, the knobs that can take it are marked.
+- Filter 1 / Filter 2 "Stg" knob (Ladder LP types): saturates every ladder stage, not just the
+  input, for a rounder, more analog resonance. At 0 % (the default) nothing changes and it costs
+  nothing; fully on it costs about 1.7x the plain Ladder row.
 - Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
   wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
   moves a little, like an analog oscillator that isn't perfectly stable. Every voice and

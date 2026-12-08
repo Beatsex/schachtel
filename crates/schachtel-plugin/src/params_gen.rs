@@ -11057,7 +11057,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1886 of the registry.
+/// Parameters 1856..1888 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Tape Stop curve.
@@ -11150,6 +11150,12 @@ pub struct ParamGroup29 {
     /// Noise sample: random offset added to the start per note (100 % = anywhere in the sample).
     #[id = "noise_smp_rand"]
     pub noise_smp_rand: FloatParam,
+    /// Filter 1 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder.
+    #[id = "flt1_stage_sat"]
+    pub flt1_stage_sat: FloatParam,
+    /// Filter 2 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder.
+    #[id = "flt2_stage_sat"]
+    pub flt2_stage_sat: FloatParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11231,6 +11237,12 @@ impl Default for ParamGroup29 {
             noise_smp_rand: FloatParam::new("Noise Sample Random Start", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1885))
                 .with_string_to_value(s2v(1885)),
+            flt1_stage_sat: FloatParam::new("Filter 1 Stage Saturation", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1886))
+                .with_string_to_value(s2v(1886)),
+            flt2_stage_sat: FloatParam::new("Filter 2 Stage Saturation", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1887))
+                .with_string_to_value(s2v(1887)),
         }
     }
 }
@@ -13124,5 +13136,7 @@ impl SchachtelParams {
         out[1883] = if self.g29.noise_smp_oneshot.value() { 1.0 } else { 0.0 };
         out[1884] = self.g29.noise_smp_start.value();
         out[1885] = self.g29.noise_smp_rand.value();
+        out[1886] = self.g29.flt1_stage_sat.value();
+        out[1887] = self.g29.flt2_stage_sat.value();
     }
 }

@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1886 parameters.
+1888 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1896,3 +1896,5 @@ never changes. Ranges and defaults are shown in display units.
 | Noise Sample One Shot | `noise_smp_oneshot` | Off, On | Off | Noise sample plays once (off = loops the whole sample). |
 | Noise Sample Start | `noise_smp_start` | 0 % to 100 % | 0 % | Noise sample start point. |
 | Noise Sample Random Start | `noise_smp_rand` | 0 % to 100 % | 100 % | Noise sample: random offset added to the start per note (100 % = anywhere in the sample). |
+| Filter 1 Stage Saturation | `flt1_stage_sat` | 0 % to 100 % | 0 % | Filter 1 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder. |
+| Filter 2 Stage Saturation | `flt2_stage_sat` | 0 % to 100 % | 0 % | Filter 2 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder. |

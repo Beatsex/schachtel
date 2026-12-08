@@ -97,6 +97,7 @@ fn process_path_does_not_allocate() {
     s.set_param(Pid::Flt2On, 1.0);
     s.set_param(Pid::Flt1Drive, 6.0);
     s.set_param(Pid::Flt1Env, 0.5);
+    s.set_param(Pid::Flt1StageSat, 0.5); // ladder type 0: per-stage saturation on-path
     s.set_param(Pid::Flt2Keytrk, 0.5);
 
     // M5a Modulation System: Env 2/3, LFO 1-4 (incl. Sync & Chaos), Macros, Aux & Remap curves.

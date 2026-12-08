@@ -359,6 +359,12 @@ impl FilterSlope {
 }
 
 impl FilterType {
+    /// True for the linear-stage ladder types (the only ones per-stage saturation applies to).
+    #[inline]
+    pub fn is_ladder_lp(self) -> bool {
+        matches!(self, Self::LadderLp | Self::LadderLp6 | Self::LadderLp12 | Self::LadderLp18)
+    }
+
     /// From the parameter registry's option index (`0..18`); `Dual` starts as `LH`, see `with_pair`.
     #[inline]
     pub fn from_index(i: u32) -> Self {
@@ -466,6 +472,9 @@ pub struct FilterParams {
     pub clean: bool,
     /// Filter output trim level in dB (`-24..24`, 0.0 = unity/bypass).
     pub level_db: [f32; 2],
+    /// Per-stage saturation of the ladder types (`0..1`; 0 = off, bit-identical): each of the four
+    /// stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder.
+    pub stage_sat: [f32; 2],
 }
 
 impl Default for FilterParams {
@@ -483,6 +492,7 @@ impl Default for FilterParams {
             morph: [0.5; 2],
             clean: false,
             level_db: [0.0; 2],
+            stage_sat: [0.0; 2],
         }
     }
 }
@@ -936,6 +946,7 @@ impl StereoFilter {
                 morph: [lerp(p.morph, t0), lerp(p.morph, t1)],
                 clean: p.clean,
                 level_db: [lerp(p.level_db, t0), lerp(p.level_db, t1)],
+                stage_sat: [lerp(p.stage_sat, t0), lerp(p.stage_sat, t1)],
             };
             for i in 0..chunk {
                 if L {
@@ -1043,6 +1054,10 @@ impl StereoFilter {
         let fat_on = p.fat[0] > 0.0 || p.fat[1] > 0.0;
         let fat0 = p.fat[0].clamp(0.0, 1.0);
         let dfat = (p.fat[1].clamp(0.0, 1.0) - fat0) * inv_n;
+        // Ladder only: per-stage saturation amount, ramped like FAT (0 = the original loop).
+        let stage_on = p.stage_sat[0] > 0.0 || p.stage_sat[1] > 0.0;
+        let stage0 = p.stage_sat[0].clamp(0.0, 1.0);
+        let dstage = (p.stage_sat[1].clamp(0.0, 1.0) - stage0) * inv_n;
 
         let morph0 = p.morph[0].clamp(0.0, 1.0);
         let morph1 = p.morph[1].clamp(0.0, 1.0);
@@ -1081,58 +1096,83 @@ impl StereoFilter {
                 let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
                 let (mut g, mut gr, mut res, mut drv, mut mix) = (g0, gr0, res0, d0, mix0);
                 let mut fat = fat0;
-                for i in 0..n {
-                    // Resonance feedback k in [0..3.92] (self-oscillates smoothly near 1.0).
-                    let k = res * 3.92;
-                    let coefs = |g: f32| {
-                        let gp = g / (1.0 + g);
-                        let gp2 = gp * gp;
-                        (gp, 1.0 - gp, gp2, gp2 * gp, 1.0 / (1.0 + k * gp2 * gp2))
+                let mut stage = stage0;
+                // Two copies of the block loop (stage saturation on/off) so the plain ladder keeps
+                // its original, branch-free inner loop.
+                macro_rules! ladder_block {
+                    ($sat:expr) => {
+                        for i in 0..n {
+                            // Resonance feedback k in [0..3.92] (self-oscillates smoothly near 1.0).
+                            let k = res * 3.92;
+                            let coefs = |g: f32| {
+                                let gp = g / (1.0 + g);
+                                let gp2 = gp * gp;
+                                (gp, 1.0 - gp, gp2, gp2 * gp, 1.0 / (1.0 + k * gp2 * gp2))
+                            };
+                            let cl = coefs(g);
+                            let cr = if stereo { coefs(gr) } else { cl };
+                            // Passband bass compensation so raising resonance doesn't thin out the low end.
+                            let comp = 1.0 + 0.35 * k;
+                            for (ch, sample, (gp, one_m_gp, gp2, gp3, inv_denom)) in
+                                [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)]
+                            {
+                                if skipped::<L, R>(sample) {
+                                    continue;
+                                }
+                                let dry = *ch;
+                                let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                                let s = &mut self.ladder[sample];
+                                let sigma = one_m_gp * (gp3 * s[0] + gp2 * s[1] + gp * s[2] + s[3]);
+                                // FAT: saturate the feedback estimate (resonance compresses, gains harmonics).
+                                let (sigma, comp) = if fat_on {
+                                    // Passband gain is comp / (1 + k·feedback): with FAT limiting the feedback
+                                    // by `ratio`, scale comp to keep that gain, so loud bass isn't boosted.
+                                    let sat = fat_sat(sigma, fat);
+                                    let ratio = if sigma.abs() > 1e-6 { sat / sigma } else { 1.0 };
+                                    (sat, comp * (1.0 + k * ratio) / (1.0 + k))
+                                } else {
+                                    (sigma, comp)
+                                };
+                                let u = (x * comp - k * sigma) * inv_denom;
+                                // Nonlinear stage saturation with +6 dB headroom keeps unity passband clean
+                                // while self-oscillation stays bounded and warm.
+                                let u_sat = 2.0 * fast_tanh(u * 0.5);
+                                let mut y = u_sat;
+                                let mut ys = [0.0f32; 4];
+                                if $sat {
+                                    for (st, out) in s.iter_mut().zip(ys.iter_mut()) {
+                                        // Per-stage saturation (same +6 dB headroom as the input): the stage's
+                                        // input is blended toward its soft-clipped value, 0 = linear stage.
+                                        y += (2.0 * fast_tanh(y * 0.5) - y) * stage;
+                                        let v = (y - *st) * gp;
+                                        y = v + *st;
+                                        *st = y + v;
+                                        *out = y;
+                                    }
+                                } else {
+                                    for (st, out) in s.iter_mut().zip(ys.iter_mut()) {
+                                        let v = (y - *st) * gp;
+                                        y = v + *st;
+                                        *st = y + v;
+                                        *out = y;
+                                    }
+                                }
+                                *ch = dry + (ys[tap] * (1.0 + res * tap_att) - dry) * mix;
+                            }
+                            g += dg;
+                            gr += dgr;
+                            res += dres;
+                            drv += dd;
+                            mix += dmix;
+                            fat += dfat;
+                            stage += dstage;
+                        }
                     };
-                    let cl = coefs(g);
-                    let cr = if stereo { coefs(gr) } else { cl };
-                    // Passband bass compensation so raising resonance doesn't thin out the low end.
-                    let comp = 1.0 + 0.35 * k;
-                    for (ch, sample, (gp, one_m_gp, gp2, gp3, inv_denom)) in
-                        [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)]
-                    {
-                        if skipped::<L, R>(sample) {
-                            continue;
-                        }
-                        let dry = *ch;
-                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
-                        let s = &mut self.ladder[sample];
-                        let sigma = one_m_gp * (gp3 * s[0] + gp2 * s[1] + gp * s[2] + s[3]);
-                        // FAT: saturate the feedback estimate (resonance compresses, gains harmonics).
-                        let (sigma, comp) = if fat_on {
-                            // Passband gain is comp / (1 + k·feedback): with FAT limiting the feedback
-                            // by `ratio`, scale comp to keep that gain, so loud bass isn't boosted.
-                            let sat = fat_sat(sigma, fat);
-                            let ratio = if sigma.abs() > 1e-6 { sat / sigma } else { 1.0 };
-                            (sat, comp * (1.0 + k * ratio) / (1.0 + k))
-                        } else {
-                            (sigma, comp)
-                        };
-                        let u = (x * comp - k * sigma) * inv_denom;
-                        // Nonlinear stage saturation with +6 dB headroom keeps unity passband clean
-                        // while self-oscillation stays bounded and warm.
-                        let u_sat = 2.0 * fast_tanh(u * 0.5);
-                        let mut y = u_sat;
-                        let mut ys = [0.0f32; 4];
-                        for (st, out) in s.iter_mut().zip(ys.iter_mut()) {
-                            let v = (y - *st) * gp;
-                            y = v + *st;
-                            *st = y + v;
-                            *out = y;
-                        }
-                        *ch = dry + (ys[tap] * (1.0 + res * tap_att) - dry) * mix;
-                    }
-                    g += dg;
-                    gr += dgr;
-                    res += dres;
-                    drv += dd;
-                    mix += dmix;
-                    fat += dfat;
+                }
+                if stage_on {
+                    ladder_block!(true);
+                } else {
+                    ladder_block!(false);
                 }
                 for ch in &mut self.ladder {
                     for st in ch.iter_mut() {
@@ -3555,6 +3595,7 @@ mod tests {
                 morph: [0.2, 0.8],
                 clean: false,
                 level_db: [0.0; 2],
+                stage_sat: [0.0; 2],
             };
             let mut peak = 0.0f32;
             for blk in 0..32usize {
@@ -3638,5 +3679,108 @@ mod tests {
                 assert!(l.iter().chain(&r).all(|v| v.is_finite() && v.abs() < 32.0));
             }
         }
+    }
+    /// Ladder run with explicit stage saturation, drive and resonance; returns the settled tail.
+    fn run_stage(sat: f32, res: f32, drive_db: f32, hz: f32, sig_hz: f32, amp: f32) -> Vec<f32> {
+        let mut f = StereoFilter::new(SR);
+        let n = 8192;
+        let mut l: Vec<f32> = (0..n).map(|i| (TAU * sig_hz * i as f32 / SR).sin() * amp).collect();
+        let mut r = l.clone();
+        let p = FilterParams {
+            kind: FilterType::LadderLp,
+            cutoff_hz: [hz; 2],
+            cutoff_r_hz: [hz; 2],
+            res: [res; 2],
+            drive_db: [drive_db; 2],
+            mix: [1.0; 2],
+            fat: [0.0; 2],
+            gain_db: [0.0; 2],
+            dual_offset_st: [0.0; 2],
+            stage_sat: [sat; 2],
+            ..FilterParams::default()
+        };
+        for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
+            f.process(cl, cr, &p);
+        }
+        l.split_off(4096)
+    }
+
+    #[test]
+    fn stage_saturation_is_off_by_default_and_tames_loud_signals() {
+        let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        let off = run_stage(0.0, 0.3, 0.0, 1000.0, 300.0, 0.9);
+        let plain = run_fat_at(FilterType::LadderLp, 0.3, 0.0, 1000.0, 300.0, 0.9);
+        assert_eq!(off, plain, "stage_sat 0 must be bit-identical");
+        // Loud input into a driven ladder compresses; a quiet one barely changes.
+        let loud_off = peak(&run_stage(0.0, 0.3, 12.0, 1000.0, 300.0, 0.9));
+        let loud_on = peak(&run_stage(1.0, 0.3, 12.0, 1000.0, 300.0, 0.9));
+        assert!(loud_on < loud_off * 0.9, "loud: {loud_on} vs {loud_off}");
+        let quiet_off = peak(&run_stage(0.0, 0.3, 0.0, 1000.0, 300.0, 0.01));
+        let quiet_on = peak(&run_stage(1.0, 0.3, 0.0, 1000.0, 300.0, 0.01));
+        assert!((quiet_on / quiet_off - 1.0).abs() < 0.02, "quiet: {quiet_on} vs {quiet_off}");
+    }
+
+    #[test]
+    fn stage_saturation_is_stable_under_cutoff_jumps_at_max_resonance() {
+        let mut f = StereoFilter::new(SR);
+        for blk in 0..1500usize {
+            let cut = if blk % 2 == 0 { [20.0, 20_000.0] } else { [20_000.0, 20.0] };
+            let p = FilterParams {
+                kind: FilterType::LadderLp,
+                cutoff_hz: cut,
+                cutoff_r_hz: cut,
+                res: [1.0; 2],
+                drive_db: [24.0; 2],
+                mix: [1.0; 2],
+                fat: [0.0; 2],
+                gain_db: [0.0; 2],
+                dual_offset_st: [0.0; 2],
+                stage_sat: [1.0; 2],
+                ..FilterParams::default()
+            };
+            let mut l: Vec<f32> = (0..32).map(|i| 0.8 * (TAU * 220.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
+            let mut r = l.clone();
+            f.process(&mut l, &mut r, &p);
+            for &v in &l {
+                assert!(v.is_finite() && v.abs() < 50.0, "blew up: {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn stage_saturation_keeps_self_oscillation_pitch() {
+        // Kick a max-resonance ladder with an impulse and count zero crossings of the ring.
+        let mut f = StereoFilter::new(SR);
+        let hz = 500.0;
+        let p = FilterParams {
+            kind: FilterType::LadderLp,
+            cutoff_hz: [hz; 2],
+            cutoff_r_hz: [hz; 2],
+            res: [1.0; 2],
+            drive_db: [0.0; 2],
+            mix: [1.0; 2],
+            fat: [0.0; 2],
+            gain_db: [0.0; 2],
+            dual_offset_st: [0.0; 2],
+            stage_sat: [1.0; 2],
+            ..FilterParams::default()
+        };
+        let mut out = Vec::new();
+        for blk in 0..400usize {
+            let mut l = vec![0.0f32; 32];
+            if blk == 0 {
+                l[0] = 1.0;
+            }
+            let mut r = l.clone();
+            f.process(&mut l, &mut r, &p);
+            out.extend_from_slice(&l);
+        }
+        assert!(out.iter().all(|x| x.is_finite()));
+        let tail = &out[out.len() / 2..];
+        assert!(tail.iter().fold(0.0f32, |m, x| m.max(x.abs())) > 1e-3, "ladder must keep ringing");
+        let crossings = tail.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count();
+        let measured = crossings as f32 * SR / tail.len() as f32;
+        let cents = 1200.0 * (measured / hz).log2().abs();
+        assert!(cents < 50.0, "self-oscillation at {measured:.1} Hz ({cents:.1} ct off)");
     }
 }

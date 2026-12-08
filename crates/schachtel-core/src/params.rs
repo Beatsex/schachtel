@@ -3036,6 +3036,11 @@ registry! {
         "Noise sample start point."),
     NoiseSmpRand => float("noise_smp_rand", "Noise Sample Random Start", "Nse Rand", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
         "Noise sample: random offset added to the start per note (100 % = anywhere in the sample)."),
+    // Per-stage ladder saturation (appended, #78).
+    Flt1StageSat => float("flt1_stage_sat", "Filter 1 Stage Saturation", "F1 Stg", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 1 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder."),
+    Flt2StageSat => float("flt2_stage_sat", "Filter 2 Stage Saturation", "F2 Stg", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 2 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -3777,6 +3782,7 @@ pub struct FilterPids {
     pub morph: Pid,
     pub level: Pid,
     pub clean: Pid,
+    pub stage_sat: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -3800,6 +3806,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         morph: Pid::Flt1Morph,
         level: Pid::Flt1Level,
         clean: Pid::Flt1Clean,
+        stage_sat: Pid::Flt1StageSat,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -3820,6 +3827,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         morph: Pid::Flt2Morph,
         level: Pid::Flt2Level,
         clean: Pid::Flt2Clean,
+        stage_sat: Pid::Flt2StageSat,
     },
 ];
 
