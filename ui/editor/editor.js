@@ -485,9 +485,9 @@
     var w = $('#sub-wave'), o = $('#sub-octave');
     if (w && w.selectedIndex !== shape) w.selectedIndex = shape;
     if (o && o.selectedIndex !== 4 - oct) o.selectedIndex = 4 - oct;
-    var names = ['SINE', 'TRI', 'SQR', 'SAW', 'ROUND', 'PULSE'];
-    $('#sub-lbl-shape').textContent = names[shape] || 'SINE';
-    $('#sub-lbl-oct').textContent = (oct > 0 ? '+' : '') + oct + ' OCT';
+    var names = ['Sine', 'Tri', 'Sqr', 'Saw', 'Round', 'Pulse'];
+    $('#sub-lbl-shape').textContent = names[shape] || 'Sine';
+    $('#sub-lbl-oct').textContent = (oct > 0 ? '+' : '') + oct + ' oct';
     var d = '';
     for (var i = 0; i <= 64; i++) {
       var t = i / 64;
@@ -511,9 +511,9 @@
     var color = paramIdx('noise_color');
     var tone = paramVal('noise_tone', 0.5);
     var st = paramVal('noise_stereo', 1) >= 0.5;
-    var names = ['WHITE', 'PINK', 'BROWN'];
-    $('#noise-lbl-color').textContent = names[color] || 'WHITE';
-    $('#noise-lbl-st').textContent = st ? 'STEREO' : 'MONO';
+    var names = ['White', 'Pink', 'Brown'];
+    $('#noise-lbl-color').textContent = names[color] || 'White';
+    $('#noise-lbl-st').textContent = st ? 'Stereo' : 'Mono';
     var slope = (tone - 0.5) * 28 - color * 12;
     var d = '';
     for (var i = 0; i <= 58; i++) {
@@ -574,11 +574,11 @@
       // WAVETABLE: stacked perspective frames + active bold frame + crimson playhead.
       var pos = paramVal('osc' + n + '_pos', 0);
       var uni = params['osc' + n + '_unison'] ? params['osc' + n + '_unison'].text : '1';
-      if (tag) tag.textContent = 'WAVETABLE';
-      if (vtl) vtl.textContent = 'POS ' + Math.round(pos * 100) + ' %';
+      if (tag) tag.textContent = 'Wavetable';
+      if (vtl) vtl.textContent = 'Pos ' + Math.round(pos * 100) + ' %';
       if (vtr) vtr.textContent = (Math.round(pos * 255) + 1) + '/256';
-      if (vbl) vbl.textContent = (wtNames[slot] || 'Basic Shapes').toUpperCase();
-      if (vbr) vbr.textContent = 'UNI ' + uni;
+      if (vbl) vbl.textContent = (wtNames[slot] || 'Basic Shapes');
+      if (vbr) vbr.textContent = 'Uni ' + uni;
       for (var layer = 5; layer >= 0; layer--) {
         var lp = layer / 5;
         var ox = layer * 6;
@@ -609,11 +609,11 @@
       var l1 = paramVal('osc' + n + '_loop_end', 1);
       var lpMode = paramIdx('osc' + n + '_loop');
       var sm = sampleSlots[slot];
-      if (tag) tag.textContent = 'SAMPLER';
-      if (vtl) vtl.textContent = sm ? sm.name : 'NO SAMPLE';
-      if (vtr) vtr.textContent = ['OFF', 'FWD', 'P-P'][lpMode] || 'OFF';
-      if (vbl) vbl.textContent = 'START ' + Math.round(st * 100) + '%';
-      if (vbr) vbr.textContent = params['osc' + n + '_root'] ? 'ROOT ' + params['osc' + n + '_root'].text : '';
+      if (tag) tag.textContent = 'Sampler';
+      if (vtl) vtl.textContent = sm ? sm.name : 'No sample';
+      if (vtr) vtr.textContent = ['Off', 'Fwd', 'P-P'][lpMode] || 'Off';
+      if (vbl) vbl.textContent = 'Start ' + Math.round(st * 100) + '%';
+      if (vbr) vbr.textContent = params['osc' + n + '_root'] ? 'Root ' + params['osc' + n + '_root'].text : '';
       var cy = (H - bottomPad) * 0.5;
       if (lpMode > 0 && l1 > l0) {
         out += '<rect class="v-spray" x="' + (l0 * W).toFixed(1) + '" y="0" width="' + ((l1 - l0) * W).toFixed(1) + '" height="' + (H - bottomPad) + '"/>';
@@ -637,8 +637,8 @@
       var gpos = paramVal('osc' + n + '_gr_pos', 0.25);
       var gspr = paramVal('osc' + n + '_gr_spray', 0.05);
       var gwin = paramIdx('osc' + n + '_gr_win');
-      if (tag) tag.textContent = 'GRANULAR';
-      if (vtl) vtl.textContent = 'GRAIN ' + (params['osc' + n + '_gr_size'] ? params['osc' + n + '_gr_size'].text : '80 ms');
+      if (tag) tag.textContent = 'Granular';
+      if (vtl) vtl.textContent = 'Grain ' + (params['osc' + n + '_gr_size'] ? params['osc' + n + '_gr_size'].text : '80 ms');
       if (vtr) vtr.textContent = params['osc' + n + '_gr_density'] ? params['osc' + n + '_gr_density'].text : '20 /s';
       if (vbl) vbl.textContent = 'SPRAY ±' + Math.round(gspr * 100) + '%';
       if (vbr) vbr.textContent = g.active + ' / ' + g.cap;
@@ -681,9 +681,9 @@
       var tiltV = paramVal('osc' + n + '_sp_tilt', 0.5);
       var frozen = paramVal('osc' + n + '_sp_freeze', 0) >= 0.5;
       if (wrap) wrap.classList.toggle('is-frozen', frozen);
-      if (tag) tag.textContent = frozen ? 'SPECTRAL · FRZ' : 'SPECTRAL';
-      if (vtl) vtl.textContent = frozen ? 'FROZEN' : 'SPECTRUM';
-      if (vtr) vtr.textContent = 'TILT ' + (params['osc' + n + '_sp_tilt'] ? params['osc' + n + '_sp_tilt'].text : '0 dB');
+      if (tag) tag.textContent = frozen ? 'Spectral · Frz' : 'Spectral';
+      if (vtl) vtl.textContent = frozen ? 'Frozen' : 'Spectrum';
+      if (vtr) vtr.textContent = 'Tilt ' + (params['osc' + n + '_sp_tilt'] ? params['osc' + n + '_sp_tilt'].text : '0 dB');
       if (vbl) vbl.textContent = '20 Hz';
       if (vbr) vbr.textContent = '20 kHz';
       var sh = H - bottomPad;
@@ -719,11 +719,11 @@
       var stFactorTxt = params['osc' + n + '_st_stretch'] ? params['osc' + n + '_st_stretch'].text : '8.0x';
       var stWinTxt = params['osc' + n + '_st_win'] ? params['osc' + n + '_st_win'].text : '65536';
       if (wrap) wrap.classList.toggle('is-frozen', stFrozen);
-      if (tag) tag.textContent = stFrozen ? 'STRETCH · FRZ' : 'STRETCH';
-      if (vtl) vtl.textContent = stFrozen ? 'FROZEN' : ('STRETCH ' + stFactorTxt);
+      if (tag) tag.textContent = stFrozen ? 'Stretch · Frz' : 'Stretch';
+      if (vtl) vtl.textContent = stFrozen ? 'Frozen' : ('Stretch ' + stFactorTxt);
       if (vtr) vtr.textContent = 'W ' + stWinTxt;
-      if (vbl) vbl.textContent = 'POS ' + Math.round(stPos * 100) + '%';
-      if (vbr) vbr.textContent = 'SPR ' + Math.round(stSpread * 100) + '%';
+      if (vbl) vbl.textContent = 'Pos ' + Math.round(stPos * 100) + '%';
+      if (vbr) vbr.textContent = 'Spr ' + Math.round(stSpread * 100) + '%';
       var sth = H - bottomPad;
       var sLoX = cutNormToX(stLo, W);
       var sHiX = cutNormToX(stHi, W);
@@ -792,7 +792,7 @@
     var ftl = $('[data-ftl="' + idx + '"]');
     var ftr = $('[data-ftr="' + idx + '"]');
     if (ftl && cutP) ftl.textContent = cutP.text;
-    if (ftr && resP) ftr.textContent = 'RES ' + resP.text;
+    if (ftr && resP) ftr.textContent = 'Res ' + resP.text;
     var rLbl = $('#flt2-route-lbl');
     if (rLbl) rLbl.textContent = paramIdx('flt_split') === 1 ? 'L: F1 · R: F2' : (paramIdx('flt_routing') === 1 ? 'F1 + F2' : 'F1 → F2');
 
@@ -949,7 +949,7 @@
         '<rect class="env-node" x="' + (x3 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>';
     }
     var titleEl = $('#env-title');
-    if (titleEl) titleEl.textContent = activeEnv === 0 ? 'ENV 1 · AMP' : ('ENV ' + (activeEnv + 1) + ' · MOD');
+    if (titleEl) titleEl.textContent = activeEnv === 0 ? 'Env 1 · Amp' : ('Env ' + (activeEnv + 1) + ' · Mod');
     var tot = $('#env-total');
     var pa = params[pre + 'attack'], pr = params[pre + 'release'];
     if (tot && pa && pr) tot.textContent = pa.text + ' · ' + pr.text;
@@ -964,12 +964,12 @@
     var sync = paramVal('lfo' + n + '_sync', 0) >= 0.5;
     var phs = paramVal('lfo' + n + '_phase', 0);
     var rise = paramVal('lfo' + n + '_rise', 0);
-    var shapeNames = ['SINE', 'TRI', 'SAW', 'SQUARE', 'S&H', 'RND', 'CHAOS', 'CUSTOM'];
-    var modeNames = ['FREE', 'RETRIG', 'ENV'];
+    var shapeNames = ['Sine', 'Tri', 'Saw', 'Square', 'S&H', 'Rnd', 'Chaos', 'Custom'];
+    var modeNames = ['Free', 'Retrig', 'Env'];
     var tEl = $('#lfo-title'), sEl = $('#lfo-shape-lbl'), rEl = $('#lfo-rate-lbl'), mEl = $('#lfo-mode-lbl');
     if (tEl) tEl.textContent = 'LFO ' + n;
-    if (sEl) sEl.textContent = shapeNames[shape] || 'SINE';
-    if (mEl) mEl.textContent = modeNames[mode] || 'RETRIG';
+    if (sEl) sEl.textContent = shapeNames[shape] || 'Sine';
+    if (mEl) mEl.textContent = modeNames[mode] || 'Retrig';
     if (rEl) {
       var rp = params['lfo' + n + '_rate'];
       var dp = params['lfo' + n + '_div'];
@@ -1309,8 +1309,8 @@
   }
 
   function updateFooter() {
-    var qLabels = ['ECO', 'NORMAL', 'HIGH'];
-    var q = qLabels[paramIdx('quality')] || 'NORMAL';
+    var qLabels = ['Eco', 'Normal', 'High'];
+    var q = qLabels[paramIdx('quality')] || 'Normal';
     var srEl = $('#foot-sr');
     if (srEl) srEl.textContent = '48.0 kHz · ' + q;
     $$('.mix-cell').forEach(function (cell) {
@@ -1321,7 +1321,7 @@
       cell.classList.toggle('is-off', !isOn);
       var valEl = $('[data-mix-val="' + lvlId + '"]', cell);
       var fillEl = $('[data-mix-fill="' + lvlId + '"]', cell);
-      if (valEl && lp) valEl.textContent = isOn ? lp.text.replace(' dB', '') : 'OFF';
+      if (valEl && lp) valEl.textContent = isOn ? lp.text.replace(' dB', '') : 'Off';
       if (fillEl && lp) fillEl.style.width = (Math.max(0, Math.min(1, lp.v)) * 100).toFixed(1) + '%';
     });
   }
@@ -1424,7 +1424,7 @@
   }
 
   function setTheme(name, tell) {
-    name = ['obsidian', 'dark', 'vellum'].indexOf(name) >= 0 ? name : 'bone';
+    name = ['obsidian', 'dark', 'vellum', 'slate'].indexOf(name) >= 0 ? name : 'bone';
     document.documentElement.dataset.theme = name;
     var seg = $('#theme-seg');
     $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeName === name)); });
@@ -1731,7 +1731,7 @@
       if (builtin.indexOf(cur) >= 0) sel.value = cur;
       sel.title = 'Osc ' + (slot + 1) + ' wavetable: ' + cur;
       var lbl = $('[data-vbl="' + slot + '"]');
-      if (lbl) lbl.textContent = cur.toUpperCase();
+      if (lbl) lbl.textContent = cur;
     });
   }
 
@@ -3608,6 +3608,14 @@
   }
 
   function initSteppers() {
+    // The table picker sits between the ‹ › arrows in the osc display, where a table name has room;
+    // the hidden label keeps its text for screen readers and tests.
+    $$('.wt-sel[data-wt-slot]').forEach(function (sel) {
+      var lbl = $('[data-vbl="' + sel.dataset.wtSlot + '"]');
+      if (!lbl || !lbl.parentNode) return;
+      lbl.parentNode.insertBefore(sel, lbl);
+      lbl.classList.add('sr-only');
+    });
     $$('[data-wt-step]').forEach(function (b) {
       b.title = b.getAttribute('aria-label');
       b.addEventListener('click', function () {
@@ -3843,6 +3851,33 @@
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     initResizeGrip();
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
+    // FX modules: settings (lane, mode and type pickers) in a labelled column on the left,
+    // continuous controls in a knob grid on the right, one row per group.
+    $$('.fx-panel').forEach(function (panel) {
+      var name = panel.getAttribute('aria-label') || '';
+      var side = document.createElement('div'); side.className = 'fx-side';
+      var knobs = document.createElement('div'); knobs.className = 'fx-knobs';
+      var lane = $('.fx-lane', panel);
+      if (lane) side.appendChild(lane);
+      $$('.inline > select, .inline > .sg-seg', panel).forEach(function (c) {
+        var t = (c.getAttribute('aria-label') || '').replace(name, '').trim();
+        var f = document.createElement('div'); f.className = 'ctl-field';
+        var l = document.createElement('span'); l.className = 'ctl-field-lbl';
+        l.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+        f.appendChild(l); f.appendChild(c); side.appendChild(f);
+      });
+      $$(':scope > .inline', panel).forEach(function (row) { if (row.children.length) knobs.appendChild(row); else row.remove(); });
+      if (side.children.length) panel.appendChild(side); else panel.classList.add('no-side');
+      panel.appendChild(knobs);
+    });
+    // Filters 1 and 2 share the rack's filter column: the tab bar shows one at a time.
+    $$('.flt-tab').forEach(function (t) {
+      t.addEventListener('click', function () {
+        var i = +t.dataset.fltTab;
+        $$('.flt-tab').forEach(function (b) { var on = b === t; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', String(on)); });
+        $$('.mod-flt').forEach(function (m) { m.hidden = +m.dataset.fltMod !== i; });
+      });
+    });
     var impClose = $('#import-close');
     if (impClose) impClose.addEventListener('click', function () { $('#import-box').hidden = true; });
     window.addEventListener('keydown', function (e) {

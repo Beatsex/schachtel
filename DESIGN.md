@@ -24,6 +24,7 @@ Extracted on 2026-12-05 from the editor's code (`ui/editor/tokens.css`, `bundle.
 | **Obsidian** | ruled | matte graphite `#0c0c0f` | square (0) | mono | none | hidden |
 | **Dark** | glass | near-black `#0a0a0a` | 10 px cards, pill controls | sans + mono values | 160–200 ms | graphite + concrete blobs |
 | **Vellum** | glass | pink `#f2b8c6` under paper `#f2f1ed` | 10 px cards, pill controls | sans + mono values | 160–200 ms | paper blobs |
+| **Slate** | solid | blue-grey stage `#15181c`, panels `#1f2328`, headers `#272c32` | 6 px plates, 4 px controls | sans, sentence case; mono values only | 160–200 ms | hidden |
 
 `tokens.css` also defines a **Monolith** theme (warm stone, square ink outlines) that the editor does not offer.
 
@@ -105,7 +106,7 @@ Ruled themes turn glass off: `.sg-glass` becomes `--studio-surface` with a 1 px 
 - Mono (values, readouts; all panel text in ruled themes): **Geist Mono**, then `ui-monospace, Consolas, monospace` (`--font-mono`)
 - Display (wordmark only): **Instrument Serif** italic, then `Didot, "Times New Roman", serif` (`--font-display`)
 
-**Scale:** ad-hoc, tuned for density (10 → 11 → 12 → 13 → 16 → 20 → 26 px). Labels, sections and titles are always uppercase with wide tracking. Numbers always use tabular numerals.
+**Scale:** ad-hoc, tuned for density (10 → 11 → 12 → 13 → 16 → 20 → 26 px). Labels, sections and titles are uppercase with wide tracking in Bone, Obsidian, Dark and Vellum; Slate sets them in sentence case with no tracking, 11–12 px sans. Numbers always use tabular numerals.
 
 | Token (`tokens.css`) | Font | Size / LH | Weight | Tracking | Usage |
 |---|---|---|---|---|---|
@@ -178,11 +179,11 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 
 **Studio Grid** (the only screen, 1100 × 700 CSS px; window size changes zoom, not layout):
 1. **Header**, 42 px: wordmark · preset box · A/B · page tabs · VOICES / CPU readouts · output scope · settings.
-2. **Rack**, 6 columns `118px repeat(3, 1fr) 172px 172px`: SUB/NSE · OSC 1 · OSC 2 · OSC 3 · FLT 1 · FLT 2.
+2. **Rack**, 5 columns `118px repeat(3, 1fr) 236px` (Slate: 128 px first column): SUB/NSE · OSC 1 · OSC 2 · OSC 3 · filter column. The filter column (`.flt-stack`) shows Filter 1 or Filter 2 behind a tab bar (`.flt-tab`), with the shared routing (Serial / Parallel, Split) under the tabs.
 3. **Modulation bay**, 3 columns `184px 1fr 246px`: MACROS · ENV + LFO · MATRIX.
 4. **Footer**, 44 px: latency / sample rate / quality info · mixer cells.
 
-The FM and Global pages replace rows 2–3 with the 5 × 3 FM matrix and the global/MPE settings. The **Mix page** is eight channel strips plus two narrower bus returns before Out; the **Matrix page** is one full-width route table; the **Browse page** is three columns (200 px filters · list · 240 px details). The **FX page** is list + detail: a 264 px chain column (10 rack slots top to bottom = signal order, then the spare modules below a dashed line) and the selected module's panel. Reorder by dragging the grip, ▲ ▼, or Alt + ↑ ↓; moving a spare module above the line swaps it into the rack. Rack tabs above switch to Bus 1 / Bus 2: the same list + detail, with a send/return knob row on top.
+The FM and Global pages replace rows 2–3 with the 5 × 3 FM matrix and the global/MPE settings. The **Mix page** is eight channel strips plus two narrower bus returns before Out; the **Matrix page** is one full-width route table; the **Browse page** is three columns (200 px filters · list · 240 px details). The **FX page** is list + detail: a 264 px chain column (10 rack slots top to bottom = signal order, then the spare modules below a dashed line) and the selected module's panel. Reorder by dragging the grip, ▲ ▼, or Alt + ↑ ↓; moving a spare module above the line swaps it into the rack. Rack tabs above switch to Bus 1 / Bus 2: the same list + detail, with a send/return knob row on top. A module's detail panel is a header, then a 232 px settings column (`.fx-side`: lane and every dropdown or segmented control as a labelled `.ctl-field` row, built by `editor.js` from the control's aria-label) beside a knob grid (`.fx-knobs`, 76 px cells, one ruled row per group). The **Global page** is a 3-column grid of cards (`.gl-card`): Output and MPE, Voicing & Glide and Expression, Arp & Seq spanning both rows; each card is a knob row (`.gl-knobs`) above labelled settings (`.gl-fields`).
 
 ---
 
@@ -271,8 +272,8 @@ Ruled themes (Bone, Obsidian) disable all transitions and animations. `prefers-r
 
 ## 11. Voice & Tone
 
-- Panel and section names: short uppercase abbreviations (`OSC 1`, `FLT 2`, `SUB/NSE`, `MATRIX 0/64`, `ENV 1 (AMP)`).
-- Labels: one or two words, title case in markup, displayed uppercase (`Cutoff`, `Res`, `Keytrk`, `Pitch Spr`).
+- Panel and section names: short names in sentence case in markup (`Osc 1`, `Filter 2`, `Matrix 4/64`, `Env 1 · Amp`); acronyms stay capitals (`LFO`, `MIDI CC`, `FM`, `MPE`). Bone, Obsidian, Dark and Vellum display them uppercase through CSS; Slate shows them as written.
+- Labels: one or two words, title case in markup (`Cutoff`, `Res`, `Keytrk`, `Pitch Spr`); uppercase only by theme CSS, never typed in capitals.
 - Values: number + unit, typed the same way they read (`-6 dB`, `250 ms`, `R20`).
 - Menus and dialogs: sentence case. Messages state the fact and the fix ("Size not supported by the host"), errors prefixed with ▲.
 - Factual names for other products' formats ("Import Vital preset"); no vendor names or logos as decoration.

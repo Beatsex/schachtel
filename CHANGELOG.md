@@ -9,6 +9,9 @@ marked **(sound)**.
 
 ### Added
 
+- Editor theme **Slate** (Settings → Theme): layered blue-grey surfaces, sentence-case sans
+  labels with mono kept for values, heavier knob arcs and filled displays.
+
 - Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
   wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
   moves a little, like an analog oscillator that isn't perfectly stable. Every voice and
@@ -83,6 +86,12 @@ marked **(sound)**.
 
 ### Changed
 
+- Editor: Filter 1 and Filter 2 share one rack column and switch with a tab bar; the filter
+  routing (Serial / Parallel, Split) sits under the tabs. The oscillators get the freed width.
+- Editor: FX modules show their pickers (lane, mode, shape …) as labelled rows on the left and
+  their knobs in an even grid on the right; the Global page is a fixed grid of five cards.
+- Editor: labels are written in sentence case (Bone, Obsidian, Dark and Vellum still show them in
+  capitals); wavetable names keep their own spelling.
 - **(sound)** The built-in wavetables Analog Mini, Juno Saw, Oberheim Tri-Saw, MS Sync, Hoover
   Detune and Acid Reese are rebuilt from the waveforms of the instruments they are named after
   (Minimoog, Juno DCO, SEM, MS-20, Alpha Juno PWM saw, TB-303 plus a Reese saw pair). Patches

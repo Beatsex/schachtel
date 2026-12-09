@@ -28,7 +28,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
 const browser = await chromium.launch();
 try {
-  for (const theme of ['bone', 'obsidian', 'dark', 'vellum']) {
+  for (const theme of ['bone', 'obsidian', 'dark', 'vellum', 'slate']) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: shots ? 2 : 1 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -37,6 +37,30 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
     await page.evaluate(() => document.fonts.ready);
+    // No cut-off text: on every page, no text box clips its own text and no dropdown is narrower
+    // than the entry it shows (selects don't report clipping, so the text is measured).
+    for (const pg of ['osc', 'mix', 'fm', 'matrix', 'fx', 'global', 'browse']) {
+      await page.click(`.tabs button[data-page="${pg}"]`);
+      await page.waitForTimeout(80);
+      const clipped = await page.evaluate(() => {
+        const out = [], cv = document.createElement('canvas').getContext('2d');
+        for (const el of document.querySelectorAll('.app *')) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height || el.closest('.sr-only')) continue;
+          const cs = getComputedStyle(el);
+          if (el.tagName === 'SELECT') {
+            const t = el.options[el.selectedIndex]?.text || '';
+            cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            if (cv.measureText(t).width > el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + 0.5) out.push(t);
+          } else if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) {
+            out.push(el.textContent.trim().slice(0, 24));
+          }
+        }
+        return out;
+      });
+      check(clipped.length === 0, `${theme}: no cut-off text on the ${pg} page${clipped.length ? ' (' + clipped.join(' | ') + ')' : ''}`);
+    }
+    await page.click('.tabs button[data-page="osc"]');
 
     check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `${theme}: theme applied from host`);
     // Sub and Noise share one header: Noise's On button shows only on the NSE tab.
@@ -420,7 +444,7 @@ try {
       await page.click('[data-wt-step="1"][data-slot="0"]');
       await page.waitForTimeout(100);
       const wtStep = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wavetable').at(-1), document.querySelector('[data-vbl="0"]').textContent, document.querySelector('.wt-sel[data-wt-slot="0"]').options[1].value]);
-      check(wtStep[0] && wtStep[0].slot === 0 && wtStep[0].name === wtStep[2] && wtStep[1] === wtStep[2].toUpperCase(), `› by the table name loads the next wavetable (${wtStep[1]})`);
+      check(wtStep[0] && wtStep[0].slot === 0 && wtStep[0].name === wtStep[2] && wtStep[1] === wtStep[2], `› by the table name loads the next wavetable (${wtStep[1]})`);
       await page.click('[data-wt-step="-1"][data-slot="0"]');
       await page.waitForTimeout(100);
 
