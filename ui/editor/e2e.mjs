@@ -55,6 +55,19 @@ try {
           } else if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) {
             out.push(el.textContent.trim().slice(0, 24));
           }
+          // A control pushed outside its panel is cut off by the panel's overflow.
+          // (Entries of a scrolling list are reachable, so they don't count; a knob counts by its dial
+          // and label, not its wider cell.)
+          if (el.matches('select, button, [data-knob], [data-seg]')) {
+            const box = el.parentElement.closest('.mod, .panel, .flt-stack, .mod-bay > *');
+            let scrolls = false;
+            for (let a = el.parentElement; a; a = a.parentElement) { if (/(auto|scroll)/.test(getComputedStyle(a).overflowY)) scrolls = true; if (a === box) break; }
+            const parts = el.matches('[data-knob]') ? [...el.querySelectorAll('.dial, .lbl, .val')] : [el];
+            const b = box && box.getBoundingClientRect();
+            if (b && !scrolls && parts.some((q) => { const k = q.getBoundingClientRect(); return k.width && (k.bottom > b.bottom + 1 || k.right > b.right + 1 || k.left < b.left - 1); })) {
+              out.push('outside panel: ' + (el.getAttribute('aria-label') || el.dataset.param || el.textContent.trim().slice(0, 24)));
+            }
+          }
         }
         return out;
       });
