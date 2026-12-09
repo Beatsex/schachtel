@@ -13,6 +13,8 @@ marked **(sound)**.
   labels with mono kept for values, heavier knob arcs and filled displays.
 - Editor theme **Canopy** (Settings → Theme): Slate's layout in forest greens with sky blue, sun
   gold and leaf green accents and a soft warm glow from below.
+- Drag an Env or LFO tab onto any knob that can be modulated to add a route from that source
+  (amount 50 %). While dragging, the knobs that can take it are marked.
 
 - Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
   wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
@@ -88,6 +90,8 @@ marked **(sound)**.
 
 ### Changed
 
+- Slate is the default editor theme for new instances; projects that chose another theme keep it.
+- The wavetable display draws the frames across the full width of the box.
 - Editor: Filter 1 and Filter 2 share one rack column and switch with a tab bar; the filter
   routing (Serial / Parallel, Split) sits under the tabs. The oscillators get the freed width.
 - Editor: FX modules show their pickers (lane, mode, shape …) as labelled rows on the left and

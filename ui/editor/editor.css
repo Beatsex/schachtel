@@ -1802,3 +1802,19 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 [data-theme="canopy"] :is(.mod, .top, .foot, .bay-macros, .bay-center, .bay-matrix, .panel, .flt-stack) {
   background-color: rgba(20, 29, 23, .92);
 }
+
+/* Drag an Env / LFO tab onto a knob to modulate it. */
+.mod-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none;
+  padding: 3px 8px; border-radius: 4px;
+  background: var(--ghost-c, var(--mod)); color: var(--accent-ink, #000);
+  font: 600 11px/1.2 var(--font-sans, sans-serif);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+.is-mod-dragging, .is-mod-dragging * { cursor: grabbing !important; }
+.is-mod-dragging [data-knob]:not(.is-mod-target) { opacity: .45; }
+.is-mod-dragging [data-knob].is-mod-target .dial { outline: 1px dashed var(--mod); outline-offset: 2px; border-radius: 50%; }
+[data-knob].is-mod-hover .dial { outline: 2px solid var(--mod) !important; outline-offset: 3px; border-radius: 50%; }
+[data-knob].is-mod-added .dial { outline: 2px solid var(--mod); outline-offset: 3px; border-radius: 50%; transition: outline-color .6s; }
+[data-knob].is-mod-dup .dial { outline: 2px solid var(--ink-3); outline-offset: 3px; border-radius: 50%; }
+:is([data-env-tab], [data-lfo-tab]) { touch-action: none; cursor: grab; }

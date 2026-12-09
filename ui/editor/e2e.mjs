@@ -85,6 +85,36 @@ try {
     check(hidden.length === 0, `${theme}: every control bound (unbound: ${hidden.join(', ') || 'none'})`);
 
     if (theme === 'dark') {
+      // Drag the LFO 2 tab onto Osc 2 Level: one route add LFO 2 → OSC 2 LVL, and the tab
+      // does not switch (a drag is not a click). Dropping it again adds nothing.
+      {
+        const tab = page.locator('[data-lfo-tab="1"]');
+        const before = await page.evaluate(() => document.querySelector('[data-lfo-tab="0"]').getAttribute('aria-pressed'));
+        const tb = await tab.boundingBox();
+        const kb = await page.locator('[data-param="osc2_level"] .dial').boundingBox();
+        const dragTo = async () => {
+          await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2, { steps: 8 });
+          const marked = await page.evaluate(() => [document.documentElement.classList.contains('is-mod-dragging'), !!document.querySelector('[data-param="osc2_level"].is-mod-hover')]);
+          await page.mouse.up();
+          await page.waitForTimeout(50);
+          return marked;
+        };
+        const marked = await dragTo();
+        check(marked[0] && marked[1], `drag from an LFO tab marks the knob under the pointer (${marked})`);
+        const adds = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.op === 'add'));
+        const a1 = await adds();
+        const meta = await page.evaluate(() => window.SCHACHTEL_MOCK_MOD_META);
+        const want = [meta.sources.find((x) => x.label === 'LFO 2').i, meta.targets.find((x) => x.p === 'osc2_level').i];
+        check(a1.length === 1 && a1[0].src === want[0] && a1[0].dst === want[1], `dropping LFO 2 on Osc 2 Level adds that route (${JSON.stringify(a1)})`);
+        const after = await page.evaluate(() => document.querySelector('[data-lfo-tab="0"]').getAttribute('aria-pressed'));
+        check(before === after, `a tab drag does not switch tabs (${before} → ${after})`);
+        await dragTo();
+        check((await adds()).length === 1, 'dropping the same source on the same knob again adds no second route');
+        check(!(await page.evaluate(() => document.documentElement.classList.contains('is-mod-dragging'))), 'drag state cleared after drop');
+      }
+
       // Drag a knob: begin, sets, end, in that order, for one parameter.
       const knob = page.locator('[data-param="osc1_pos"]');
       const box = await knob.locator('.dial').boundingBox();

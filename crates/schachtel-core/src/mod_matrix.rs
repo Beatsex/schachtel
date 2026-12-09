@@ -7,6 +7,7 @@
 use schachtel_dsp::lfo::LfoCurveLut;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::params::Pid;
 use crate::patch::LfoPointSpec;
 
 /// Maximum number of modulation routes in one patch.
@@ -585,6 +586,152 @@ pub enum ModTarget {
 }
 
 impl ModTarget {
+    /// The parameter whose knob this target modulates; `None` for `None` and the voice gain,
+    /// which has no knob. The editor uses it to drop a source onto a knob.
+    pub const fn param(self) -> Option<Pid> {
+        Some(match self {
+            Self::None | Self::AmpLevel => return None,
+            Self::Osc1Pos => Pid::Osc1Pos,
+            Self::Osc1Level => Pid::Osc1Level,
+            Self::Osc1Pan => Pid::Osc1Pan,
+            Self::Osc1Pitch => Pid::Osc1Semi,
+            Self::Osc1Detune => Pid::Osc1Detune,
+            Self::Osc1GrPos => Pid::Osc1GrPos,
+            Self::Osc2Pos => Pid::Osc2Pos,
+            Self::Osc2Level => Pid::Osc2Level,
+            Self::Osc2Pan => Pid::Osc2Pan,
+            Self::Osc2Pitch => Pid::Osc2Semi,
+            Self::Osc2Detune => Pid::Osc2Detune,
+            Self::Osc2GrPos => Pid::Osc2GrPos,
+            Self::Osc3Pos => Pid::Osc3Pos,
+            Self::Osc3Level => Pid::Osc3Level,
+            Self::Osc3Pan => Pid::Osc3Pan,
+            Self::Osc3Pitch => Pid::Osc3Semi,
+            Self::Osc3Detune => Pid::Osc3Detune,
+            Self::Osc3GrPos => Pid::Osc3GrPos,
+            Self::SubLevel => Pid::SubLevel,
+            Self::SubPan => Pid::SubPan,
+            Self::NoiseLevel => Pid::NoiseLevel,
+            Self::NoiseTone => Pid::NoiseTone,
+            Self::NoisePan => Pid::NoisePan,
+            Self::Flt1Cutoff => Pid::Flt1Cutoff,
+            Self::Flt1Res => Pid::Flt1Res,
+            Self::Flt1Drive => Pid::Flt1Drive,
+            Self::Flt1Mix => Pid::Flt1Mix,
+            Self::Flt2Cutoff => Pid::Flt2Cutoff,
+            Self::Flt2Res => Pid::Flt2Res,
+            Self::Flt2Drive => Pid::Flt2Drive,
+            Self::Flt2Mix => Pid::Flt2Mix,
+            Self::Fm2To1 => Pid::Fm2To1,
+            Self::Fm3To1 => Pid::Fm3To1,
+            Self::Fm3To2 => Pid::Fm3To2,
+            Self::Fm1Fb => Pid::Fb1,
+            Self::Lfo1Rate => Pid::Lfo1Rate,
+            Self::Lfo2Rate => Pid::Lfo2Rate,
+            Self::Lfo3Rate => Pid::Lfo3Rate,
+            Self::Lfo4Rate => Pid::Lfo4Rate,
+            Self::Osc1WtWarpAmt => Pid::Osc1WtWarpAmt,
+            Self::Osc1SpPos => Pid::Osc1SpPos,
+            Self::Osc1SpSpeed => Pid::Osc1SpSpeed,
+            Self::Osc1SpBlur => Pid::Osc1SpBlur,
+            Self::Osc1SpShift => Pid::Osc1SpShift,
+            Self::Osc1SpTilt => Pid::Osc1SpTilt,
+            Self::Osc1SpLoCut => Pid::Osc1SpLoCut,
+            Self::Osc1SpHiCut => Pid::Osc1SpHiCut,
+            Self::Osc1SpPhase => Pid::Osc1SpPhase,
+            Self::Osc1SpModAmt => Pid::Osc1SpModAmt,
+            Self::Osc1SpMotion => Pid::Osc1SpMotion,
+            Self::Osc1StPos => Pid::Osc1StPos,
+            Self::Osc1StHarm => Pid::Osc1StHarm,
+            Self::Osc1StOctSub => Pid::Osc1StOctSub,
+            Self::Osc1StOctHi => Pid::Osc1StOctHi,
+            Self::Osc1StSpread => Pid::Osc1StSpread,
+            Self::Osc1StTonal => Pid::Osc1StTonal,
+            Self::Osc1StLoCut => Pid::Osc1StLoCut,
+            Self::Osc1StHiCut => Pid::Osc1StHiCut,
+            Self::Osc1StComp => Pid::Osc1StComp,
+            Self::Osc2WtWarpAmt => Pid::Osc2WtWarpAmt,
+            Self::Osc2SpPos => Pid::Osc2SpPos,
+            Self::Osc2SpSpeed => Pid::Osc2SpSpeed,
+            Self::Osc2SpBlur => Pid::Osc2SpBlur,
+            Self::Osc2SpShift => Pid::Osc2SpShift,
+            Self::Osc2SpTilt => Pid::Osc2SpTilt,
+            Self::Osc2SpLoCut => Pid::Osc2SpLoCut,
+            Self::Osc2SpHiCut => Pid::Osc2SpHiCut,
+            Self::Osc2SpPhase => Pid::Osc2SpPhase,
+            Self::Osc2SpModAmt => Pid::Osc2SpModAmt,
+            Self::Osc2SpMotion => Pid::Osc2SpMotion,
+            Self::Osc2StPos => Pid::Osc2StPos,
+            Self::Osc2StHarm => Pid::Osc2StHarm,
+            Self::Osc2StOctSub => Pid::Osc2StOctSub,
+            Self::Osc2StOctHi => Pid::Osc2StOctHi,
+            Self::Osc2StSpread => Pid::Osc2StSpread,
+            Self::Osc2StTonal => Pid::Osc2StTonal,
+            Self::Osc2StLoCut => Pid::Osc2StLoCut,
+            Self::Osc2StHiCut => Pid::Osc2StHiCut,
+            Self::Osc2StComp => Pid::Osc2StComp,
+            Self::Osc3WtWarpAmt => Pid::Osc3WtWarpAmt,
+            Self::Osc3SpPos => Pid::Osc3SpPos,
+            Self::Osc3SpSpeed => Pid::Osc3SpSpeed,
+            Self::Osc3SpBlur => Pid::Osc3SpBlur,
+            Self::Osc3SpShift => Pid::Osc3SpShift,
+            Self::Osc3SpTilt => Pid::Osc3SpTilt,
+            Self::Osc3SpLoCut => Pid::Osc3SpLoCut,
+            Self::Osc3SpHiCut => Pid::Osc3SpHiCut,
+            Self::Osc3SpPhase => Pid::Osc3SpPhase,
+            Self::Osc3SpModAmt => Pid::Osc3SpModAmt,
+            Self::Osc3SpMotion => Pid::Osc3SpMotion,
+            Self::Osc3StPos => Pid::Osc3StPos,
+            Self::Osc3StHarm => Pid::Osc3StHarm,
+            Self::Osc3StOctSub => Pid::Osc3StOctSub,
+            Self::Osc3StOctHi => Pid::Osc3StOctHi,
+            Self::Osc3StSpread => Pid::Osc3StSpread,
+            Self::Osc3StTonal => Pid::Osc3StTonal,
+            Self::Osc3StLoCut => Pid::Osc3StLoCut,
+            Self::Osc3StHiCut => Pid::Osc3StHiCut,
+            Self::Osc3StComp => Pid::Osc3StComp,
+            Self::Osc1Warp1Amt => Pid::Osc1Warp1Amt,
+            Self::Osc1Warp2Amt => Pid::Osc1Warp2Amt,
+            Self::Osc2Warp1Amt => Pid::Osc2Warp1Amt,
+            Self::Osc2Warp2Amt => Pid::Osc2Warp2Amt,
+            Self::Osc3Warp1Amt => Pid::Osc3Warp1Amt,
+            Self::Osc3Warp2Amt => Pid::Osc3Warp2Amt,
+            Self::FxDistDrive => Pid::FxDistDrive,
+            Self::FxDistMix => Pid::FxDistMix,
+            Self::FxMbAmt => Pid::FxMbAmt,
+            Self::FxMbMix => Pid::FxMbMix,
+            Self::FxEqLoGain => Pid::FxEqLoGain,
+            Self::FxEqHiGain => Pid::FxEqHiGain,
+            Self::FxChrRate => Pid::FxChrRate,
+            Self::FxChrMix => Pid::FxChrMix,
+            Self::FxFlgRate => Pid::FxFlgRate,
+            Self::FxFlgMix => Pid::FxFlgMix,
+            Self::FxPhsRate => Pid::FxPhsRate,
+            Self::FxPhsMix => Pid::FxPhsMix,
+            Self::FxDlyFb => Pid::FxDlyFb,
+            Self::FxDlyMix => Pid::FxDlyMix,
+            Self::FxRevDecay => Pid::FxRevDecay,
+            Self::FxRevMix => Pid::FxRevMix,
+            Self::FxConvMix => Pid::FxConvMix,
+            Self::FxFshHz => Pid::FxFshHz,
+            Self::FxFshMix => Pid::FxFshMix,
+            Self::FxUtilGain => Pid::FxUtilGain,
+            Self::FxUtilWidth => Pid::FxUtilWidth,
+            Self::FxSplitFreq => Pid::FxSplitFreq,
+            Self::Lfo5Rate => Pid::Lfo5Rate,
+            Self::Lfo6Rate => Pid::Lfo6Rate,
+            Self::Lfo7Rate => Pid::Lfo7Rate,
+            Self::Lfo8Rate => Pid::Lfo8Rate,
+            Self::Flt1Gain => Pid::Flt1Gain,
+            Self::Flt2Gain => Pid::Flt2Gain,
+            Self::Flt1Offset => Pid::Flt1Offset,
+            Self::Flt2Offset => Pid::Flt2Offset,
+            Self::SubPitch => Pid::SubCoarse,
+            Self::FxSplitFreq2 => Pid::FxSplitFreq2,
+            Self::Drift => Pid::Drift,
+        })
+    }
+
     /// Total number of target variants.
     pub const COUNT: usize = 140;
 
@@ -1384,6 +1531,21 @@ impl ModMatrix {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_target_with_a_knob_names_one_distinct_continuous_param() {
+        use crate::params::{ParamKind, PARAMS};
+        let mut seen = std::collections::HashSet::new();
+        for t in ModTarget::ALL {
+            match t.param() {
+                None => assert!(matches!(t, ModTarget::None | ModTarget::AmpLevel), "{t:?} has no param"),
+                Some(p) => {
+                    assert!(seen.insert(p), "{t:?} shares its param");
+                    assert!(!matches!(PARAMS[p as usize].kind, ParamKind::Bool { .. }), "{t:?} maps to a switch");
+                }
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

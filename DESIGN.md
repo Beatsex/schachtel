@@ -20,11 +20,11 @@ Extracted on 2026-12-05 from the editor's code (`ui/editor/tokens.css`, `bundle.
 
 | Theme | Family | Ground | Corners | Type in panels | Motion | Background fields |
 |---|---|---|---|---|---|---|
-| **Bone** *(default)* | ruled | warm paper `#e8e4dc` | square (0) | mono | none | hidden |
+| **Bone** | ruled | warm paper `#e8e4dc` | square (0) | mono | none | hidden |
 | **Obsidian** | ruled | matte graphite `#0c0c0f` | square (0) | mono | none | hidden |
 | **Dark** | glass | near-black `#0a0a0a` | 10 px cards, pill controls | sans + mono values | 160–200 ms | graphite + concrete blobs |
 | **Vellum** | glass | pink `#f2b8c6` under paper `#f2f1ed` | 10 px cards, pill controls | sans + mono values | 160–200 ms | paper blobs |
-| **Slate** | solid | blue-grey stage `#15181c`, panels `#1f2328`, headers `#272c32` | 6 px plates, 4 px controls | sans, sentence case; mono values only | 160–200 ms | hidden |
+| **Slate** *(default)* | solid | blue-grey stage `#15181c`, panels `#1f2328`, headers `#272c32` | 6 px plates, 4 px controls | sans, sentence case; mono values only | 160–200 ms | hidden |
 | **Canopy** | solid, warm glow | forest-green stage `#0c130f`, panels `#141d17` at 92 %, gold light from below, sky haze above | as Slate | as Slate | 160–200 ms | hidden |
 
 `tokens.css` also defines a **Monolith** theme (warm stone, square ink outlines) that the editor does not offer.
@@ -134,7 +134,7 @@ Controls are built by `bundle.js` (`Schachtel.knob`, `.slider`, `.segmented`) an
 
 | Component | Class | Purpose | Variants | States |
 |---|---|---|---|---|
-| Knob | `.sg-knob` | Continuous parameter | 48 px dial / 76 px cell (DS); 2×3 deck, `compact-4`, filter decks in the editor | rest, hover, drag (ns-resize), focus ring, modulated (red `.k-mod` ring), typing |
+| Knob | `.sg-knob` | Continuous parameter; drop target for an Env or LFO tab dragged onto it (adds a route at 50 %) | 48 px dial / 76 px cell (DS); 2×3 deck, `compact-4`, filter decks in the editor | rest, hover, drag (ns-resize), focus ring, modulated (red `.k-mod` ring), typing |
 | Slider | `.sg-slider` | Continuous parameter in a row | solid or glass thumb (32 × 20) | rest, drag (ew-resize), focus, modulated (`.s-mod` bar) |
 | Segmented | `.sg-seg` | Choose one of 2–7 options | `is-flat` (ground-200 track), `has-thumb` sliding pill, `has-glass-thumb` | selected (accent fill + accent-ink), hover, focus, dragging |
 | Button | `.sg-btn` | Actions and toggles | default, `is-filled`, `is-sm` (28 px), `is-icon` (32 × 32), glass | pressed (`aria-pressed`: ink fill), focus, disabled (dashed outline + strike-through) |

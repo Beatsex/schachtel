@@ -583,25 +583,24 @@
       if (vbr) vbr.textContent = 'Uni ' + uni;
       for (var layer = 5; layer >= 0; layer--) {
         var lp = layer / 5;
-        var ox = layer * 6;
         var oy = -layer * 4.5;
         var d = '';
         for (var i = 0; i <= 56; i++) {
           var t = i / 56;
-          var x = (8 + ox + t * (W - 46)).toFixed(1);
+          var x = (t * W).toFixed(1);
           var y = (64 + oy - wtSample(lp, t) * 24).toFixed(1);
           d += (i ? ' L' : 'M') + x + ' ' + y;
         }
         out += '<path class="v-ghost" d="' + d + '"/>';
       }
-      var aox = pos * 30, aoy = -pos * 22.5, ad = '';
+      var aoy = -pos * 22.5, ad = '';
       for (var ai = 0; ai <= 64; ai++) {
         var at = ai / 64;
-        var ax = (8 + aox + at * (W - 46)).toFixed(1);
+        var ax = (at * W).toFixed(1);
         var ay = (64 + aoy - wtSample(pos, at) * 24).toFixed(1);
         ad += (ai ? ' L' : 'M') + ax + ' ' + ay;
       }
-      var phx = (16 + pos * (W - 36)).toFixed(1);
+      var phx = (1 + pos * (W - 2)).toFixed(1);
       out += '<line class="v-playhead" x1="' + phx + '" y1="' + capY0 + '" x2="' + phx + '" y2="' + capY1 + '"/>';
       out += '<path class="v-main" d="' + ad + '"/>';
     } else if (ty === 1) {
@@ -1425,8 +1424,94 @@
     markPreset();
   }
 
+  /**
+   * Drag an envelope or LFO tab onto a knob to add a route (source → that knob's mod target).
+   * Pointer events, not HTML drag and drop, so it behaves the same in every host webview.
+   * While dragging, knobs that can be modulated are marked; a short drag stays a tab click.
+   */
+  function initModDrag() {
+    var drag = null;
+    var swallowUntil = 0;
+    function srcIndex(label) {
+      var o = (modMeta.sources || []).filter(function (x) { return x.label === label; })[0];
+      return o ? o.i : -1;
+    }
+    function dstIndex(param) {
+      var o = (modMeta.targets || []).filter(function (x) { return x.p === param; })[0];
+      return o ? o.i : -1;
+    }
+    function knobAt(x, y) {
+      var el = document.elementFromPoint(x, y);
+      var k = el && /** @type {HTMLElement} */ (el).closest('[data-knob][data-param]');
+      return k && dstIndex(/** @type {HTMLElement} */ (k).dataset.param) >= 0 ? /** @type {HTMLElement} */ (k) : null;
+    }
+    function setHover(k) {
+      if (drag.hover === k) return;
+      if (drag.hover) drag.hover.classList.remove('is-mod-hover');
+      drag.hover = k;
+      if (k) k.classList.add('is-mod-hover');
+    }
+    function end(e, drop) {
+      if (!drag) return;
+      var d = drag;
+      if (d.active) {
+        document.documentElement.classList.remove('is-mod-dragging');
+        $$('.is-mod-target').forEach(function (k) { k.classList.remove('is-mod-target'); });
+        d.ghost.remove();
+        if (d.hover) d.hover.classList.remove('is-mod-hover');
+        var k = drop ? knobAt(e.clientX, e.clientY) : null;
+        if (k) {
+          var src = srcIndex(d.label), dst = dstIndex(k.dataset.param);
+          var dup = modRoutes.some(function (r) { return r.src === src && r.dst === dst; });
+          if (src >= 0 && !dup) send({ t: 'route', op: 'add', src: src, dst: dst, amt: 0.5 });
+          k.classList.add(dup ? 'is-mod-dup' : 'is-mod-added');
+          setTimeout(function () { k.classList.remove('is-mod-added', 'is-mod-dup'); }, 700);
+        }
+        // The pointerup ends the drag; swallow the click it would also fire on the tab.
+        swallowUntil = Date.now() + 80;
+      }
+      drag = null;
+    }
+    $$('[data-env-tab], [data-lfo-tab]').forEach(function (tab) {
+      tab.title = 'Drag onto a knob to modulate it';
+      tab.addEventListener('click', function (ev) {
+        if (Date.now() < swallowUntil) { ev.stopImmediatePropagation(); ev.preventDefault(); }
+      }, true);
+      tab.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) return;
+        var label = tab.dataset.envTab !== undefined ? 'ENV ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+        drag = { tab: tab, label: label, x: e.clientX, y: e.clientY, active: false, ghost: null, hover: null };
+        tab.setPointerCapture(e.pointerId);
+      });
+      tab.addEventListener('pointermove', function (e) {
+        if (!drag || drag.tab !== tab) return;
+        if (!drag.active) {
+          if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
+          drag.active = true;
+          var g = document.createElement('div');
+          g.className = 'mod-ghost';
+          g.textContent = tab.dataset.envTab !== undefined ? 'Env ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+          g.style.setProperty('--ghost-c', srcVar(srcIndex(drag.label)) || 'var(--mod)');
+          document.body.appendChild(g);
+          drag.ghost = g;
+          document.documentElement.classList.add('is-mod-dragging');
+          $$('[data-knob][data-param]').forEach(function (k) {
+            if (dstIndex(k.dataset.param) >= 0) k.classList.add('is-mod-target');
+          });
+        }
+        drag.ghost.style.transform = 'translate(' + (e.clientX + 12) + 'px,' + (e.clientY + 10) + 'px)';
+        setHover(knobAt(e.clientX, e.clientY));
+      });
+      tab.addEventListener('pointerup', function (e) { end(e, true); });
+      tab.addEventListener('pointercancel', function (e) { end(e, false); });
+      tab.addEventListener('keydown', function (e) { if (e.key === 'Escape' && drag) end(e, false); });
+    });
+  }
+
   function setTheme(name, tell) {
-    name = ['obsidian', 'dark', 'vellum', 'slate', 'canopy'].indexOf(name) >= 0 ? name : 'bone';
+    // Older projects stored Bone as "monolith"; empty or unknown = Slate, the default.
+    if (name === 'monolith') name = 'bone';
+    name = ['bone', 'obsidian', 'dark', 'vellum', 'canopy'].indexOf(name) >= 0 ? name : 'slate';
     document.documentElement.dataset.theme = name;
     var seg = $('#theme-seg');
     $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeName === name)); });
@@ -3853,6 +3938,7 @@
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     initResizeGrip();
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
+    initModDrag();
     // FX modules: settings (lane, mode and type pickers) in a labelled column on the left,
     // continuous controls in a knob grid on the right, one row per group.
     $$('.fx-panel').forEach(function (panel) {
@@ -4072,6 +4158,6 @@
   initPages();
   initSteppers();
   initMixerFooter();
-  setTheme('bone', false);
+  setTheme('slate', false);
   send({ t: 'hello' });
 })();

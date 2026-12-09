@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 /// The whole editor as one document: fonts, tokens, design-system controls, layout and logic.
 pub const PAGE: &str = concat!(
-    "<!doctype html><html lang=\"en\" data-theme=\"dark\"><head><meta charset=\"utf-8\"><title>schachtel</title><style>",
+    "<!doctype html><html lang=\"en\" data-theme=\"slate\"><head><meta charset=\"utf-8\"><title>schachtel</title><style>",
     include_str!("../../../ui/editor/fonts.css"),
     include_str!("../../../ui/editor/tokens.css"),
     include_str!("../../../ui/editor/bundle.css"),
@@ -193,7 +193,10 @@ pub fn mod_meta_json() -> Value {
     let targets: Vec<Value> = ModTarget::ALL
         .iter()
         .enumerate()
-        .map(|(i, t)| json!({"i": i, "label": t.label(), "grp": t.color_group()}))
+        .map(|(i, t)| {
+            let p = t.param().map(|p| schachtel_core::PARAMS[p as usize].id);
+            json!({"i": i, "label": t.label(), "grp": t.color_group(), "p": p})
+        })
         .collect();
     let curves: Vec<Value> =
         ModCurve::ALL.iter().enumerate().map(|(i, c)| json!({"i": i, "label": c.label()})).collect();
