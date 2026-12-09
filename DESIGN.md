@@ -25,6 +25,7 @@ Extracted on 2026-12-05 from the editor's code (`ui/editor/tokens.css`, `bundle.
 | **Dark** | glass | near-black `#0a0a0a` | 10 px cards, pill controls | sans + mono values | 160–200 ms | graphite + concrete blobs |
 | **Vellum** | glass | pink `#f2b8c6` under paper `#f2f1ed` | 10 px cards, pill controls | sans + mono values | 160–200 ms | paper blobs |
 | **Slate** | solid | blue-grey stage `#15181c`, panels `#1f2328`, headers `#272c32` | 6 px plates, 4 px controls | sans, sentence case; mono values only | 160–200 ms | hidden |
+| **Canopy** | solid, warm glow | forest-green stage `#0c130f`, panels `#141d17` at 92 %, gold light from below, sky haze above | as Slate | as Slate | 160–200 ms | hidden |
 
 `tokens.css` also defines a **Monolith** theme (warm stone, square ink outlines) that the editor does not offer.
 
@@ -106,7 +107,7 @@ Ruled themes turn glass off: `.sg-glass` becomes `--studio-surface` with a 1 px 
 - Mono (values, readouts; all panel text in ruled themes): **Geist Mono**, then `ui-monospace, Consolas, monospace` (`--font-mono`)
 - Display (wordmark only): **Instrument Serif** italic, then `Didot, "Times New Roman", serif` (`--font-display`)
 
-**Scale:** ad-hoc, tuned for density (10 → 11 → 12 → 13 → 16 → 20 → 26 px). Labels, sections and titles are uppercase with wide tracking in Bone, Obsidian, Dark and Vellum; Slate sets them in sentence case with no tracking, 11–12 px sans. Numbers always use tabular numerals.
+**Scale:** ad-hoc, tuned for density (10 → 11 → 12 → 13 → 16 → 20 → 26 px). Labels, sections and titles are uppercase with wide tracking in Bone, Obsidian, Dark and Vellum; Slate and Canopy set them in sentence case with no tracking, 11–12 px sans. Numbers always use tabular numerals.
 
 | Token (`tokens.css`) | Font | Size / LH | Weight | Tracking | Usage |
 |---|---|---|---|---|---|
@@ -272,7 +273,7 @@ Ruled themes (Bone, Obsidian) disable all transitions and animations. `prefers-r
 
 ## 11. Voice & Tone
 
-- Panel and section names: short names in sentence case in markup (`Osc 1`, `Filter 2`, `Matrix 4/64`, `Env 1 · Amp`); acronyms stay capitals (`LFO`, `MIDI CC`, `FM`, `MPE`). Bone, Obsidian, Dark and Vellum display them uppercase through CSS; Slate shows them as written.
+- Panel and section names: short names in sentence case in markup (`Osc 1`, `Filter 2`, `Matrix 4/64`, `Env 1 · Amp`); acronyms stay capitals (`LFO`, `MIDI CC`, `FM`, `MPE`). Bone, Obsidian, Dark and Vellum display them uppercase through CSS; Slate and Canopy show them as written.
 - Labels: one or two words, title case in markup (`Cutoff`, `Res`, `Keytrk`, `Pitch Spr`); uppercase only by theme CSS, never typed in capitals.
 - Values: number + unit, typed the same way they read (`-6 dB`, `250 ms`, `R20`).
 - Menus and dialogs: sentence case. Messages state the fact and the fix ("Size not supported by the host"), errors prefixed with ▲.

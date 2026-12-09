@@ -673,7 +673,7 @@ impl Editor for WebEditor {
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
                                 ed.theme = match msg["name"].as_str() {
-                                    Some(t @ ("obsidian" | "dark" | "vellum" | "slate")) => t,
+                                    Some(t @ ("obsidian" | "dark" | "vellum" | "slate" | "canopy")) => t,
                                     _ => "bone",
                                 }
                                 .to_string();

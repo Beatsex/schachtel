@@ -1424,7 +1424,7 @@
   }
 
   function setTheme(name, tell) {
-    name = ['obsidian', 'dark', 'vellum', 'slate'].indexOf(name) >= 0 ? name : 'bone';
+    name = ['obsidian', 'dark', 'vellum', 'slate', 'canopy'].indexOf(name) >= 0 ? name : 'bone';
     document.documentElement.dataset.theme = name;
     var seg = $('#theme-seg');
     $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.themeName === name)); });

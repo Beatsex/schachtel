@@ -11,6 +11,8 @@ marked **(sound)**.
 
 - Editor theme **Slate** (Settings → Theme): layered blue-grey surfaces, sentence-case sans
   labels with mono kept for values, heavier knob arcs and filled displays.
+- Editor theme **Canopy** (Settings → Theme): Slate's layout in forest greens with sky blue, sun
+  gold and leaf green accents and a soft warm glow from below.
 
 - Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
   wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
