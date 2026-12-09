@@ -565,6 +565,8 @@
     var out = gridSvg(W, H, 4, 4);
     var hasSampleBar = !$('.sample[data-sample-vis="' + slot + '"]').hidden;
     var bottomPad = hasSampleBar ? 24 : 0;
+    // Playheads stop short of the caption rows so they never cross the text.
+    var capY0 = 22, capY1 = H - bottomPad - 22;
 
     if (wrap) wrap.classList.remove('is-frozen');
     if (vbl) vbl.parentElement.style.bottom = hasSampleBar ? '25px' : '5px';
@@ -600,7 +602,7 @@
         ad += (ai ? ' L' : 'M') + ax + ' ' + ay;
       }
       var phx = (16 + pos * (W - 36)).toFixed(1);
-      out += '<line class="v-playhead" x1="' + phx + '" y1="0" x2="' + phx + '" y2="' + H + '"/>';
+      out += '<line class="v-playhead" x1="' + phx + '" y1="' + capY0 + '" x2="' + phx + '" y2="' + capY1 + '"/>';
       out += '<path class="v-main" d="' + ad + '"/>';
     } else if (ty === 1) {
       // SAMPLER: waveform silhouette + loop region + start cursor.
@@ -630,7 +632,7 @@
         wd += ' L' + (wt2 * W).toFixed(1) + ' ' + (cy + amp2).toFixed(1);
       }
       out += '<path class="v-area" d="' + wd + ' Z"/>';
-      out += '<line class="v-playhead-solid" x1="' + (st * W).toFixed(1) + '" y1="0" x2="' + (st * W).toFixed(1) + '" y2="' + (H - bottomPad) + '"/>';
+      out += '<line class="v-playhead-solid" x1="' + (st * W).toFixed(1) + '" y1="' + capY0 + '" x2="' + (st * W).toFixed(1) + '" y2="' + capY1 + '"/>';
     } else if (ty === 2) {
       // GRANULAR: waveform + spray band + crimson playhead + animated grain envelopes & live dots.
       var g = grainSlots[slot] || { active: 0, cap: 96, pts: [] };
@@ -672,7 +674,7 @@
         out += '<path class="v-grain" d="' + gd + '" stroke-opacity="' + (0.3 + a * 0.7).toFixed(2) + '"/>';
         out += '<circle class="v-dot" cx="' + cx.toFixed(1) + '" cy="' + cy2.toFixed(1) + '" r="' + (1.6 + a * 2).toFixed(1) + '" fill-opacity="' + (0.35 + a * 0.65).toFixed(2) + '"/>';
       }
-      out += '<line class="v-playhead-solid" x1="' + (gpos * W).toFixed(1) + '" y1="0" x2="' + (gpos * W).toFixed(1) + '" y2="' + hh + '"/>';
+      out += '<line class="v-playhead-solid" x1="' + (gpos * W).toFixed(1) + '" y1="' + capY0 + '" x2="' + (gpos * W).toFixed(1) + '" y2="' + capY1 + '"/>';
     } else if (ty === 3) {
       // SPECTRAL: crisp 64-band vertical bar spectrum (matching OSC 3 in IMG_4253.jpeg) + Lo/Hi Cut & Tilt.
       var sp = spectrumSlots[slot] || { active: false, bands: [] };
@@ -748,7 +750,7 @@
         out += '<polygon class="v-fill" points="' + ptsTop.join(' ') + ' ' + ptsBot.join(' ') + '" fill-opacity="' + (0.14 - layer * 0.03).toFixed(2) + '"/>';
         out += '<polyline class="' + (layer === 0 ? 'v-line' : 'v-ghost') + '" points="' + ptsTop.join(' ') + '"/>';
       }
-      out += '<line class="v-playhead" x1="' + (stPos * W).toFixed(1) + '" y1="0" x2="' + (stPos * W).toFixed(1) + '" y2="' + sth + '"/>';
+      out += '<line class="v-playhead" x1="' + (stPos * W).toFixed(1) + '" y1="' + capY0 + '" x2="' + (stPos * W).toFixed(1) + '" y2="' + capY1 + '"/>';
     }
     svg.innerHTML = out;
   }
