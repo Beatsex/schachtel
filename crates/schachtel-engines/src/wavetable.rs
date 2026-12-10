@@ -8,7 +8,8 @@ use schachtel_dsp::interp::{hermite, InterpMode};
 use schachtel_dsp::math::fast_exp2;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::phase_warp::{
-    apply_phase_warp, default_remap_lut, effective_freq_scale, PhaseWarpSlot, REMAP_POINTS,
+    apply_phase_warp, default_remap_lut, effective_freq_scale, hard_clip_ad, ExtAmp, ExtPhase, PhaseWarpSlot,
+    PreparedExt, PreparedWarp, REMAP_POINTS,
 };
 use schachtel_dsp::rng::XorShift32;
 use schachtel_dsp::wavetable::{max_harmonic, Frame, SpectralWarpMode, Wavetable, FRAME_SIZE};
@@ -132,10 +133,27 @@ impl Default for UnisonSettings {
 #[derive(Clone, Copy, Debug)]
 pub struct WtVoice {
     phase: [f64; MAX_UNISON],
+    /// Per-lane state of the stateful extended warp stages (Downsample, Low Pass, High Pass).
+    lane_st: [LaneState; MAX_UNISON],
+    /// Extended amp stage active on the last rendered block per slot (resets filter priming on switch).
+    last_amp: [ExtAmp; 2],
     /// Unison count rendered last block (0 = none yet); a change crossfades old → new lanes.
     count: u8,
     /// Mipmap level rendered last block ([`NO_LEVEL`] = none yet); a change crossfades.
     level: u8,
+}
+
+/// State of one unison lane's extended warp stages, one entry per warp slot.
+#[derive(Clone, Copy, Debug, Default)]
+struct LaneState {
+    /// One-pole low-pass state (Low Pass and High Pass).
+    lp: [f32; 2],
+    /// Whether `lp` has been primed with the lane's first active sample.
+    primed: [bool; 2],
+    /// Held sample (Downsample).
+    hold: [f32; 2],
+    /// Samples left to hold (Downsample); 0 = capture the next sample.
+    left: [u32; 2],
 }
 
 /// No mipmap level rendered yet.
@@ -146,7 +164,13 @@ const RICHER_MARGIN: f32 = 0.97;
 
 impl Default for WtVoice {
     fn default() -> Self {
-        Self { phase: [0.0; MAX_UNISON], count: 0, level: NO_LEVEL }
+        Self {
+            phase: [0.0; MAX_UNISON],
+            lane_st: [LaneState::default(); MAX_UNISON],
+            last_amp: [ExtAmp::None; 2],
+            count: 0,
+            level: NO_LEVEL,
+        }
     }
 }
 
@@ -329,15 +353,16 @@ impl WavetableEngine {
     fn effective_phase_warps(&self, voice: usize) -> [PhaseWarpSlot; 2] {
         let m = self.voice_pw_mod[voice];
         [
-            PhaseWarpSlot {
-                mode: self.phase_warps[0].mode,
-                amount: (self.phase_warps[0].amount + m[0]).clamp(0.0, 1.0),
-            },
-            PhaseWarpSlot {
-                mode: self.phase_warps[1].mode,
-                amount: (self.phase_warps[1].amount + m[1]).clamp(0.0, 1.0),
-            },
+            PhaseWarpSlot { amount: (self.phase_warps[0].amount + m[0]).clamp(0.0, 1.0), ..self.phase_warps[0] },
+            PhaseWarpSlot { amount: (self.phase_warps[1].amount + m[1]).clamp(0.0, 1.0), ..self.phase_warps[1] },
         ]
+    }
+
+    /// True when either extended warp slot introduces DC offset on `voice` (Rectify, Tube, Diode).
+    #[inline]
+    pub fn has_dc_warp(&self, voice: usize) -> bool {
+        let pw = self.effective_phase_warps(voice.min(MAX_VOICES - 1));
+        PreparedExt::new(pw[0]).has_dc() || PreparedExt::new(pw[1]).has_dc()
     }
 
     /// Current base table.
@@ -564,7 +589,7 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
     gr: f32,
     gm: f32,
     pm: Option<&[f32]>,
-    warps: [PhaseWarpSlot; 2],
+    warps: [PreparedWarp; 2],
     remap_lut: &[f32; REMAP_POINTS],
     tl: &mut [f32],
     tr: &mut [f32],
@@ -584,7 +609,7 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
             p
         };
         let u = (pe as f32 * INV_N).clamp(0.0, 0.999_999);
-        let (wu, sign) = apply_phase_warp(u, warps[0], warps[1], remap_lut);
+        let (wu, sign) = apply_phase_warp(u, warps, remap_lut);
         let wp = wu * FRAME_SIZE as f32;
         let xi = wp as usize;
         let t = wp - xi as f32;
@@ -616,6 +641,185 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
     *phase = p;
 }
 
+/// Table lookup + morph for extended phase-warp kernels at normalized phase `wu` in `[0, 1)`.
+#[inline(always)]
+fn lookup_ext<const HERMITE: bool>(fa: &Frame, fb: &Frame, morph: bool, m: f32, wu: f32) -> f32 {
+    let wp = wu * FRAME_SIZE as f32;
+    let xi = wp as usize;
+    let t = wp - xi as f32;
+    let i = xi & (FRAME_SIZE - 1);
+    let tap = |f: &Frame| {
+        if HERMITE {
+            hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+        } else {
+            f[i + 1] + (f[i + 2] - f[i + 1]) * t
+        }
+    };
+    let a = tap(fa);
+    if morph {
+        a + (tap(fb) - a) * m
+    } else {
+        a
+    }
+}
+
+/// Phase-stage warp chain (slot 1 then slot 2), table lookup/morph, and sign multiplication at
+/// wrapped table phase `pe` in `[0, FRAME_SIZE)`.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn eval_ext_phase_and_tap<const HERMITE: bool>(
+    fa: &Frame,
+    fb: &Frame,
+    morph: bool,
+    m: f32,
+    pe: f64,
+    warps: &[PreparedWarp; 2],
+    ext: &[PreparedExt; 2],
+    remap_lut: &[f32; REMAP_POINTS],
+) -> f32 {
+    const INV_N: f32 = 1.0 / FRAME_SIZE as f32;
+    let mut u = (pe as f32 * INV_N).clamp(0.0, 0.999_999);
+    let mut sign = 1.0f32;
+    for slot in 0..2 {
+        match ext[slot].phase_kind() {
+            ExtPhase::None => {
+                let (w, sg) = warps[slot].apply(u, remap_lut);
+                u = w;
+                sign *= sg;
+            }
+            ExtPhase::Cubic => u = ext[slot].warp_cubic(u),
+            ExtPhase::PdSelf => u = ext[slot].warp_pd(u, lookup_ext::<HERMITE>(fa, fb, morph, m, u)),
+        }
+    }
+    lookup_ext::<HERMITE>(fa, fb, morph, m, u) * sign
+}
+
+/// Apply one extended amp stage (stateful filters/sample-and-hold or memoryless waveshaping) on a
+/// single sample `s` of one unison lane.
+#[inline(always)]
+fn apply_ext_amp(e: PreparedExt, k: f32, st: &mut LaneState, slot: usize, s: f32) -> f32 {
+    match e.amp_kind() {
+        ExtAmp::None => s,
+        ExtAmp::HardClip => {
+            let z = e.drive() * s;
+            let ad = hard_clip_ad(z);
+            if !st.primed[slot] {
+                st.lp[slot] = z;
+                st.hold[slot] = ad;
+                st.primed[slot] = true;
+                return z.clamp(-1.0, 1.0);
+            }
+            let prev_z = st.lp[slot];
+            let prev_ad = st.hold[slot];
+            st.lp[slot] = z;
+            st.hold[slot] = ad;
+            let dz = z - prev_z;
+            if dz.abs() > 1e-3 * z.abs().max(1.0) {
+                (ad - prev_ad) / dz
+            } else {
+                (0.5 * (z + prev_z)).clamp(-1.0, 1.0)
+            }
+        }
+        ExtAmp::Downsample => {
+            let hold = e.hold_len();
+            if st.left[slot] == 0 {
+                st.hold[slot] = s;
+                st.left[slot] = hold;
+            } else if st.left[slot] > hold {
+                st.left[slot] = hold;
+            }
+            st.left[slot] -= 1;
+            st.hold[slot]
+        }
+        ExtAmp::LowPass => {
+            if !st.primed[slot] {
+                st.lp[slot] = s;
+                st.primed[slot] = true;
+            } else {
+                st.lp[slot] += k * (s - st.lp[slot]);
+            }
+            let w = e.wet();
+            if w < 1.0 {
+                s + w * (st.lp[slot] - s)
+            } else {
+                st.lp[slot]
+            }
+        }
+        ExtAmp::HighPass => {
+            if !st.primed[slot] {
+                st.lp[slot] = s;
+                st.primed[slot] = true;
+            } else {
+                st.lp[slot] += k * (s - st.lp[slot]);
+            }
+            let hp = s - st.lp[slot];
+            let w = e.wet();
+            if w < 1.0 {
+                s + w * (hp - s)
+            } else {
+                hp
+            }
+        }
+        _ => e.amp_pure(s),
+    }
+}
+
+/// Phase-warped lane kernel with the extended modes (phase stages before the table tap, amp stages
+/// and per-lane filters after it). Order: slot 1 phase, slot 2 phase, tap and morph, slot 1 amp,
+/// slot 2 amp. `k` holds the per-slot one-pole coefficients of the filter stages.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn render_lane_warped_ext<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
+    fa: &Frame,
+    fb: &Frame,
+    phase: &mut f64,
+    inc: f64,
+    dinc: f64,
+    m0: f32,
+    dm: f32,
+    gl: f32,
+    gr: f32,
+    gm: f32,
+    pm: Option<&[f32]>,
+    warps: [PreparedWarp; 2],
+    ext: [PreparedExt; 2],
+    k: [f32; 2],
+    remap_lut: &[f32; REMAP_POINTS],
+    st: &mut LaneState,
+    tl: &mut [f32],
+    tr: &mut [f32],
+    tm: &mut [f32],
+) {
+    const N: f64 = FRAME_SIZE as f64;
+    const RAD_TO_SAMPLES: f64 = FRAME_SIZE as f64 / std::f64::consts::TAU;
+    let mut p = *phase;
+    let mut inc = inc;
+    let mut m = m0;
+    for (j, (l, r)) in tl.iter_mut().zip(tr.iter_mut()).enumerate() {
+        let pe = if let Some(pm_buf) = pm {
+            let x = p + pm_buf[j] as f64 * RAD_TO_SAMPLES;
+            x - (x * (1.0 / N)).floor() * N
+        } else {
+            p
+        };
+        let mut s = eval_ext_phase_and_tap::<HERMITE>(fa, fb, MORPH, m, pe, &warps, &ext, remap_lut);
+        if MORPH {
+            m += dm;
+        }
+        s = apply_ext_amp(ext[0], k[0], st, 0, s);
+        s = apply_ext_amp(ext[1], k[1], st, 1, s);
+        *l += s * gl;
+        *r += s * gr;
+        if MONO {
+            tm[j] += s * gm;
+        }
+        p += inc;
+        inc += dinc;
+        p -= (p * (1.0 / N)).floor() * N;
+    }
+    *phase = p;
+}
+
 /// Per-block inputs shared by every unison lane.
 struct LaneParams<'a> {
     fa: &'a Frame,
@@ -628,7 +832,12 @@ struct LaneParams<'a> {
     hermite: bool,
     morph: bool,
     pm: Option<&'a [f32]>,
-    warps: [PhaseWarpSlot; 2],
+    /// Phase-warp slots, prepared once per block.
+    warps: [PreparedWarp; 2],
+    /// Extended warp modes of both slots, prepared once per block.
+    ext: [PreparedExt; 2],
+    /// Sample rate in Hz (filter coefficients of the extended modes).
+    sr: f32,
     remap_lut: &'a [f32; REMAP_POINTS],
 }
 
@@ -637,6 +846,7 @@ struct LaneParams<'a> {
 fn render_lanes(
     lanes: &Lanes,
     phases: &mut [f64; MAX_UNISON],
+    lane_st: &mut [LaneState; MAX_UNISON],
     p: &LaneParams,
     tl: &mut [f32],
     tr: &mut [f32],
@@ -645,12 +855,68 @@ fn render_lanes(
     let (fa, fb, m0, dm, gm) = (p.fa, p.fb, p.m0, p.dm, lanes.gm);
     let n = lanes.count;
     let warped = p.warps[0].is_active() || p.warps[1].is_active();
-    for (((ph, ratio), gl), gr) in phases[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
+    let ext_on = p.ext[0].is_active() || p.ext[1].is_active();
+    // Lane frequency per unit of base increment (table samples per sample -> Hz), for the filters.
+    let hz_per_inc = p.sr as f64 / FRAME_SIZE as f64;
+    let mid_inc = p.base_inc + p.dbase * 0.5 * tl.len() as f64;
+    for ((((ph, ratio), gl), gr), ls) in phases[..n]
+        .iter_mut()
+        .zip(&lanes.ratio[..n])
+        .zip(&lanes.gl[..n])
+        .zip(&lanes.gr[..n])
+        .zip(lane_st[..n].iter_mut())
     {
         let inc = p.base_inc * *ratio as f64;
         let di = p.dbase * *ratio as f64;
         let (gl, gr) = (*gl, *gr);
         let tm = tm.as_deref_mut();
+        if ext_on {
+            let lane_hz = (mid_inc * *ratio as f64 * hz_per_inc) as f32;
+            let k = p.ext.map(|e| match e.amp_kind() {
+                ExtAmp::LowPass | ExtAmp::HighPass => e.filter_coef(lane_hz, p.sr),
+                _ => 0.0,
+            });
+            macro_rules! ek {
+                ($h:literal, $m:literal, $mono:literal, $tm:expr) => {
+                    render_lane_warped_ext::<$h, $m, $mono>(
+                        fa,
+                        fb,
+                        ph,
+                        inc,
+                        di,
+                        m0,
+                        dm,
+                        gl,
+                        gr,
+                        gm,
+                        p.pm,
+                        p.warps,
+                        p.ext,
+                        k,
+                        p.remap_lut,
+                        ls,
+                        tl,
+                        tr,
+                        $tm,
+                    )
+                };
+            }
+            macro_rules! edispatch {
+                ($mono:literal, $tm:expr) => {
+                    match (p.hermite, p.morph) {
+                        (true, true) => ek!(true, true, $mono, $tm),
+                        (true, false) => ek!(true, false, $mono, $tm),
+                        (false, true) => ek!(false, true, $mono, $tm),
+                        (false, false) => ek!(false, false, $mono, $tm),
+                    }
+                };
+            }
+            match tm {
+                Some(tm) => edispatch!(true, tm),
+                None => edispatch!(false, &mut []),
+            }
+            continue;
+        }
         if warped {
             macro_rules! wk {
                 ($h:literal, $m:literal, $mono:literal, $tm:expr) => {
@@ -777,6 +1043,21 @@ impl WavetableEngine {
         v.level = level as u8;
         let count_changed = old_count != 0 && old_count != lanes.count;
         let level_changed = old_level != NO_LEVEL && old_level as usize != level;
+        // Clear newly added unison lanes so stale hold/filter state never leaks in.
+        if old_count > 0 && lanes.count > old_count {
+            v.lane_st[old_count..lanes.count].fill(LaneState::default());
+        }
+        let ext_amps = [PreparedExt::new(pw[0]).amp_kind(), PreparedExt::new(pw[1]).amp_kind()];
+        for (slot, &amp) in ext_amps.iter().enumerate() {
+            if amp != v.last_amp[slot] {
+                for ls in v.lane_st.iter_mut() {
+                    ls.primed[slot] = false;
+                    ls.lp[slot] = 0.0;
+                    ls.left[slot] = 0;
+                }
+                v.last_amp[slot] = amp;
+            }
+        }
         let to_inc = FRAME_SIZE as f64 / sr as f64;
         let base_inc = f0 as f64 * to_inc;
         Plan {
@@ -809,6 +1090,28 @@ impl WavetableEngine {
         let amt = (self.warp_amt[1] + self.voice_warp_mod[voice][1]).clamp(-1.0, 1.0);
         let (warp_step, _) = self.warp.resolve_indices(amt);
         let phase = self.voices[voice].phase;
+        let lane_st = self.voices[voice].lane_st;
+        let pw = self.effective_phase_warps(voice);
+        let warps = [PreparedWarp::new(pw[0]), PreparedWarp::new(pw[1])];
+        let ext = [PreparedExt::new(pw[0]), PreparedExt::new(pw[1])];
+        let warped = warps[0].is_active() || warps[1].is_active();
+        let ext_on = ext[0].is_active() || ext[1].is_active();
+        let sr = self.sample_rate;
+        let hz_per_inc = sr as f64 / FRAME_SIZE as f64;
+        let mid_inc = p.base_inc + p.dbase * 0.5 * n as f64;
+        let lane_ks = |lanes: &Lanes| {
+            let mut ks = [[0.0f32; 2]; MAX_UNISON];
+            if ext_on {
+                for (k_slot, &ratio) in ks[..lanes.count].iter_mut().zip(&lanes.ratio[..lanes.count]) {
+                    let lane_hz = (mid_inc * ratio as f64 * hz_per_inc) as f32;
+                    *k_slot = ext.map(|e| match e.amp_kind() {
+                        ExtAmp::LowPass | ExtAmp::HighPass => e.filter_coef(lane_hz, sr),
+                        _ => 0.0,
+                    });
+                }
+            }
+            ks
+        };
         let table = self.warp.table_at(warp_step);
         let setup = |level: usize, frame: usize, m: (f32, f32, bool), lanes: Lanes| StepSetup {
             fa: table.frame_index(level, frame),
@@ -816,8 +1119,10 @@ impl WavetableEngine {
             m0: m.0,
             dm: m.1,
             morph: m.2,
+            k: lane_ks(&lanes),
             lanes,
             phase,
+            lane_st,
         };
         WtSteps {
             voice,
@@ -826,9 +1131,12 @@ impl WavetableEngine {
             old: setup(p.old_level, p.i0, p.old_morph, p.old_lanes),
             xfade: p.xfade,
             xstep: 1.0 / n as f32,
+            warps,
+            ext,
+            step_fn: pick_step(p.hermite, warped, ext_on),
+            sync_fn: pick_sync(p.hermite, warped, ext_on),
             base_inc: p.base_inc,
             dbase: p.dbase,
-            hermite: p.hermite,
             g0: mf.level[0],
             dg: (mf.level[1] - mf.level[0]) / n as f32,
             j: 0,
@@ -843,13 +1151,9 @@ impl WavetableEngine {
         let inc = st.base_inc + st.dbase * st.j as f64;
         let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
         let frames = self.warp.table_at(st.warp_step).frames();
-        let sample = |s: &mut StepSetup| {
-            if st.hermite {
-                step_setup::<true>(frames, s, j, inc, pm)
-            } else {
-                step_setup::<false>(frames, s, j, inc, pm)
-            }
-        };
+        let (warps, ext, lut) = (&st.warps, &st.ext, &self.remap_lut);
+        let step_fn = st.step_fn;
+        let sample = |s: &mut StepSetup| step_fn(frames, s, j, inc, pm, warps, ext, lut);
         let [mut l, mut r, mut m] = sample(&mut st.new);
         if st.xfade {
             let [ol, or, om] = sample(&mut st.old);
@@ -873,13 +1177,9 @@ impl WavetableEngine {
         let inc = st.base_inc + st.dbase * j as f64;
         let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
         let frames = self.warp.table_at(st.warp_step).frames();
-        let reset = |s: &mut StepSetup| {
-            if st.hermite {
-                sync_setup::<true>(frames, s, jf, inc, pm, t)
-            } else {
-                sync_setup::<false>(frames, s, jf, inc, pm, t)
-            }
-        };
+        let (warps, ext, lut) = (&st.warps, &st.ext, &self.remap_lut);
+        let sync_fn = st.sync_fn;
+        let reset = |s: &mut StepSetup| sync_fn(frames, s, jf, inc, pm, t, warps, ext, lut);
         let [mut l, mut r, mut m] = reset(&mut st.new);
         if st.xfade {
             let [ol, or, om] = reset(&mut st.old);
@@ -903,13 +1203,15 @@ impl WavetableEngine {
         self.voices[voice.min(MAX_VOICES - 1)] = state;
     }
 
-    /// Finish a stepped block: the voice keeps the phases of the new setup.
+    /// Finish a stepped block: the voice keeps the phases and per-lane filter/hold states of the new setup.
     pub fn end_steps(&mut self, st: &WtSteps) {
-        self.voices[st.voice].phase = st.new.phase;
+        let v = &mut self.voices[st.voice];
+        v.phase = st.new.phase;
+        v.lane_st = st.new.lane_st;
     }
 }
 
-/// One setup of a stepped block: frame pair, morph ramp, unison lanes and their phases.
+/// One setup of a stepped block: frame pair, morph ramp, unison lanes, phases, and ext lane state.
 #[derive(Clone, Copy)]
 struct StepSetup {
     /// Indices into the table's frames of the pair (see [`Wavetable::frame_index`]).
@@ -918,8 +1220,10 @@ struct StepSetup {
     m0: f32,
     dm: f32,
     morph: bool,
+    k: [[f32; 2]; MAX_UNISON],
     lanes: Lanes,
     phase: [f64; MAX_UNISON],
+    lane_st: [LaneState; MAX_UNISON],
 }
 
 /// Per-sample rendering state of one voice for one control block (see
@@ -932,9 +1236,15 @@ pub struct WtSteps {
     old: StepSetup,
     xfade: bool,
     xstep: f32,
+    /// Phase-warp slots of this block (same as the block kernel's), used by the warp kernel.
+    warps: [PreparedWarp; 2],
+    /// Extended warp slots of this block (same as the block kernel's), used by `K_EXT`.
+    ext: [PreparedExt; 2],
+    /// Per-sample kernels, chosen once per block in `begin_steps` (interpolation x kernel).
+    step_fn: StepFn,
+    sync_fn: SyncFn,
     base_inc: f64,
     dbase: f64,
-    hermite: bool,
     g0: f32,
     dg: f32,
     j: usize,
@@ -952,13 +1262,77 @@ impl WtSteps {
     }
 }
 
+/// Stepped-kernel variants (const generic `KERNEL`): how the wrapped phase maps to a table
+/// position and post-tap stages. Chosen once per block via [`pick_step`] / [`pick_sync`].
+const K_PLAIN: u8 = 0;
+/// Phase goes through the legacy phase-warp slots first.
+const K_WARP: u8 = 1;
+/// Extended phase-warp stages (phase + amp/per-lane filter) run alongside legacy slots.
+const K_EXT: u8 = 2;
+
+type StepFn = fn(
+    &[Frame],
+    &mut StepSetup,
+    f32,
+    f64,
+    f64,
+    &[PreparedWarp; 2],
+    &[PreparedExt; 2],
+    &[f32; REMAP_POINTS],
+) -> [f32; 3];
+type SyncFn = fn(
+    &[Frame],
+    &mut StepSetup,
+    f32,
+    f64,
+    f64,
+    f32,
+    &[PreparedWarp; 2],
+    &[PreparedExt; 2],
+    &[f32; REMAP_POINTS],
+) -> [f32; 3];
+
+fn pick_step(hermite: bool, warped: bool, ext_on: bool) -> StepFn {
+    match (hermite, ext_on, warped) {
+        (true, true, _) => step_setup::<true, K_EXT>,
+        (false, true, _) => step_setup::<false, K_EXT>,
+        (true, false, false) => step_setup::<true, K_PLAIN>,
+        (false, false, false) => step_setup::<false, K_PLAIN>,
+        (true, false, true) => step_setup::<true, K_WARP>,
+        (false, false, true) => step_setup::<false, K_WARP>,
+    }
+}
+
+fn pick_sync(hermite: bool, warped: bool, ext_on: bool) -> SyncFn {
+    match (hermite, ext_on, warped) {
+        (true, true, _) => sync_setup::<true, K_EXT>,
+        (false, true, _) => sync_setup::<false, K_EXT>,
+        (true, false, false) => sync_setup::<true, K_PLAIN>,
+        (false, false, false) => sync_setup::<false, K_PLAIN>,
+        (true, false, true) => sync_setup::<true, K_WARP>,
+        (false, false, true) => sync_setup::<false, K_WARP>,
+    }
+}
+
 /// Waveform of setup `s` at table phase `p` (table samples) and morph `m`.
 #[inline(always)]
-fn sample_at<const HERMITE: bool>(frames: &[Frame], s: &StepSetup, p: f64, m: f32) -> f32 {
+fn sample_at<const HERMITE: bool, const KERNEL: u8>(
+    frames: &[Frame],
+    s: &StepSetup,
+    p: f64,
+    m: f32,
+    warps: &[PreparedWarp; 2],
+    ext: &[PreparedExt; 2],
+    lut: &[f32; REMAP_POINTS],
+) -> f32 {
     let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
     let pe = wrap_phase(p);
-    let xi = pe as usize;
-    let t = (pe - xi as f64) as f32;
+    if KERNEL == K_EXT {
+        let mut x = eval_ext_phase_and_tap::<HERMITE>(fa, fb, s.morph, m, pe, warps, ext, lut);
+        x = ext[0].amp_pure(x);
+        return ext[1].amp_pure(x);
+    }
+    let (xi, t, sign) = tap_pos::<KERNEL>(pe, warps, lut);
     let i = xi & (FRAME_SIZE - 1);
     let tap = |f: &Frame| {
         if HERMITE {
@@ -968,10 +1342,25 @@ fn sample_at<const HERMITE: bool>(frames: &[Frame], s: &StepSetup, p: f64, m: f3
         }
     };
     let a = tap(fa);
-    if s.morph {
-        a + (tap(fb) - a) * m
+    let x = if s.morph { a + (tap(fb) - a) * m } else { a };
+    x * sign
+}
+
+/// Table position of wrapped phase `pe` (table samples): integer index, fraction and amplitude
+/// sign. With `K_WARP` the phase goes through the phase-warp slots exactly as in
+/// `render_lane_warped`; without it the sign is 1 and the position is the plain phase.
+#[inline(always)]
+fn tap_pos<const KERNEL: u8>(pe: f64, warps: &[PreparedWarp; 2], lut: &[f32; REMAP_POINTS]) -> (usize, f32, f32) {
+    if KERNEL == K_WARP {
+        const INV_N: f32 = 1.0 / FRAME_SIZE as f32;
+        let u = (pe as f32 * INV_N).clamp(0.0, 0.999_999);
+        let (wu, sign) = apply_phase_warp(u, *warps, lut);
+        let wp = wu * FRAME_SIZE as f32;
+        let xi = wp as usize;
+        (xi, wp - xi as f32, sign)
     } else {
-        a
+        let xi = pe as usize;
+        (xi, (pe - xi as f64) as f32, 1.0)
     }
 }
 
@@ -979,7 +1368,18 @@ fn sample_at<const HERMITE: bool>(frames: &[Frame], s: &StepSetup, p: f64, m: f3
 /// already advanced past sample `j`; the reset happened `t` samples after it. Returns the
 /// jumps (left, right, mono) before level.
 #[inline(always)]
-fn sync_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, inc: f64, pm: f64, t: f32) -> [f32; 3] {
+#[allow(clippy::too_many_arguments)]
+fn sync_setup<const HERMITE: bool, const KERNEL: u8>(
+    frames: &[Frame],
+    s: &mut StepSetup,
+    j: f32,
+    inc: f64,
+    pm: f64,
+    t: f32,
+    warps: &[PreparedWarp; 2],
+    ext: &[PreparedExt; 2],
+    lut: &[f32; REMAP_POINTS],
+) -> [f32; 3] {
     let m = s.m0 + s.dm * (j + t);
     let lanes = s.lanes;
     let n = lanes.count;
@@ -989,7 +1389,8 @@ fn sync_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, 
         let li = inc * lanes.ratio[u] as f64;
         // Phase at the reset instant without sync, and the restarted phase one sample later.
         let old = s.phase[u] - after * li;
-        let jump = sample_at::<HERMITE>(frames, s, pm, m) - sample_at::<HERMITE>(frames, s, old + pm, m);
+        let jump = sample_at::<HERMITE, KERNEL>(frames, s, pm, m, warps, ext, lut)
+            - sample_at::<HERMITE, KERNEL>(frames, s, old + pm, m, warps, ext, lut);
         s.phase[u] = wrap_phase(after * li);
         l += jump * lanes.gl[u];
         r += jump * lanes.gr[u];
@@ -1007,18 +1408,42 @@ fn wrap_phase(x: f64) -> f64 {
 /// One sample of all lanes of `s`; advances their phases by `inc` (table samples, before the
 /// lane's detune ratio). `pm` in table samples.
 #[inline(always)]
-fn step_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, inc: f64, pm: f64) -> [f32; 3] {
+#[allow(clippy::too_many_arguments)]
+fn step_setup<const HERMITE: bool, const KERNEL: u8>(
+    frames: &[Frame],
+    s: &mut StepSetup,
+    j: f32,
+    inc: f64,
+    pm: f64,
+    warps: &[PreparedWarp; 2],
+    ext: &[PreparedExt; 2],
+    lut: &[f32; REMAP_POINTS],
+) -> [f32; 3] {
     let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
     let m = s.m0 + s.dm * j;
     let lanes = &s.lanes;
     let n = lanes.count;
     let (mut l, mut r, mut mono) = (0.0f32, 0.0f32, 0.0f32);
+    if KERNEL == K_EXT {
+        for u in 0..n {
+            let pe = wrap_phase(s.phase[u] + pm);
+            let mut x = eval_ext_phase_and_tap::<HERMITE>(fa, fb, s.morph, m, pe, warps, ext, lut);
+            let k = s.k[u];
+            let ls = &mut s.lane_st[u];
+            x = apply_ext_amp(ext[0], k[0], ls, 0, x);
+            x = apply_ext_amp(ext[1], k[1], ls, 1, x);
+            l += x * lanes.gl[u];
+            r += x * lanes.gr[u];
+            mono += x;
+            s.phase[u] = wrap_phase(s.phase[u] + inc * lanes.ratio[u] as f64);
+        }
+        return [l, r, mono * lanes.gm];
+    }
     for (((ph, ratio), gl), gr) in
         s.phase[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
     {
         let pe = wrap_phase(*ph + pm);
-        let xi = pe as usize;
-        let t = (pe - xi as f64) as f32;
+        let (xi, t, sign) = tap_pos::<KERNEL>(pe, warps, lut);
         let i = xi & (FRAME_SIZE - 1);
         let tap = |f: &Frame| {
             if HERMITE {
@@ -1028,7 +1453,7 @@ fn step_setup<const HERMITE: bool>(frames: &[Frame], s: &mut StepSetup, j: f32, 
             }
         };
         let a = tap(fa);
-        let x = if s.morph { a + (tap(fb) - a) * m } else { a };
+        let x = if s.morph { a + (tap(fb) - a) * m } else { a } * sign;
         l += x * gl;
         r += x * gr;
         mono += x;
@@ -1056,6 +1481,8 @@ impl Engine for WavetableEngine {
             let ph = start + rng.next_unipolar() as f64 * spread * size;
             *p = if ph >= size { ph - size } else { ph };
         }
+        v.lane_st = [LaneState::default(); MAX_UNISON];
+        v.last_amp = [ExtAmp::None; 2];
         v.count = 0;
         v.level = NO_LEVEL;
     }
@@ -1102,6 +1529,7 @@ impl Engine for WavetableEngine {
         let pm_slice = pm.map(|x| &x[..n.min(x.len())]);
         let render_with_table = |tab: &Wavetable,
                                  phase: &mut [f64; MAX_UNISON],
+                                 lane_st: &mut [LaneState; MAX_UNISON],
                                  dst_l: &mut [f32],
                                  dst_r: &mut [f32],
                                  dst_m: &mut [f32]| {
@@ -1115,7 +1543,9 @@ impl Engine for WavetableEngine {
                 hermite: plan.hermite,
                 morph,
                 pm: pm_slice,
-                warps: pw,
+                warps: [PreparedWarp::new(pw[0]), PreparedWarp::new(pw[1])],
+                ext: [PreparedExt::new(pw[0]), PreparedExt::new(pw[1])],
+                sr: self.sample_rate,
                 remap_lut,
             };
             if plan.xfade {
@@ -1139,9 +1569,10 @@ impl Engine for WavetableEngine {
                 let mut om = [0.0f32; CONTROL_BLOCK];
                 let (ol, or) = (&mut ol[..n], &mut or[..n]);
                 let om = &mut om[..dst_m.len()];
-                render_lanes(&old, phase, &po, ol, or, want_mono.then_some(&mut *om));
+                let mut old_st = *lane_st;
+                render_lanes(&old, phase, &mut old_st, &po, ol, or, want_mono.then_some(&mut *om));
                 *phase = saved;
-                render_lanes(lanes, phase, &p, dst_l, dst_r, want_mono.then_some(&mut *dst_m));
+                render_lanes(lanes, phase, lane_st, &p, dst_l, dst_r, want_mono.then_some(&mut *dst_m));
                 let step = 1.0 / n as f32;
                 let mut x = 0.0f32;
                 for ((l, r), (a, b)) in dst_l.iter_mut().zip(dst_r.iter_mut()).zip(ol.iter().zip(or.iter())) {
@@ -1155,20 +1586,20 @@ impl Engine for WavetableEngine {
                     *m = *a + (*m - *a) * x;
                 }
             } else {
-                render_lanes(lanes, phase, &p, dst_l, dst_r, want_mono.then_some(&mut *dst_m));
+                render_lanes(lanes, phase, lane_st, &p, dst_l, dst_r, want_mono.then_some(&mut *dst_m));
             }
         };
 
         if let Some((tab_hi, frac0, frac1)) = table_hi {
-            let saved = v.phase;
-            render_with_table(table, &mut v.phase, tl, tr, tm);
-            v.phase = saved;
+            let saved = (v.phase, v.lane_st);
+            render_with_table(table, &mut v.phase, &mut v.lane_st, tl, tr, tm);
+            (v.phase, v.lane_st) = saved;
             let mut hl = [0.0f32; CONTROL_BLOCK];
             let mut hr = [0.0f32; CONTROL_BLOCK];
             let mut hm = [0.0f32; CONTROL_BLOCK];
             let (hl, hr) = (&mut hl[..n], &mut hr[..n]);
             let hm = &mut hm[..tm.len()];
-            render_with_table(tab_hi, &mut v.phase, hl, hr, hm);
+            render_with_table(tab_hi, &mut v.phase, &mut v.lane_st, hl, hr, hm);
             let df = (frac1 - frac0) / n as f32;
             let mut f = frac0;
             for ((l, r), (a, b)) in tl.iter_mut().zip(tr.iter_mut()).zip(hl.iter().zip(hr.iter())) {
@@ -1182,7 +1613,7 @@ impl Engine for WavetableEngine {
                 f += df;
             }
         } else {
-            render_with_table(table, &mut v.phase, tl, tr, tm);
+            render_with_table(table, &mut v.phase, &mut v.lane_st, tl, tr, tm);
         }
         if let Some(mo) = mono {
             let k = n.min(mo.len());
@@ -1220,6 +1651,7 @@ impl Engine for WavetableEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use schachtel_dsp::phase_warp::PhaseWarpMode;
     use schachtel_dsp::wavetable::basic_shapes;
 
     fn mf(freq: f32, pos: [f32; 2]) -> ModFrame {
@@ -1390,45 +1822,200 @@ mod tests {
     fn stepped_rendering_matches_block_rendering() {
         // Unison 3 → 2, a position sweep across frame pairs (crossfade path), a pitch sweep across
         // two mipmap boundaries (375 and 750 Hz at 48 kHz), phase modulation, Hermite and linear:
-        // the per-sample stepper (interleaved FM path) renders what the block kernels render.
-        for interp in [InterpMode::Hermite, InterpMode::Linear] {
-            for with_pm in [false, true] {
-                let table = Arc::new(basic_shapes());
-                let (mut a, mut b) = (WavetableEngine::new(table.clone()), WavetableEngine::new(table));
-                a.note_on(3, 60, 1.0, 7);
-                b.note_on(3, 60, 1.0, 7);
-                for k in 0..40 {
-                    let x = k as f32 / 40.0;
-                    let m = ModFrame {
-                        freq_hz: [300.0 + 600.0 * x, 300.0 + 600.0 * (x + 0.025)],
-                        level: [0.5, 0.6],
-                        pan: 0.2,
-                        position: [x, x + 0.025],
-                        unison: if k < 20 { 3 } else { 2 },
-                        detune_cents: 15.0,
-                        width: 0.7,
-                        interp,
-                        fm_hz: 0.0,
-                    };
-                    let pm: [f32; CONTROL_BLOCK] =
-                        std::array::from_fn(|j| if with_pm { 2.0 * ((k * 32 + j) as f32 * 0.05).sin() } else { 0.0 });
-                    let (mut l, mut r, mut mo) =
-                        ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                    a.process(3, [&mut l, &mut r], &m, with_pm.then_some(&pm[..]), Some(&mut mo));
-                    let mut st = b.begin_steps(3, &m, CONTROL_BLOCK);
-                    for j in 0..CONTROL_BLOCK {
-                        let [sl, sr, sm] = b.step(&mut st, pm[j]);
-                        let close = |p: f32, q: f32| (p - q).abs() < 2e-4;
-                        assert!(
-                            close(l[j], sl) && close(r[j], sr) && close(mo[j], sm),
-                            "{interp:?} pm {with_pm} block {k} sample {j}: {} vs {sl}",
-                            l[j]
-                        );
+        // the per-sample stepper (interleaved FM path) renders what the block kernels render,
+        // also with phase warps (the stepper applies the same slots to the same phase).
+        let slot = |mode, amount| PhaseWarpSlot { mode, amount, ..Default::default() };
+        let off = slot(PhaseWarpMode::Off, 0.0);
+        let combos = [
+            [off, off],
+            [slot(PhaseWarpMode::BendPlus, 0.5), slot(PhaseWarpMode::Sync, 0.3)],
+            [slot(PhaseWarpMode::Mirror, 0.6), off],
+            [slot(PhaseWarpMode::Flip, 0.6), slot(PhaseWarpMode::Remap, 0.4)],
+            [slot(PhaseWarpMode::Quantize, 0.6), slot(PhaseWarpMode::Pwm, 0.5)],
+        ];
+        // Sync / Quantize / Flip have jumps, so a rounding difference between the kernels could
+        // land one sample on the other side of a jump; measured here: no sample differs by more
+        // than 2e-4 in any combo, so the check is strict.
+        for (ci, warps) in combos.into_iter().enumerate() {
+            for interp in [InterpMode::Hermite, InterpMode::Linear] {
+                for with_pm in [false, true] {
+                    let mut off_count = 0;
+                    let table = Arc::new(basic_shapes());
+                    let (mut a, mut b) = (WavetableEngine::new(table.clone()), WavetableEngine::new(table));
+                    a.set_phase_warps(warps);
+                    b.set_phase_warps(warps);
+                    a.note_on(3, 60, 1.0, 7);
+                    b.note_on(3, 60, 1.0, 7);
+                    for k in 0..40 {
+                        let x = k as f32 / 40.0;
+                        let m = ModFrame {
+                            freq_hz: [300.0 + 600.0 * x, 300.0 + 600.0 * (x + 0.025)],
+                            level: [0.5, 0.6],
+                            pan: 0.2,
+                            position: [x, x + 0.025],
+                            unison: if k < 20 { 3 } else { 2 },
+                            detune_cents: 15.0,
+                            width: 0.7,
+                            interp,
+                            fm_hz: 0.0,
+                        };
+                        let pm: [f32; CONTROL_BLOCK] =
+                            std::array::from_fn(
+                                |j| if with_pm { 2.0 * ((k * 32 + j) as f32 * 0.05).sin() } else { 0.0 },
+                            );
+                        let (mut l, mut r, mut mo) =
+                            ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        a.process(3, [&mut l, &mut r], &m, with_pm.then_some(&pm[..]), Some(&mut mo));
+                        let mut st = b.begin_steps(3, &m, CONTROL_BLOCK);
+                        for j in 0..CONTROL_BLOCK {
+                            let [sl, sr, sm] = b.step(&mut st, pm[j]);
+                            let close = |p: f32, q: f32| (p - q).abs() < 2e-4;
+                            if !(close(l[j], sl) && close(r[j], sr) && close(mo[j], sm)) {
+                                off_count += 1;
+                            }
+                        }
+                        b.end_steps(&st);
                     }
-                    b.end_steps(&st);
+                    assert!(off_count == 0, "combo {ci} {interp:?} pm {with_pm}: {off_count} samples differ");
                 }
             }
         }
+    }
+
+    #[test]
+    fn stepped_ext_rendering_matches_block_rendering() {
+        use schachtel_dsp::phase_warp::PhaseWarpExt;
+        let slot = |ext, amount| PhaseWarpSlot { mode: PhaseWarpMode::Off, amount, ext };
+        let leg = |mode, amount| PhaseWarpSlot { mode, amount, ext: PhaseWarpExt::Classic };
+        let combos = [
+            [slot(PhaseWarpExt::PdSelf, 0.6), slot(PhaseWarpExt::HardClip, 0.7)],
+            [slot(PhaseWarpExt::AsymBi, 0.8), slot(PhaseWarpExt::Diode, 0.6)],
+            [slot(PhaseWarpExt::Tube, 0.7), slot(PhaseWarpExt::SineFold, 0.5)],
+            [slot(PhaseWarpExt::LinearFold, 0.6), slot(PhaseWarpExt::Rectify, 0.5)],
+            [slot(PhaseWarpExt::ZeroSquare, 0.7), slot(PhaseWarpExt::Downsample, 0.4)],
+            [slot(PhaseWarpExt::LowPass, 0.8), slot(PhaseWarpExt::HighPass, 0.6)],
+            [leg(PhaseWarpMode::BendPlus, 0.4), slot(PhaseWarpExt::LowPass, 0.5)],
+        ];
+        for (ci, warps) in combos.into_iter().enumerate() {
+            for interp in [InterpMode::Hermite, InterpMode::Linear] {
+                for with_pm in [false, true] {
+                    let mut off_count = 0;
+                    let table = Arc::new(basic_shapes());
+                    let (mut a, mut b) = (WavetableEngine::new(table.clone()), WavetableEngine::new(table));
+                    a.set_phase_warps(warps);
+                    b.set_phase_warps(warps);
+                    a.note_on(3, 60, 1.0, 7);
+                    b.note_on(3, 60, 1.0, 7);
+                    for k in 0..40 {
+                        let x = k as f32 / 40.0;
+                        let m = ModFrame {
+                            freq_hz: [300.0 + 600.0 * x, 300.0 + 600.0 * (x + 0.025)],
+                            level: [0.5, 0.6],
+                            pan: 0.2,
+                            position: [x, x + 0.025],
+                            unison: if k < 15 {
+                                3
+                            } else if k < 28 {
+                                2
+                            } else {
+                                4
+                            },
+                            detune_cents: 15.0,
+                            width: 0.7,
+                            interp,
+                            fm_hz: 0.0,
+                        };
+                        let pm: [f32; CONTROL_BLOCK] =
+                            std::array::from_fn(
+                                |j| {
+                                    if with_pm {
+                                        2.0 * ((k * 32 + j) as f32 * 0.05).sin()
+                                    } else {
+                                        0.0
+                                    }
+                                },
+                            );
+                        let (mut l, mut r, mut mo) =
+                            ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        a.process(3, [&mut l, &mut r], &m, with_pm.then_some(&pm[..]), Some(&mut mo));
+                        let mut st = b.begin_steps(3, &m, CONTROL_BLOCK);
+                        for j in 0..CONTROL_BLOCK {
+                            let [sl, sr, sm] = b.step(&mut st, pm[j]);
+                            let close = |p: f32, q: f32| (p - q).abs() < 2e-4;
+                            if !(close(l[j], sl) && close(r[j], sr) && close(mo[j], sm)) {
+                                off_count += 1;
+                            }
+                        }
+                        b.end_steps(&st);
+                    }
+                    assert!(off_count == 0, "ext combo {ci} {interp:?} pm {with_pm}: {off_count} samples differ");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn high_pass_ext_respects_step_and_sine_bounds() {
+        use schachtel_dsp::phase_warp::PhaseWarpExt;
+        let t = Arc::new(basic_shapes());
+        for (label, pos, limit) in [("sine", 0.0f32, 1.05f32), ("saw", 0.5f32, 2.0f32)] {
+            let mut eng = WavetableEngine::new(t.clone());
+            eng.set_phase_warps([
+                PhaseWarpSlot { mode: PhaseWarpMode::Off, amount: 0.9, ext: PhaseWarpExt::HighPass },
+                PhaseWarpSlot::default(),
+            ]);
+            eng.note_on(0, 60, 1.0, 1);
+            let m = ModFrame {
+                freq_hz: [220.0, 220.0],
+                level: [1.0, 1.0],
+                pan: 0.0,
+                position: [pos, pos],
+                unison: 1,
+                detune_cents: 0.0,
+                width: 0.0,
+                interp: InterpMode::Hermite,
+                fm_hz: 0.0,
+            };
+            let mut l = [0.0f32; CONTROL_BLOCK];
+            let mut r = [0.0f32; CONTROL_BLOCK];
+            let mut peak = 0.0f32;
+            for _ in 0..40 {
+                l.fill(0.0);
+                r.fill(0.0);
+                eng.process(0, [&mut l, &mut r], &m, None, None);
+                for &x in l.iter().chain(&r) {
+                    assert!(x.is_finite());
+                    peak = peak.max(x.abs());
+                }
+            }
+            assert!(peak <= limit, "{label} high_pass peak {peak} > {limit}");
+        }
+    }
+
+    #[test]
+    fn downsample_ext_is_chunk_size_invariant() {
+        use schachtel_dsp::phase_warp::PhaseWarpExt;
+        let t = Arc::new(basic_shapes());
+        let run = |chunk: usize| {
+            let mut eng = WavetableEngine::new(t.clone());
+            eng.set_phase_warps([
+                PhaseWarpSlot { mode: PhaseWarpMode::Off, amount: 0.75, ext: PhaseWarpExt::Downsample },
+                PhaseWarpSlot::default(),
+            ]);
+            eng.note_on(0, 60, 1.0, 1);
+            let m = mf(220.0, [0.5, 0.5]);
+            let total = 2048;
+            let (mut l, mut r) = (vec![0.0f32; total], vec![0.0f32; total]);
+            let mut pos = 0;
+            while pos < total {
+                let end = (pos + chunk).min(total);
+                eng.process(0, [&mut l[pos..end], &mut r[pos..end]], &m, None, None);
+                pos = end;
+            }
+            l
+        };
+        let ref_32 = run(32);
+        assert_eq!(run(13), ref_32);
     }
 
     #[test]

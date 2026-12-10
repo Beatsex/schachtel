@@ -20,7 +20,7 @@ pub use granular::{
 };
 pub use osc::{OscEngine, OscKind, OscVoiceState};
 pub use sampler::{LoopMode, SampleMap, SampleSettings, SamplerEngine, SamplerVoice, Zone};
-pub use schachtel_dsp::phase_warp::{PhaseWarpMode, PhaseWarpSlot, REMAP_POINTS};
+pub use schachtel_dsp::phase_warp::{PhaseWarpExt, PhaseWarpMode, PhaseWarpSlot, REMAP_POINTS};
 pub use schachtel_dsp::wavetable::SpectralWarpMode;
 pub use spectral::{
     SpectralEngine, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource,

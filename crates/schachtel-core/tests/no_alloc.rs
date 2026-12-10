@@ -4,7 +4,7 @@
 //! `assert_no_alloc` aborts the test binary on any allocation on this thread.
 
 use assert_no_alloc::{assert_no_alloc, AllocDisabler};
-use schachtel_core::{Pid, Synth, TableRef};
+use schachtel_core::{FxModuleId, Pid, Synth, TableRef, DEFAULT_FX_ORDER};
 
 #[cfg(debug_assertions)]
 #[global_allocator]
@@ -303,6 +303,43 @@ fn voicing_warp_process_allocates_nothing() {
         }
     });
     assert!(peak > 0.01, "expected audible M5c output in no_alloc test, peak={peak}");
+}
+
+#[test]
+fn warp_high_quality_process_allocates_nothing() {
+    // Quality High renders through the oversampled stepped kernel, which applies the phase warps.
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Quality, 2.0);
+    s.set_param(Pid::Osc1Unison, 4.0);
+    s.set_param(Pid::Osc1Warp1Mode, 2.0); // Bend +
+    s.set_param(Pid::Osc1Warp1Amt, 0.5);
+    s.set_param(Pid::Osc1Warp2Mode, 1.0); // Sync
+    s.set_param(Pid::Osc1Warp2Amt, 0.3);
+    // Osc 2 with a warp, hard-synced to Osc 1 (exercises sync_reset with warps).
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Sync, 1.0);
+    s.set_param(Pid::Osc2Warp1Mode, 5.0); // Mirror
+    s.set_param(Pid::Osc2Warp1Amt, 0.6);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..60u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 84, 110]),
+                30 => s.queue_midi(0, [0x90, 60, 110]),
+                _ => {}
+            }
+            s.set_param(Pid::Osc1Warp1Amt, 0.2 + 0.6 * (block as f32 / 60.0));
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
 
 #[test]
@@ -1054,4 +1091,131 @@ fn wave1_features_allocate_nothing() {
         }
     });
     assert!(peak > 0.001, "expected finite audible output, peak={peak}");
+}
+
+#[test]
+fn warp_ext_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Quality, 2.0); // 2× oversampled stepped path
+    s.set_param(Pid::Osc1Pos, 0.67);
+    s.set_param(Pid::Osc1Unison, 4.0);
+    s.set_param(Pid::Osc1Detune, 22.0);
+    s.set_param(Pid::Osc1Warp1Amt, 0.6);
+    s.set_param(Pid::Osc1Warp2Amt, 0.5);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Pos, 0.67);
+    s.set_param(Pid::Osc2Unison, 2.0);
+    s.set_param(Pid::Osc2Sync, 1.0);
+    s.set_param(Pid::Osc2Warp1Amt, 0.6);
+    s.set_param(Pid::Osc2Warp2Amt, 0.5);
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..96u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 48, 110]),
+                10 => s.queue_midi(0, [0x90, 64, 115]),
+                32 => s.set_param(Pid::Osc2Unison, 6.0), // unison increase mid-note
+                60 => s.queue_midi(0, [0x80, 48, 0]),
+                _ => {}
+            }
+            // Walk every self-contained ext mode (including Rectify/Tube/Diode DC + Downsample + LP/HP).
+            let m = 1.0 + (block / 6) as f32 % 15.0;
+            s.set_param(Pid::Osc1Warp1Ext, m);
+            s.set_param(Pid::Osc1Warp2Ext, 5.0 + (block / 9) as f32 % 11.0);
+            s.set_param(Pid::Osc2Warp1Ext, 14.0 + (block / 12) as f32 % 2.0); // Low / High Pass
+            s.set_param(Pid::Osc2Warp2Ext, 13.0); // Downsample
+            s.set_param(Pid::Osc1Warp1Amt, 0.2 + 0.7 * (block as f32 / 96.0));
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output in warp ext no_alloc test, peak={peak}");
+}
+
+#[test]
+fn signature_fx_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Pos, 0.55);
+    s.set_param(Pid::Bus1SendOsc1, 0.5);
+
+    let mut order = DEFAULT_FX_ORDER;
+    order[0] = FxModuleId::Disperser;
+    order[1] = FxModuleId::Resonator;
+    order[2] = FxModuleId::TransientShaper;
+    order[3] = FxModuleId::ShaperTable;
+    order[4] = FxModuleId::TapeStop;
+    order[5] = FxModuleId::FilterTable;
+    s.set_fx_order(order);
+    s.set_bus_fx_order(0, order);
+
+    for p in [
+        Pid::FxDispOn,
+        Pid::FxResOn,
+        Pid::FxTransOn,
+        Pid::FxShaperOn,
+        Pid::FxTapeOn,
+        Pid::FxFlttblOn,
+        Pid::Bus1DispOn,
+        Pid::Bus1ResOn,
+        Pid::Bus1TransOn,
+        Pid::Bus1ShaperOn,
+        Pid::Bus1TapeOn,
+        Pid::Bus1FlttblOn,
+    ] {
+        s.set_param(p, 1.0);
+    }
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..96u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 48, 110]),
+                20 => s.queue_midi(0, [0x90, 64, 115]),
+                64 => s.queue_midi(0, [0x80, 48, 0]),
+                _ => {}
+            }
+            let t = block as f32 / 95.0;
+            s.set_param(Pid::FxDispAmount, 2.0 + 30.0 * t);
+            s.set_param(Pid::FxDispFreq, 120.0 + 2_000.0 * t);
+            s.set_param(Pid::FxResNote, 48.0 + 24.0 * t);
+            s.set_param(Pid::FxResKeytrk, 1.0);
+            s.set_param(Pid::FxResHarm, (block / 16 % 2) as f32);
+            s.set_param(Pid::FxTransAtk, -0.5 + t);
+            s.set_param(Pid::FxTransPump, 0.5 * t);
+            s.set_param(Pid::FxTransSus, 0.4 - 0.8 * t);
+            s.set_param(Pid::FxTransClip, (block / 24 % 2) as f32);
+            s.set_param(Pid::FxShaperPreset, (block / 12 % 8) as f32);
+            s.set_param(Pid::FxShaperFrame, t);
+            s.set_param(Pid::FxShaperEdge, (block / 10 % 2) as f32);
+            s.set_param(Pid::FxShaperDc, (block / 20 % 2) as f32);
+            s.set_param(Pid::FxTapeStop, if (block / 16) % 2 == 1 { 1.0 } else { 0.0 });
+            s.set_param(Pid::FxFlttblPreset, (block / 12 % 8) as f32);
+            s.set_param(Pid::FxFlttblFrame, t);
+            s.set_param(Pid::FxFlttblCutoff, 200.0 + 4_000.0 * t);
+            s.set_param(Pid::FxFlttblQ, 0.5 + 2.5 * t);
+            s.set_param(Pid::FxFlttblTilt, -0.5 + t);
+            s.set_param(Pid::FxFlttblPhase, (block / 24 % 2) as f32);
+
+            s.set_param(Pid::Bus1ShaperPreset, (block / 12 % 8) as f32);
+            s.set_param(Pid::Bus1FlttblPreset, (block / 12 % 8) as f32);
+            s.set_param(Pid::Bus1FlttblPhase, (block / 24 % 2) as f32);
+
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output in signature_fx no_alloc test, peak={peak}");
 }

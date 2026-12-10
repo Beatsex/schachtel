@@ -237,6 +237,120 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "16v x 3 wt osc, unison 4, warp Bend + / Sync",
+        budget_pct: 16.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (m1, a1, m2, a2) in [
+                (Pid::Osc1Warp1Mode, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Mode, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Mode, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Mode, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Mode, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Mode, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(m1, 2.0); // Bend +
+                s.set_param(a1, 0.5);
+                s.set_param(m2, 1.0); // Sync
+                s.set_param(a2, 0.3);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, warp Bend + / Sync, High",
+        budget_pct: 40.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (m1, a1, m2, a2) in [
+                (Pid::Osc1Warp1Mode, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Mode, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Mode, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Mode, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Mode, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Mode, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(m1, 2.0); // Bend +
+                s.set_param(a1, 0.5);
+                s.set_param(m2, 1.0); // Sync
+                s.set_param(a2, 0.3);
+            }
+            s.set_param(Pid::Quality, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, warp Quantize + Mirror",
+        budget_pct: 16.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (m1, a1, m2, a2) in [
+                (Pid::Osc1Warp1Mode, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Mode, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Mode, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Mode, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Mode, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Mode, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(m1, 7.0); // Quantize
+                s.set_param(a1, 0.5);
+                s.set_param(m2, 5.0); // Mirror
+                s.set_param(a2, 0.3);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, warp Asym +/- + Hard Clip",
+        budget_pct: 16.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (e1, a1, e2, a2) in [
+                (Pid::Osc1Warp1Ext, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Ext, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Ext, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Ext, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Ext, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Ext, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(e1, 4.0); // Asym +/-
+                s.set_param(a1, 0.5);
+                s.set_param(e2, 5.0); // Hard Clip
+                s.set_param(a2, 0.5);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, warp PD (Self)",
+        budget_pct: 16.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (e1, a1, e2, a2) in [
+                (Pid::Osc1Warp1Ext, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Ext, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Ext, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Ext, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Ext, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Ext, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(e1, 1.0); // PD (Self)
+                s.set_param(a1, 0.5);
+                let _ = (e2, a2);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, warp Low Pass + Downsample",
+        budget_pct: 16.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (e1, a1, e2, a2) in [
+                (Pid::Osc1Warp1Ext, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Ext, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Ext, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Ext, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Ext, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Ext, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(e1, 14.0); // Low Pass
+                s.set_param(a1, 0.5);
+                s.set_param(e2, 13.0); // Downsample
+                s.set_param(a2, 0.3);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 wt osc, unison 16",
         budget_pct: 15.0,
         setup: |s| {

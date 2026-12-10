@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1699 parameters.
+1870 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1709,3 +1709,174 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Filter 2 Ext Type | `bus2_flt2_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Second instance: Bus 2 FX Filter extended Serum-2-parity algorithm. |
 | Bus 2 Filter 2 Morph | `bus2_flt2_morph` | 0 % to 100 % | 50 % | Second instance: Bus 2 FX Filter morph parameter. |
 | Bus 2 Filter 2 Clean | `bus2_flt2_clean` | Off, On | Off | Second instance: Bus 2 FX Filter clean headroom mode. |
+| Osc 1 Warp 1 Ext | `osc1_warp1_ext` | Classic, PD (Self), Asym +, Asym -, Asym +/-, Hard Clip, Soft Clip, Diode, Tube, Sine Fold, Linear Fold, Rectify, Zero-Square, Downsample, Low Pass, High Pass, FM (Sub), FM (Noise), FM (Osc 1), FM (Osc 2), FM (Osc 3), TZ FM (Osc 1), TZ FM (Osc 2), TZ FM (Osc 3), AM (Sub), AM (Noise), AM (Osc 1), AM (Osc 2), AM (Osc 3), RM (Sub), RM (Noise), RM (Osc 1), RM (Osc 2), RM (Osc 3) | Classic | Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode. |
+| Osc 1 Warp 2 Ext | `osc1_warp2_ext` | Classic, PD (Self), Asym +, Asym -, Asym +/-, Hard Clip, Soft Clip, Diode, Tube, Sine Fold, Linear Fold, Rectify, Zero-Square, Downsample, Low Pass, High Pass, FM (Sub), FM (Noise), FM (Osc 1), FM (Osc 2), FM (Osc 3), TZ FM (Osc 1), TZ FM (Osc 2), TZ FM (Osc 3), AM (Sub), AM (Noise), AM (Osc 1), AM (Osc 2), AM (Osc 3), RM (Sub), RM (Noise), RM (Osc 1), RM (Osc 2), RM (Osc 3) | Classic | Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode. |
+| Osc 2 Warp 1 Ext | `osc2_warp1_ext` | Classic, PD (Self), Asym +, Asym -, Asym +/-, Hard Clip, Soft Clip, Diode, Tube, Sine Fold, Linear Fold, Rectify, Zero-Square, Downsample, Low Pass, High Pass, FM (Sub), FM (Noise), FM (Osc 1), FM (Osc 2), FM (Osc 3), TZ FM (Osc 1), TZ FM (Osc 2), TZ FM (Osc 3), AM (Sub), AM (Noise), AM (Osc 1), AM (Osc 2), AM (Osc 3), RM (Sub), RM (Noise), RM (Osc 1), RM (Osc 2), RM (Osc 3) | Classic | Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode. |
+| Osc 2 Warp 2 Ext | `osc2_warp2_ext` | Classic, PD (Self), Asym +, Asym -, Asym +/-, Hard Clip, Soft Clip, Diode, Tube, Sine Fold, Linear Fold, Rectify, Zero-Square, Downsample, Low Pass, High Pass, FM (Sub), FM (Noise), FM (Osc 1), FM (Osc 2), FM (Osc 3), TZ FM (Osc 1), TZ FM (Osc 2), TZ FM (Osc 3), AM (Sub), AM (Noise), AM (Osc 1), AM (Osc 2), AM (Osc 3), RM (Sub), RM (Noise), RM (Osc 1), RM (Osc 2), RM (Osc 3) | Classic | Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode. |
+| Osc 3 Warp 1 Ext | `osc3_warp1_ext` | Classic, PD (Self), Asym +, Asym -, Asym +/-, Hard Clip, Soft Clip, Diode, Tube, Sine Fold, Linear Fold, Rectify, Zero-Square, Downsample, Low Pass, High Pass, FM (Sub), FM (Noise), FM (Osc 1), FM (Osc 2), FM (Osc 3), TZ FM (Osc 1), TZ FM (Osc 2), TZ FM (Osc 3), AM (Sub), AM (Noise), AM (Osc 1), AM (Osc 2), AM (Osc 3), RM (Sub), RM (Noise), RM (Osc 1), RM (Osc 2), RM (Osc 3) | Classic | Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode. |
+| Osc 3 Warp 2 Ext | `osc3_warp2_ext` | Classic, PD (Self), Asym +, Asym -, Asym +/-, Hard Clip, Soft Clip, Diode, Tube, Sine Fold, Linear Fold, Rectify, Zero-Square, Downsample, Low Pass, High Pass, FM (Sub), FM (Noise), FM (Osc 1), FM (Osc 2), FM (Osc 3), TZ FM (Osc 1), TZ FM (Osc 2), TZ FM (Osc 3), AM (Sub), AM (Noise), AM (Osc 1), AM (Osc 2), AM (Osc 3), RM (Sub), RM (Noise), RM (Osc 1), RM (Osc 2), RM (Osc 3) | Classic | Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode. |
+| FX Disperser On | `fx_disp_on` | Off, On | Off | Enable Disperser phase dispersion cascade. |
+| FX Disperser Amount | `fx_disp_amount` | 0.00 to 32.00 | 16.00 | Number of active cascaded 2nd-order all-pass stages (0..32). |
+| FX Disperser Freq | `fx_disp_freq` | 20.0 Hz to 20.00 kHz | 200 Hz | All-pass dispersion corner frequency in Hz. |
+| FX Disperser Pinch | `fx_disp_pinch` | 0.10 to 12.00 | 0.50 | Resonance / steepness around the corner frequency. |
+| FX Disperser Spread | `fx_disp_spread` | 0 % to 100 % | 0 % | Stereo frequency offset between left and right channels. |
+| FX Disperser Mix | `fx_disp_mix` | 0 % to 100 % | 100 % | Disperser dry/wet mix. |
+| FX Disperser Lane | `fx_disp_lane` | Main, A, B, C | Main | Splitter lane routing for Disperser. |
+| FX Disperser Level | `fx_disp_level` | -36.0 dB to 12.0 dB | 0.0 dB | Disperser output trim level in dB. |
+| FX Resonator On | `fx_res_on` | Off, On | Off | Enable tuned stereo Resonator waveguide. |
+| FX Resonator Note | `fx_res_note` | 12.00 to 120.00 | 69.00 | Resonator pitch in MIDI note number (69 = A4). |
+| FX Resonator Keytrack | `fx_res_keytrk` | 0 % to 100 % | 0 % | Amount the played MIDI note tracks Resonator pitch. |
+| FX Resonator Decay | `fx_res_decay` | 0 % to 100 % | 50 % | Resonator feedback decay length. |
+| FX Resonator Tone | `fx_res_tone` | -1.00 to +1.00 | +0.00 | Feedback topology: -1 = Comb, 0 = Balanced, +1 = All-Pass. |
+| FX Resonator Harmonic | `fx_res_harm` | Even, Odd | Even | Resonator harmonic series (Even = all harmonics, Odd = hollow). |
+| FX Resonator Damp | `fx_res_damp` | 200 Hz to 20.00 kHz | 16.00 kHz | Feedback loop high-frequency damping cutoff in Hz. |
+| FX Resonator Mix | `fx_res_mix` | 0 % to 100 % | 100 % | Resonator dry/wet mix. |
+| FX Resonator Lane | `fx_res_lane` | Main, A, B, C | Main | Splitter lane routing for Resonator. |
+| FX Resonator Level | `fx_res_level` | -36.0 dB to 12.0 dB | 0.0 dB | Resonator output trim level in dB. |
+| FX Transient On | `fx_trans_on` | Off, On | Off | Enable stereo Transient Shaper. |
+| FX Transient Attack | `fx_trans_atk` | -1.00 to +1.00 | +0.00 | Attack transient boost or cut (±18 dB). |
+| FX Transient Pump | `fx_trans_pump` | -1.00 to +1.00 | +0.00 | Post-transient recovery dip / pump depth. |
+| FX Transient Sustain | `fx_trans_sus` | -1.00 to +1.00 | +0.00 | Sustain tail boost or cut (±18 dB). |
+| FX Transient Speed | `fx_trans_speed` | 0.25 to 4.00 | 1.00 | Detector recovery speed multiplier. |
+| FX Transient Clip | `fx_trans_clip` | Off, On | Off | Engage smooth soft clipper above -0.9 dBFS. |
+| FX Transient Mix | `fx_trans_mix` | 0 % to 100 % | 100 % | Transient Shaper dry/wet mix. |
+| FX Transient Lane | `fx_trans_lane` | Main, A, B, C | Main | Splitter lane routing for Transient Shaper. |
+| FX Transient Level | `fx_trans_level` | -36.0 dB to 12.0 dB | 0.0 dB | Transient Shaper output trim level in dB. |
+| FX Shaper Table On | `fx_shaper_on` | Off, On | Off | Enable 2x ADAA Shaper Table distortion. |
+| FX Shaper Preset | `fx_shaper_preset` | Soft Sat, Hard Clip, Sine Fold, Tri Fold, Rectify, Bit Step, Chebyshev, Asym Tube | Soft Sat | Built-in waveshaper table bank. |
+| FX Shaper Frame | `fx_shaper_frame` | 0 % to 100 % | 0 % | Morph position through the shaper table frames. |
+| FX Shaper Drive | `fx_shaper_drive` | 0.0 dB to 36.0 dB | 6.0 dB | Input drive into the shaper table in dB. |
+| FX Shaper Bias | `fx_shaper_bias` | -1.00 to +1.00 | +0.00 | Pre-shaper DC bias offset. |
+| FX Shaper Edge | `fx_shaper_edge` | Clamp, Wrap | Clamp | Out-of-bounds shaper behavior (Clamp or Wrap). |
+| FX Shaper DC Block | `fx_shaper_dc` | Off, On | On | Remove asymmetric DC offset after shaping. |
+| FX Shaper Mix | `fx_shaper_mix` | 0 % to 100 % | 100 % | Shaper Table dry/wet mix. |
+| FX Shaper Lane | `fx_shaper_lane` | Main, A, B, C | Main | Splitter lane routing for Shaper Table. |
+| FX Shaper Level | `fx_shaper_level` | -36.0 dB to 12.0 dB | 0.0 dB | Shaper Table output trim level in dB. |
+| FX Tape Stop On | `fx_tape_on` | Off, On | Off | Enable Tape Stop speed-down effect. |
+| FX Tape Stop Trigger | `fx_tape_stop` | Off, On | Off | Trigger deceleration to halt (off spins back up to live audio). |
+| FX Tape Stop Time | `fx_tape_stop_tm` | 10.0 ms to 4.00 s | 200.0 ms | Deceleration duration in seconds. |
+| FX Tape Start Time | `fx_tape_start_tm` | 10.0 ms to 4.00 s | 200.0 ms | Spin-up recovery duration in seconds. |
+| FX Tape Stop Curve | `fx_tape_curve` | 0.25 to 4.00 | 1.00 | Speed curve exponent (1 = linear, >1 = slow start then drop). |
+| FX Tape Stop Mix | `fx_tape_mix` | 0 % to 100 % | 100 % | Tape Stop dry/wet mix. |
+| FX Tape Stop Lane | `fx_tape_lane` | Main, A, B, C | Main | Splitter lane routing for Tape Stop. |
+| FX Tape Stop Level | `fx_tape_level` | -36.0 dB to 12.0 dB | 0.0 dB | Tape Stop output trim level in dB. |
+| FX Filter Table On | `fx_flttbl_on` | Off, On | Off | Enable hybrid partitioned Filter Table spectral convolution. |
+| FX Filter Table Preset | `fx_flttbl_preset` | LP Sweep, HP Sweep, Formant, Comb Peak, Notch Bank, Tilt, Acid Peak, Harmonic | LP Sweep | Built-in spectral filter magnitude table bank. |
+| FX Filter Table Frame | `fx_flttbl_frame` | 0 % to 100 % | 0 % | Morph position through the spectral table frames. |
+| FX Filter Table Cutoff | `fx_flttbl_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Frequency shift center of the spectral table in Hz. |
+| FX Filter Table Q | `fx_flttbl_q` | 0.25 to 4.00 | 1.00 | Spectral contrast / resonance emphasis. |
+| FX Filter Table Tilt | `fx_flttbl_tilt` | -1.00 to +1.00 | +0.00 | Post-table spectral tilt slope. |
+| FX Filter Table Phase | `fx_flttbl_phase` | Minimum, Linear | Minimum | Impulse phase alignment (Minimum = 0 latency, Linear = symmetric). |
+| FX Filter Table Mix | `fx_flttbl_mix` | 0 % to 100 % | 100 % | Filter Table dry/wet mix. |
+| FX Filter Table Lane | `fx_flttbl_lane` | Main, A, B, C | Main | Splitter lane routing for Filter Table. |
+| FX Filter Table Level | `fx_flttbl_level` | -36.0 dB to 12.0 dB | 0.0 dB | Filter Table output trim level in dB. |
+| Bus 1 Disperser On | `bus1_disp_on` | Off, On | Off | Bus 1: enable Disperser. |
+| Bus 1 Disperser Amount | `bus1_disp_amount` | 0.00 to 32.00 | 16.00 | Bus 1: Disperser stages. |
+| Bus 1 Disperser Freq | `bus1_disp_freq` | 20.0 Hz to 20.00 kHz | 200 Hz | Bus 1: Disperser frequency. |
+| Bus 1 Disperser Pinch | `bus1_disp_pinch` | 0.10 to 12.00 | 0.50 | Bus 1: Disperser resonance. |
+| Bus 1 Disperser Spread | `bus1_disp_spread` | 0 % to 100 % | 0 % | Bus 1: Disperser stereo spread. |
+| Bus 1 Disperser Mix | `bus1_disp_mix` | 0 % to 100 % | 100 % | Bus 1: Disperser mix. |
+| Bus 1 Disperser Lane | `bus1_disp_lane` | Main, A, B, C | Main | Bus 1: Disperser lane. |
+| Bus 1 Disperser Level | `bus1_disp_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 1: Disperser level. |
+| Bus 1 Resonator On | `bus1_res_on` | Off, On | Off | Bus 1: enable Resonator. |
+| Bus 1 Resonator Note | `bus1_res_note` | 12.00 to 120.00 | 69.00 | Bus 1: Resonator note. |
+| Bus 1 Resonator Keytrack | `bus1_res_keytrk` | 0 % to 100 % | 0 % | Bus 1: Resonator keytrack. |
+| Bus 1 Resonator Decay | `bus1_res_decay` | 0 % to 100 % | 50 % | Bus 1: Resonator decay. |
+| Bus 1 Resonator Tone | `bus1_res_tone` | -1.00 to +1.00 | +0.00 | Bus 1: Resonator tone. |
+| Bus 1 Resonator Harmonic | `bus1_res_harm` | Even, Odd | Even | Bus 1: Resonator harmonics. |
+| Bus 1 Resonator Damp | `bus1_res_damp` | 200 Hz to 20.00 kHz | 16.00 kHz | Bus 1: Resonator damping. |
+| Bus 1 Resonator Mix | `bus1_res_mix` | 0 % to 100 % | 100 % | Bus 1: Resonator mix. |
+| Bus 1 Resonator Lane | `bus1_res_lane` | Main, A, B, C | Main | Bus 1: Resonator lane. |
+| Bus 1 Resonator Level | `bus1_res_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 1: Resonator level. |
+| Bus 1 Transient On | `bus1_trans_on` | Off, On | Off | Bus 1: enable Transient Shaper. |
+| Bus 1 Transient Attack | `bus1_trans_atk` | -1.00 to +1.00 | +0.00 | Bus 1: Transient attack. |
+| Bus 1 Transient Pump | `bus1_trans_pump` | -1.00 to +1.00 | +0.00 | Bus 1: Transient pump. |
+| Bus 1 Transient Sustain | `bus1_trans_sus` | -1.00 to +1.00 | +0.00 | Bus 1: Transient sustain. |
+| Bus 1 Transient Speed | `bus1_trans_speed` | 0.25 to 4.00 | 1.00 | Bus 1: Transient speed. |
+| Bus 1 Transient Clip | `bus1_trans_clip` | Off, On | Off | Bus 1: Transient soft clip. |
+| Bus 1 Transient Mix | `bus1_trans_mix` | 0 % to 100 % | 100 % | Bus 1: Transient mix. |
+| Bus 1 Transient Lane | `bus1_trans_lane` | Main, A, B, C | Main | Bus 1: Transient lane. |
+| Bus 1 Transient Level | `bus1_trans_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 1: Transient level. |
+| Bus 1 Shaper Table On | `bus1_shaper_on` | Off, On | Off | Bus 1: enable Shaper Table. |
+| Bus 1 Shaper Preset | `bus1_shaper_preset` | Soft Sat, Hard Clip, Sine Fold, Tri Fold, Rectify, Bit Step, Chebyshev, Asym Tube | Soft Sat | Bus 1: Shaper preset. |
+| Bus 1 Shaper Frame | `bus1_shaper_frame` | 0 % to 100 % | 0 % | Bus 1: Shaper frame. |
+| Bus 1 Shaper Drive | `bus1_shaper_drive` | 0.0 dB to 36.0 dB | 6.0 dB | Bus 1: Shaper drive. |
+| Bus 1 Shaper Bias | `bus1_shaper_bias` | -1.00 to +1.00 | +0.00 | Bus 1: Shaper bias. |
+| Bus 1 Shaper Edge | `bus1_shaper_edge` | Clamp, Wrap | Clamp | Bus 1: Shaper edge mode. |
+| Bus 1 Shaper DC Block | `bus1_shaper_dc` | Off, On | On | Bus 1: Shaper DC blocker. |
+| Bus 1 Shaper Mix | `bus1_shaper_mix` | 0 % to 100 % | 100 % | Bus 1: Shaper mix. |
+| Bus 1 Shaper Lane | `bus1_shaper_lane` | Main, A, B, C | Main | Bus 1: Shaper lane. |
+| Bus 1 Shaper Level | `bus1_shaper_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 1: Shaper level. |
+| Bus 1 Tape Stop On | `bus1_tape_on` | Off, On | Off | Bus 1: enable Tape Stop. |
+| Bus 1 Tape Stop Trigger | `bus1_tape_stop` | Off, On | Off | Bus 1: Tape Stop trigger. |
+| Bus 1 Tape Stop Time | `bus1_tape_stop_tm` | 10.0 ms to 4.00 s | 200.0 ms | Bus 1: Tape Stop duration. |
+| Bus 1 Tape Start Time | `bus1_tape_start_tm` | 10.0 ms to 4.00 s | 200.0 ms | Bus 1: Tape Start duration. |
+| Bus 1 Tape Stop Curve | `bus1_tape_curve` | 0.25 to 4.00 | 1.00 | Bus 1: Tape Stop curve. |
+| Bus 1 Tape Stop Mix | `bus1_tape_mix` | 0 % to 100 % | 100 % | Bus 1: Tape Stop mix. |
+| Bus 1 Tape Stop Lane | `bus1_tape_lane` | Main, A, B, C | Main | Bus 1: Tape Stop lane. |
+| Bus 1 Tape Stop Level | `bus1_tape_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 1: Tape Stop level. |
+| Bus 1 Filter Table On | `bus1_flttbl_on` | Off, On | Off | Bus 1: enable Filter Table. |
+| Bus 1 Filter Table Preset | `bus1_flttbl_preset` | LP Sweep, HP Sweep, Formant, Comb Peak, Notch Bank, Tilt, Acid Peak, Harmonic | LP Sweep | Bus 1: Filter Table preset. |
+| Bus 1 Filter Table Frame | `bus1_flttbl_frame` | 0 % to 100 % | 0 % | Bus 1: Filter Table frame. |
+| Bus 1 Filter Table Cutoff | `bus1_flttbl_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Bus 1: Filter Table cutoff. |
+| Bus 1 Filter Table Q | `bus1_flttbl_q` | 0.25 to 4.00 | 1.00 | Bus 1: Filter Table Q. |
+| Bus 1 Filter Table Tilt | `bus1_flttbl_tilt` | -1.00 to +1.00 | +0.00 | Bus 1: Filter Table tilt. |
+| Bus 1 Filter Table Phase | `bus1_flttbl_phase` | Minimum, Linear | Minimum | Bus 1: Filter Table phase. |
+| Bus 1 Filter Table Mix | `bus1_flttbl_mix` | 0 % to 100 % | 100 % | Bus 1: Filter Table mix. |
+| Bus 1 Filter Table Lane | `bus1_flttbl_lane` | Main, A, B, C | Main | Bus 1: Filter Table lane. |
+| Bus 1 Filter Table Level | `bus1_flttbl_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 1: Filter Table level. |
+| Bus 2 Disperser On | `bus2_disp_on` | Off, On | Off | Bus 2: enable Disperser. |
+| Bus 2 Disperser Amount | `bus2_disp_amount` | 0.00 to 32.00 | 16.00 | Bus 2: Disperser stages. |
+| Bus 2 Disperser Freq | `bus2_disp_freq` | 20.0 Hz to 20.00 kHz | 200 Hz | Bus 2: Disperser frequency. |
+| Bus 2 Disperser Pinch | `bus2_disp_pinch` | 0.10 to 12.00 | 0.50 | Bus 2: Disperser resonance. |
+| Bus 2 Disperser Spread | `bus2_disp_spread` | 0 % to 100 % | 0 % | Bus 2: Disperser stereo spread. |
+| Bus 2 Disperser Mix | `bus2_disp_mix` | 0 % to 100 % | 100 % | Bus 2: Disperser mix. |
+| Bus 2 Disperser Lane | `bus2_disp_lane` | Main, A, B, C | Main | Bus 2: Disperser lane. |
+| Bus 2 Disperser Level | `bus2_disp_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Disperser level. |
+| Bus 2 Resonator On | `bus2_res_on` | Off, On | Off | Bus 2: enable Resonator. |
+| Bus 2 Resonator Note | `bus2_res_note` | 12.00 to 120.00 | 69.00 | Bus 2: Resonator note. |
+| Bus 2 Resonator Keytrack | `bus2_res_keytrk` | 0 % to 100 % | 0 % | Bus 2: Resonator keytrack. |
+| Bus 2 Resonator Decay | `bus2_res_decay` | 0 % to 100 % | 50 % | Bus 2: Resonator decay. |
+| Bus 2 Resonator Tone | `bus2_res_tone` | -1.00 to +1.00 | +0.00 | Bus 2: Resonator tone. |
+| Bus 2 Resonator Harmonic | `bus2_res_harm` | Even, Odd | Even | Bus 2: Resonator harmonics. |
+| Bus 2 Resonator Damp | `bus2_res_damp` | 200 Hz to 20.00 kHz | 16.00 kHz | Bus 2: Resonator damping. |
+| Bus 2 Resonator Mix | `bus2_res_mix` | 0 % to 100 % | 100 % | Bus 2: Resonator mix. |
+| Bus 2 Resonator Lane | `bus2_res_lane` | Main, A, B, C | Main | Bus 2: Resonator lane. |
+| Bus 2 Resonator Level | `bus2_res_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Resonator level. |
+| Bus 2 Transient On | `bus2_trans_on` | Off, On | Off | Bus 2: enable Transient Shaper. |
+| Bus 2 Transient Attack | `bus2_trans_atk` | -1.00 to +1.00 | +0.00 | Bus 2: Transient attack. |
+| Bus 2 Transient Pump | `bus2_trans_pump` | -1.00 to +1.00 | +0.00 | Bus 2: Transient pump. |
+| Bus 2 Transient Sustain | `bus2_trans_sus` | -1.00 to +1.00 | +0.00 | Bus 2: Transient sustain. |
+| Bus 2 Transient Speed | `bus2_trans_speed` | 0.25 to 4.00 | 1.00 | Bus 2: Transient speed. |
+| Bus 2 Transient Clip | `bus2_trans_clip` | Off, On | Off | Bus 2: Transient soft clip. |
+| Bus 2 Transient Mix | `bus2_trans_mix` | 0 % to 100 % | 100 % | Bus 2: Transient mix. |
+| Bus 2 Transient Lane | `bus2_trans_lane` | Main, A, B, C | Main | Bus 2: Transient lane. |
+| Bus 2 Transient Level | `bus2_trans_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Transient level. |
+| Bus 2 Shaper Table On | `bus2_shaper_on` | Off, On | Off | Bus 2: enable Shaper Table. |
+| Bus 2 Shaper Preset | `bus2_shaper_preset` | Soft Sat, Hard Clip, Sine Fold, Tri Fold, Rectify, Bit Step, Chebyshev, Asym Tube | Soft Sat | Bus 2: Shaper preset. |
+| Bus 2 Shaper Frame | `bus2_shaper_frame` | 0 % to 100 % | 0 % | Bus 2: Shaper frame. |
+| Bus 2 Shaper Drive | `bus2_shaper_drive` | 0.0 dB to 36.0 dB | 6.0 dB | Bus 2: Shaper drive. |
+| Bus 2 Shaper Bias | `bus2_shaper_bias` | -1.00 to +1.00 | +0.00 | Bus 2: Shaper bias. |
+| Bus 2 Shaper Edge | `bus2_shaper_edge` | Clamp, Wrap | Clamp | Bus 2: Shaper edge mode. |
+| Bus 2 Shaper DC Block | `bus2_shaper_dc` | Off, On | On | Bus 2: Shaper DC blocker. |
+| Bus 2 Shaper Mix | `bus2_shaper_mix` | 0 % to 100 % | 100 % | Bus 2: Shaper mix. |
+| Bus 2 Shaper Lane | `bus2_shaper_lane` | Main, A, B, C | Main | Bus 2: Shaper lane. |
+| Bus 2 Shaper Level | `bus2_shaper_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Shaper level. |
+| Bus 2 Tape Stop On | `bus2_tape_on` | Off, On | Off | Bus 2: enable Tape Stop. |
+| Bus 2 Tape Stop Trigger | `bus2_tape_stop` | Off, On | Off | Bus 2: Tape Stop trigger. |
+| Bus 2 Tape Stop Time | `bus2_tape_stop_tm` | 10.0 ms to 4.00 s | 200.0 ms | Bus 2: Tape Stop duration. |
+| Bus 2 Tape Start Time | `bus2_tape_start_tm` | 10.0 ms to 4.00 s | 200.0 ms | Bus 2: Tape Start duration. |
+| Bus 2 Tape Stop Curve | `bus2_tape_curve` | 0.25 to 4.00 | 1.00 | Bus 2: Tape Stop curve. |
+| Bus 2 Tape Stop Mix | `bus2_tape_mix` | 0 % to 100 % | 100 % | Bus 2: Tape Stop mix. |
+| Bus 2 Tape Stop Lane | `bus2_tape_lane` | Main, A, B, C | Main | Bus 2: Tape Stop lane. |
+| Bus 2 Tape Stop Level | `bus2_tape_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Tape Stop level. |
+| Bus 2 Filter Table On | `bus2_flttbl_on` | Off, On | Off | Bus 2: enable Filter Table. |
+| Bus 2 Filter Table Preset | `bus2_flttbl_preset` | LP Sweep, HP Sweep, Formant, Comb Peak, Notch Bank, Tilt, Acid Peak, Harmonic | LP Sweep | Bus 2: Filter Table preset. |
+| Bus 2 Filter Table Frame | `bus2_flttbl_frame` | 0 % to 100 % | 0 % | Bus 2: Filter Table frame. |
+| Bus 2 Filter Table Cutoff | `bus2_flttbl_cutoff` | 20.0 Hz to 20.00 kHz | 1.00 kHz | Bus 2: Filter Table cutoff. |
+| Bus 2 Filter Table Q | `bus2_flttbl_q` | 0.25 to 4.00 | 1.00 | Bus 2: Filter Table Q. |
+| Bus 2 Filter Table Tilt | `bus2_flttbl_tilt` | -1.00 to +1.00 | +0.00 | Bus 2: Filter Table tilt. |
+| Bus 2 Filter Table Phase | `bus2_flttbl_phase` | Minimum, Linear | Minimum | Bus 2: Filter Table phase. |
+| Bus 2 Filter Table Mix | `bus2_flttbl_mix` | 0 % to 100 % | 100 % | Bus 2: Filter Table mix. |
+| Bus 2 Filter Table Lane | `bus2_flttbl_lane` | Main, A, B, C | Main | Bus 2: Filter Table lane. |
+| Bus 2 Filter Table Level | `bus2_flttbl_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Filter Table level. |
