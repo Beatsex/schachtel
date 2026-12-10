@@ -829,10 +829,15 @@
     var hz = 20 + 19980 * Math.pow(Math.max(0, Math.min(1, cutNorm)), 4);
     var cutP = params['flt' + n + '_cutoff'];
     var resP = params['flt' + n + '_res'];
+    var ext = paramIdx('flt' + n + '_ext_type');
+    var extP = params['flt' + n + '_ext_type'];
     var ftl = $('[data-ftl="' + idx + '"]');
     var ftr = $('[data-ftr="' + idx + '"]');
     if (ftl && cutP) ftl.textContent = cutP.text;
-    if (ftr && resP) ftr.textContent = 'RES ' + resP.text;
+    if (ftr && resP) {
+      var extTag = ext > 0 && extP && extP.labels && extP.labels[ext] ? extP.labels[ext] + ' · ' : '';
+      ftr.textContent = extTag + 'RES ' + resP.text;
+    }
     var rLbl = $('#flt2-route-lbl');
     if (rLbl) rLbl.textContent = paramIdx('flt_split') === 1 ? 'L: F1 · R: F2' : (paramIdx('flt_routing') === 1 ? 'F1 + F2' : 'F1 → F2');
 
@@ -933,8 +938,27 @@
 
   var activeEnv = 0;
   var activeLfo = 0;
-  // Custom MSEG curves for LFO 1..8: [[{x, y, curve}, ...], ...] (x, y in 0..1, curve in -1..1).
-  var lfoCurves = [[], [], [], [], [], [], [], []];
+  // Custom MSEG curves and 2D paths for LFO 1..10.
+  var lfoCurves = [[], [], [], [], [], [], [], [], [], []];
+  var lfoPaths = [[], [], [], [], [], [], [], [], [], []];
+  var velNoteCurves = { vel: [], note: [] };
+  var matrixLocked = false;
+  var PATH_PRESETS = {
+    circle: [[0, 1], [0.71, 0.71], [1, 0], [0.71, -0.71], [0, -1], [-0.71, -0.71], [-1, 0], [-0.71, 0.71], [0, 1]],
+    fig8: [[0, 0], [0.7, 0.8], [1, 0], [0.7, -0.8], [0, 0], [-0.7, 0.8], [-1, 0], [-0.7, -0.8], [0, 0]],
+    diamond: [[0, 1], [1, 0], [0, -1], [-1, 0], [0, 1]],
+    spiral: [[0, 0], [0.3, 0.3], [0, 0.6], [-0.6, 0], [0, -0.85], [0.9, 0], [0, 1], [0, 0]]
+  };
+  var DEFAULT_PATH = PATH_PRESETS.circle;
+  function pathPoints() {
+    var p = lfoPaths[activeLfo];
+    return p && p.length >= 2 ? p : DEFAULT_PATH;
+  }
+  function sendPath(pts) {
+    lfoPaths[activeLfo] = pts;
+    send({ t: 'lfo-path', slot: activeLfo, points: pts });
+    drawLfo();
+  }
   var DEFAULT_MSEG = [{ x: 0, y: 0, curve: 0 }, { x: 0.5, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }];
   var MSEG_PRESETS = {
     pluck: [{ x: 0, y: 1, curve: 0.55 }, { x: 0.35, y: 0.08, curve: 0 }, { x: 1, y: 0, curve: 0 }],
@@ -972,21 +996,42 @@
 
   function drawEnv() {
     var pre = envPrefix(activeEnv);
+    var ePre = 'env' + (activeEnv + 1) + '_';
     var v = function (id) { return params[id] ? params[id].v : 0; };
-    var a = 12 + v(pre + 'attack') * 72, d = 14 + v(pre + 'decay') * 78, r = 14 + v(pre + 'release') * 82;
-    var s = v(pre + 'sustain'), hold = Math.max(24, 308 - a - d - r);
+    var dly = v(ePre + 'delay') * 28, a = 12 + v(pre + 'attack') * 60, hld = v(ePre + 'hold') * 28;
+    var d = 14 + v(pre + 'decay') * 64, r = 14 + v(pre + 'release') * 70;
+    var s = v(pre + 'sustain');
+    var ac = -1 + 2 * (params[ePre + 'atk_curve'] ? params[ePre + 'atk_curve'].v : 0.5);
+    var dc = -1 + 2 * (params[ePre + 'dec_curve'] ? params[ePre + 'dec_curve'].v : 0.5);
+    var rc = -1 + 2 * (params[ePre + 'rel_curve'] ? params[ePre + 'rel_curve'].v : 0.5);
+    var segCurve = function (t, c) { return Math.abs(c) <= 0.02 ? t : Math.pow(t, Math.pow(2, c * 2.5)); };
+    var susW = Math.max(20, 306 - dly - a - hld - d - r);
     var y = function (l) { return 110 - l * 96; };
-    var x1 = a, x2 = x1 + d, x3 = x2 + hold, x4 = Math.min(314, x3 + r);
+    var x0 = 4 + dly, x1 = x0 + a, x2 = x1 + hld, x3 = x2 + d, x4 = x3 + susW, x5 = Math.min(314, x4 + r);
     var ys = y(s);
-    var line = 'M4 110 L' + x1.toFixed(1) + ' 14 L' + x2.toFixed(1) + ' ' + ys.toFixed(1) + ' L' + x3.toFixed(1) + ' ' + ys.toFixed(1) + ' L' + x4.toFixed(1) + ' 110';
+    var line = 'M4 110 L' + x0.toFixed(1) + ' 110';
+    for (var i = 1; i <= 12; i++) {
+      var t = i / 12;
+      line += ' L' + (x0 + (x1 - x0) * t).toFixed(1) + ' ' + y(segCurve(t, ac)).toFixed(1);
+    }
+    line += ' L' + x2.toFixed(1) + ' 14';
+    for (var j = 1; j <= 12; j++) {
+      var td = j / 12;
+      line += ' L' + (x2 + (x3 - x2) * td).toFixed(1) + ' ' + y(1 - (1 - s) * segCurve(td, dc)).toFixed(1);
+    }
+    line += ' L' + x4.toFixed(1) + ' ' + ys.toFixed(1);
+    for (var k = 1; k <= 12; k++) {
+      var tr = k / 12;
+      line += ' L' + (x4 + (x5 - x4) * tr).toFixed(1) + ' ' + y(s * (1 - segCurve(tr, rc))).toFixed(1);
+    }
     $('#env-path').setAttribute('d', line);
     $('#env-fill').setAttribute('d', line + ' L4 110 Z');
     var nodes = $('#env-nodes');
     if (nodes) {
       nodes.innerHTML =
         '<rect class="env-node" x="' + (x1 - 3).toFixed(1) + '" y="11" width="6" height="6"/>' +
-        '<rect class="env-node" x="' + (x2 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>' +
-        '<rect class="env-node" x="' + (x3 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>';
+        '<rect class="env-node" x="' + (x3 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>' +
+        '<rect class="env-node" x="' + (x4 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>';
     }
     var titleEl = $('#env-title');
     if (titleEl) titleEl.textContent = activeEnv === 0 ? 'ENV 1 · AMP' : ('ENV ' + (activeEnv + 1) + ' · MOD');
@@ -1000,6 +1045,8 @@
     if (!path) return;
     var n = activeLfo + 1;
     var shape = paramIdx('lfo' + n + '_shape');
+    var extShape = paramIdx('lfo' + n + '_ext_shape');
+    var dir = paramIdx('lfo' + n + '_dir');
     var mode = paramIdx('lfo' + n + '_mode');
     var sync = paramVal('lfo' + n + '_sync', 0) >= 0.5;
     var phs = paramVal('lfo' + n + '_phase', 0);
@@ -1008,7 +1055,7 @@
     var modeNames = ['FREE', 'RETRIG', 'ENV'];
     var tEl = $('#lfo-title'), sEl = $('#lfo-shape-lbl'), rEl = $('#lfo-rate-lbl'), mEl = $('#lfo-mode-lbl');
     if (tEl) tEl.textContent = 'LFO ' + n;
-    if (sEl) sEl.textContent = shapeNames[shape] || 'SINE';
+    if (sEl) sEl.textContent = extShape === 1 ? 'RÖSSLER' : (extShape === 2 ? 'PATH XY' : (shapeNames[shape] || 'SINE'));
     if (mEl) mEl.textContent = modeNames[mode] || 'RETRIG';
     if (rEl) {
       var rp = params['lfo' + n + '_rate'];
@@ -1016,11 +1063,44 @@
       rEl.textContent = sync && dp ? (dp.text + ' SYNC') : (rp ? rp.text : '1.00 Hz');
     }
     var W = 220, H = 120, steps = 88, cycles = mode === 2 ? 1 : 2, d = '';
-    var svg = $('#lfo-svg'), nodesEl = $('#lfo-nodes'), bar = $('#mseg-bar');
-    var custom = shape === 7;
-    if (svg) svg.classList.toggle('is-mseg', custom);
+    var svg = $('#lfo-svg'), nodesEl = $('#lfo-nodes'), bar = $('#mseg-bar'), pathBar = $('#path-bar');
+    var custom = extShape === 0 && shape === 7;
+    var isPath = extShape === 2;
+    if (svg) svg.classList.toggle('is-mseg', custom || isPath);
     if (bar) bar.hidden = !custom;
+    if (pathBar) pathBar.hidden = !isPath;
     if (nodesEl) nodesEl.innerHTML = '';
+    if (isPath) {
+      var ppts = pathPoints(), pd = '';
+      for (var pi = 0; pi < ppts.length; pi++) {
+        var ppx = W * 0.5 + ppts[pi][0] * (W * 0.42);
+        var ppy = H * 0.5 - ppts[pi][1] * (H * 0.42);
+        pd += (pi ? ' L' : 'M') + ppx.toFixed(1) + ' ' + ppy.toFixed(1);
+      }
+      path.setAttribute('d', pd);
+      if (nodesEl) {
+        var pnOut = '';
+        for (var pq = 0; pq < ppts.length; pq++) {
+          var qx = W * 0.5 + ppts[pq][0] * (W * 0.42), qy = H * 0.5 - ppts[pq][1] * (H * 0.42);
+          pnOut += '<rect class="mseg-node" data-pnode="' + pq + '" x="' + (qx - 3.5).toFixed(1) + '" y="' + (qy - 3.5).toFixed(1) + '" width="7" height="7"/>';
+        }
+        nodesEl.innerHTML = pnOut;
+      }
+      return;
+    }
+    if (extShape === 1) {
+      // Parametric Rössler attractor orbit preview.
+      var rx = 0.2, ry = 0.0, rz = 0.0, rd = '', dtR = 0.04;
+      for (var ri = 0; ri <= 240; ri++) {
+        var dx = -ry - rz, dy = rx + 0.2 * ry, dz = 0.2 + rz * (rx - 5.7);
+        rx += dx * dtR; ry += dy * dtR; rz += dz * dtR;
+        var sx = Math.max(-1, Math.min(1, rx / 11)), sy = Math.max(-1, Math.min(1, ry / 11));
+        var pxR = W * 0.5 + sx * (W * 0.44), pyR = H * 0.5 - sy * (H * 0.42);
+        rd += (ri ? ' L' : 'M') + pxR.toFixed(1) + ' ' + pyR.toFixed(1);
+      }
+      path.setAttribute('d', rd);
+      return;
+    }
     if (custom) {
       // One cycle across the display so every node is editable.
       var pts = msegPoints(), dd = '';
@@ -1047,6 +1127,8 @@
     for (var i = 0; i <= steps; i++) {
       var u = i / steps;
       var phi = (u * cycles + phs) % 1;
+      if (dir === 1) phi = 1 - phi;
+      else if (dir === 2) phi = phi < 0.5 ? phi * 2 : (1 - phi) * 2;
       var yv = 0;
       if (shape === 0) yv = Math.sin(phi * Math.PI * 2);
       else if (shape === 1) { var t = (phi + 0.25) % 1; yv = 4 * Math.abs(t - 0.5) - 1; }
@@ -1116,6 +1198,7 @@
     bar.appendChild(fill);
     var drag = false, x0 = 0, a0 = r.amt;
     bar.addEventListener('pointerdown', function (e) {
+      if (matrixLocked) return;
       bar.setPointerCapture(e.pointerId);
       drag = true; routeDrag = true; x0 = e.clientX; a0 = r.amt;
     });
@@ -1225,8 +1308,9 @@
         selSrc.appendChild(opt);
       });
       markSource(selSrc);
+      selSrc.disabled = matrixLocked;
       selSrc.addEventListener('change', function () {
-        send({ t: 'route', op: 'set', index: idx, src: +selSrc.value });
+        if (!matrixLocked) send({ t: 'route', op: 'set', index: idx, src: +selSrc.value });
       });
 
       var destWrap = document.createElement('span');
@@ -1244,8 +1328,9 @@
         if (o.i === r.dst) opt.selected = true;
         selDst.appendChild(opt);
       });
+      selDst.disabled = matrixLocked;
       selDst.addEventListener('change', function () {
-        send({ t: 'route', op: 'set', index: idx, dst: +selDst.value });
+        if (!matrixLocked) send({ t: 'route', op: 'set', index: idx, dst: +selDst.value });
       });
       destWrap.appendChild(dot);
       destWrap.appendChild(selDst);
@@ -1256,8 +1341,9 @@
       del.className = 'mx-del';
       del.textContent = '×';
       del.title = 'Remove route';
+      del.disabled = matrixLocked;
       del.addEventListener('click', function () {
-        send({ t: 'route', op: 'del', index: idx });
+        if (!matrixLocked) send({ t: 'route', op: 'del', index: idx });
       });
 
       row.appendChild(selSrc);
@@ -1290,10 +1376,19 @@
         var ux = (e.clientX - r.left) / Math.max(1, r.width), uy = (e.clientY - r.top) / Math.max(1, r.height);
         return { x: Math.max(0, Math.min(1, ux)), y: Math.max(0, Math.min(1, (112 - uy * 120) / 104)) };
       };
-      var isCustom = function () { return paramIdx('lfo' + (activeLfo + 1) + '_shape') === 7; };
+      var isCustom = function () { return paramIdx('lfo' + (activeLfo + 1) + '_ext_shape') === 0 && paramIdx('lfo' + (activeLfo + 1) + '_shape') === 7; };
+      var isPathMode = function () { return paramIdx('lfo' + (activeLfo + 1) + '_ext_shape') === 2; };
       svg.addEventListener('pointerdown', function (e) {
+        var t = e.target;
+        if (isPathMode() && t.dataset && t.dataset.pnode != null) {
+          var ppts = pathPoints().map(function (p) { return [p[0], p[1]]; });
+          drag = { kind: 'pnode', i: +t.dataset.pnode, pts: ppts };
+          svg.setPointerCapture(e.pointerId);
+          e.preventDefault();
+          return;
+        }
         if (!isCustom()) return;
-        var t = e.target, pts = msegPoints().map(function (p) { return { x: p.x, y: p.y, curve: p.curve || 0 }; });
+        var pts = msegPoints().map(function (p) { return { x: p.x, y: p.y, curve: p.curve || 0 }; });
         if (t.dataset && t.dataset.node != null) drag = { kind: 'node', i: +t.dataset.node, pts: pts };
         else if (t.dataset && t.dataset.seg != null) drag = { kind: 'seg', i: +t.dataset.seg, pts: pts, y0: e.clientY, c0: pts[+t.dataset.seg].curve };
         else return;
@@ -1302,6 +1397,15 @@
       });
       svg.addEventListener('pointermove', function (e) {
         if (!drag) return;
+        if (drag.kind === 'pnode') {
+          var r = svg.getBoundingClientRect();
+          var nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) / 0.42;
+          var ny = (0.5 - (e.clientY - r.top) / Math.max(1, r.height)) / 0.42;
+          drag.pts[drag.i] = [Math.max(-1, Math.min(1, nx)), Math.max(-1, Math.min(1, ny))];
+          lfoPaths[activeLfo] = drag.pts;
+          drawLfo();
+          return;
+        }
         var pts = drag.pts, u = toUnit(e);
         if (drag.kind === 'node') {
           var i = drag.i, last = pts.length - 1;
@@ -1315,7 +1419,7 @@
         lfoCurves[activeLfo] = pts;
         drawLfo();
       });
-      var end = function () { if (drag) { sendCurve(drag.pts); drag = null; } };
+      var end = function () { if (drag) { if (drag.kind === 'pnode') sendPath(drag.pts); else sendCurve(drag.pts); drag = null; } };
       svg.addEventListener('pointerup', end);
       svg.addEventListener('pointercancel', end);
       svg.addEventListener('dblclick', function (e) {
@@ -1336,6 +1440,12 @@
         b.addEventListener('click', function () {
           var pr = MSEG_PRESETS[b.dataset.mseg];
           if (pr) sendCurve(pr.map(function (p) { return { x: p.x, y: p.y, curve: p.curve }; }));
+        });
+      });
+      $$('[data-path-preset]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var pr = PATH_PRESETS[b.dataset.pathPreset];
+          if (pr) sendPath(pr.map(function (p) { return [p[0], p[1]]; }));
         });
       });
     })();
@@ -1359,7 +1469,7 @@
     var addBtn = $('#mx-add');
     if (addBtn) {
       addBtn.addEventListener('click', function () {
-        send({ t: 'route', op: 'add', src: 4, dst: 24, amt: 0.4 });
+        if (!matrixLocked) send({ t: 'route', op: 'add', src: 4, dst: 24, amt: 0.4 });
       });
     }
   }
@@ -1482,8 +1592,8 @@
     var fltM = /^flt([12])_/.exec(id);
     if (fltM) drawFilter(+fltM[1] - 1);
     if (id === 'flt_routing') { drawFilter(0); drawFilter(1); }
-    if (/^(amp|env[23])_(attack|decay|sustain|release)$/.test(id)) drawEnv();
-    if (/^lfo[1-8]_/.test(id)) drawLfo();
+    if (/^(amp|env[1-6])_(delay|attack|hold|decay|sustain|release|atk_curve|dec_curve|rel_curve)$/.test(id)) drawEnv();
+    if (/^lfo\d+_/.test(id)) drawLfo();
     if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
     markPreset();
   }
@@ -3082,7 +3192,14 @@
       switch (m.t) {
         case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
         case 'lfo-curves':
-          if (m.curves) { for (var ci = 0; ci < 8; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
+          if (m.curves) { for (var ci = 0; ci < 10; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
+          break;
+        case 'lfo-paths':
+          if (m.paths) { for (var pi = 0; pi < 10; pi++) lfoPaths[pi] = m.paths[pi] || []; drawLfo(); }
+          break;
+        case 'vel-note-curves':
+          velNoteCurves = { vel: m.vel || [], note: m.note || [] };
+          if (curveMode === 'vel' || curveMode === 'note') renderCurveEditor();
           break;
         case 'fx-order': fxSetOrder(m.rack || 0, m.order); break;
         case 'routes':
@@ -3308,6 +3425,7 @@
     bar.appendChild(fill);
     var drag = false, x0 = 0, o0 = 1;
     bar.addEventListener('pointerdown', function (e) {
+      if (matrixLocked) return;
       bar.setPointerCapture(e.pointerId);
       drag = true; routeDrag = true; x0 = e.clientX; o0 = level();
     });
@@ -3327,6 +3445,7 @@
     bar.addEventListener('pointercancel', stop);
     bar.addEventListener('lostpointercapture', stop);
     bar.addEventListener('dblclick', function () {
+      if (matrixLocked) return;
       r.out = 1; setBar(1);
       send({ t: 'route', op: 'set', index: idx, out: 1 });
     });
@@ -3336,6 +3455,8 @@
   // ---- Drawn route curves (curve DRAW): x = source value, y = output, both 0..1 -------------
   var CURVE_DRAW = 5;
   var editRoute = -1;
+  /** @type {'route'|'vel'|'note'} */
+  var curveMode = 'route';
   var RC_PRESETS = {
     linear: [[0, 0, 0], [1, 1, 0]],
     inverse: [[0, 1, 0], [1, 0, 0]],
@@ -3346,6 +3467,23 @@
   function routePts(r) {
     var p = (r && r.pts) || [];
     return (p.length >= 2 ? p : RC_PRESETS.linear).map(function (q) { return { x: q[0], y: q[1], curve: q[2] || 0 }; });
+  }
+  function globalCurvePts(which) {
+    var p = velNoteCurves[which] || [];
+    return (p.length >= 2 ? p : RC_PRESETS.linear).map(function (q) { return { x: q[0], y: q[1], curve: q[2] || 0 }; });
+  }
+  function activeEditorPts() {
+    if (curveMode === 'vel' || curveMode === 'note') return globalCurvePts(curveMode);
+    return routePts(modRoutes[editRoute]);
+  }
+  function sendActiveEditorPts(pts) {
+    var list = pts.map(function (q) { return [+q.x.toFixed(4), +q.y.toFixed(4), +(q.curve || 0).toFixed(4)]; });
+    if (curveMode === 'vel' || curveMode === 'note') {
+      velNoteCurves[curveMode] = list;
+      send({ t: 'vel-note-curve', which: curveMode, points: list });
+      return;
+    }
+    sendRoutePts(editRoute, pts);
   }
   function sendRoutePts(idx, pts) {
     var list = pts.map(function (q) { return [+q.x.toFixed(4), +q.y.toFixed(4), +(q.curve || 0).toFixed(4)]; });
@@ -3386,6 +3524,12 @@
   function renderCurveEditor() {
     var ced = $('#mxp-ced');
     if (!ced) return;
+    if (curveMode === 'vel' || curveMode === 'note') {
+      ced.hidden = false;
+      $('#mxp-ced-title').textContent = curveMode === 'vel' ? 'Global Velocity curve (input → scaled velocity)' : 'Global Note / Keytrack curve';
+      drawRouteCurve(globalCurvePts(curveMode));
+      return;
+    }
     var r = modRoutes[editRoute];
     var show = !!r && r.curve === CURVE_DRAW;
     ced.hidden = !show;
@@ -3408,11 +3552,10 @@
       };
     };
     svg.addEventListener('pointerdown', function (e) {
-      var r = modRoutes[editRoute];
-      if (!r) return;
-      var t = e.target, pts = routePts(r);
-      if (t.dataset && t.dataset.node != null) drag = { kind: 'node', i: +t.dataset.node, pts: pts, idx: editRoute };
-      else if (t.dataset && t.dataset.seg != null) drag = { kind: 'seg', i: +t.dataset.seg, pts: pts, idx: editRoute, y0: e.clientY, c0: pts[+t.dataset.seg].curve };
+      if (curveMode === 'route' && !modRoutes[editRoute]) return;
+      var t = e.target, pts = activeEditorPts();
+      if (t.dataset && t.dataset.node != null) drag = { kind: 'node', i: +t.dataset.node, pts: pts };
+      else if (t.dataset && t.dataset.seg != null) drag = { kind: 'seg', i: +t.dataset.seg, pts: pts, y0: e.clientY, c0: pts[+t.dataset.seg].curve };
       else return;
       routeDrag = true;
       svg.setPointerCapture(e.pointerId);
@@ -3437,15 +3580,14 @@
       var d = drag;
       drag = null;
       routeDrag = false;
-      sendRoutePts(d.idx, d.pts);
+      sendActiveEditorPts(d.pts);
       if (routesPending) { routesPending = false; renderRoutes(); }
     };
     svg.addEventListener('pointerup', end);
     svg.addEventListener('pointercancel', end);
     svg.addEventListener('dblclick', function (e) {
-      var r = modRoutes[editRoute];
-      if (!r) return;
-      var pts = routePts(r), t = e.target;
+      if (curveMode === 'route' && !modRoutes[editRoute]) return;
+      var pts = activeEditorPts(), t = e.target;
       if (t.dataset && t.dataset.node != null) {
         var i = +t.dataset.node;
         if (i > 0 && i < pts.length - 1) pts.splice(i, 1);
@@ -3454,27 +3596,31 @@
         while (k < pts.length && pts[k].x < u.x) k++;
         if (u.x > 0 && u.x < 1) pts.splice(k, 0, { x: u.x, y: u.y, curve: 0 });
       }
-      sendRoutePts(editRoute, pts);
+      sendActiveEditorPts(pts);
       drawRouteCurve(pts);
     });
     $$('[data-rcurve]').forEach(function (b) {
       b.addEventListener('click', function () {
         var pr = RC_PRESETS[b.dataset.rcurve];
-        if (!pr || !modRoutes[editRoute]) return;
+        if (!pr) return;
+        if (curveMode === 'route' && !modRoutes[editRoute]) return;
         var pts = pr.map(function (q) { return { x: q[0], y: q[1], curve: q[2] }; });
-        sendRoutePts(editRoute, pts);
+        sendActiveEditorPts(pts);
         drawRouteCurve(pts);
       });
     });
-    $('#mxp-ced-close').addEventListener('click', function () { editRoute = -1; renderMatrixPage(); });
-    window.addEventListener('resize', function () { if (editRoute >= 0) renderCurveEditor(); });
+    $('#mxp-ced-close').addEventListener('click', function () { curveMode = 'route'; editRoute = -1; renderMatrixPage(); });
+    window.addEventListener('resize', function () { if (curveMode !== 'route' || editRoute >= 0) renderCurveEditor(); });
   }
 
   function renderMatrixPage() {
     var box = $('#mxp-rows');
     if (!box) return;
+    var panel = box.closest('.mxp');
+    if (panel) panel.classList.toggle('is-locked', matrixLocked);
     $('#mxp-count').textContent = modRoutes.length + '/64';
-    $('#mxp-add').disabled = modRoutes.length >= 64;
+    $('#mxp-add').disabled = matrixLocked || modRoutes.length >= 64;
+    if ($('#mx-add')) $('#mx-add').disabled = matrixLocked || modRoutes.length >= 64;
     box.innerHTML = '';
     if (!modRoutes.length) {
       var emp = document.createElement('div');
@@ -3486,7 +3632,7 @@
     }
     modRoutes.forEach(function (r, idx) {
       var n = idx + 1;
-      var setR = function (patch) { var m = { t: 'route', op: 'set', index: idx }; for (var k in patch) m[k] = patch[k]; send(m); };
+      var setR = function (patch) { if (matrixLocked) return; var m = { t: 'route', op: 'set', index: idx }; for (var k in patch) m[k] = patch[k]; send(m); };
       var row = document.createElement('div');
       row.className = 'mxp-row' + (r.muted ? ' is-muted' : '');
       row.setAttribute('role', 'listitem');
@@ -3508,45 +3654,80 @@
       dot.className = 'sq';
       dot.style.background = groupVar(((modMeta.targets || [])[r.dst] || { grp: 'mod' }).grp);
       dest.appendChild(dot);
-      dest.appendChild(routeSelect(modMeta.targets, r.dst, 'Route ' + n + ' destination', function (v) { setR({ dst: v }); }));
+      var dstSel = routeSelect(modMeta.targets, r.dst, 'Route ' + n + ' destination', function (v) { setR({ dst: v }); });
+      dstSel.disabled = matrixLocked;
+      dest.appendChild(dstSel);
 
       var del = document.createElement('button');
       del.className = 'mx-del';
       del.textContent = '×';
       del.title = 'Remove route ' + n;
-      del.addEventListener('click', function () { send({ t: 'route', op: 'del', index: idx }); });
+      del.disabled = matrixLocked;
+      del.addEventListener('click', function () { if (!matrixLocked) send({ t: 'route', op: 'del', index: idx }); });
 
       row.appendChild(num);
       var src = routeSelect(modMeta.sources, r.src, 'Route ' + n + ' source', function (v) { setR({ src: v }); });
+      src.disabled = matrixLocked;
       markSource(src);
       row.appendChild(src);
       var curve = document.createElement('span');
       curve.className = 'mxp-curve';
-      curve.appendChild(routeSelect(modMeta.curves, r.curve, 'Route ' + n + ' curve', function (v) {
-        // Picking DRAW opens its editor.
-        if (v === CURVE_DRAW) editRoute = idx;
+      var crvSel = routeSelect(modMeta.curves, r.curve, 'Route ' + n + ' curve', function (v) {
+        if (v === CURVE_DRAW) { curveMode = 'route'; editRoute = idx; }
         setR({ curve: v });
-      }));
+      });
+      crvSel.disabled = matrixLocked;
+      curve.appendChild(crvSel);
       if (r.curve === CURVE_DRAW) {
         var draw = document.createElement('button');
         draw.className = 'mxp-draw';
         draw.textContent = '✎';
         draw.title = 'Edit the drawn curve of route ' + n;
         draw.setAttribute('aria-label', 'Edit the drawn curve of route ' + n);
-        draw.setAttribute('aria-pressed', String(editRoute === idx));
-        draw.addEventListener('click', function () { editRoute = editRoute === idx ? -1 : idx; renderMatrixPage(); });
+        draw.setAttribute('aria-pressed', String(curveMode === 'route' && editRoute === idx));
+        draw.addEventListener('click', function () { curveMode = 'route'; editRoute = editRoute === idx ? -1 : idx; renderMatrixPage(); });
         curve.appendChild(draw);
       }
       row.appendChild(curve);
       row.appendChild(amt);
-      row.appendChild(routeToggle('mxp-pol', r.bipolar ? 'Bi' : 'Uni', r.bipolar, 'Bipolar: the source swings both ways around the target', function () { setR({ bipolar: !r.bipolar }); }));
+      var polB = routeToggle('mxp-pol', r.bipolar ? 'Bi' : 'Uni', r.bipolar, 'Bipolar: the source swings both ways around the target', function () { setR({ bipolar: !r.bipolar }); });
+      polB.disabled = matrixLocked;
+      row.appendChild(polB);
       row.appendChild(dest);
       var aux = routeSelect(modMeta.sources, r.aux, 'Route ' + n + ' aux source', function (v) { setR({ aux: v }); });
+      aux.disabled = matrixLocked;
       markSource(aux);
       row.appendChild(aux);
+      var auxCrv = routeSelect(modMeta.curves, r.aux_curve || 0, 'Route ' + n + ' aux curve', function (v) { setR({ aux_curve: v }); });
+      auxCrv.disabled = matrixLocked || !r.aux;
+      row.appendChild(auxCrv);
       var inv = routeToggle('mxp-inv', 'Inv', !!r.aux_inv, 'Invert the aux source: more aux turns route ' + n + ' down', function () { setR({ aux_inv: !r.aux_inv }); });
-      inv.disabled = !r.aux;
+      inv.disabled = matrixLocked || !r.aux;
       row.appendChild(inv);
+      var slew = document.createElement('span');
+      slew.className = 'mxp-slew';
+      var mkSlew = function (field, label) {
+        var inp = document.createElement('input');
+        inp.type = 'number';
+        inp.min = '0';
+        inp.max = '2000';
+        inp.step = '1';
+        inp.className = 'mxp-slew-in';
+        inp.value = String(Math.round(r[field] || 0));
+        inp.title = 'Route ' + n + ' ' + label + ' slew (ms)';
+        inp.setAttribute('aria-label', 'Route ' + n + ' ' + label + ' slew ms');
+        inp.disabled = matrixLocked;
+        inp.addEventListener('change', function () {
+          var v = Math.max(0, Math.min(2000, +inp.value || 0));
+          var p = {};
+          p[field] = v;
+          setR(p);
+        });
+        return inp;
+      };
+      slew.appendChild(mkSlew('rise', 'Rise'));
+      slew.appendChild(mkSlew('fall', 'Fall'));
+      row.appendChild(slew);
       var outCell = document.createElement('span');
       outCell.className = 'mxp-amt mxp-out';
       var outVal = document.createElement('span');
@@ -3554,7 +3735,9 @@
       outCell.appendChild(outputBar(r, idx, outVal));
       outCell.appendChild(outVal);
       row.appendChild(outCell);
-      row.appendChild(routeToggle('mxp-mute', 'M', r.muted, 'Mute route ' + n, function () { setR({ muted: !r.muted }); }));
+      var muteB = routeToggle('mxp-mute', 'M', r.muted, 'Mute route ' + n, function () { setR({ muted: !r.muted }); });
+      muteB.disabled = matrixLocked;
+      row.appendChild(muteB);
       row.appendChild(del);
       box.appendChild(row);
     });
@@ -3734,7 +3917,19 @@
   function initPages() {
     initMeters();
     var add = $('#mxp-add');
-    if (add) add.addEventListener('click', function () { send({ t: 'route', op: 'add' }); });
+    if (add) add.addEventListener('click', function () { if (!matrixLocked) send({ t: 'route', op: 'add' }); });
+    var lockBtn = $('#mxp-lock');
+    if (lockBtn) {
+      lockBtn.addEventListener('click', function () {
+        matrixLocked = !matrixLocked;
+        lockBtn.setAttribute('aria-pressed', String(matrixLocked));
+        renderRoutes();
+      });
+    }
+    var velBtn = $('#mxp-vel-curve');
+    if (velBtn) velBtn.addEventListener('click', function () { curveMode = curveMode === 'vel' ? 'route' : 'vel'; renderCurveEditor(); });
+    var noteBtn = $('#mxp-note-curve');
+    if (noteBtn) noteBtn.addEventListener('click', function () { curveMode = curveMode === 'note' ? 'route' : 'note'; renderCurveEditor(); });
     initCurveEditor();
 
     var search = $('#br-search');

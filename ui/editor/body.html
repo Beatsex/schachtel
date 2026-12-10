@@ -1086,6 +1086,8 @@
           <div class="mod-h">
             <span class="mod-title"><span class="sq"></span>FLT 1</span>
             <select class="eng-sel" data-select data-param="flt1_type" aria-label="Filter 1 type"></select>
+            <select class="flt-sel flt-ext-sel" data-select data-param="flt1_ext_type" aria-label="Filter 1 extended type" title="Extended filter algorithm (Classic uses Type)"></select>
+            <button class="tog flt-clean-tog" data-param="flt1_clean" data-on-text="CLN" data-off-text="CLN" title="Clean headroom mode">CLN</button>
             <button class="tog mod-on" data-param="flt1_on">On</button>
           </div>
           <div class="mod-viz">
@@ -1110,6 +1112,8 @@
                 <div data-knob tabindex="0" data-param="flt1_mix" data-label="Mix"></div>
                 <div data-knob tabindex="0" data-param="flt1_spread" data-label="Sprd"></div>
                 <div data-knob tabindex="0" data-param="flt1_fat" data-label="Fat"></div>
+                <div data-knob tabindex="0" data-param="flt1_morph" data-label="Morph"></div>
+                <div data-knob tabindex="0" data-param="flt1_level" data-label="Level"></div>
                 <div data-knob tabindex="0" data-param="flt1_gain" data-label="Gain" hidden></div>
                 <div data-knob tabindex="0" data-param="flt1_offset" data-label="Offs" hidden></div>
                 <label class="flt-slope"><span>Slope</span><select class="flt-sel" data-select data-param="flt1_slope" aria-label="Filter 1 slope"></select></label>
@@ -1124,6 +1128,8 @@
           <div class="mod-h">
             <span class="mod-title"><span class="sq"></span>FLT 2</span>
             <select class="eng-sel" data-select data-param="flt2_type" aria-label="Filter 2 type"></select>
+            <select class="flt-sel flt-ext-sel" data-select data-param="flt2_ext_type" aria-label="Filter 2 extended type" title="Extended filter algorithm (Classic uses Type)"></select>
+            <button class="tog flt-clean-tog" data-param="flt2_clean" data-on-text="CLN" data-off-text="CLN" title="Clean headroom mode">CLN</button>
             <button class="tog mod-on" data-param="flt2_on">On</button>
           </div>
           <div class="mod-viz">
@@ -1136,7 +1142,10 @@
           <div class="mod-deck">
             <div class="deck-bar">
               <span class="deck-tag" id="flt2-route-lbl">F1 → F2</span>
-              <button class="tog flt-split" data-param="flt_split" data-on-text="SPLIT" data-off-text="SPLIT" title="Split: left channel through Filter 1, right through Filter 2">SPLIT</button>
+              <div class="deck-act">
+                <button class="tog flt-untie" data-param="flt_env_untie" data-on-text="UNTIE" data-off-text="UNTIE" title="Scale filter inputs by Env 1 so filter tails can ring past Env 1 release">UNTIE</button>
+                <button class="tog flt-split" data-param="flt_split" data-on-text="SPLIT" data-off-text="SPLIT" title="Split: left channel through Filter 1, right through Filter 2">SPLIT</button>
+              </div>
             </div>
             <div class="deck-main">
               <div class="knobs4 compact-4 flt-knobs flt-knobs-4">
@@ -1148,6 +1157,8 @@
                 <div data-knob tabindex="0" data-param="flt2_mix" data-label="Mix"></div>
                 <div data-knob tabindex="0" data-param="flt2_spread" data-label="Sprd"></div>
                 <div data-knob tabindex="0" data-param="flt2_fat" data-label="Fat"></div>
+                <div data-knob tabindex="0" data-param="flt2_morph" data-label="Morph"></div>
+                <div data-knob tabindex="0" data-param="flt2_level" data-label="Level"></div>
                 <div data-knob tabindex="0" data-param="flt2_gain" data-label="Gain" hidden></div>
                 <div data-knob tabindex="0" data-param="flt2_offset" data-label="Offs" hidden></div>
                 <label class="flt-slope"><span>Slope</span><select class="flt-sel" data-select data-param="flt2_slope" aria-label="Filter 2 slope"></select></label>
@@ -1200,6 +1211,8 @@
             <button class="btab" data-lfo-tab="5" aria-pressed="false">L6</button>
             <button class="btab" data-lfo-tab="6" aria-pressed="false">L7</button>
             <button class="btab" data-lfo-tab="7" aria-pressed="false">L8</button>
+            <button class="btab" data-lfo-tab="8" aria-pressed="false">L9</button>
+            <button class="btab" data-lfo-tab="9" aria-pressed="false">L10</button>
             <span class="grow"></span>
             <span class="bay-hint">MOD</span>
           </div>
@@ -1217,42 +1230,108 @@
                 <span class="viz-tl" id="env-title">ENV 1 · AMP</span>
                 <span class="viz-tr" id="env-total">0.50 s</span>
               </div>
-              <div class="env-knobs" data-env-pane="0">
-                <div data-knob tabindex="0" data-param="amp_attack" data-label="Atk"></div>
-                <div data-knob tabindex="0" data-param="amp_decay" data-label="Dec"></div>
-                <div data-knob tabindex="0" data-param="amp_sustain" data-label="Sus"></div>
-                <div data-knob tabindex="0" data-param="amp_release" data-label="Rel"></div>
-                <div data-knob tabindex="0" data-param="amp_vel" data-label="Vel"></div>
+              <div class="env-pane" data-env-pane="0">
+                <div class="env-knobs env-knobs-7">
+                  <div data-knob tabindex="0" data-param="env1_delay" data-label="Dly"></div>
+                  <div data-knob tabindex="0" data-param="amp_attack" data-label="Atk"></div>
+                  <div data-knob tabindex="0" data-param="env1_hold" data-label="Hold"></div>
+                  <div data-knob tabindex="0" data-param="amp_decay" data-label="Dec"></div>
+                  <div data-knob tabindex="0" data-param="amp_sustain" data-label="Sus"></div>
+                  <div data-knob tabindex="0" data-param="amp_release" data-label="Rel"></div>
+                  <div data-knob tabindex="0" data-param="amp_vel" data-label="Vel"></div>
+                </div>
+                <div class="env-opts">
+                  <div data-knob tabindex="0" data-param="env1_atk_curve" data-label="AtkC"></div>
+                  <div data-knob tabindex="0" data-param="env1_dec_curve" data-label="DecC"></div>
+                  <div data-knob tabindex="0" data-param="env1_rel_curve" data-label="RelC"></div>
+                  <button class="tog env-mini-tog" data-param="env1_sync" data-on-text="SYNC" data-off-text="SYNC">SYNC</button>
+                  <button class="tog env-mini-tog" data-param="env1_legato" data-on-text="LEG" data-off-text="LEG">LEG</button>
+                </div>
               </div>
-              <div class="env-knobs env-knobs-4" data-env-pane="1" hidden>
-                <div data-knob tabindex="0" data-param="env2_attack" data-label="Atk"></div>
-                <div data-knob tabindex="0" data-param="env2_decay" data-label="Dec"></div>
-                <div data-knob tabindex="0" data-param="env2_sustain" data-label="Sus"></div>
-                <div data-knob tabindex="0" data-param="env2_release" data-label="Rel"></div>
+              <div class="env-pane" data-env-pane="1" hidden>
+                <div class="env-knobs env-knobs-6">
+                  <div data-knob tabindex="0" data-param="env2_delay" data-label="Dly"></div>
+                  <div data-knob tabindex="0" data-param="env2_attack" data-label="Atk"></div>
+                  <div data-knob tabindex="0" data-param="env2_hold" data-label="Hold"></div>
+                  <div data-knob tabindex="0" data-param="env2_decay" data-label="Dec"></div>
+                  <div data-knob tabindex="0" data-param="env2_sustain" data-label="Sus"></div>
+                  <div data-knob tabindex="0" data-param="env2_release" data-label="Rel"></div>
+                </div>
+                <div class="env-opts">
+                  <div data-knob tabindex="0" data-param="env2_atk_curve" data-label="AtkC"></div>
+                  <div data-knob tabindex="0" data-param="env2_dec_curve" data-label="DecC"></div>
+                  <div data-knob tabindex="0" data-param="env2_rel_curve" data-label="RelC"></div>
+                  <button class="tog env-mini-tog" data-param="env2_sync" data-on-text="SYNC" data-off-text="SYNC">SYNC</button>
+                  <button class="tog env-mini-tog" data-param="env2_legato" data-on-text="LEG" data-off-text="LEG">LEG</button>
+                </div>
               </div>
-              <div class="env-knobs env-knobs-4" data-env-pane="2" hidden>
-                <div data-knob tabindex="0" data-param="env3_attack" data-label="Atk"></div>
-                <div data-knob tabindex="0" data-param="env3_decay" data-label="Dec"></div>
-                <div data-knob tabindex="0" data-param="env3_sustain" data-label="Sus"></div>
-                <div data-knob tabindex="0" data-param="env3_release" data-label="Rel"></div>
+              <div class="env-pane" data-env-pane="2" hidden>
+                <div class="env-knobs env-knobs-6">
+                  <div data-knob tabindex="0" data-param="env3_delay" data-label="Dly"></div>
+                  <div data-knob tabindex="0" data-param="env3_attack" data-label="Atk"></div>
+                  <div data-knob tabindex="0" data-param="env3_hold" data-label="Hold"></div>
+                  <div data-knob tabindex="0" data-param="env3_decay" data-label="Dec"></div>
+                  <div data-knob tabindex="0" data-param="env3_sustain" data-label="Sus"></div>
+                  <div data-knob tabindex="0" data-param="env3_release" data-label="Rel"></div>
+                </div>
+                <div class="env-opts">
+                  <div data-knob tabindex="0" data-param="env3_atk_curve" data-label="AtkC"></div>
+                  <div data-knob tabindex="0" data-param="env3_dec_curve" data-label="DecC"></div>
+                  <div data-knob tabindex="0" data-param="env3_rel_curve" data-label="RelC"></div>
+                  <button class="tog env-mini-tog" data-param="env3_sync" data-on-text="SYNC" data-off-text="SYNC">SYNC</button>
+                  <button class="tog env-mini-tog" data-param="env3_legato" data-on-text="LEG" data-off-text="LEG">LEG</button>
+                </div>
               </div>
-              <div class="env-knobs env-knobs-4" data-env-pane="3" hidden>
-                <div data-knob tabindex="0" data-param="env4_attack" data-label="Atk"></div>
-                <div data-knob tabindex="0" data-param="env4_decay" data-label="Dec"></div>
-                <div data-knob tabindex="0" data-param="env4_sustain" data-label="Sus"></div>
-                <div data-knob tabindex="0" data-param="env4_release" data-label="Rel"></div>
+              <div class="env-pane" data-env-pane="3" hidden>
+                <div class="env-knobs env-knobs-6">
+                  <div data-knob tabindex="0" data-param="env4_delay" data-label="Dly"></div>
+                  <div data-knob tabindex="0" data-param="env4_attack" data-label="Atk"></div>
+                  <div data-knob tabindex="0" data-param="env4_hold" data-label="Hold"></div>
+                  <div data-knob tabindex="0" data-param="env4_decay" data-label="Dec"></div>
+                  <div data-knob tabindex="0" data-param="env4_sustain" data-label="Sus"></div>
+                  <div data-knob tabindex="0" data-param="env4_release" data-label="Rel"></div>
+                </div>
+                <div class="env-opts">
+                  <div data-knob tabindex="0" data-param="env4_atk_curve" data-label="AtkC"></div>
+                  <div data-knob tabindex="0" data-param="env4_dec_curve" data-label="DecC"></div>
+                  <div data-knob tabindex="0" data-param="env4_rel_curve" data-label="RelC"></div>
+                  <button class="tog env-mini-tog" data-param="env4_sync" data-on-text="SYNC" data-off-text="SYNC">SYNC</button>
+                  <button class="tog env-mini-tog" data-param="env4_legato" data-on-text="LEG" data-off-text="LEG">LEG</button>
+                </div>
               </div>
-              <div class="env-knobs env-knobs-4" data-env-pane="4" hidden>
-                <div data-knob tabindex="0" data-param="env5_attack" data-label="Atk"></div>
-                <div data-knob tabindex="0" data-param="env5_decay" data-label="Dec"></div>
-                <div data-knob tabindex="0" data-param="env5_sustain" data-label="Sus"></div>
-                <div data-knob tabindex="0" data-param="env5_release" data-label="Rel"></div>
+              <div class="env-pane" data-env-pane="4" hidden>
+                <div class="env-knobs env-knobs-6">
+                  <div data-knob tabindex="0" data-param="env5_delay" data-label="Dly"></div>
+                  <div data-knob tabindex="0" data-param="env5_attack" data-label="Atk"></div>
+                  <div data-knob tabindex="0" data-param="env5_hold" data-label="Hold"></div>
+                  <div data-knob tabindex="0" data-param="env5_decay" data-label="Dec"></div>
+                  <div data-knob tabindex="0" data-param="env5_sustain" data-label="Sus"></div>
+                  <div data-knob tabindex="0" data-param="env5_release" data-label="Rel"></div>
+                </div>
+                <div class="env-opts">
+                  <div data-knob tabindex="0" data-param="env5_atk_curve" data-label="AtkC"></div>
+                  <div data-knob tabindex="0" data-param="env5_dec_curve" data-label="DecC"></div>
+                  <div data-knob tabindex="0" data-param="env5_rel_curve" data-label="RelC"></div>
+                  <button class="tog env-mini-tog" data-param="env5_sync" data-on-text="SYNC" data-off-text="SYNC">SYNC</button>
+                  <button class="tog env-mini-tog" data-param="env5_legato" data-on-text="LEG" data-off-text="LEG">LEG</button>
+                </div>
               </div>
-              <div class="env-knobs env-knobs-4" data-env-pane="5" hidden>
-                <div data-knob tabindex="0" data-param="env6_attack" data-label="Atk"></div>
-                <div data-knob tabindex="0" data-param="env6_decay" data-label="Dec"></div>
-                <div data-knob tabindex="0" data-param="env6_sustain" data-label="Sus"></div>
-                <div data-knob tabindex="0" data-param="env6_release" data-label="Rel"></div>
+              <div class="env-pane" data-env-pane="5" hidden>
+                <div class="env-knobs env-knobs-6">
+                  <div data-knob tabindex="0" data-param="env6_delay" data-label="Dly"></div>
+                  <div data-knob tabindex="0" data-param="env6_attack" data-label="Atk"></div>
+                  <div data-knob tabindex="0" data-param="env6_hold" data-label="Hold"></div>
+                  <div data-knob tabindex="0" data-param="env6_decay" data-label="Dec"></div>
+                  <div data-knob tabindex="0" data-param="env6_sustain" data-label="Sus"></div>
+                  <div data-knob tabindex="0" data-param="env6_release" data-label="Rel"></div>
+                </div>
+                <div class="env-opts">
+                  <div data-knob tabindex="0" data-param="env6_atk_curve" data-label="AtkC"></div>
+                  <div data-knob tabindex="0" data-param="env6_dec_curve" data-label="DecC"></div>
+                  <div data-knob tabindex="0" data-param="env6_rel_curve" data-label="RelC"></div>
+                  <button class="tog env-mini-tog" data-param="env6_sync" data-on-text="SYNC" data-off-text="SYNC">SYNC</button>
+                  <button class="tog env-mini-tog" data-param="env6_legato" data-on-text="LEG" data-off-text="LEG">LEG</button>
+                </div>
               </div>
             </div>
 
@@ -1273,6 +1352,9 @@
                   <div class="mseg-bar" id="mseg-bar" hidden>
                     <button class="mseg-btn" data-mseg="pluck">PLUCK</button><button class="mseg-btn" data-mseg="pump">PUMP</button><button class="mseg-btn" data-mseg="wobble">WOB</button><button class="mseg-btn" data-mseg="stairs">STEP</button>
                   </div>
+                  <div class="mseg-bar" id="path-bar" hidden>
+                    <button class="mseg-btn" data-path-preset="circle">CIRC</button><button class="mseg-btn" data-path-preset="fig8">FIG8</button><button class="mseg-btn" data-path-preset="diamond">DIAM</button><button class="mseg-btn" data-path-preset="spiral">SPRL</button>
+                  </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="0">
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo1_mode" aria-label="LFO 1 mode"></div>
@@ -1280,6 +1362,14 @@
                   <div class="lfo-sync-row">
                     <button class="tog lfo-sync-tog" data-param="lfo1_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo1_div" aria-label="LFO 1 sync division"></select>
+                  </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo1_ext_shape" aria-label="LFO 1 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo1_dir" aria-label="LFO 1 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo1_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo1_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="1" hidden>
@@ -1289,6 +1379,14 @@
                     <button class="tog lfo-sync-tog" data-param="lfo2_sync" data-on-text="SYNC" data-off-text="HZ">SYNC</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo2_div" aria-label="LFO 2 sync division"></select>
                   </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo2_ext_shape" aria-label="LFO 2 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo2_dir" aria-label="LFO 2 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo2_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo2_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                  </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="2" hidden>
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo3_mode" aria-label="LFO 3 mode"></div>
@@ -1296,6 +1394,14 @@
                   <div class="lfo-sync-row">
                     <button class="tog lfo-sync-tog" data-param="lfo3_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo3_div" aria-label="LFO 3 sync division"></select>
+                  </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo3_ext_shape" aria-label="LFO 3 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo3_dir" aria-label="LFO 3 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo3_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo3_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="3" hidden>
@@ -1305,6 +1411,14 @@
                     <button class="tog lfo-sync-tog" data-param="lfo4_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo4_div" aria-label="LFO 4 sync division"></select>
                   </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo4_ext_shape" aria-label="LFO 4 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo4_dir" aria-label="LFO 4 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo4_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo4_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                  </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="4" hidden>
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo5_mode" aria-label="LFO 5 mode"></div>
@@ -1312,6 +1426,14 @@
                   <div class="lfo-sync-row">
                     <button class="tog lfo-sync-tog" data-param="lfo5_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo5_div" aria-label="LFO 5 sync division"></select>
+                  </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo5_ext_shape" aria-label="LFO 5 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo5_dir" aria-label="LFO 5 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo5_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo5_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="5" hidden>
@@ -1321,6 +1443,14 @@
                     <button class="tog lfo-sync-tog" data-param="lfo6_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo6_div" aria-label="LFO 6 sync division"></select>
                   </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo6_ext_shape" aria-label="LFO 6 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo6_dir" aria-label="LFO 6 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo6_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo6_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                  </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="6" hidden>
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo7_mode" aria-label="LFO 7 mode"></div>
@@ -1329,6 +1459,14 @@
                     <button class="tog lfo-sync-tog" data-param="lfo7_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo7_div" aria-label="LFO 7 sync division"></select>
                   </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo7_ext_shape" aria-label="LFO 7 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo7_dir" aria-label="LFO 7 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo7_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo7_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                  </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="7" hidden>
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo8_mode" aria-label="LFO 8 mode"></div>
@@ -1336,6 +1474,46 @@
                   <div class="lfo-sync-row">
                     <button class="tog lfo-sync-tog" data-param="lfo8_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo8_div" aria-label="LFO 8 sync division"></select>
+                  </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo8_ext_shape" aria-label="LFO 8 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo8_dir" aria-label="LFO 8 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo8_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo8_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="8" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo9_mode" aria-label="LFO 9 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo9_shape" aria-label="LFO 9 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo9_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo9_div" aria-label="LFO 9 sync division"></select>
+                  </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo9_ext_shape" aria-label="LFO 9 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo9_dir" aria-label="LFO 9 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo9_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo9_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                  </div>
+                </div>
+                <div class="lfo-modes" data-lfo-pane="9" hidden>
+                  <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo10_mode" aria-label="LFO 10 mode"></div>
+                  <select class="lfo-sel" data-select data-param="lfo10_shape" aria-label="LFO 10 shape"></select>
+                  <div class="lfo-sync-row">
+                    <button class="tog lfo-sync-tog" data-param="lfo10_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <select class="lfo-sel lfo-div-sel" data-select data-param="lfo10_div" aria-label="LFO 10 sync division"></select>
+                  </div>
+                  <div class="lfo-ext-row">
+                    <select class="lfo-sel" data-select data-param="lfo10_ext_shape" aria-label="LFO 10 extended topology"></select>
+                    <select class="lfo-sel" data-select data-param="lfo10_dir" aria-label="LFO 10 direction"></select>
+                  </div>
+                  <div class="lfo-flag-row">
+                    <button class="tog lfo-mini-tog" data-param="lfo10_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo10_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
                   </div>
                 </div>
               </div>
@@ -1395,6 +1573,20 @@
                 <div data-knob tabindex="0" data-param="lfo8_rise" data-label="Rise"></div>
                 <div data-knob tabindex="0" data-param="lfo8_smooth" data-label="Smooth"></div>
               </div>
+              <div class="lfo-knobs" data-lfo-knobs="8" hidden>
+                <div data-knob tabindex="0" data-param="lfo9_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo9_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo9_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo9_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo9_smooth" data-label="Smooth"></div>
+              </div>
+              <div class="lfo-knobs" data-lfo-knobs="9" hidden>
+                <div data-knob tabindex="0" data-param="lfo10_rate" data-label="Rate"></div>
+                <div data-knob tabindex="0" data-param="lfo10_phase" data-label="Phase"></div>
+                <div data-knob tabindex="0" data-param="lfo10_delay" data-label="Delay"></div>
+                <div data-knob tabindex="0" data-param="lfo10_rise" data-label="Rise"></div>
+                <div data-knob tabindex="0" data-param="lfo10_smooth" data-label="Smooth"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1426,6 +1618,7 @@
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 1</span><span class="grow"></span><button class="tog mod-on" data-param="osc1_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="osc1_flt" aria-label="Osc 1 filter route" title="Osc 1: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="osc1_flt_blend" data-label="Blend" title="Osc 1 F1 ↔ F2 balance in Both mode"></div>
             <div data-knob tabindex="0" data-param="osc1_pan" data-label="Pan"></div>
             <div class="vfader" data-vfader data-param="osc1_level" tabindex="0" role="slider" aria-label="Osc 1 level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Level</span>
@@ -1435,6 +1628,7 @@
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 2</span><span class="grow"></span><button class="tog mod-on" data-param="osc2_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="osc2_flt" aria-label="Osc 2 filter route" title="Osc 2: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="osc2_flt_blend" data-label="Blend" title="Osc 2 F1 ↔ F2 balance in Both mode"></div>
             <div data-knob tabindex="0" data-param="osc2_pan" data-label="Pan"></div>
             <div class="vfader" data-vfader data-param="osc2_level" tabindex="0" role="slider" aria-label="Osc 2 level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Level</span>
@@ -1444,6 +1638,7 @@
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 3</span><span class="grow"></span><button class="tog mod-on" data-param="osc3_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="osc3_flt" aria-label="Osc 3 filter route" title="Osc 3: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="osc3_flt_blend" data-label="Blend" title="Osc 3 F1 ↔ F2 balance in Both mode"></div>
             <div data-knob tabindex="0" data-param="osc3_pan" data-label="Pan"></div>
             <div class="vfader" data-vfader data-param="osc3_level" tabindex="0" role="slider" aria-label="Osc 3 level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Level</span>
@@ -1453,6 +1648,7 @@
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>SUB</span><span class="grow"></span><button class="tog mod-on" data-param="sub_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="sub_flt" aria-label="Sub filter route" title="Sub: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="sub_flt_blend" data-label="Blend" title="Sub F1 ↔ F2 balance in Both mode"></div>
             <div data-knob tabindex="0" data-param="sub_pan" data-label="Pan"></div>
             <div class="vfader" data-vfader data-param="sub_level" tabindex="0" role="slider" aria-label="Sub level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Level</span>
@@ -1462,6 +1658,7 @@
           <div class="mod-h"><span class="mod-title"><span class="sq"></span>NOISE</span><span class="grow"></span><button class="tog mod-on" data-param="noise_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="noise_flt" aria-label="Noise filter route" title="Noise: which filter it feeds"></select>
+            <div data-knob tabindex="0" data-param="noise_flt_blend" data-label="Blend" title="Noise F1 ↔ F2 balance in Both mode"></div>
             <div data-knob tabindex="0" data-param="noise_pan" data-label="Pan"></div>
             <div class="vfader" data-vfader data-param="noise_level" tabindex="0" role="slider" aria-label="Noise level"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Level</span>
@@ -1576,9 +1773,9 @@
     <!-- MATRIX PAGE: every modulation route with all its fields -->
     <section class="page page-sub page-matrix" data-page="matrix" hidden>
       <section class="panel mxp" aria-label="Modulation routes">
-        <h3>Modulation routes<span class="mxp-count" id="mxp-count">0/64</span><span class="grow"></span><button class="sg-btn is-sm mxp-add" id="mxp-add" title="Add a route">+ Route</button></h3>
+        <h3>Modulation routes<span class="mxp-count" id="mxp-count">0/64</span><span class="grow"></span><button class="sg-btn is-sm" id="mxp-vel-curve" title="Edit global Velocity curve">Vel Curve</button><button class="sg-btn is-sm" id="mxp-note-curve" title="Edit global Note/Keytrack curve">Note Curve</button><button class="sg-btn is-sm" id="mxp-lock" aria-pressed="false" title="Lock modulation matrix edits">Lock Matrix</button><button class="sg-btn is-sm mxp-add" id="mxp-add" title="Add a route">+ Route</button></h3>
         <div class="mxp-head" aria-hidden="true">
-          <span>#</span><span>Source</span><span>Curve</span><span>Amount</span><span title="Polarity">Pol</span><span>Destination</span><span>Aux source</span><span title="Invert the aux source">Inv</span><span title="Output level after curve, amount and aux">Output</span><span>Mute</span><span></span>
+          <span>#</span><span>Source</span><span>Curve</span><span>Amount</span><span title="Polarity">Pol</span><span>Destination</span><span>Aux</span><span>Aux Crv</span><span title="Invert the aux source">Inv</span><span title="Rise / Fall slew (ms)">Slew ms</span><span title="Output level after curve, amount and aux">Output</span><span>Mute</span><span></span>
         </div>
         <div class="mxp-rows" id="mxp-rows" role="list"></div>
         <div class="mxp-ced" id="mxp-ced" hidden>
@@ -1856,15 +2053,18 @@
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_flt_lane" aria-label="Filter lane"></div></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="fx_flt_type" aria-label="Filter type"></select>
+              <select class="st-win-sel" data-select data-param="fx_flt_ext_type" aria-label="Filter extended type"></select>
               <div data-knob tabindex="0" data-param="fx_flt_cutoff" data-label="Cutoff"></div>
               <div data-knob tabindex="0" data-param="fx_flt_res" data-label="Res"></div>
               <div data-knob tabindex="0" data-param="fx_flt_drive" data-label="Drive"></div>
               <div data-knob tabindex="0" data-param="fx_flt_gain" data-label="Gain"></div>
+              <div data-knob tabindex="0" data-param="fx_flt_morph" data-label="Morph"></div>
               <select class="st-win-sel" data-select data-param="fx_flt_pair" aria-label="Filter dual pair"></select>
               <div data-knob tabindex="0" data-param="fx_flt_offset" data-label="Offs"></div>
               <div data-knob tabindex="0" data-param="fx_flt_keytrk" data-label="Key"></div>
               <div data-knob tabindex="0" data-param="fx_flt_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="fx_flt_level" data-label="Level"></div>
+              <button class="tog" data-param="fx_flt_clean" data-on-text="CLN" data-off-text="CLN" aria-label="Filter clean mode">CLN</button>
             </div>
           </section>
         </div>
@@ -2137,15 +2337,18 @@
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_flt_lane" aria-label="Bus 1 Filter lane"></div></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus1_flt_type" aria-label="Bus 1 Filter type"></select>
+              <select class="st-win-sel" data-select data-param="bus1_flt_ext_type" aria-label="Bus 1 Filter extended type"></select>
               <div data-knob tabindex="0" data-param="bus1_flt_cutoff" data-label="Cutoff"></div>
               <div data-knob tabindex="0" data-param="bus1_flt_res" data-label="Res"></div>
               <div data-knob tabindex="0" data-param="bus1_flt_drive" data-label="Drive"></div>
               <div data-knob tabindex="0" data-param="bus1_flt_gain" data-label="Gain"></div>
+              <div data-knob tabindex="0" data-param="bus1_flt_morph" data-label="Morph"></div>
               <select class="st-win-sel" data-select data-param="bus1_flt_pair" aria-label="Bus 1 Filter dual pair"></select>
               <div data-knob tabindex="0" data-param="bus1_flt_offset" data-label="Offs"></div>
               <div data-knob tabindex="0" data-param="bus1_flt_keytrk" data-label="Key"></div>
               <div data-knob tabindex="0" data-param="bus1_flt_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus1_flt_level" data-label="Level"></div>
+              <button class="tog" data-param="bus1_flt_clean" data-on-text="CLN" data-off-text="CLN" aria-label="Bus 1 Filter clean mode">CLN</button>
             </div>
           </section>
         </div>
@@ -2418,15 +2621,18 @@
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_flt_lane" aria-label="Bus 2 Filter lane"></div></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus2_flt_type" aria-label="Bus 2 Filter type"></select>
+              <select class="st-win-sel" data-select data-param="bus2_flt_ext_type" aria-label="Bus 2 Filter extended type"></select>
               <div data-knob tabindex="0" data-param="bus2_flt_cutoff" data-label="Cutoff"></div>
               <div data-knob tabindex="0" data-param="bus2_flt_res" data-label="Res"></div>
               <div data-knob tabindex="0" data-param="bus2_flt_drive" data-label="Drive"></div>
               <div data-knob tabindex="0" data-param="bus2_flt_gain" data-label="Gain"></div>
+              <div data-knob tabindex="0" data-param="bus2_flt_morph" data-label="Morph"></div>
               <select class="st-win-sel" data-select data-param="bus2_flt_pair" aria-label="Bus 2 Filter dual pair"></select>
               <div data-knob tabindex="0" data-param="bus2_flt_offset" data-label="Offs"></div>
               <div data-knob tabindex="0" data-param="bus2_flt_keytrk" data-label="Key"></div>
               <div data-knob tabindex="0" data-param="bus2_flt_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_flt_level" data-label="Level"></div>
+              <button class="tog" data-param="bus2_flt_clean" data-on-text="CLN" data-off-text="CLN" aria-label="Bus 2 Filter clean mode">CLN</button>
             </div>
           </section>
         </div>

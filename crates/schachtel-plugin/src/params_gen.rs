@@ -70,6 +70,10 @@ pub struct SchachtelParams {
     pub g23: Arc<ParamGroup23>,
     #[nested]
     pub g24: Arc<ParamGroup24>,
+    #[nested]
+    pub g25: Arc<ParamGroup25>,
+    #[nested]
+    pub g26: Arc<ParamGroup26>,
 }
 
 impl Default for SchachtelParams {
@@ -102,6 +106,8 @@ impl Default for SchachtelParams {
             g22: Arc::default(),
             g23: Arc::default(),
             g24: Arc::default(),
+            g25: Arc::default(),
+            g26: Arc::default(),
         }
     }
 }
@@ -9214,7 +9220,7 @@ impl Default for ParamGroup23 {
     }
 }
 
-/// Parameters 1536..1567 of the registry.
+/// Parameters 1536..1600 of the registry.
 #[derive(Params)]
 pub struct ParamGroup24 {
     /// Osc 1 spectral scan mode: Free, Lock (speed follows the host tempo, 120 BPM = as set) or Bars (one pass through the sample or loop per Scan Div).
@@ -9310,6 +9316,105 @@ pub struct ParamGroup24 {
     /// Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable).
     #[id = "drift"]
     pub drift: FloatParam,
+    /// LFO 9 waveform shape.
+    #[id = "lfo9_shape"]
+    pub lfo9_shape: IntParam,
+    /// LFO 9 trigger mode (Free, Retrig, Env).
+    #[id = "lfo9_mode"]
+    pub lfo9_mode: IntParam,
+    /// Sync LFO 9 rate to host tempo/beats.
+    #[id = "lfo9_sync"]
+    pub lfo9_sync: BoolParam,
+    /// LFO 9 free rate in Hz.
+    #[id = "lfo9_rate"]
+    pub lfo9_rate: FloatParam,
+    /// LFO 9 tempo-synced musical division.
+    #[id = "lfo9_div"]
+    pub lfo9_div: IntParam,
+    /// LFO 9 phase offset.
+    #[id = "lfo9_phase"]
+    pub lfo9_phase: FloatParam,
+    /// LFO 9 delay before fade-in.
+    #[id = "lfo9_delay"]
+    pub lfo9_delay: FloatParam,
+    /// LFO 9 fade-in rise time.
+    #[id = "lfo9_rise"]
+    pub lfo9_rise: FloatParam,
+    /// LFO 9 output smoothing.
+    #[id = "lfo9_smooth"]
+    pub lfo9_smooth: FloatParam,
+    /// LFO 10 waveform shape.
+    #[id = "lfo10_shape"]
+    pub lfo10_shape: IntParam,
+    /// LFO 10 trigger mode (Free, Retrig, Env).
+    #[id = "lfo10_mode"]
+    pub lfo10_mode: IntParam,
+    /// Sync LFO 10 rate to host tempo/beats.
+    #[id = "lfo10_sync"]
+    pub lfo10_sync: BoolParam,
+    /// LFO 10 free rate in Hz.
+    #[id = "lfo10_rate"]
+    pub lfo10_rate: FloatParam,
+    /// LFO 10 tempo-synced musical division.
+    #[id = "lfo10_div"]
+    pub lfo10_div: IntParam,
+    /// LFO 10 phase offset.
+    #[id = "lfo10_phase"]
+    pub lfo10_phase: FloatParam,
+    /// LFO 10 delay before fade-in.
+    #[id = "lfo10_delay"]
+    pub lfo10_delay: FloatParam,
+    /// LFO 10 fade-in rise time.
+    #[id = "lfo10_rise"]
+    pub lfo10_rise: FloatParam,
+    /// LFO 10 output smoothing.
+    #[id = "lfo10_smooth"]
+    pub lfo10_smooth: FloatParam,
+    /// LFO 1 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo1_ext_shape"]
+    pub lfo1_ext_shape: IntParam,
+    /// LFO 1 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo1_dir"]
+    pub lfo1_dir: IntParam,
+    /// Share LFO 1 across all voices instead of running per-voice.
+    #[id = "lfo1_mono"]
+    pub lfo1_mono: BoolParam,
+    /// Lock synced LFO 1 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo1_anchor"]
+    pub lfo1_anchor: BoolParam,
+    /// LFO 2 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo2_ext_shape"]
+    pub lfo2_ext_shape: IntParam,
+    /// LFO 2 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo2_dir"]
+    pub lfo2_dir: IntParam,
+    /// Share LFO 2 across all voices instead of running per-voice.
+    #[id = "lfo2_mono"]
+    pub lfo2_mono: BoolParam,
+    /// Lock synced LFO 2 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo2_anchor"]
+    pub lfo2_anchor: BoolParam,
+    /// LFO 3 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo3_ext_shape"]
+    pub lfo3_ext_shape: IntParam,
+    /// LFO 3 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo3_dir"]
+    pub lfo3_dir: IntParam,
+    /// Share LFO 3 across all voices instead of running per-voice.
+    #[id = "lfo3_mono"]
+    pub lfo3_mono: BoolParam,
+    /// Lock synced LFO 3 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo3_anchor"]
+    pub lfo3_anchor: BoolParam,
+    /// LFO 4 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo4_ext_shape"]
+    pub lfo4_ext_shape: IntParam,
+    /// LFO 4 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo4_dir"]
+    pub lfo4_dir: IntParam,
+    /// Share LFO 4 across all voices instead of running per-voice.
+    #[id = "lfo4_mono"]
+    pub lfo4_mono: BoolParam,
 }
 
 impl Default for ParamGroup24 {
@@ -9394,6 +9499,637 @@ impl Default for ParamGroup24 {
             drift: FloatParam::new("Analog Drift", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1566))
                 .with_string_to_value(s2v(1566)),
+            lfo9_shape: IntParam::new("LFO 9 Shape", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1567))
+                .with_string_to_value(s2v_int(1567)),
+            lfo9_mode: IntParam::new("LFO 9 Mode", 1, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1568))
+                .with_string_to_value(s2v_int(1568)),
+            lfo9_sync: BoolParam::new("LFO 9 Sync", false),
+            lfo9_rate: FloatParam::new("LFO 9 Rate", 1.0_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(1570))
+                .with_string_to_value(s2v(1570)),
+            lfo9_div: IntParam::new("LFO 9 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1571))
+                .with_string_to_value(s2v_int(1571)),
+            lfo9_phase: FloatParam::new("LFO 9 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1572))
+                .with_string_to_value(s2v(1572)),
+            lfo9_delay: FloatParam::new("LFO 9 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1573))
+                .with_string_to_value(s2v(1573)),
+            lfo9_rise: FloatParam::new("LFO 9 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1574))
+                .with_string_to_value(s2v(1574)),
+            lfo9_smooth: FloatParam::new("LFO 9 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1575))
+                .with_string_to_value(s2v(1575)),
+            lfo10_shape: IntParam::new("LFO 10 Shape", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1576))
+                .with_string_to_value(s2v_int(1576)),
+            lfo10_mode: IntParam::new("LFO 10 Mode", 1, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1577))
+                .with_string_to_value(s2v_int(1577)),
+            lfo10_sync: BoolParam::new("LFO 10 Sync", false),
+            lfo10_rate: FloatParam::new("LFO 10 Rate", 1.0_f32, FloatRange::Skewed { min: 0.02_f32, max: 40.0_f32, factor: 0.25_f32 })
+                .with_value_to_string(v2s(1579))
+                .with_string_to_value(s2v(1579)),
+            lfo10_div: IntParam::new("LFO 10 Sync Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1580))
+                .with_string_to_value(s2v_int(1580)),
+            lfo10_phase: FloatParam::new("LFO 10 Phase", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1581))
+                .with_string_to_value(s2v(1581)),
+            lfo10_delay: FloatParam::new("LFO 10 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1582))
+                .with_string_to_value(s2v(1582)),
+            lfo10_rise: FloatParam::new("LFO 10 Rise", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1583))
+                .with_string_to_value(s2v(1583)),
+            lfo10_smooth: FloatParam::new("LFO 10 Smooth", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1584))
+                .with_string_to_value(s2v(1584)),
+            lfo1_ext_shape: IntParam::new("LFO 1 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1585))
+                .with_string_to_value(s2v_int(1585)),
+            lfo1_dir: IntParam::new("LFO 1 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1586))
+                .with_string_to_value(s2v_int(1586)),
+            lfo1_mono: BoolParam::new("LFO 1 Mono", false),
+            lfo1_anchor: BoolParam::new("LFO 1 Anchor", false),
+            lfo2_ext_shape: IntParam::new("LFO 2 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1589))
+                .with_string_to_value(s2v_int(1589)),
+            lfo2_dir: IntParam::new("LFO 2 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1590))
+                .with_string_to_value(s2v_int(1590)),
+            lfo2_mono: BoolParam::new("LFO 2 Mono", false),
+            lfo2_anchor: BoolParam::new("LFO 2 Anchor", false),
+            lfo3_ext_shape: IntParam::new("LFO 3 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1593))
+                .with_string_to_value(s2v_int(1593)),
+            lfo3_dir: IntParam::new("LFO 3 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1594))
+                .with_string_to_value(s2v_int(1594)),
+            lfo3_mono: BoolParam::new("LFO 3 Mono", false),
+            lfo3_anchor: BoolParam::new("LFO 3 Anchor", false),
+            lfo4_ext_shape: IntParam::new("LFO 4 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1597))
+                .with_string_to_value(s2v_int(1597)),
+            lfo4_dir: IntParam::new("LFO 4 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1598))
+                .with_string_to_value(s2v_int(1598)),
+            lfo4_mono: BoolParam::new("LFO 4 Mono", false),
+        }
+    }
+}
+
+/// Parameters 1600..1664 of the registry.
+#[derive(Params)]
+pub struct ParamGroup25 {
+    /// Lock synced LFO 4 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo4_anchor"]
+    pub lfo4_anchor: BoolParam,
+    /// LFO 5 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo5_ext_shape"]
+    pub lfo5_ext_shape: IntParam,
+    /// LFO 5 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo5_dir"]
+    pub lfo5_dir: IntParam,
+    /// Share LFO 5 across all voices instead of running per-voice.
+    #[id = "lfo5_mono"]
+    pub lfo5_mono: BoolParam,
+    /// Lock synced LFO 5 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo5_anchor"]
+    pub lfo5_anchor: BoolParam,
+    /// LFO 6 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo6_ext_shape"]
+    pub lfo6_ext_shape: IntParam,
+    /// LFO 6 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo6_dir"]
+    pub lfo6_dir: IntParam,
+    /// Share LFO 6 across all voices instead of running per-voice.
+    #[id = "lfo6_mono"]
+    pub lfo6_mono: BoolParam,
+    /// Lock synced LFO 6 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo6_anchor"]
+    pub lfo6_anchor: BoolParam,
+    /// LFO 7 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo7_ext_shape"]
+    pub lfo7_ext_shape: IntParam,
+    /// LFO 7 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo7_dir"]
+    pub lfo7_dir: IntParam,
+    /// Share LFO 7 across all voices instead of running per-voice.
+    #[id = "lfo7_mono"]
+    pub lfo7_mono: BoolParam,
+    /// Lock synced LFO 7 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo7_anchor"]
+    pub lfo7_anchor: BoolParam,
+    /// LFO 8 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo8_ext_shape"]
+    pub lfo8_ext_shape: IntParam,
+    /// LFO 8 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo8_dir"]
+    pub lfo8_dir: IntParam,
+    /// Share LFO 8 across all voices instead of running per-voice.
+    #[id = "lfo8_mono"]
+    pub lfo8_mono: BoolParam,
+    /// Lock synced LFO 8 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo8_anchor"]
+    pub lfo8_anchor: BoolParam,
+    /// LFO 9 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo9_ext_shape"]
+    pub lfo9_ext_shape: IntParam,
+    /// LFO 9 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo9_dir"]
+    pub lfo9_dir: IntParam,
+    /// Share LFO 9 across all voices instead of running per-voice.
+    #[id = "lfo9_mono"]
+    pub lfo9_mono: BoolParam,
+    /// Lock synced LFO 9 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo9_anchor"]
+    pub lfo9_anchor: BoolParam,
+    /// LFO 10 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y).
+    #[id = "lfo10_ext_shape"]
+    pub lfo10_ext_shape: IntParam,
+    /// LFO 10 phase direction (Forward, Reverse, Ping-Pong).
+    #[id = "lfo10_dir"]
+    pub lfo10_dir: IntParam,
+    /// Share LFO 10 across all voices instead of running per-voice.
+    #[id = "lfo10_mono"]
+    pub lfo10_mono: BoolParam,
+    /// Lock synced LFO 10 phase to the DAW bar/beat clock even in Retrig mode.
+    #[id = "lfo10_anchor"]
+    pub lfo10_anchor: BoolParam,
+    /// Amp envelope pre-attack delay in seconds.
+    #[id = "env1_delay"]
+    pub env1_delay: FloatParam,
+    /// Amp envelope peak hold time before decay.
+    #[id = "env1_hold"]
+    pub env1_hold: FloatParam,
+    /// Amp envelope attack segment curve (-1 concave .. +1 convex).
+    #[id = "env1_atk_curve"]
+    pub env1_atk_curve: FloatParam,
+    /// Amp envelope decay segment curve (-1 fast .. +1 slow).
+    #[id = "env1_dec_curve"]
+    pub env1_dec_curve: FloatParam,
+    /// Amp envelope release segment curve (-1 fast .. +1 slow).
+    #[id = "env1_rel_curve"]
+    pub env1_rel_curve: FloatParam,
+    /// Scale Amp envelope times inversely with host tempo (120 BPM = 1x).
+    #[id = "env1_sync"]
+    pub env1_sync: BoolParam,
+    /// Keep Amp envelope stage across legato / retriggered notes.
+    #[id = "env1_legato"]
+    pub env1_legato: BoolParam,
+    /// Env 2 pre-attack delay in seconds.
+    #[id = "env2_delay"]
+    pub env2_delay: FloatParam,
+    /// Env 2 peak hold time before decay.
+    #[id = "env2_hold"]
+    pub env2_hold: FloatParam,
+    /// Env 2 attack segment curve.
+    #[id = "env2_atk_curve"]
+    pub env2_atk_curve: FloatParam,
+    /// Env 2 decay segment curve.
+    #[id = "env2_dec_curve"]
+    pub env2_dec_curve: FloatParam,
+    /// Env 2 release segment curve.
+    #[id = "env2_rel_curve"]
+    pub env2_rel_curve: FloatParam,
+    /// Scale Env 2 times inversely with host tempo (120 BPM = 1x).
+    #[id = "env2_sync"]
+    pub env2_sync: BoolParam,
+    /// Keep Env 2 stage across legato / retriggered notes.
+    #[id = "env2_legato"]
+    pub env2_legato: BoolParam,
+    /// Env 3 pre-attack delay in seconds.
+    #[id = "env3_delay"]
+    pub env3_delay: FloatParam,
+    /// Env 3 peak hold time before decay.
+    #[id = "env3_hold"]
+    pub env3_hold: FloatParam,
+    /// Env 3 attack segment curve.
+    #[id = "env3_atk_curve"]
+    pub env3_atk_curve: FloatParam,
+    /// Env 3 decay segment curve.
+    #[id = "env3_dec_curve"]
+    pub env3_dec_curve: FloatParam,
+    /// Env 3 release segment curve.
+    #[id = "env3_rel_curve"]
+    pub env3_rel_curve: FloatParam,
+    /// Scale Env 3 times inversely with host tempo (120 BPM = 1x).
+    #[id = "env3_sync"]
+    pub env3_sync: BoolParam,
+    /// Keep Env 3 stage across legato / retriggered notes.
+    #[id = "env3_legato"]
+    pub env3_legato: BoolParam,
+    /// Env 4 pre-attack delay in seconds.
+    #[id = "env4_delay"]
+    pub env4_delay: FloatParam,
+    /// Env 4 peak hold time before decay.
+    #[id = "env4_hold"]
+    pub env4_hold: FloatParam,
+    /// Env 4 attack segment curve.
+    #[id = "env4_atk_curve"]
+    pub env4_atk_curve: FloatParam,
+    /// Env 4 decay segment curve.
+    #[id = "env4_dec_curve"]
+    pub env4_dec_curve: FloatParam,
+    /// Env 4 release segment curve.
+    #[id = "env4_rel_curve"]
+    pub env4_rel_curve: FloatParam,
+    /// Scale Env 4 times inversely with host tempo (120 BPM = 1x).
+    #[id = "env4_sync"]
+    pub env4_sync: BoolParam,
+    /// Keep Env 4 stage across legato / retriggered notes.
+    #[id = "env4_legato"]
+    pub env4_legato: BoolParam,
+    /// Env 5 pre-attack delay in seconds.
+    #[id = "env5_delay"]
+    pub env5_delay: FloatParam,
+    /// Env 5 peak hold time before decay.
+    #[id = "env5_hold"]
+    pub env5_hold: FloatParam,
+    /// Env 5 attack segment curve.
+    #[id = "env5_atk_curve"]
+    pub env5_atk_curve: FloatParam,
+    /// Env 5 decay segment curve.
+    #[id = "env5_dec_curve"]
+    pub env5_dec_curve: FloatParam,
+    /// Env 5 release segment curve.
+    #[id = "env5_rel_curve"]
+    pub env5_rel_curve: FloatParam,
+    /// Scale Env 5 times inversely with host tempo (120 BPM = 1x).
+    #[id = "env5_sync"]
+    pub env5_sync: BoolParam,
+    /// Keep Env 5 stage across legato / retriggered notes.
+    #[id = "env5_legato"]
+    pub env5_legato: BoolParam,
+    /// Env 6 pre-attack delay in seconds.
+    #[id = "env6_delay"]
+    pub env6_delay: FloatParam,
+    /// Env 6 peak hold time before decay.
+    #[id = "env6_hold"]
+    pub env6_hold: FloatParam,
+    /// Env 6 attack segment curve.
+    #[id = "env6_atk_curve"]
+    pub env6_atk_curve: FloatParam,
+    /// Env 6 decay segment curve.
+    #[id = "env6_dec_curve"]
+    pub env6_dec_curve: FloatParam,
+}
+
+impl Default for ParamGroup25 {
+    fn default() -> Self {
+        Self {
+            lfo4_anchor: BoolParam::new("LFO 4 Anchor", false),
+            lfo5_ext_shape: IntParam::new("LFO 5 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1601))
+                .with_string_to_value(s2v_int(1601)),
+            lfo5_dir: IntParam::new("LFO 5 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1602))
+                .with_string_to_value(s2v_int(1602)),
+            lfo5_mono: BoolParam::new("LFO 5 Mono", false),
+            lfo5_anchor: BoolParam::new("LFO 5 Anchor", false),
+            lfo6_ext_shape: IntParam::new("LFO 6 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1605))
+                .with_string_to_value(s2v_int(1605)),
+            lfo6_dir: IntParam::new("LFO 6 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1606))
+                .with_string_to_value(s2v_int(1606)),
+            lfo6_mono: BoolParam::new("LFO 6 Mono", false),
+            lfo6_anchor: BoolParam::new("LFO 6 Anchor", false),
+            lfo7_ext_shape: IntParam::new("LFO 7 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1609))
+                .with_string_to_value(s2v_int(1609)),
+            lfo7_dir: IntParam::new("LFO 7 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1610))
+                .with_string_to_value(s2v_int(1610)),
+            lfo7_mono: BoolParam::new("LFO 7 Mono", false),
+            lfo7_anchor: BoolParam::new("LFO 7 Anchor", false),
+            lfo8_ext_shape: IntParam::new("LFO 8 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1613))
+                .with_string_to_value(s2v_int(1613)),
+            lfo8_dir: IntParam::new("LFO 8 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1614))
+                .with_string_to_value(s2v_int(1614)),
+            lfo8_mono: BoolParam::new("LFO 8 Mono", false),
+            lfo8_anchor: BoolParam::new("LFO 8 Anchor", false),
+            lfo9_ext_shape: IntParam::new("LFO 9 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1617))
+                .with_string_to_value(s2v_int(1617)),
+            lfo9_dir: IntParam::new("LFO 9 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1618))
+                .with_string_to_value(s2v_int(1618)),
+            lfo9_mono: BoolParam::new("LFO 9 Mono", false),
+            lfo9_anchor: BoolParam::new("LFO 9 Anchor", false),
+            lfo10_ext_shape: IntParam::new("LFO 10 Ext Shape", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1621))
+                .with_string_to_value(s2v_int(1621)),
+            lfo10_dir: IntParam::new("LFO 10 Direction", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1622))
+                .with_string_to_value(s2v_int(1622)),
+            lfo10_mono: BoolParam::new("LFO 10 Mono", false),
+            lfo10_anchor: BoolParam::new("LFO 10 Anchor", false),
+            env1_delay: FloatParam::new("Env 1 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1625))
+                .with_string_to_value(s2v(1625)),
+            env1_hold: FloatParam::new("Env 1 Hold", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1626))
+                .with_string_to_value(s2v(1626)),
+            env1_atk_curve: FloatParam::new("Env 1 Atk Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1627))
+                .with_string_to_value(s2v(1627)),
+            env1_dec_curve: FloatParam::new("Env 1 Dec Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1628))
+                .with_string_to_value(s2v(1628)),
+            env1_rel_curve: FloatParam::new("Env 1 Rel Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1629))
+                .with_string_to_value(s2v(1629)),
+            env1_sync: BoolParam::new("Env 1 Sync", false),
+            env1_legato: BoolParam::new("Env 1 Legato", false),
+            env2_delay: FloatParam::new("Env 2 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1632))
+                .with_string_to_value(s2v(1632)),
+            env2_hold: FloatParam::new("Env 2 Hold", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1633))
+                .with_string_to_value(s2v(1633)),
+            env2_atk_curve: FloatParam::new("Env 2 Atk Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1634))
+                .with_string_to_value(s2v(1634)),
+            env2_dec_curve: FloatParam::new("Env 2 Dec Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1635))
+                .with_string_to_value(s2v(1635)),
+            env2_rel_curve: FloatParam::new("Env 2 Rel Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1636))
+                .with_string_to_value(s2v(1636)),
+            env2_sync: BoolParam::new("Env 2 Sync", false),
+            env2_legato: BoolParam::new("Env 2 Legato", false),
+            env3_delay: FloatParam::new("Env 3 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1639))
+                .with_string_to_value(s2v(1639)),
+            env3_hold: FloatParam::new("Env 3 Hold", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1640))
+                .with_string_to_value(s2v(1640)),
+            env3_atk_curve: FloatParam::new("Env 3 Atk Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1641))
+                .with_string_to_value(s2v(1641)),
+            env3_dec_curve: FloatParam::new("Env 3 Dec Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1642))
+                .with_string_to_value(s2v(1642)),
+            env3_rel_curve: FloatParam::new("Env 3 Rel Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1643))
+                .with_string_to_value(s2v(1643)),
+            env3_sync: BoolParam::new("Env 3 Sync", false),
+            env3_legato: BoolParam::new("Env 3 Legato", false),
+            env4_delay: FloatParam::new("Env 4 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1646))
+                .with_string_to_value(s2v(1646)),
+            env4_hold: FloatParam::new("Env 4 Hold", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1647))
+                .with_string_to_value(s2v(1647)),
+            env4_atk_curve: FloatParam::new("Env 4 Atk Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1648))
+                .with_string_to_value(s2v(1648)),
+            env4_dec_curve: FloatParam::new("Env 4 Dec Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1649))
+                .with_string_to_value(s2v(1649)),
+            env4_rel_curve: FloatParam::new("Env 4 Rel Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1650))
+                .with_string_to_value(s2v(1650)),
+            env4_sync: BoolParam::new("Env 4 Sync", false),
+            env4_legato: BoolParam::new("Env 4 Legato", false),
+            env5_delay: FloatParam::new("Env 5 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1653))
+                .with_string_to_value(s2v(1653)),
+            env5_hold: FloatParam::new("Env 5 Hold", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1654))
+                .with_string_to_value(s2v(1654)),
+            env5_atk_curve: FloatParam::new("Env 5 Atk Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1655))
+                .with_string_to_value(s2v(1655)),
+            env5_dec_curve: FloatParam::new("Env 5 Dec Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1656))
+                .with_string_to_value(s2v(1656)),
+            env5_rel_curve: FloatParam::new("Env 5 Rel Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1657))
+                .with_string_to_value(s2v(1657)),
+            env5_sync: BoolParam::new("Env 5 Sync", false),
+            env5_legato: BoolParam::new("Env 5 Legato", false),
+            env6_delay: FloatParam::new("Env 6 Delay", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1660))
+                .with_string_to_value(s2v(1660)),
+            env6_hold: FloatParam::new("Env 6 Hold", 0.0_f32, FloatRange::Skewed { min: 0.0_f32, max: 4.0_f32, factor: 0.35_f32 })
+                .with_value_to_string(v2s(1661))
+                .with_string_to_value(s2v(1661)),
+            env6_atk_curve: FloatParam::new("Env 6 Atk Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1662))
+                .with_string_to_value(s2v(1662)),
+            env6_dec_curve: FloatParam::new("Env 6 Dec Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1663))
+                .with_string_to_value(s2v(1663)),
+        }
+    }
+}
+
+/// Parameters 1664..1699 of the registry.
+#[derive(Params)]
+pub struct ParamGroup26 {
+    /// Env 6 release segment curve.
+    #[id = "env6_rel_curve"]
+    pub env6_rel_curve: FloatParam,
+    /// Scale Env 6 times inversely with host tempo (120 BPM = 1x).
+    #[id = "env6_sync"]
+    pub env6_sync: BoolParam,
+    /// Keep Env 6 stage across legato / retriggered notes.
+    #[id = "env6_legato"]
+    pub env6_legato: BoolParam,
+    /// Filter 1 extended Serum-2-parity algorithm (Classic uses Filter 1 Type).
+    #[id = "flt1_ext_type"]
+    pub flt1_ext_type: IntParam,
+    /// Filter 1 morph / heat / damping / balance parameter.
+    #[id = "flt1_morph"]
+    pub flt1_morph: FloatParam,
+    /// Filter 1 output trim level in dB.
+    #[id = "flt1_level"]
+    pub flt1_level: FloatParam,
+    /// Filter 1 pre-attenuation clean headroom mode.
+    #[id = "flt1_clean"]
+    pub flt1_clean: BoolParam,
+    /// Filter 2 extended Serum-2-parity algorithm (Classic uses Filter 2 Type).
+    #[id = "flt2_ext_type"]
+    pub flt2_ext_type: IntParam,
+    /// Filter 2 morph / heat / damping / balance parameter.
+    #[id = "flt2_morph"]
+    pub flt2_morph: FloatParam,
+    /// Filter 2 output trim level in dB.
+    #[id = "flt2_level"]
+    pub flt2_level: FloatParam,
+    /// Filter 2 pre-attenuation clean headroom mode.
+    #[id = "flt2_clean"]
+    pub flt2_clean: BoolParam,
+    /// Scale filter inputs by Env 1 so filter tails can ring past Env 1 release.
+    #[id = "flt_env_untie"]
+    pub flt_env_untie: BoolParam,
+    /// Osc 1 balance between Filter 1 and Filter 2 in Both routing mode.
+    #[id = "osc1_flt_blend"]
+    pub osc1_flt_blend: FloatParam,
+    /// Osc 2 balance between Filter 1 and Filter 2 in Both routing mode.
+    #[id = "osc2_flt_blend"]
+    pub osc2_flt_blend: FloatParam,
+    /// Osc 3 balance between Filter 1 and Filter 2 in Both routing mode.
+    #[id = "osc3_flt_blend"]
+    pub osc3_flt_blend: FloatParam,
+    /// Sub balance between Filter 1 and Filter 2 in Both routing mode.
+    #[id = "sub_flt_blend"]
+    pub sub_flt_blend: FloatParam,
+    /// Noise balance between Filter 1 and Filter 2 in Both routing mode.
+    #[id = "noise_flt_blend"]
+    pub noise_flt_blend: FloatParam,
+    /// Main FX Filter extended Serum-2-parity algorithm.
+    #[id = "fx_flt_ext_type"]
+    pub fx_flt_ext_type: IntParam,
+    /// Main FX Filter morph parameter.
+    #[id = "fx_flt_morph"]
+    pub fx_flt_morph: FloatParam,
+    /// Main FX Filter clean headroom mode.
+    #[id = "fx_flt_clean"]
+    pub fx_flt_clean: BoolParam,
+    /// Bus 1 FX Filter extended Serum-2-parity algorithm.
+    #[id = "bus1_flt_ext_type"]
+    pub bus1_flt_ext_type: IntParam,
+    /// Bus 1 FX Filter morph parameter.
+    #[id = "bus1_flt_morph"]
+    pub bus1_flt_morph: FloatParam,
+    /// Bus 1 FX Filter clean headroom mode.
+    #[id = "bus1_flt_clean"]
+    pub bus1_flt_clean: BoolParam,
+    /// Bus 2 FX Filter extended Serum-2-parity algorithm.
+    #[id = "bus2_flt_ext_type"]
+    pub bus2_flt_ext_type: IntParam,
+    /// Bus 2 FX Filter morph parameter.
+    #[id = "bus2_flt_morph"]
+    pub bus2_flt_morph: FloatParam,
+    /// Bus 2 FX Filter clean headroom mode.
+    #[id = "bus2_flt_clean"]
+    pub bus2_flt_clean: BoolParam,
+    /// Second instance: Main FX Filter extended Serum-2-parity algorithm.
+    #[id = "fx_flt2_ext_type"]
+    pub fx_flt2_ext_type: IntParam,
+    /// Second instance: Main FX Filter morph parameter.
+    #[id = "fx_flt2_morph"]
+    pub fx_flt2_morph: FloatParam,
+    /// Second instance: Main FX Filter clean headroom mode.
+    #[id = "fx_flt2_clean"]
+    pub fx_flt2_clean: BoolParam,
+    /// Second instance: Bus 1 FX Filter extended Serum-2-parity algorithm.
+    #[id = "bus1_flt2_ext_type"]
+    pub bus1_flt2_ext_type: IntParam,
+    /// Second instance: Bus 1 FX Filter morph parameter.
+    #[id = "bus1_flt2_morph"]
+    pub bus1_flt2_morph: FloatParam,
+    /// Second instance: Bus 1 FX Filter clean headroom mode.
+    #[id = "bus1_flt2_clean"]
+    pub bus1_flt2_clean: BoolParam,
+    /// Second instance: Bus 2 FX Filter extended Serum-2-parity algorithm.
+    #[id = "bus2_flt2_ext_type"]
+    pub bus2_flt2_ext_type: IntParam,
+    /// Second instance: Bus 2 FX Filter morph parameter.
+    #[id = "bus2_flt2_morph"]
+    pub bus2_flt2_morph: FloatParam,
+    /// Second instance: Bus 2 FX Filter clean headroom mode.
+    #[id = "bus2_flt2_clean"]
+    pub bus2_flt2_clean: BoolParam,
+}
+
+impl Default for ParamGroup26 {
+    fn default() -> Self {
+        Self {
+            env6_rel_curve: FloatParam::new("Env 6 Rel Curve", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1664))
+                .with_string_to_value(s2v(1664)),
+            env6_sync: BoolParam::new("Env 6 Sync", false),
+            env6_legato: BoolParam::new("Env 6 Legato", false),
+            flt1_ext_type: IntParam::new("Filter 1 Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1667))
+                .with_string_to_value(s2v_int(1667)),
+            flt1_morph: FloatParam::new("Filter 1 Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1668))
+                .with_string_to_value(s2v(1668)),
+            flt1_level: FloatParam::new("Filter 1 Level", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(1669))
+                .with_string_to_value(s2v(1669)),
+            flt1_clean: BoolParam::new("Filter 1 Clean", false),
+            flt2_ext_type: IntParam::new("Filter 2 Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1671))
+                .with_string_to_value(s2v_int(1671)),
+            flt2_morph: FloatParam::new("Filter 2 Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1672))
+                .with_string_to_value(s2v(1672)),
+            flt2_level: FloatParam::new("Filter 2 Level", 0.0_f32, FloatRange::Linear { min: -24.0_f32, max: 24.0_f32 })
+                .with_value_to_string(v2s(1673))
+                .with_string_to_value(s2v(1673)),
+            flt2_clean: BoolParam::new("Filter 2 Clean", false),
+            flt_env_untie: BoolParam::new("Filter Env Untie", false),
+            osc1_flt_blend: FloatParam::new("Osc 1 Filter Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1676))
+                .with_string_to_value(s2v(1676)),
+            osc2_flt_blend: FloatParam::new("Osc 2 Filter Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1677))
+                .with_string_to_value(s2v(1677)),
+            osc3_flt_blend: FloatParam::new("Osc 3 Filter Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1678))
+                .with_string_to_value(s2v(1678)),
+            sub_flt_blend: FloatParam::new("Sub Filter Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1679))
+                .with_string_to_value(s2v(1679)),
+            noise_flt_blend: FloatParam::new("Noise Filter Blend", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1680))
+                .with_string_to_value(s2v(1680)),
+            fx_flt_ext_type: IntParam::new("FX Filter Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1681))
+                .with_string_to_value(s2v_int(1681)),
+            fx_flt_morph: FloatParam::new("FX Filter Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1682))
+                .with_string_to_value(s2v(1682)),
+            fx_flt_clean: BoolParam::new("FX Filter Clean", false),
+            bus1_flt_ext_type: IntParam::new("Bus 1 Filter Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1684))
+                .with_string_to_value(s2v_int(1684)),
+            bus1_flt_morph: FloatParam::new("Bus 1 Filter Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1685))
+                .with_string_to_value(s2v(1685)),
+            bus1_flt_clean: BoolParam::new("Bus 1 Filter Clean", false),
+            bus2_flt_ext_type: IntParam::new("Bus 2 Filter Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1687))
+                .with_string_to_value(s2v_int(1687)),
+            bus2_flt_morph: FloatParam::new("Bus 2 Filter Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1688))
+                .with_string_to_value(s2v(1688)),
+            bus2_flt_clean: BoolParam::new("Bus 2 Filter Clean", false),
+            fx_flt2_ext_type: IntParam::new("FX Filter 2 Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1690))
+                .with_string_to_value(s2v_int(1690)),
+            fx_flt2_morph: FloatParam::new("FX Filter 2 Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1691))
+                .with_string_to_value(s2v(1691)),
+            fx_flt2_clean: BoolParam::new("FX Filter 2 Clean", false),
+            bus1_flt2_ext_type: IntParam::new("Bus 1 Filter 2 Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1693))
+                .with_string_to_value(s2v_int(1693)),
+            bus1_flt2_morph: FloatParam::new("Bus 1 Filter 2 Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1694))
+                .with_string_to_value(s2v(1694)),
+            bus1_flt2_clean: BoolParam::new("Bus 1 Filter 2 Clean", false),
+            bus2_flt2_ext_type: IntParam::new("Bus 2 Filter 2 Ext Type", 0, IntRange::Linear { min: 0, max: 23 })
+                .with_value_to_string(v2s_int(1696))
+                .with_string_to_value(s2v_int(1696)),
+            bus2_flt2_morph: FloatParam::new("Bus 2 Filter 2 Morph", 0.5_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1697))
+                .with_string_to_value(s2v(1697)),
+            bus2_flt2_clean: BoolParam::new("Bus 2 Filter 2 Clean", false),
         }
     }
 }
@@ -10968,5 +11704,137 @@ impl SchachtelParams {
         out[1564] = self.g24.osc3_sp_flt_sharp.value();
         out[1565] = self.g24.osc3_sp_flt_mix.value();
         out[1566] = self.g24.drift.value();
+        out[1567] = self.g24.lfo9_shape.value() as f32;
+        out[1568] = self.g24.lfo9_mode.value() as f32;
+        out[1569] = if self.g24.lfo9_sync.value() { 1.0 } else { 0.0 };
+        out[1570] = self.g24.lfo9_rate.value();
+        out[1571] = self.g24.lfo9_div.value() as f32;
+        out[1572] = self.g24.lfo9_phase.value();
+        out[1573] = self.g24.lfo9_delay.value();
+        out[1574] = self.g24.lfo9_rise.value();
+        out[1575] = self.g24.lfo9_smooth.value();
+        out[1576] = self.g24.lfo10_shape.value() as f32;
+        out[1577] = self.g24.lfo10_mode.value() as f32;
+        out[1578] = if self.g24.lfo10_sync.value() { 1.0 } else { 0.0 };
+        out[1579] = self.g24.lfo10_rate.value();
+        out[1580] = self.g24.lfo10_div.value() as f32;
+        out[1581] = self.g24.lfo10_phase.value();
+        out[1582] = self.g24.lfo10_delay.value();
+        out[1583] = self.g24.lfo10_rise.value();
+        out[1584] = self.g24.lfo10_smooth.value();
+        out[1585] = self.g24.lfo1_ext_shape.value() as f32;
+        out[1586] = self.g24.lfo1_dir.value() as f32;
+        out[1587] = if self.g24.lfo1_mono.value() { 1.0 } else { 0.0 };
+        out[1588] = if self.g24.lfo1_anchor.value() { 1.0 } else { 0.0 };
+        out[1589] = self.g24.lfo2_ext_shape.value() as f32;
+        out[1590] = self.g24.lfo2_dir.value() as f32;
+        out[1591] = if self.g24.lfo2_mono.value() { 1.0 } else { 0.0 };
+        out[1592] = if self.g24.lfo2_anchor.value() { 1.0 } else { 0.0 };
+        out[1593] = self.g24.lfo3_ext_shape.value() as f32;
+        out[1594] = self.g24.lfo3_dir.value() as f32;
+        out[1595] = if self.g24.lfo3_mono.value() { 1.0 } else { 0.0 };
+        out[1596] = if self.g24.lfo3_anchor.value() { 1.0 } else { 0.0 };
+        out[1597] = self.g24.lfo4_ext_shape.value() as f32;
+        out[1598] = self.g24.lfo4_dir.value() as f32;
+        out[1599] = if self.g24.lfo4_mono.value() { 1.0 } else { 0.0 };
+        out[1600] = if self.g25.lfo4_anchor.value() { 1.0 } else { 0.0 };
+        out[1601] = self.g25.lfo5_ext_shape.value() as f32;
+        out[1602] = self.g25.lfo5_dir.value() as f32;
+        out[1603] = if self.g25.lfo5_mono.value() { 1.0 } else { 0.0 };
+        out[1604] = if self.g25.lfo5_anchor.value() { 1.0 } else { 0.0 };
+        out[1605] = self.g25.lfo6_ext_shape.value() as f32;
+        out[1606] = self.g25.lfo6_dir.value() as f32;
+        out[1607] = if self.g25.lfo6_mono.value() { 1.0 } else { 0.0 };
+        out[1608] = if self.g25.lfo6_anchor.value() { 1.0 } else { 0.0 };
+        out[1609] = self.g25.lfo7_ext_shape.value() as f32;
+        out[1610] = self.g25.lfo7_dir.value() as f32;
+        out[1611] = if self.g25.lfo7_mono.value() { 1.0 } else { 0.0 };
+        out[1612] = if self.g25.lfo7_anchor.value() { 1.0 } else { 0.0 };
+        out[1613] = self.g25.lfo8_ext_shape.value() as f32;
+        out[1614] = self.g25.lfo8_dir.value() as f32;
+        out[1615] = if self.g25.lfo8_mono.value() { 1.0 } else { 0.0 };
+        out[1616] = if self.g25.lfo8_anchor.value() { 1.0 } else { 0.0 };
+        out[1617] = self.g25.lfo9_ext_shape.value() as f32;
+        out[1618] = self.g25.lfo9_dir.value() as f32;
+        out[1619] = if self.g25.lfo9_mono.value() { 1.0 } else { 0.0 };
+        out[1620] = if self.g25.lfo9_anchor.value() { 1.0 } else { 0.0 };
+        out[1621] = self.g25.lfo10_ext_shape.value() as f32;
+        out[1622] = self.g25.lfo10_dir.value() as f32;
+        out[1623] = if self.g25.lfo10_mono.value() { 1.0 } else { 0.0 };
+        out[1624] = if self.g25.lfo10_anchor.value() { 1.0 } else { 0.0 };
+        out[1625] = self.g25.env1_delay.value();
+        out[1626] = self.g25.env1_hold.value();
+        out[1627] = self.g25.env1_atk_curve.value();
+        out[1628] = self.g25.env1_dec_curve.value();
+        out[1629] = self.g25.env1_rel_curve.value();
+        out[1630] = if self.g25.env1_sync.value() { 1.0 } else { 0.0 };
+        out[1631] = if self.g25.env1_legato.value() { 1.0 } else { 0.0 };
+        out[1632] = self.g25.env2_delay.value();
+        out[1633] = self.g25.env2_hold.value();
+        out[1634] = self.g25.env2_atk_curve.value();
+        out[1635] = self.g25.env2_dec_curve.value();
+        out[1636] = self.g25.env2_rel_curve.value();
+        out[1637] = if self.g25.env2_sync.value() { 1.0 } else { 0.0 };
+        out[1638] = if self.g25.env2_legato.value() { 1.0 } else { 0.0 };
+        out[1639] = self.g25.env3_delay.value();
+        out[1640] = self.g25.env3_hold.value();
+        out[1641] = self.g25.env3_atk_curve.value();
+        out[1642] = self.g25.env3_dec_curve.value();
+        out[1643] = self.g25.env3_rel_curve.value();
+        out[1644] = if self.g25.env3_sync.value() { 1.0 } else { 0.0 };
+        out[1645] = if self.g25.env3_legato.value() { 1.0 } else { 0.0 };
+        out[1646] = self.g25.env4_delay.value();
+        out[1647] = self.g25.env4_hold.value();
+        out[1648] = self.g25.env4_atk_curve.value();
+        out[1649] = self.g25.env4_dec_curve.value();
+        out[1650] = self.g25.env4_rel_curve.value();
+        out[1651] = if self.g25.env4_sync.value() { 1.0 } else { 0.0 };
+        out[1652] = if self.g25.env4_legato.value() { 1.0 } else { 0.0 };
+        out[1653] = self.g25.env5_delay.value();
+        out[1654] = self.g25.env5_hold.value();
+        out[1655] = self.g25.env5_atk_curve.value();
+        out[1656] = self.g25.env5_dec_curve.value();
+        out[1657] = self.g25.env5_rel_curve.value();
+        out[1658] = if self.g25.env5_sync.value() { 1.0 } else { 0.0 };
+        out[1659] = if self.g25.env5_legato.value() { 1.0 } else { 0.0 };
+        out[1660] = self.g25.env6_delay.value();
+        out[1661] = self.g25.env6_hold.value();
+        out[1662] = self.g25.env6_atk_curve.value();
+        out[1663] = self.g25.env6_dec_curve.value();
+        out[1664] = self.g26.env6_rel_curve.value();
+        out[1665] = if self.g26.env6_sync.value() { 1.0 } else { 0.0 };
+        out[1666] = if self.g26.env6_legato.value() { 1.0 } else { 0.0 };
+        out[1667] = self.g26.flt1_ext_type.value() as f32;
+        out[1668] = self.g26.flt1_morph.value();
+        out[1669] = self.g26.flt1_level.value();
+        out[1670] = if self.g26.flt1_clean.value() { 1.0 } else { 0.0 };
+        out[1671] = self.g26.flt2_ext_type.value() as f32;
+        out[1672] = self.g26.flt2_morph.value();
+        out[1673] = self.g26.flt2_level.value();
+        out[1674] = if self.g26.flt2_clean.value() { 1.0 } else { 0.0 };
+        out[1675] = if self.g26.flt_env_untie.value() { 1.0 } else { 0.0 };
+        out[1676] = self.g26.osc1_flt_blend.value();
+        out[1677] = self.g26.osc2_flt_blend.value();
+        out[1678] = self.g26.osc3_flt_blend.value();
+        out[1679] = self.g26.sub_flt_blend.value();
+        out[1680] = self.g26.noise_flt_blend.value();
+        out[1681] = self.g26.fx_flt_ext_type.value() as f32;
+        out[1682] = self.g26.fx_flt_morph.value();
+        out[1683] = if self.g26.fx_flt_clean.value() { 1.0 } else { 0.0 };
+        out[1684] = self.g26.bus1_flt_ext_type.value() as f32;
+        out[1685] = self.g26.bus1_flt_morph.value();
+        out[1686] = if self.g26.bus1_flt_clean.value() { 1.0 } else { 0.0 };
+        out[1687] = self.g26.bus2_flt_ext_type.value() as f32;
+        out[1688] = self.g26.bus2_flt_morph.value();
+        out[1689] = if self.g26.bus2_flt_clean.value() { 1.0 } else { 0.0 };
+        out[1690] = self.g26.fx_flt2_ext_type.value() as f32;
+        out[1691] = self.g26.fx_flt2_morph.value();
+        out[1692] = if self.g26.fx_flt2_clean.value() { 1.0 } else { 0.0 };
+        out[1693] = self.g26.bus1_flt2_ext_type.value() as f32;
+        out[1694] = self.g26.bus1_flt2_morph.value();
+        out[1695] = if self.g26.bus1_flt2_clean.value() { 1.0 } else { 0.0 };
+        out[1696] = self.g26.bus2_flt2_ext_type.value() as f32;
+        out[1697] = self.g26.bus2_flt2_morph.value();
+        out[1698] = if self.g26.bus2_flt2_clean.value() { 1.0 } else { 0.0 };
     }
 }

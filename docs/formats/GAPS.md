@@ -15,7 +15,7 @@ Additional rows from the 13-file analysis:
 | **Warp modes beyond ours:** FM/RM from sub (`kFM_SUB`, `kRM_SUB`), AM from noise (`kAM_NOISE`), phase distortion (`kPD_OSC`), distortion-as-warp (`kDistHardClip`, `kDistDiode2`, `kDistTube`), `kSmear`, `kAddharmonics`, asymmetric bend (`kASYMPos`), `kDLM` | **PLANNED:** extend the warp list. FM/RM/AM from other sources reuse the FM matrix engine as a warp shortcut; distortion warps reuse the distortion waveshapers on the phase→table output | M5c / M5f |
 | Spectral osc warps (`kSpectralShift`, warp 1/2) | APPROX: our Spectral engine has bin shift but no warp slots; the importer does not read `SpectralOsc` settings yet (see `serum-spectral.md`) | M4 |
 | Filter types `MgL6` / `MgL12` (ladder-style 6/12 dB), `CombN`, `H12`, `B24`, `N12` | HAVE (ladder, comb, SVF types; 6/12/18/24 dB via `flt*_slope`, Dec 2026) | M5b |
-| Serum 2 filter types beyond ours: MG Ladder (clean), **Acid Ladder** (diode), EQ filters (Low/Band/High EQ 6/12), Multi/dual SVF | **HAVE:** Moog ladder type (#58, no MG Ladder import yet: Serum 2 key unknown). Acid/diode ladder type (#59, no Acid Ladder import yet). Low/high shelf + bell with gain (#60; EQ codes import APPROX, Serum's pass-filter end of the morph not modelled). Dual/multi SVF, 12 pairs (#61; second cutoff not imported). **PLANNED:** morphing multi types (LBH, LPH, LNH, BPN); further types in `serum-filters.md` | M5b |
+| Serum 2 filter types beyond ours: MG Ladder (clean), **Acid Ladder** (diode), EQ filters (Low/Band/High EQ 6/12), Multi/dual SVF | **HAVE (Wave 1C):** 23 extended filter models (`flt*_ext_type`: `Morph LBH/LPH/LNH/BPN`, `WSP`, `DJ Filter`, `Diffuser`, `MG Clean`, `EMS Ladder`, `MG Dirty`, `Dual Comb`, `Ring Mod`, `Sampled`, `Sampled -`, `French LP`, `German LP`, `Add Bass`, `Band Reject`, `Dist Comb`, `Scream`, `Flanger +/-`, `Allpass`), Clean headroom mode, Filter output level trim, per-source `F1↔F2` blend, and `Filter Env Untie` alongside Moog/Acid/Shelving/Dual SVF. | M5b / Wave 1C |
 | **Filter as an FX module** (`FXFilter`, type 8) | **HAVE:** "Filter" FX module (#63, every voice-filter type, cutoff/res/drive/keytrack/mix; importer maps type, cutoff, resonance, drive, mix; slopes other than native → APPROX) | M5d |
 | Distortion modes `kDownsample`, `kZeroSquare` (+ Diode 2, Lin Fold, Asym, Rectify, Overdrive, pre/post filter, DC bias) | **HAVE** (#64): `fx_dist_shape` adds the shapes, `fx_dist_flt*` the morph filter, `fx_dist_bias` the bias; Downsample → Crush APPROX. Filter/bias import keys still unknown | M5d |
 | Osc `kParamScanRate` (sample/table scan speed, modulatable) | **PLANNED:** scan rate per osc (auto-advance position) | M5c |
@@ -28,8 +28,8 @@ Additional rows from the 13-file analysis:
 Rows from the first sample:
 | Feature in source | schachtel | Milestone / note |
 |---|---|---|
-| 10 LFOs incl. Lorenz/Rössler chaos | **APPROX:** 8 LFO slots in code (`NUM_LFOS = 8`), Rössler imported as Lorenz; LFO 9–10 dropped on import. Details: `serum-lfos-fx.md` | M5a |
-| 4 envelopes | HAVE (6 slots) | M5a |
+| 10 LFOs incl. Lorenz/Rössler chaos | **HAVE (Wave 1A):** 10 LFOs (`lfo1`–`lfo10`, `Lfo9`/`Lfo10` importer mapping), Rössler 2D chaos (`ext_shape`), 2D XY Path LFO (`Lfo{1..10}Y` sources), Phase Dir (`Forward`/`Reverse`/`PingPong`), `Mono` & `Anchor`. Details: `serum-lfos-fx.md` | M5a / Wave 1A |
+| 4 envelopes | **HAVE (Wave 1B):** 6 full DAHDSR slots (Delay, Hold, Attack/Decay/Release curves, Tempo Sync, per-Env Legato) | M5a / Wave 1B |
 | 8 macros, 64 mod slots | HAVE | M5a |
 | Wavetable osc: table pos, warp menu (PWM, Quantize, …), unison + stack | HAVE (warp list grows to cover every Serum/Vital warp name found) | M5c |
 | Warp modes we don't have yet (e.g. `kDLM` — meaning unknown) | PLANNED once identified | M5c |
@@ -43,7 +43,7 @@ Rows from the first sample:
 | FX `FXComp` Single mode + Limit | **HAVE:** "Compressor" module (`fx_comp_*`, Compress / Limit, true-peak limiter with 1.5 ms lookahead reported as latency, #62). Importer still maps every `FXComp` to the OTT multiband: the key that tells Single from Multiband (and how Limit is stored) needs a diff preset | M5f |
 | **Per-point LFO modulation** (`LFOPointModBus`) | **PLANNED:** mod-matrix targets on LFO shape points | M5f |
 | **Pitch quantizer** | **PLANNED:** scale/key quantize of pitch modulation (per osc) | M5f |
-| Global note / velocity response curves (`scalars`) | **PLANNED:** drawable keytrack + velocity curves | M5f |
+| Global note / velocity response curves (`scalars`) | **HAVE (Wave 1B):** drawable global Keytrack/Note and Velocity curves (`vel_curve`, `note_curve`), plus independent Mod Matrix Rise/Fall slew & Aux Curves | M5f / Wave 1B |
 | Arp + **12 arp clips / MIDI clips** (clip player) | **PLANNED:** clip slots (12) for arp patterns and sequences, switchable by note/automation | M5f |
 | MPE (enabled, bend range) | HAVE | M1c |
 | Portamento, same-note polyphony limit | HAVE / PLANNED (same-note limit) | M5c |

@@ -1570,3 +1570,135 @@ param osc3_sp_flt_cut = float min=20.0 max=20000.0 step=none skew=0.25 default=1
 param osc3_sp_flt_sharp = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param osc3_sp_flt_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param drift = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param lfo9_shape = enum options=["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos", "Custom"] default=0
+param lfo9_mode = enum options=["Free", "Retrig", "Env"] default=1
+param lfo9_sync = bool default=false
+param lfo9_rate = float min=0.02 max=40.0 step=none skew=0.25 default=1.0
+param lfo9_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param lfo9_phase = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param lfo9_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param lfo9_rise = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param lfo9_smooth = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param lfo10_shape = enum options=["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos", "Custom"] default=0
+param lfo10_mode = enum options=["Free", "Retrig", "Env"] default=1
+param lfo10_sync = bool default=false
+param lfo10_rate = float min=0.02 max=40.0 step=none skew=0.25 default=1.0
+param lfo10_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param lfo10_phase = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param lfo10_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param lfo10_rise = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param lfo10_smooth = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param lfo1_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo1_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo1_mono = bool default=false
+param lfo1_anchor = bool default=false
+param lfo2_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo2_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo2_mono = bool default=false
+param lfo2_anchor = bool default=false
+param lfo3_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo3_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo3_mono = bool default=false
+param lfo3_anchor = bool default=false
+param lfo4_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo4_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo4_mono = bool default=false
+param lfo4_anchor = bool default=false
+param lfo5_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo5_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo5_mono = bool default=false
+param lfo5_anchor = bool default=false
+param lfo6_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo6_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo6_mono = bool default=false
+param lfo6_anchor = bool default=false
+param lfo7_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo7_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo7_mono = bool default=false
+param lfo7_anchor = bool default=false
+param lfo8_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo8_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo8_mono = bool default=false
+param lfo8_anchor = bool default=false
+param lfo9_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo9_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo9_mono = bool default=false
+param lfo9_anchor = bool default=false
+param lfo10_ext_shape = enum options=["Classic", "Rössler", "Path"] default=0
+param lfo10_dir = enum options=["Forward", "Reverse", "Ping-Pong"] default=0
+param lfo10_mono = bool default=false
+param lfo10_anchor = bool default=false
+param env1_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env1_hold = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env1_atk_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env1_dec_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env1_rel_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env1_sync = bool default=false
+param env1_legato = bool default=false
+param env2_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env2_hold = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env2_atk_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env2_dec_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env2_rel_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env2_sync = bool default=false
+param env2_legato = bool default=false
+param env3_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env3_hold = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env3_atk_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env3_dec_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env3_rel_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env3_sync = bool default=false
+param env3_legato = bool default=false
+param env4_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env4_hold = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env4_atk_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env4_dec_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env4_rel_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env4_sync = bool default=false
+param env4_legato = bool default=false
+param env5_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env5_hold = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env5_atk_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env5_dec_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env5_rel_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env5_sync = bool default=false
+param env5_legato = bool default=false
+param env6_delay = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env6_hold = float min=0.0 max=4.0 step=none skew=0.35 default=0.0
+param env6_atk_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env6_dec_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env6_rel_curve = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param env6_sync = bool default=false
+param env6_legato = bool default=false
+param flt1_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param flt1_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param flt1_level = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param flt1_clean = bool default=false
+param flt2_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param flt2_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param flt2_level = float min=-24.0 max=24.0 step=none skew=1.0 default=0.0
+param flt2_clean = bool default=false
+param flt_env_untie = bool default=false
+param osc1_flt_blend = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param osc2_flt_blend = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param osc3_flt_blend = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param sub_flt_blend = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param noise_flt_blend = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_flt_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param fx_flt_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_flt_clean = bool default=false
+param bus1_flt_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param bus1_flt_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_flt_clean = bool default=false
+param bus2_flt_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param bus2_flt_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_flt_clean = bool default=false
+param fx_flt2_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param fx_flt2_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param fx_flt2_clean = bool default=false
+param bus1_flt2_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param bus1_flt2_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus1_flt2_clean = bool default=false
+param bus2_flt2_ext_type = enum options=["Classic", "Morph LBH", "Morph LPH", "Morph LNH", "Morph BPN", "WSP", "DJ Filter", "Diffuser", "MG Clean", "EMS Ladder", "MG Dirty", "Dual Comb", "Ring Mod", "Sampled", "Sampled -", "French LP", "German LP", "Add Bass", "Band Reject", "Dist Comb", "Scream", "Flanger +", "Flanger -", "Allpass"] default=0
+param bus2_flt2_morph = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
+param bus2_flt2_clean = bool default=false

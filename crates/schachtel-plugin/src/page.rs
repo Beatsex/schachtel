@@ -216,6 +216,10 @@ pub fn routes_msg(routes: &[schachtel_core::ModRoute]) -> Value {
                 "aux_inv": r.aux_invert,
                 "out": (r.output * 1000.0).round() / 1000.0,
                 "pts": r.points.points().iter().map(|p| p.map(|v| (v * 10_000.0).round() / 10_000.0)).collect::<Vec<_>>(),
+                "rise": (r.rise_ms * 100.0).round() / 100.0,
+                "fall": (r.fall_ms * 100.0).round() / 100.0,
+                "aux_curve": r.aux_curve as usize,
+                "aux_pts": r.aux_points.points().iter().map(|p| p.map(|v| (v * 10_000.0).round() / 10_000.0)).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -279,6 +283,21 @@ pub fn apply_route_msg(routes: &mut Vec<schachtel_core::ModRoute>, m: &Value) {
                             list.iter().filter_map(|p| Some((num(p, 0)?, num(p, 1)?, num(p, 2).unwrap_or(0.0)))),
                         );
                     }
+                    if let Some(v) = m.get("rise").and_then(Value::as_f64) {
+                        r.rise_ms = if v.is_finite() { (v as f32).clamp(0.0, 2000.0) } else { 0.0 };
+                    }
+                    if let Some(v) = m.get("fall").and_then(Value::as_f64) {
+                        r.fall_ms = if v.is_finite() { (v as f32).clamp(0.0, 2000.0) } else { 0.0 };
+                    }
+                    if let Some(i) = m.get("aux_curve").and_then(Value::as_u64) {
+                        r.aux_curve = ModCurve::from_index(i as usize);
+                    }
+                    if let Some(list) = m.get("aux_pts").and_then(Value::as_array) {
+                        let num = |p: &Value, k: usize| p.get(k).and_then(Value::as_f64).map(|v| v as f32);
+                        r.aux_points = RouteCurvePoints::from_points(
+                            list.iter().filter_map(|p| Some((num(p, 0)?, num(p, 1)?, num(p, 2).unwrap_or(0.0)))),
+                        );
+                    }
                 }
             }
         }
@@ -296,8 +315,8 @@ pub fn apply_route_msg(routes: &mut Vec<schachtel_core::ModRoute>, m: &Value) {
 /// Maximum number of breakpoints per custom MSEG LFO curve.
 pub const MAX_MSEG_POINTS: usize = 32;
 
-/// `{t:"lfo-curves", curves:[[{x, y, curve}, ...] x 8]}` for the editor's MSEG display.
-pub fn lfo_curves_msg(curves: &[Vec<schachtel_core::LfoPointSpec>; 8]) -> Value {
+/// `{t:"lfo-curves", curves:[[{x, y, curve}, ...] x 10]}` for the editor's MSEG display.
+pub fn lfo_curves_msg(curves: &[Vec<schachtel_core::LfoPointSpec>; 10]) -> Value {
     let r = |v: f32| (v * 10_000.0).round() / 10_000.0;
     let list: Vec<Value> = curves
         .iter()
@@ -355,9 +374,9 @@ pub fn apply_fx_order_msg(b: &mut schachtel_core::PatchBlobs, m: &Value) -> Opti
 /// Apply one `{t:"lfo-curve", slot, points:[{x, y, curve}, ...]}` message: clamps every value,
 /// sorts by `x`, pins the end points to `x = 0` / `x = 1` and keeps `2..=32` points.
 /// Returns `false` (and changes nothing) for a malformed message.
-pub fn apply_lfo_curve_msg(curves: &mut [Vec<schachtel_core::LfoPointSpec>; 8], m: &Value) -> bool {
+pub fn apply_lfo_curve_msg(curves: &mut [Vec<schachtel_core::LfoPointSpec>; 10], m: &Value) -> bool {
     use schachtel_core::LfoPointSpec;
-    let Some(slot) = m.get("slot").and_then(Value::as_u64).map(|s| s as usize).filter(|s| *s < 8) else {
+    let Some(slot) = m.get("slot").and_then(Value::as_u64).map(|s| s as usize).filter(|s| *s < 10) else {
         return false;
     };
     let Some(arr) = m.get("points").and_then(Value::as_array) else { return false };
@@ -381,6 +400,67 @@ pub fn apply_lfo_curve_msg(curves: &mut [Vec<schachtel_core::LfoPointSpec>; 8], 
     let last = pts.len() - 1;
     pts[last].x = 1.0;
     curves[slot] = pts;
+    true
+}
+
+/// `{t:"lfo-paths", paths:[[[x, y], ...] x 10]}` for the editor's 2D Path LFO display.
+pub fn lfo_paths_msg(paths: &[Vec<[f32; 2]>; 10]) -> Value {
+    let r = |v: f32| (v * 10_000.0).round() / 10_000.0;
+    let list: Vec<Value> =
+        paths.iter().map(|pts| Value::Array(pts.iter().map(|p| json!([r(p[0]), r(p[1])])).collect())).collect();
+    json!({"t": "lfo-paths", "paths": list})
+}
+
+/// Apply `{t:"lfo-path", slot, points:[[x, y], ...]}`: clamps to `[-1, 1]`, keeps `2..=64` points.
+pub fn apply_lfo_path_msg(paths: &mut [Vec<[f32; 2]>; 10], m: &Value) -> bool {
+    let Some(slot) = m.get("slot").and_then(Value::as_u64).map(|s| s as usize).filter(|s| *s < 10) else {
+        return false;
+    };
+    let Some(arr) = m.get("points").and_then(Value::as_array) else { return false };
+    let pts: Vec<[f32; 2]> = arr
+        .iter()
+        .take(64)
+        .filter_map(|p| {
+            let x = p.get(0).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite())?;
+            let y = p.get(1).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite())?;
+            Some([x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0)])
+        })
+        .collect();
+    if pts.len() < 2 {
+        return false;
+    }
+    paths[slot] = pts;
+    true
+}
+
+/// `{t:"vel-note-curves", vel:[[x,y,c]...], note:[[x,y,c]...]}` for the editor's Velocity/Note curves.
+pub fn vel_note_curves_msg(vel: &schachtel_core::RouteCurvePoints, note: &schachtel_core::RouteCurvePoints) -> Value {
+    let ser = |pts: &schachtel_core::RouteCurvePoints| -> Vec<[f32; 3]> {
+        pts.points().iter().map(|p| p.map(|v| (v * 10_000.0).round() / 10_000.0)).collect()
+    };
+    json!({"t": "vel-note-curves", "vel": ser(vel), "note": ser(note)})
+}
+
+/// Apply `{t:"vel-note-curve", which:"vel"|"note", points:[[x, y, c], ...]}` (empty resets to linear).
+pub fn apply_vel_note_curve_msg(
+    vel: &mut schachtel_core::RouteCurvePoints,
+    note: &mut schachtel_core::RouteCurvePoints,
+    m: &Value,
+) -> bool {
+    let target = match m.get("which").and_then(Value::as_str) {
+        Some("vel") => vel,
+        Some("note") => note,
+        _ => return false,
+    };
+    let Some(list) = m.get("points").and_then(Value::as_array) else { return false };
+    if list.is_empty() {
+        *target = schachtel_core::RouteCurvePoints::default();
+        return true;
+    }
+    let num = |p: &Value, k: usize| p.get(k).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
+    *target = schachtel_core::RouteCurvePoints::from_points(
+        list.iter().filter_map(|p| Some((num(p, 0)?, num(p, 1)?, num(p, 2).unwrap_or(0.0)))),
+    );
     true
 }
 
@@ -496,7 +576,7 @@ mod tests {
 
     #[test]
     fn lfo_curve_messages_roundtrip_and_reject_garbage() {
-        let mut curves: [Vec<schachtel_core::LfoPointSpec>; 8] = Default::default();
+        let mut curves: [Vec<schachtel_core::LfoPointSpec>; 10] = Default::default();
         let ok = apply_lfo_curve_msg(
             &mut curves,
             &json!({"slot": 5, "points": [{"x": 0.7, "y": 2.0, "curve": 0.5}, {"x": 0.1, "y": 0.2}, {"x": 0.4, "y": 0.9}]}),
@@ -509,7 +589,7 @@ mod tests {
         let m = lfo_curves_msg(&curves);
         assert_eq!(m["t"], "lfo-curves");
         assert_eq!(m["curves"][5].as_array().unwrap().len(), 3);
-        assert!(!apply_lfo_curve_msg(&mut curves, &json!({"slot": 8, "points": []})));
+        assert!(!apply_lfo_curve_msg(&mut curves, &json!({"slot": 10, "points": []})));
         assert!(!apply_lfo_curve_msg(&mut curves, &json!({"slot": 1, "points": [{"x": 0.5, "y": 0.5}]})));
         assert!(curves[1].is_empty());
     }
@@ -668,5 +748,29 @@ mod route_msg_tests {
         assert_eq!((e["aux_inv"].as_bool(), e["out"].as_f64()), (Some(true), Some(1.0)));
         assert_eq!(e["pts"].as_array().map(Vec::len), Some(2));
         assert_eq!(msg["meta"]["curves"][5]["label"], "DRAW");
+
+        apply_route_msg(
+            &mut routes,
+            &json!({"t": "route", "op": "set", "index": 0, "rise": 35.0, "fall": 120.0, "aux_curve": 3}),
+        );
+        assert_eq!((routes[0].rise_ms, routes[0].fall_ms, routes[0].aux_curve), (35.0, 120.0, ModCurve::SCurve));
+    }
+
+    #[test]
+    fn lfo_path_and_vel_note_curve_messages_roundtrip() {
+        let mut paths: [Vec<[f32; 2]>; 10] = Default::default();
+        assert!(apply_lfo_path_msg(&mut paths, &json!({"slot": 9, "points": [[-1.0, 0.0], [1.0, 0.5]]})));
+        assert_eq!(lfo_paths_msg(&paths)["paths"][9].as_array().map(Vec::len), Some(2));
+        assert!(!apply_lfo_path_msg(&mut paths, &json!({"slot": 10, "points": [[0.0, 0.0], [1.0, 1.0]]})));
+
+        let (mut vel, mut note) = (Default::default(), Default::default());
+        assert!(apply_vel_note_curve_msg(
+            &mut vel,
+            &mut note,
+            &json!({"which": "vel", "points": [[0.0, 0.2, 0.0], [1.0, 1.0, 0.0]]})
+        ));
+        assert_eq!(vel_note_curves_msg(&vel, &note)["vel"].as_array().map(Vec::len), Some(2));
+        assert!(apply_vel_note_curve_msg(&mut vel, &mut note, &json!({"which": "vel", "points": []})));
+        assert!(vel.is_empty());
     }
 }

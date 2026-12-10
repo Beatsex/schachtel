@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1567 parameters.
+1699 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1577,3 +1577,135 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 3 Spectral Filter Sharp | `osc3_sp_flt_sharp` | 0 % to 100 % | 50 % | Osc 3 spectral filter sharpness: steeper slopes, narrower bands and peaks. |
 | Osc 3 Spectral Filter Mix | `osc3_sp_flt_mix` | 0 % to 100 % | 100 % | Osc 3 spectral filter wet/dry. |
 | Analog Drift | `drift` | 0 % to 100 % | 0 % | Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable). |
+| LFO 9 Shape | `lfo9_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Sine | LFO 9 waveform shape. |
+| LFO 9 Mode | `lfo9_mode` | Free, Retrig, Env | Retrig | LFO 9 trigger mode (Free, Retrig, Env). |
+| LFO 9 Sync | `lfo9_sync` | Off, On | Off | Sync LFO 9 rate to host tempo/beats. |
+| LFO 9 Rate | `lfo9_rate` | 0.02 Hz to 40.0 Hz | 1.00 Hz | LFO 9 free rate in Hz. |
+| LFO 9 Sync Div | `lfo9_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | LFO 9 tempo-synced musical division. |
+| LFO 9 Phase | `lfo9_phase` | 0 % to 100 % | 0 % | LFO 9 phase offset. |
+| LFO 9 Delay | `lfo9_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 9 delay before fade-in. |
+| LFO 9 Rise | `lfo9_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 9 fade-in rise time. |
+| LFO 9 Smooth | `lfo9_smooth` | 0 % to 100 % | 0 % | LFO 9 output smoothing. |
+| LFO 10 Shape | `lfo10_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Sine | LFO 10 waveform shape. |
+| LFO 10 Mode | `lfo10_mode` | Free, Retrig, Env | Retrig | LFO 10 trigger mode (Free, Retrig, Env). |
+| LFO 10 Sync | `lfo10_sync` | Off, On | Off | Sync LFO 10 rate to host tempo/beats. |
+| LFO 10 Rate | `lfo10_rate` | 0.02 Hz to 40.0 Hz | 1.00 Hz | LFO 10 free rate in Hz. |
+| LFO 10 Sync Div | `lfo10_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | LFO 10 tempo-synced musical division. |
+| LFO 10 Phase | `lfo10_phase` | 0 % to 100 % | 0 % | LFO 10 phase offset. |
+| LFO 10 Delay | `lfo10_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 10 delay before fade-in. |
+| LFO 10 Rise | `lfo10_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 10 fade-in rise time. |
+| LFO 10 Smooth | `lfo10_smooth` | 0 % to 100 % | 0 % | LFO 10 output smoothing. |
+| LFO 1 Ext Shape | `lfo1_ext_shape` | Classic, Rössler, Path | Classic | LFO 1 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 1 Direction | `lfo1_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 1 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 1 Mono | `lfo1_mono` | Off, On | Off | Share LFO 1 across all voices instead of running per-voice. |
+| LFO 1 Anchor | `lfo1_anchor` | Off, On | Off | Lock synced LFO 1 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 2 Ext Shape | `lfo2_ext_shape` | Classic, Rössler, Path | Classic | LFO 2 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 2 Direction | `lfo2_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 2 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 2 Mono | `lfo2_mono` | Off, On | Off | Share LFO 2 across all voices instead of running per-voice. |
+| LFO 2 Anchor | `lfo2_anchor` | Off, On | Off | Lock synced LFO 2 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 3 Ext Shape | `lfo3_ext_shape` | Classic, Rössler, Path | Classic | LFO 3 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 3 Direction | `lfo3_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 3 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 3 Mono | `lfo3_mono` | Off, On | Off | Share LFO 3 across all voices instead of running per-voice. |
+| LFO 3 Anchor | `lfo3_anchor` | Off, On | Off | Lock synced LFO 3 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 4 Ext Shape | `lfo4_ext_shape` | Classic, Rössler, Path | Classic | LFO 4 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 4 Direction | `lfo4_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 4 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 4 Mono | `lfo4_mono` | Off, On | Off | Share LFO 4 across all voices instead of running per-voice. |
+| LFO 4 Anchor | `lfo4_anchor` | Off, On | Off | Lock synced LFO 4 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 5 Ext Shape | `lfo5_ext_shape` | Classic, Rössler, Path | Classic | LFO 5 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 5 Direction | `lfo5_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 5 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 5 Mono | `lfo5_mono` | Off, On | Off | Share LFO 5 across all voices instead of running per-voice. |
+| LFO 5 Anchor | `lfo5_anchor` | Off, On | Off | Lock synced LFO 5 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 6 Ext Shape | `lfo6_ext_shape` | Classic, Rössler, Path | Classic | LFO 6 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 6 Direction | `lfo6_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 6 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 6 Mono | `lfo6_mono` | Off, On | Off | Share LFO 6 across all voices instead of running per-voice. |
+| LFO 6 Anchor | `lfo6_anchor` | Off, On | Off | Lock synced LFO 6 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 7 Ext Shape | `lfo7_ext_shape` | Classic, Rössler, Path | Classic | LFO 7 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 7 Direction | `lfo7_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 7 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 7 Mono | `lfo7_mono` | Off, On | Off | Share LFO 7 across all voices instead of running per-voice. |
+| LFO 7 Anchor | `lfo7_anchor` | Off, On | Off | Lock synced LFO 7 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 8 Ext Shape | `lfo8_ext_shape` | Classic, Rössler, Path | Classic | LFO 8 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 8 Direction | `lfo8_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 8 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 8 Mono | `lfo8_mono` | Off, On | Off | Share LFO 8 across all voices instead of running per-voice. |
+| LFO 8 Anchor | `lfo8_anchor` | Off, On | Off | Lock synced LFO 8 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 9 Ext Shape | `lfo9_ext_shape` | Classic, Rössler, Path | Classic | LFO 9 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 9 Direction | `lfo9_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 9 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 9 Mono | `lfo9_mono` | Off, On | Off | Share LFO 9 across all voices instead of running per-voice. |
+| LFO 9 Anchor | `lfo9_anchor` | Off, On | Off | Lock synced LFO 9 phase to the DAW bar/beat clock even in Retrig mode. |
+| LFO 10 Ext Shape | `lfo10_ext_shape` | Classic, Rössler, Path | Classic | LFO 10 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
+| LFO 10 Direction | `lfo10_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 10 phase direction (Forward, Reverse, Ping-Pong). |
+| LFO 10 Mono | `lfo10_mono` | Off, On | Off | Share LFO 10 across all voices instead of running per-voice. |
+| LFO 10 Anchor | `lfo10_anchor` | Off, On | Off | Lock synced LFO 10 phase to the DAW bar/beat clock even in Retrig mode. |
+| Env 1 Delay | `env1_delay` | 0.0 ms to 4.00 s | 0.0 ms | Amp envelope pre-attack delay in seconds. |
+| Env 1 Hold | `env1_hold` | 0.0 ms to 4.00 s | 0.0 ms | Amp envelope peak hold time before decay. |
+| Env 1 Atk Curve | `env1_atk_curve` | -1.00 to +1.00 | +0.00 | Amp envelope attack segment curve (-1 concave .. +1 convex). |
+| Env 1 Dec Curve | `env1_dec_curve` | -1.00 to +1.00 | +0.00 | Amp envelope decay segment curve (-1 fast .. +1 slow). |
+| Env 1 Rel Curve | `env1_rel_curve` | -1.00 to +1.00 | +0.00 | Amp envelope release segment curve (-1 fast .. +1 slow). |
+| Env 1 Sync | `env1_sync` | Off, On | Off | Scale Amp envelope times inversely with host tempo (120 BPM = 1x). |
+| Env 1 Legato | `env1_legato` | Off, On | Off | Keep Amp envelope stage across legato / retriggered notes. |
+| Env 2 Delay | `env2_delay` | 0.0 ms to 4.00 s | 0.0 ms | Env 2 pre-attack delay in seconds. |
+| Env 2 Hold | `env2_hold` | 0.0 ms to 4.00 s | 0.0 ms | Env 2 peak hold time before decay. |
+| Env 2 Atk Curve | `env2_atk_curve` | -1.00 to +1.00 | +0.00 | Env 2 attack segment curve. |
+| Env 2 Dec Curve | `env2_dec_curve` | -1.00 to +1.00 | +0.00 | Env 2 decay segment curve. |
+| Env 2 Rel Curve | `env2_rel_curve` | -1.00 to +1.00 | +0.00 | Env 2 release segment curve. |
+| Env 2 Sync | `env2_sync` | Off, On | Off | Scale Env 2 times inversely with host tempo (120 BPM = 1x). |
+| Env 2 Legato | `env2_legato` | Off, On | Off | Keep Env 2 stage across legato / retriggered notes. |
+| Env 3 Delay | `env3_delay` | 0.0 ms to 4.00 s | 0.0 ms | Env 3 pre-attack delay in seconds. |
+| Env 3 Hold | `env3_hold` | 0.0 ms to 4.00 s | 0.0 ms | Env 3 peak hold time before decay. |
+| Env 3 Atk Curve | `env3_atk_curve` | -1.00 to +1.00 | +0.00 | Env 3 attack segment curve. |
+| Env 3 Dec Curve | `env3_dec_curve` | -1.00 to +1.00 | +0.00 | Env 3 decay segment curve. |
+| Env 3 Rel Curve | `env3_rel_curve` | -1.00 to +1.00 | +0.00 | Env 3 release segment curve. |
+| Env 3 Sync | `env3_sync` | Off, On | Off | Scale Env 3 times inversely with host tempo (120 BPM = 1x). |
+| Env 3 Legato | `env3_legato` | Off, On | Off | Keep Env 3 stage across legato / retriggered notes. |
+| Env 4 Delay | `env4_delay` | 0.0 ms to 4.00 s | 0.0 ms | Env 4 pre-attack delay in seconds. |
+| Env 4 Hold | `env4_hold` | 0.0 ms to 4.00 s | 0.0 ms | Env 4 peak hold time before decay. |
+| Env 4 Atk Curve | `env4_atk_curve` | -1.00 to +1.00 | +0.00 | Env 4 attack segment curve. |
+| Env 4 Dec Curve | `env4_dec_curve` | -1.00 to +1.00 | +0.00 | Env 4 decay segment curve. |
+| Env 4 Rel Curve | `env4_rel_curve` | -1.00 to +1.00 | +0.00 | Env 4 release segment curve. |
+| Env 4 Sync | `env4_sync` | Off, On | Off | Scale Env 4 times inversely with host tempo (120 BPM = 1x). |
+| Env 4 Legato | `env4_legato` | Off, On | Off | Keep Env 4 stage across legato / retriggered notes. |
+| Env 5 Delay | `env5_delay` | 0.0 ms to 4.00 s | 0.0 ms | Env 5 pre-attack delay in seconds. |
+| Env 5 Hold | `env5_hold` | 0.0 ms to 4.00 s | 0.0 ms | Env 5 peak hold time before decay. |
+| Env 5 Atk Curve | `env5_atk_curve` | -1.00 to +1.00 | +0.00 | Env 5 attack segment curve. |
+| Env 5 Dec Curve | `env5_dec_curve` | -1.00 to +1.00 | +0.00 | Env 5 decay segment curve. |
+| Env 5 Rel Curve | `env5_rel_curve` | -1.00 to +1.00 | +0.00 | Env 5 release segment curve. |
+| Env 5 Sync | `env5_sync` | Off, On | Off | Scale Env 5 times inversely with host tempo (120 BPM = 1x). |
+| Env 5 Legato | `env5_legato` | Off, On | Off | Keep Env 5 stage across legato / retriggered notes. |
+| Env 6 Delay | `env6_delay` | 0.0 ms to 4.00 s | 0.0 ms | Env 6 pre-attack delay in seconds. |
+| Env 6 Hold | `env6_hold` | 0.0 ms to 4.00 s | 0.0 ms | Env 6 peak hold time before decay. |
+| Env 6 Atk Curve | `env6_atk_curve` | -1.00 to +1.00 | +0.00 | Env 6 attack segment curve. |
+| Env 6 Dec Curve | `env6_dec_curve` | -1.00 to +1.00 | +0.00 | Env 6 decay segment curve. |
+| Env 6 Rel Curve | `env6_rel_curve` | -1.00 to +1.00 | +0.00 | Env 6 release segment curve. |
+| Env 6 Sync | `env6_sync` | Off, On | Off | Scale Env 6 times inversely with host tempo (120 BPM = 1x). |
+| Env 6 Legato | `env6_legato` | Off, On | Off | Keep Env 6 stage across legato / retriggered notes. |
+| Filter 1 Ext Type | `flt1_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Filter 1 extended Serum-2-parity algorithm (Classic uses Filter 1 Type). |
+| Filter 1 Morph | `flt1_morph` | 0 % to 100 % | 50 % | Filter 1 morph / heat / damping / balance parameter. |
+| Filter 1 Level | `flt1_level` | -24.0 dB to 24.0 dB | 0.0 dB | Filter 1 output trim level in dB. |
+| Filter 1 Clean | `flt1_clean` | Off, On | Off | Filter 1 pre-attenuation clean headroom mode. |
+| Filter 2 Ext Type | `flt2_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Filter 2 extended Serum-2-parity algorithm (Classic uses Filter 2 Type). |
+| Filter 2 Morph | `flt2_morph` | 0 % to 100 % | 50 % | Filter 2 morph / heat / damping / balance parameter. |
+| Filter 2 Level | `flt2_level` | -24.0 dB to 24.0 dB | 0.0 dB | Filter 2 output trim level in dB. |
+| Filter 2 Clean | `flt2_clean` | Off, On | Off | Filter 2 pre-attenuation clean headroom mode. |
+| Filter Env Untie | `flt_env_untie` | Off, On | Off | Scale filter inputs by Env 1 so filter tails can ring past Env 1 release. |
+| Osc 1 Filter Blend | `osc1_flt_blend` | 0 % to 100 % | 50 % | Osc 1 balance between Filter 1 and Filter 2 in Both routing mode. |
+| Osc 2 Filter Blend | `osc2_flt_blend` | 0 % to 100 % | 50 % | Osc 2 balance between Filter 1 and Filter 2 in Both routing mode. |
+| Osc 3 Filter Blend | `osc3_flt_blend` | 0 % to 100 % | 50 % | Osc 3 balance between Filter 1 and Filter 2 in Both routing mode. |
+| Sub Filter Blend | `sub_flt_blend` | 0 % to 100 % | 50 % | Sub balance between Filter 1 and Filter 2 in Both routing mode. |
+| Noise Filter Blend | `noise_flt_blend` | 0 % to 100 % | 50 % | Noise balance between Filter 1 and Filter 2 in Both routing mode. |
+| FX Filter Ext Type | `fx_flt_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Main FX Filter extended Serum-2-parity algorithm. |
+| FX Filter Morph | `fx_flt_morph` | 0 % to 100 % | 50 % | Main FX Filter morph parameter. |
+| FX Filter Clean | `fx_flt_clean` | Off, On | Off | Main FX Filter clean headroom mode. |
+| Bus 1 Filter Ext Type | `bus1_flt_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Bus 1 FX Filter extended Serum-2-parity algorithm. |
+| Bus 1 Filter Morph | `bus1_flt_morph` | 0 % to 100 % | 50 % | Bus 1 FX Filter morph parameter. |
+| Bus 1 Filter Clean | `bus1_flt_clean` | Off, On | Off | Bus 1 FX Filter clean headroom mode. |
+| Bus 2 Filter Ext Type | `bus2_flt_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Bus 2 FX Filter extended Serum-2-parity algorithm. |
+| Bus 2 Filter Morph | `bus2_flt_morph` | 0 % to 100 % | 50 % | Bus 2 FX Filter morph parameter. |
+| Bus 2 Filter Clean | `bus2_flt_clean` | Off, On | Off | Bus 2 FX Filter clean headroom mode. |
+| FX Filter 2 Ext Type | `fx_flt2_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Second instance: Main FX Filter extended Serum-2-parity algorithm. |
+| FX Filter 2 Morph | `fx_flt2_morph` | 0 % to 100 % | 50 % | Second instance: Main FX Filter morph parameter. |
+| FX Filter 2 Clean | `fx_flt2_clean` | Off, On | Off | Second instance: Main FX Filter clean headroom mode. |
+| Bus 1 Filter 2 Ext Type | `bus1_flt2_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Second instance: Bus 1 FX Filter extended Serum-2-parity algorithm. |
+| Bus 1 Filter 2 Morph | `bus1_flt2_morph` | 0 % to 100 % | 50 % | Second instance: Bus 1 FX Filter morph parameter. |
+| Bus 1 Filter 2 Clean | `bus1_flt2_clean` | Off, On | Off | Second instance: Bus 1 FX Filter clean headroom mode. |
+| Bus 2 Filter 2 Ext Type | `bus2_flt2_ext_type` | Classic, Morph LBH, Morph LPH, Morph LNH, Morph BPN, WSP, DJ Filter, Diffuser, MG Clean, EMS Ladder, MG Dirty, Dual Comb, Ring Mod, Sampled, Sampled -, French LP, German LP, Add Bass, Band Reject, Dist Comb, Scream, Flanger +, Flanger -, Allpass | Classic | Second instance: Bus 2 FX Filter extended Serum-2-parity algorithm. |
+| Bus 2 Filter 2 Morph | `bus2_flt2_morph` | 0 % to 100 % | 50 % | Second instance: Bus 2 FX Filter morph parameter. |
+| Bus 2 Filter 2 Clean | `bus2_flt2_clean` | Off, On | Off | Second instance: Bus 2 FX Filter clean headroom mode. |

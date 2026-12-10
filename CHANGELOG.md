@@ -9,6 +9,10 @@ marked **(sound)**.
 
 ### Added
 
+- **Serum 2 Parity Wave 1 — LFOs, DAHDSR Envelopes, Mod Matrix & Extended Filters:**
+  - **LFOs 1–10 (Wave 1A):** Expanded LFO count to 10 (`lfo9`/`lfo10` + `Lfo9Rate`/`Lfo10Rate` targets + `L1`–`L10` bay tabs and Serum 2 importer mapping), added 2D Rössler chaos attractor and interactive 2D XY Path trajectory mode (with `Lfo{1..10}Y` secondary modulation sources), `Forward` / `Reverse` / `Ping-Pong` phase direction, `Mono` voice-shared mode, and `Anchor` DAW clock phase locking. Existing patches remain bit-identical.
+  - **DAHDSR Envelopes & Mod Matrix (Wave 1B):** Added pre-attack `Delay`, peak `Hold`, Attack/Decay/Release curvature, Tempo Sync (`env*_sync`), and per-envelope `Legato` across Env 1–6; per-route independent `Rise` / `Fall` slew (`0–2000 ms`), auxiliary source `Aux Curve`, `Lock Matrix` UI toggle, global drawable `Velocity` and `Note` response curves, plus `Env{1..6}{Attack,Decay,Release}` targets and `Active Voices`, `Alt 1/2`, `Random 2`, `Discrete Random`, `Voice Index`, and `Fixed` sources.
+  - **Extended Filters & Routing (Wave 1C):** Added 23 extended filter models (`Morph LBH/LPH/LNH/BPN`, `WSP`, `DJ Filter`, `Diffuser`, `MG Clean`, `EMS Ladder`, `MG Dirty`, `Dual Comb`, `Ring Mod`, `Sampled`, `Sampled -`, `French LP`, `German LP`, `Add Bass`, `Band Reject`, `Dist Comb`, `Scream`, `Flanger +/-`, `Allpass`) across Filter 1/2 and FX Filter (Main, Bus 1, Bus 2, and 2nd instances), `Clean` headroom mode, Filter output trim (`±24 dB`), `Flt{1,2}Morph`/`Level` & `Osc{1..3}FltBlend` mod targets, per-source `F1 ↔ F2 Blend` in `Both` routing mode, and `Flt Env Untie` so filter tails can ring past Env 1 release.
 - Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
   route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
   touching the knob's value.

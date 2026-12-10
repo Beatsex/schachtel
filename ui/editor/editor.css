@@ -445,6 +445,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .eng-sel option { background: var(--studio-surface); color: var(--ink); }
 .mod-flt .mod-title { padding: 0 4px 0 6px; gap: 4px; }
 .mod-flt .eng-sel { padding: 0 12px 0 4px; background-position: calc(100% - 8px) 12px, calc(100% - 4px) 12px; }
+.mod-flt .flt-ext-sel { flex: 0 1 68px; min-width: 44px; height: 100%; border: 0; border-left: 1px solid var(--studio-rule); padding: 0 10px 0 3px; background-position: calc(100% - 6px) 12px, calc(100% - 3px) 12px; }
+.mod-flt .flt-clean-tog { flex: none; height: auto; padding: 0 4px; border: 0; border-left: 1px solid var(--studio-rule); font: 700 10px/1 var(--font-mono); }
 .mod-flt .mod-h .mod-on { min-width: 30px; padding: 0 5px; }
 
 .tog {
@@ -674,6 +676,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .flt-knobs.flt-knobs-4 .sg-knob { width: 40px; }
 .flt-knobs.flt-knobs-4 .sg-knob .dial, .flt-knobs.flt-knobs-4 .sg-knob svg { width: 26px; height: 26px; }
 .flt-knobs.flt-knobs-4 .sg-knob .lbl { max-width: 40px; font-size: 11px; }
+.flt-untie { height: 16px; padding: 0 4px; font: 700 10px/14px var(--font-mono); }
 .flt-knobs .sg-knob .dial, .flt-knobs .sg-knob svg { width: 32px; height: 32px; }
 .flt-knobs .sg-knob .lbl { max-width: 52px; font-size: 11px; }
 .flt-knobs .sg-knob .val { font-size: 11px; }
@@ -964,14 +967,40 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .curve #env-path { fill: none; stroke: var(--sg-accent, var(--osc-1)); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .curve .env-node { fill: var(--studio-well); stroke: var(--sg-accent, var(--osc-1)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 
+.env-pane {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 4px;
+}
+.env-pane[hidden] { display: none; }
 .env-knobs {
   flex: none;
-  height: 82px;
-  display: flex;
+  height: 46px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: center;
-  justify-content: space-around;
-  padding: 2px 6px;
+  justify-items: center;
+  padding: 0 2px;
 }
+.env-knobs-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.env-opts {
+  flex: none;
+  height: 40px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
+  align-items: center;
+  justify-items: center;
+  gap: 3px;
+  padding-top: 2px;
+  border-top: 1px solid var(--track);
+}
+.env-pane .sg-knob { width: 36px; }
+.env-pane .sg-knob .dial, .env-pane .sg-knob svg { width: 20px; height: 20px; }
+.env-pane .sg-knob .lbl { font-size: 10px; max-width: 36px; }
+.env-pane .sg-knob .val { font-size: 10px; }
+.env-mini-tog { height: 18px; padding: 0 5px; font: 700 10px/16px var(--font-mono); letter-spacing: .04em; border-radius: 0; }
 
 .lfo-top {
   flex: 1;
@@ -1017,6 +1046,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   border-radius: 0;
 }
 .lfo-div-sel { height: 20px; font-size: 11px; padding: 0 4px; }
+.lfo-ext-row, .lfo-flag-row { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; align-items: center; }
+.lfo-ext-row .lfo-sel { height: 18px; font-size: 10px; padding: 0 10px 0 3px; }
+.lfo-mini-tog { height: 18px; padding: 0 2px; font: 700 10px/16px var(--font-mono); letter-spacing: .04em; border-radius: 0; }
 .lfo-knobs {
   flex: none;
   height: 82px;
@@ -1211,7 +1243,6 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 /* ---- Dark & Vellum Soft Card Sizing Adjustment ---------------------------------------------- */
 :is([data-theme="dark"], [data-theme="vellum"]) .rack { height: 326px; }
 :is([data-theme="dark"], [data-theme="vellum"]) .mod-viz { height: 110px; }
-:is([data-theme="dark"], [data-theme="vellum"]) .env-knobs,
 :is([data-theme="dark"], [data-theme="vellum"]) .lfo-knobs { height: 78px; }
 [data-theme="vellum"] .panel, [data-theme="vellum"] .mod, [data-theme="vellum"] .top,
 [data-theme="vellum"] .foot, [data-theme="vellum"] .bay-macros, [data-theme="vellum"] .bay-center, [data-theme="vellum"] .bay-matrix {
@@ -1351,8 +1382,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .mix-route { width: 100%; height: 22px; background-position: calc(100% - 7px) 9px, calc(100% - 4px) 9px; }
 .mix-route-gap { flex: none; height: 22px; }
 .mix-pan-gap { flex: none; height: 62px; }
-.mix-body .sg-knob { height: 62px; }
-.vfader { position: relative; flex: 1; min-height: 120px; width: 44px; cursor: ns-resize; touch-action: none; outline: none; }
+.mix-body .sg-knob { height: 50px; }
+.mix-body .sg-knob .dial, .mix-body .sg-knob svg { width: 24px; height: 24px; }
+.vfader { position: relative; flex: 1; min-height: 76px; width: 44px; cursor: ns-resize; touch-action: none; outline: none; }
 .vfader:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .vf-track { position: absolute; left: 50%; top: 7px; bottom: 7px; width: 6px; transform: translateX(-50%); background: var(--track); border-radius: var(--radius-pill); }
 .vf-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sg-accent, var(--ink)); border-radius: inherit; }
@@ -1372,9 +1404,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .mxp-count { font-weight: 600; color: var(--ink-3); letter-spacing: .04em; }
 .mxp-add:disabled { opacity: .4; cursor: default; }
 .mxp-head, .mxp-row {
-  display: grid; grid-template-columns: 28px minmax(0, 1fr) 96px minmax(0, 1.3fr) 52px minmax(0, 1.5fr) minmax(0, 1fr) 40px minmax(0, .9fr) 40px 20px;
-  gap: var(--space-2); align-items: center; padding: 0 var(--space-2);
+  display: grid; grid-template-columns: 24px minmax(0, .9fr) 82px minmax(0, 1.05fr) 38px minmax(0, 1.15fr) minmax(0, .85fr) 74px 36px 92px minmax(0, .8fr) 34px 20px;
+  gap: 5px; align-items: center; padding: 0 var(--space-2);
 }
+.mxp-slew { display: flex; gap: 2px; align-items: center; }
+.mxp-slew-in { width: 44px; height: 20px; padding: 0 3px; border: 1px solid var(--studio-rule); background: var(--studio-well); color: var(--ink); font: 600 10px/1 var(--font-mono); text-align: right; }
 .mxp-head { flex: none; height: 24px; border-bottom: 1px solid var(--studio-rule); font: 600 11px/14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
 .mxp-rows { flex: 1; min-height: 0; overflow: auto; }
 .mxp-row { height: 30px; border-bottom: 1px solid var(--track); font: 600 11px/1 var(--font-mono); color: var(--ink-2); }

@@ -464,6 +464,8 @@ impl Editor for WebEditor {
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
+                                out.push_back(page::lfo_paths_msg(&b.lfo_paths));
+                                out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                 out.extend(page::fx_order_msgs(&b));
                                 out.push_back(import_bridge::wavetables_msg(&b));
                             }
@@ -668,15 +670,32 @@ impl Editor for WebEditor {
                                 outbox.borrow_mut().push_back(page::lfo_curves_msg(&b.lfo_curves));
                             }
                         }
+                        Some("lfo-path") => {
+                            if let Ok(mut b) = params.blobs.write() {
+                                if page::apply_lfo_path_msg(&mut b.lfo_paths, &msg) {
+                                    viz.bump_routes();
+                                }
+                                outbox.borrow_mut().push_back(page::lfo_paths_msg(&b.lfo_paths));
+                            }
+                        }
+                        Some("vel-note-curve") => {
+                            if let Ok(mut b) = params.blobs.write() {
+                                let b = &mut *b;
+                                if page::apply_vel_note_curve_msg(&mut b.vel_curve, &mut b.note_curve, &msg) {
+                                    viz.bump_routes();
+                                }
+                                outbox.borrow_mut().push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
+                            }
+                        }
                         // The Mix page opened or closed: its level meters run only while shown.
                         Some("mix-meters") => viz.set_levels_on(msg["on"].as_bool().unwrap_or(false)),
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
-                                ed.theme = match msg["name"].as_str() {
-                                    Some(t @ ("obsidian" | "dark" | "vellum")) => t,
-                                    _ => "bone",
-                                }
-                                .to_string();
+                                ed.theme = msg["name"]
+                                    .as_str()
+                                    .filter(|t| matches!(*t, "obsidian" | "dark" | "vellum"))
+                                    .unwrap_or("bone")
+                                    .to_string();
                             }
                         }
                         // Load a preset (Init, factory or user): one host gesture per parameter
@@ -713,6 +732,8 @@ impl Editor for WebEditor {
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
+                                out.push_back(page::lfo_paths_msg(&b.lfo_paths));
+                                out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                 out.extend(page::fx_order_msgs(&b));
                             }
                         }
@@ -740,6 +761,8 @@ impl Editor for WebEditor {
                                     if let Ok(b) = params.blobs.read() {
                                         out.push_back(page::routes_msg(&b.mod_routes));
                                         out.push_back(page::lfo_curves_msg(&b.lfo_curves));
+                                        out.push_back(page::lfo_paths_msg(&b.lfo_paths));
+                                        out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                         out.extend(page::fx_order_msgs(&b));
                                     }
                                     out.push_back(report_msg);

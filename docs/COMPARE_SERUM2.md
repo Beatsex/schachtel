@@ -34,10 +34,11 @@ planned yet; the user decides).
 | Idea | Notes | State |
 |---|---|---|
 | Drawable route curve | Curve **DRAW**: up to 16 points with bendable segments, editor below the Matrix list (presets Linear / Inverse / Ease in / Ease out / Steps); the 5 fixed curves stay | NEW |
-| Aux invert and aux curve | **Inv** per route (more aux turns the route down); no separate aux curve yet | partly |
-| Output/scale column (post-curve gain) | **Output** 0–100 % per route, after curve, amount and aux | NEW |
-| Route-count badge on each source (macro, LFO, env) | Number on the ENV / LFO tabs and beside the macro and CC labels | NEW |
-| Drag a source onto a knob to create a route | | GAP |
+| Aux invert, curve & slew | **Inv** + separate **Aux Curve** per route + independent **Rise / Fall** slew (`0–2000 ms`) | HAVE (Wave 1B) |
+| Output/scale column (post-curve gain) | **Output** 0–100 % per route, after curve, amount and aux | HAVE |
+| Lock Matrix toggle | **Lock Matrix** header button freezes route edits against accidental changes | HAVE (Wave 1B) |
+| Route-count badge on each source (macro, LFO, env) | Number on the ENV / LFO tabs and beside the macro and CC labels | HAVE |
+| Drag a source onto a knob to create a route | | PLANNED (Wave 7) |
 
 ### Browser
 | Idea | Notes | State |
@@ -64,23 +65,27 @@ planned yet; the user decides).
 ### Modulation panel
 | Idea | Notes | State |
 |---|---|---|
-| Velocity and note response curves | `GAPS.md` "note / velocity curves" | PLANNED M5f |
-| 10 LFOs, 6 envelopes shown as tabs | HAVE (8 LFO tabs shown, 6 envs) | HAVE |
-| Envelope / LFO view zoom and grid controls | | GAP |
+| Velocity and note response curves | Drawable global Velocity & Note/Keytrack curves (`Vel Curve` / `Note Curve`) | HAVE (Wave 1B) |
+| 10 LFOs (incl. Rössler 2D, Path XY X/Y, Dir, Mono, Anchor) | All 10 LFO tabs (`L1`–`L10`), 2D trajectory editor, Rössler chaos & `Lfo{1..10}Y` sources | HAVE (Wave 1A) |
+| 6 DAHDSR envelopes | Delay, Hold, Attack/Decay/Release curves, Tempo Sync & per-Env Legato across Env 1–6 | HAVE (Wave 1B) |
+| Extended filters, F1↔F2 blend, Env Untie | 23 extended Serum-2 filter models, Clean mode, Filter Level, per-source `F1↔F2` Blend, `UNTIE` filter tail release | HAVE (Wave 1C) |
+| Envelope / LFO view zoom and grid controls | | PLANNED (Wave 7) |
 
 ### Global and performance
 | Idea | Notes | State |
 |---|---|---|
-| Per-voice random / step values (pan, detune, cutoff, env, mod) | A "voice control" source per voice | GAP |
-| Envelope and LFO time scaling | | GAP |
-| Tuning: A4 reference, tuning files | Scala / MTS-ESP | PLANNED P4 |
-| UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | GAP |
-| On-screen keyboard, clip / arp pattern slots | Clip slots: `GAPS.md` | PLANNED M5f (clips) |
+| Per-voice random / step values | `Random2`, `DiscreteRandom`, `Alt1`/`Alt2`, `VoiceIndex`, `ActiveVoices`, `Fixed` sources | HAVE (Wave 1B) |
+| Envelope and LFO time scaling | Env 1–6 Tempo Sync (`env*_sync`) + `Env{1..6}{Attack,Decay,Release}` mod targets | HAVE (Wave 1B) |
+| Tuning: A4 reference, tuning files | Scala `.scl`/`.kbm` / MTS-ESP | PLANNED (Wave 7) |
+| UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | PLANNED (Wave 7) |
+| On-screen keyboard, clip / arp pattern slots | Clip slots (`12` patterns) + Arp importer | PLANNED (Wave 6) |
 
-## Suggested order (smallest first)
+## Serum 2 Parity Roadmap (Waves 1–7)
 
-1. ~~Route-count badges, ‹ › steppers, editable metadata on save, rename/delete user presets~~ (done).
-2. ~~Per-channel meters on the Mix tab~~ (done).
-3. ~~Matrix: aux invert, output column, drawable curves~~ (done; aux curve still open).
-4. ~~FX buses with sends (M5f), Mix-tab bus strips~~ (done; Serum 2 bus import and bus FX as matrix targets still open).
-5. Wavetable editor (its own milestone).
+1. **Wave 1 — Core Modulation & Filter/DSP Parity (DONE):** 10 LFOs (Rössler 2D + Path XY + Dir + Mono + Anchor + Y outputs), 6 full DAHDSR Envs (Delay/Hold/Curves/Sync/Legato), Mod Matrix (Rise/Fall slew, Aux Curve, Lock Matrix, global Vel/Note curves, new voice/random sources & env time targets), and 23 extended filter models + Clean mode + Level trim + F1↔F2 Blend + Filter Env Untie.
+2. **Wave 2 — Oscillator Warp Modes, Scan Rate & Pitch Quantizer (PLANNED):** Extra warp modes (`kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, distortion warps, `Smear`, `Addharmonics`, asymmetric bend, `kDLM`), modulatable `Scan Rate`, `Detune Random` + Phase Memory + initial phase mod target, per-osc Pitch Quantizer.
+3. **Wave 3 — Sampler, Noise Sample Engine & Granular Expansion (PLANNED):** Tailed/linked sample loops & FLAC zones, Sample-based Noise oscillator with detune/keytrack, Granular X/Y pad + Manual/Slicing + full mod-matrix targets.
+4. **Wave 4 — Spectral Engine Parity (PLANNED):** Serum-2 Spectral osc import, per-osc Spectral morph/warps (`kSpectralShift`, warp 1/2), spectral unison & expanded mod targets.
+5. **Wave 5 — FX Rack Parity & Import Coverage (PLANNED):** Serum-2 `FXRack1/2` bus send/order/filter/bias key mapping + compressor Single/Multiband import disambiguation.
+6. **Wave 6 — 12-Slot Clip & Pattern Sequencer (PLANNED):** 12 switchable Arp/Sequence clips with note/automation triggers and Serum 2 clip import.
+7. **Wave 7 — Workflow, Tuning & Global Polish (PLANNED):** Scala/MTS-ESP tuning, per-point LFO modulation (`LFOPointModBus`), drag-source-to-knob creation, multi-tag/favorites/audition in Preset Browser, zoom/grid view controls & UI preferences.
