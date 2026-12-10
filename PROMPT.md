@@ -57,7 +57,7 @@ Report at the end: what works, real test/bench/validator output, what you skippe
 
 ## Follow-up prompts (one per session)
 
-Every follow-up ends with: **plan first → code → test → bench (before/after numbers) → dsp-reviewer → commit → build + clap-validator.** From M2 on, each new engine is selectable in **every** osc slot (`osc1_type` … `osc3_type`); switching swaps a preallocated instance with a short crossfade, never allocating on the audio thread.
+Every follow-up ends with: **plan first → code → test → bench (before/after numbers) → review the diff → commit → build + clap-validator.** From M2 on, each new engine is selectable in **every** osc slot (`osc1_type` … `osc3_type`); switching swaps a preallocated instance with a short crossfade, never allocating on the audio thread.
 
 **Plugin-first reading of the prompts below:** "live.* params" means registry parameters (host parameters in the plugin). Max-specific steps — `buffer~`/`live.drop`, `defer_low`, Max docs checks, `plugsync~`, M4L latency — belong to the **L-track** (Live edition); in the plugin the equivalents are: file dialog / drag-and-drop onto the editor + core sample loader, editor viz frames, host transport, host latency reporting.
 

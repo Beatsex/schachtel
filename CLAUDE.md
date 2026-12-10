@@ -8,6 +8,17 @@ One shared core (`schachtel-core`), three front ends, built in this order:
 
 Same sound, same presets (`.schachtel` JSON), same editor UI everywhere. Version 0.2.0 is the public beta; 1.0 plan: spec issue #29, wayfinder map #14, scope ticket #20.
 
+# Goal
+**Ship schachtel 1.0:** a free, open-source (GPL) synth that any musician can download from GitHub Releases, load as CLAP/VST3/AU or standalone, and play in real projects without surprises.
+
+1.0 is done when all of these hold (plan: spec #29, triage: #20):
+1. Every must-fix item for 1.0 in `docs/STATUS.md` / #20 is closed.
+2. Projects, automation and presets saved with v0.2.0 open with the same sound in 1.0 (freeze test green).
+3. All checks in `docs/TESTING.md` pass and every bench row stays within its budget in `docs/PERFORMANCE.md`.
+4. Victor's DAW test passes on Windows (Ableton Live + FL Studio): no clicks, no CPU spikes, every parameter automates, state reloads.
+
+Not part of 1.0: the Live edition (L-track) and the innovation backlog. Work that does not move one of the four points above waits until after 1.0.
+
 # Where to read more
 Read the doc that matches the task before working on it.
 
@@ -74,7 +85,7 @@ CPU is a feature. Every change to audio code keeps or improves the bench numbers
 
 # Workflow
 - **Explore → Plan → Code → Commit.** One engine or feature per commit series. Done means the checks in `docs/TESTING.md` pass, and the user's DAW test is the final check (Windows: Ableton Live + FL Studio).
-- **Before committing audio code**, run the `dsp-reviewer` subagent on the diff and fix its findings.
+- **Before committing audio code**, review the diff against the real-time and performance rules above and fix what you find.
 - **Commits:** imperative mood (`Add granular grain scheduler`), English, body explains why, `Refs #N` / `Closes #N` for tickets, signed off (`git commit -s`, DCO).
 - **Branches and PRs:** work and push only on the branch the user named for the current work; several sessions may push there, so `git fetch` + rebase before each push. No PRs unless the user asks; existing PRs stay draft until the user marks them ready.
 - **CI minutes are scarce** (free plan; notes at the top of `.github/workflows/ci.yml`). Run fmt, clippy, workspace tests, the editor e2e and (after editor JS changes) `tsc` locally before pushing; push in batches. Never start Windows, macOS or benchmark CI runs; the user starts them (`workflow_dispatch` or `v*` tag).
@@ -85,14 +96,6 @@ CPU is a feature. Every change to audio code keeps or improves the bench numbers
 - Talk to the user (Victor) in **German**.
 - Code, comments, docs, commit messages, issues and PRs in **English**.
 
-## Model choice
-Opus advises, Sonnet codes, Haiku searches. `.claude/settings.json` sets the session model to `opusplan` (Opus in plan mode, Sonnet otherwise); the subagents in `.claude/agents/` pin their own model:
-- **`advisor`** (Opus): plans a ticket, decides trade-offs, reviews non-audio diffs. Read-only.
-- **`dsp-reviewer`** (Opus): reviews audio diffs before each commit. Read-only.
-- **`coder`** (Sonnet): implements a plan or a review fix when the session runs on Opus. No commits.
-- **`searcher`** (Haiku): lookups in code, docs and issues. Read-only.
-
-Per ticket: `advisor` plans, the session (or `coder`) writes the code, `dsp-reviewer` or `advisor` reviews, the fixes go in, then the session runs the checks, measures and commits.
 
 # Status
 Plugin first: M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track → M6. M0–M5e, M5g and import I1/I2/I3/I5 are done (container-verified; the user's DAW test is still open for each). Open items per milestone and the full milestone log: `docs/STATUS.md`.

@@ -19,4 +19,4 @@ The numbered items are the definition of done for audio and plugin work. Command
 6b. Plugin: `clap-validator` passes on the CLAP; pluginval (VST3/AU) passes at strictness 5+; `auval -v aumu` passes on macOS; state save/reload round-trips the full Patch; parameter automation sample-accurate; a `.schachtel` preset saved in one front end loads identically (bit-identical render via `schachtel-render`) in the others.
 6c. Host matrix before release: Bitwig (CLAP), Reaper (CLAP/VST3), Logic (AU), Cubase (VST3), FL Studio (VST3), Live (VST3/AU **and** M4L), standalone on all three OSes.
 7. **Final check: load the plugin in a DAW and play it** (CLAP in Bitwig or Reaper; VST3/AU once P1 exists). Not done until: no clicks on note on/off, no CPU spikes in the DAW's meter, every parameter automates, state reloads after saving and reopening the project, two instances don't share sample/table buffers. For Live-edition work (L-track) the same check applies to `schachtel.amxd` in Live.
-- Before committing audio code, run the `dsp-reviewer` subagent on the diff.
+- Before committing audio code, review the diff against the real-time and performance rules in `CLAUDE.md`.
