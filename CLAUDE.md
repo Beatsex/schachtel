@@ -96,7 +96,6 @@ CPU is a feature. Every change to audio code keeps or improves the bench numbers
 - Talk to the user (Victor) in **German**.
 - Code, comments, docs, commit messages, issues and PRs in **English**.
 
-
 # Status
 Plugin first: M0 → M1 → P1 → M1c/M1b → P2/P3 → M2–M5 → I-track → P4/P5 → L-track → M6. M0–M5e, M5g and import I1/I2/I3/I5 are done (container-verified; the user's DAW test is still open for each). Open items per milestone and the full milestone log: `docs/STATUS.md`.
 
