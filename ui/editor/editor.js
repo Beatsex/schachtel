@@ -4113,7 +4113,7 @@
   }
 
   // ---- FX racks: the main rack plus two FX buses, 10 slots each, top → bottom (M5d, M5f) ----------
-  // Each rack keeps one list of all 26 modules: the first 10 are the rack (sent to the host as
+  // Each rack keeps one list of all 32 modules: the first 10 are the rack (sent to the host as
   // `fx-order` with its `rack` number), the rest are spare (not processed). Moving a module across
   // the line swaps it in. A bus rack mirrors the main rack's markup with `busN_` parameters.
   var FX_MODULES = [
@@ -4127,7 +4127,11 @@
     ['distortion2', 'Distortion 2', 'dist2_on'], ['multiband2', 'Multiband 2', 'mb2_on'], ['eq2', '4-Band EQ 2', 'eq2_on'],
     ['chorus2', 'Chorus 2', 'chr2_on'], ['flanger2', 'Flanger 2', 'flg2_on'], ['phaser2', 'Phaser 2', 'phs2_on'],
     ['delay2', 'Delay 2', 'dly2_on'], ['reverb2', 'Reverb 2', 'rev2_on'], ['utility2', 'Utility 2', 'util2_on'],
-    ['freq_shift2', 'Freq Shifter 2', 'fsh2_on'], ['filter2', 'Filter 2', 'flt2_on']
+    ['freq_shift2', 'Freq Shifter 2', 'fsh2_on'], ['filter2', 'Filter 2', 'flt2_on'],
+    // Signature FX modules
+    ['disperser', 'Disperser', 'disp_on'], ['resonator', 'Resonator', 'res_on'],
+    ['transient_shaper', 'Transient', 'trans_on'], ['shaper_table', 'Shaper Table', 'shaper_on'],
+    ['tape_stop', 'Tape Stop', 'tape_on'], ['filter_table', 'Filter Table', 'flttbl_on']
   ];
   var FX_SLOTS = 10;
   var FX_IDS = FX_MODULES.map(function (m) { return m[0]; });
@@ -4136,7 +4140,7 @@
     'Bus 1 adds its rack in parallel: turn up the sends above, then the return',
     'Bus 2 adds its rack in parallel: turn up the sends above, then the return'
   ];
-  // One state per rack: list = all 26 ids (first 10 = rack, matching the core's DEFAULT_FX_ORDER).
+  // One state per rack: list = all 32 ids (first 10 = rack, matching the core's DEFAULT_FX_ORDER).
   var fxRacks = [0, 1, 2].map(function (r) {
     return {
       r: r, root: $('.fx-rack[data-rack="' + r + '"]'), list: FX_IDS.slice(), rows: {}, sel: 'distortion',

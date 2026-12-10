@@ -9,6 +9,13 @@ marked **(sound)**.
 
 ### Added
 
+- **Wave 3 — Signature FX Suite (Main, Bus 1 & Bus 2):**
+  - **Disperser:** 32-stage `f64` ZDF TPT-SVF phase dispersion cascade with fractional stage crossfading, Pinch resonance, and stereo frequency spread.
+  - **Resonator:** Tuned fractional-delay stereo waveguide resonator with MIDI keytracking, `Even`/`Odd` harmonic polarity, Comb-to-All-Pass `Tone` morphing, and 1-pole loop damping.
+  - **Transient Shaper:** Differential fast/slow RMS envelope detector driving attack boost/cut, post-transient recovery pump, sustain shaping, and an optional C¹ rational soft clipper above `-0.9 dBFS`.
+  - **Shaper Table:** 2× polyphase oversampled 1st-order ADAA waveshaper (`f64`) across 8 built-in multi-frame 2048-point transfer banks, `Clamp`/`Wrap` edge modes, drive, bias, and DC blocking.
+  - **Tape Stop:** Deceleration and spin-up tape resampler using a 4.5 s stereo ring buffer, 16-tap Hann-windowed sinc interpolation, adjustable curve, and live catch-up crossfade.
+  - **Filter Table:** Zero-latency 64-tap direct FIR + 7-partition 128-FFT overlap-add spectral filter across 8 built-in 2D log-frequency response banks with real-cepstrum `Minimum` and internal-aligned `Linear` phase modes.
 - **Serum 2 Parity Wave 1 — LFOs, DAHDSR Envelopes, Mod Matrix & Extended Filters:**
   - **LFOs 1–10 (Wave 1A):** Expanded LFO count to 10 (`lfo9`/`lfo10` + `Lfo9Rate`/`Lfo10Rate` targets + `L1`–`L10` bay tabs and Serum 2 importer mapping), added 2D Rössler chaos attractor and interactive 2D XY Path trajectory mode (with `Lfo{1..10}Y` secondary modulation sources), `Forward` / `Reverse` / `Ping-Pong` phase direction, `Mono` voice-shared mode, and `Anchor` DAW clock phase locking. Existing patches remain bit-identical.
   - **DAHDSR Envelopes & Mod Matrix (Wave 1B):** Added pre-attack `Delay`, peak `Hold`, Attack/Decay/Release curvature, Tempo Sync (`env*_sync`), and per-envelope `Legato` across Env 1–6; per-route independent `Rise` / `Fall` slew (`0–2000 ms`), auxiliary source `Aux Curve`, `Lock Matrix` UI toggle, global drawable `Velocity` and `Note` response curves, plus `Env{1..6}{Attack,Decay,Release}` targets and `Active Voices`, `Alt 1/2`, `Random 2`, `Discrete Random`, `Voice Index`, and `Fixed` sources.

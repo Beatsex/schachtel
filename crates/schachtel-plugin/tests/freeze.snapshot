@@ -1708,3 +1708,168 @@ param osc2_warp1_ext = enum options=["Classic", "PD (Self)", "Asym +", "Asym -",
 param osc2_warp2_ext = enum options=["Classic", "PD (Self)", "Asym +", "Asym -", "Asym +/-", "Hard Clip", "Soft Clip", "Diode", "Tube", "Sine Fold", "Linear Fold", "Rectify", "Zero-Square", "Downsample", "Low Pass", "High Pass", "FM (Sub)", "FM (Noise)", "FM (Osc 1)", "FM (Osc 2)", "FM (Osc 3)", "TZ FM (Osc 1)", "TZ FM (Osc 2)", "TZ FM (Osc 3)", "AM (Sub)", "AM (Noise)", "AM (Osc 1)", "AM (Osc 2)", "AM (Osc 3)", "RM (Sub)", "RM (Noise)", "RM (Osc 1)", "RM (Osc 2)", "RM (Osc 3)"] default=0
 param osc3_warp1_ext = enum options=["Classic", "PD (Self)", "Asym +", "Asym -", "Asym +/-", "Hard Clip", "Soft Clip", "Diode", "Tube", "Sine Fold", "Linear Fold", "Rectify", "Zero-Square", "Downsample", "Low Pass", "High Pass", "FM (Sub)", "FM (Noise)", "FM (Osc 1)", "FM (Osc 2)", "FM (Osc 3)", "TZ FM (Osc 1)", "TZ FM (Osc 2)", "TZ FM (Osc 3)", "AM (Sub)", "AM (Noise)", "AM (Osc 1)", "AM (Osc 2)", "AM (Osc 3)", "RM (Sub)", "RM (Noise)", "RM (Osc 1)", "RM (Osc 2)", "RM (Osc 3)"] default=0
 param osc3_warp2_ext = enum options=["Classic", "PD (Self)", "Asym +", "Asym -", "Asym +/-", "Hard Clip", "Soft Clip", "Diode", "Tube", "Sine Fold", "Linear Fold", "Rectify", "Zero-Square", "Downsample", "Low Pass", "High Pass", "FM (Sub)", "FM (Noise)", "FM (Osc 1)", "FM (Osc 2)", "FM (Osc 3)", "TZ FM (Osc 1)", "TZ FM (Osc 2)", "TZ FM (Osc 3)", "AM (Sub)", "AM (Noise)", "AM (Osc 1)", "AM (Osc 2)", "AM (Osc 3)", "RM (Sub)", "RM (Noise)", "RM (Osc 1)", "RM (Osc 2)", "RM (Osc 3)"] default=0
+param fx_disp_on = bool default=false
+param fx_disp_amount = float min=0.0 max=32.0 step=none skew=1.0 default=16.0
+param fx_disp_freq = float min=20.0 max=20000.0 step=none skew=0.25 default=200.0
+param fx_disp_pinch = float min=0.1 max=12.0 step=none skew=0.35 default=0.5
+param fx_disp_spread = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_disp_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_disp_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_disp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_res_on = bool default=false
+param fx_res_note = float min=12.0 max=120.0 step=none skew=1.0 default=69.0
+param fx_res_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_res_decay = float min=0.001 max=0.999 step=none skew=1.0 default=0.5
+param fx_res_tone = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_res_harm = enum options=["Even", "Odd"] default=0
+param fx_res_damp = float min=200.0 max=20000.0 step=none skew=0.25 default=16000.0
+param fx_res_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_res_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_res_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_trans_on = bool default=false
+param fx_trans_atk = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_trans_pump = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_trans_sus = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_trans_speed = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param fx_trans_clip = bool default=false
+param fx_trans_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_trans_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_trans_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_shaper_on = bool default=false
+param fx_shaper_preset = enum options=["Soft Sat", "Hard Clip", "Sine Fold", "Tri Fold", "Rectify", "Bit Step", "Chebyshev", "Asym Tube"] default=0
+param fx_shaper_frame = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_shaper_drive = float min=0.0 max=36.0 step=none skew=1.0 default=6.0
+param fx_shaper_bias = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_shaper_edge = enum options=["Clamp", "Wrap"] default=0
+param fx_shaper_dc = bool default=true
+param fx_shaper_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_shaper_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_shaper_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_tape_on = bool default=false
+param fx_tape_stop = bool default=false
+param fx_tape_stop_tm = float min=0.01 max=4.0 step=none skew=0.35 default=0.2
+param fx_tape_start_tm = float min=0.01 max=4.0 step=none skew=0.35 default=0.2
+param fx_tape_curve = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param fx_tape_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_tape_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_tape_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param fx_flttbl_on = bool default=false
+param fx_flttbl_preset = enum options=["LP Sweep", "HP Sweep", "Formant", "Comb Peak", "Notch Bank", "Tilt", "Acid Peak", "Harmonic"] default=0
+param fx_flttbl_frame = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_flttbl_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param fx_flttbl_q = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param fx_flttbl_tilt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_flttbl_phase = enum options=["Minimum", "Linear"] default=0
+param fx_flttbl_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param fx_flttbl_lane = enum options=["Main", "A", "B", "C"] default=0
+param fx_flttbl_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_disp_on = bool default=false
+param bus1_disp_amount = float min=0.0 max=32.0 step=none skew=1.0 default=16.0
+param bus1_disp_freq = float min=20.0 max=20000.0 step=none skew=0.25 default=200.0
+param bus1_disp_pinch = float min=0.1 max=12.0 step=none skew=0.35 default=0.5
+param bus1_disp_spread = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_disp_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_disp_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_disp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_res_on = bool default=false
+param bus1_res_note = float min=12.0 max=120.0 step=none skew=1.0 default=69.0
+param bus1_res_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_res_decay = float min=0.001 max=0.999 step=none skew=1.0 default=0.5
+param bus1_res_tone = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_res_harm = enum options=["Even", "Odd"] default=0
+param bus1_res_damp = float min=200.0 max=20000.0 step=none skew=0.25 default=16000.0
+param bus1_res_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_res_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_res_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_trans_on = bool default=false
+param bus1_trans_atk = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_trans_pump = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_trans_sus = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_trans_speed = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param bus1_trans_clip = bool default=false
+param bus1_trans_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_trans_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_trans_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_shaper_on = bool default=false
+param bus1_shaper_preset = enum options=["Soft Sat", "Hard Clip", "Sine Fold", "Tri Fold", "Rectify", "Bit Step", "Chebyshev", "Asym Tube"] default=0
+param bus1_shaper_frame = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_shaper_drive = float min=0.0 max=36.0 step=none skew=1.0 default=6.0
+param bus1_shaper_bias = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_shaper_edge = enum options=["Clamp", "Wrap"] default=0
+param bus1_shaper_dc = bool default=true
+param bus1_shaper_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_shaper_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_shaper_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_tape_on = bool default=false
+param bus1_tape_stop = bool default=false
+param bus1_tape_stop_tm = float min=0.01 max=4.0 step=none skew=0.35 default=0.2
+param bus1_tape_start_tm = float min=0.01 max=4.0 step=none skew=0.35 default=0.2
+param bus1_tape_curve = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param bus1_tape_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_tape_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_tape_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus1_flttbl_on = bool default=false
+param bus1_flttbl_preset = enum options=["LP Sweep", "HP Sweep", "Formant", "Comb Peak", "Notch Bank", "Tilt", "Acid Peak", "Harmonic"] default=0
+param bus1_flttbl_frame = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_flttbl_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param bus1_flttbl_q = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param bus1_flttbl_tilt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus1_flttbl_phase = enum options=["Minimum", "Linear"] default=0
+param bus1_flttbl_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus1_flttbl_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus1_flttbl_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_disp_on = bool default=false
+param bus2_disp_amount = float min=0.0 max=32.0 step=none skew=1.0 default=16.0
+param bus2_disp_freq = float min=20.0 max=20000.0 step=none skew=0.25 default=200.0
+param bus2_disp_pinch = float min=0.1 max=12.0 step=none skew=0.35 default=0.5
+param bus2_disp_spread = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_disp_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_disp_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_disp_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_res_on = bool default=false
+param bus2_res_note = float min=12.0 max=120.0 step=none skew=1.0 default=69.0
+param bus2_res_keytrk = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_res_decay = float min=0.001 max=0.999 step=none skew=1.0 default=0.5
+param bus2_res_tone = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_res_harm = enum options=["Even", "Odd"] default=0
+param bus2_res_damp = float min=200.0 max=20000.0 step=none skew=0.25 default=16000.0
+param bus2_res_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_res_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_res_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_trans_on = bool default=false
+param bus2_trans_atk = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_trans_pump = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_trans_sus = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_trans_speed = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param bus2_trans_clip = bool default=false
+param bus2_trans_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_trans_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_trans_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_shaper_on = bool default=false
+param bus2_shaper_preset = enum options=["Soft Sat", "Hard Clip", "Sine Fold", "Tri Fold", "Rectify", "Bit Step", "Chebyshev", "Asym Tube"] default=0
+param bus2_shaper_frame = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_shaper_drive = float min=0.0 max=36.0 step=none skew=1.0 default=6.0
+param bus2_shaper_bias = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_shaper_edge = enum options=["Clamp", "Wrap"] default=0
+param bus2_shaper_dc = bool default=true
+param bus2_shaper_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_shaper_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_shaper_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_tape_on = bool default=false
+param bus2_tape_stop = bool default=false
+param bus2_tape_stop_tm = float min=0.01 max=4.0 step=none skew=0.35 default=0.2
+param bus2_tape_start_tm = float min=0.01 max=4.0 step=none skew=0.35 default=0.2
+param bus2_tape_curve = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param bus2_tape_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_tape_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_tape_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param bus2_flttbl_on = bool default=false
+param bus2_flttbl_preset = enum options=["LP Sweep", "HP Sweep", "Formant", "Comb Peak", "Notch Bank", "Tilt", "Acid Peak", "Harmonic"] default=0
+param bus2_flttbl_frame = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_flttbl_cutoff = float min=20.0 max=20000.0 step=none skew=0.25 default=1000.0
+param bus2_flttbl_q = float min=0.25 max=4.0 step=none skew=0.5 default=1.0
+param bus2_flttbl_tilt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param bus2_flttbl_phase = enum options=["Minimum", "Linear"] default=0
+param bus2_flttbl_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param bus2_flttbl_lane = enum options=["Main", "A", "B", "C"] default=0
+param bus2_flttbl_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0

@@ -2073,6 +2073,82 @@
               <button class="tog" data-param="fx_flt_clean" data-on-text="CLN" data-off-text="CLN" aria-label="Filter clean mode">CLN</button>
             </div>
           </section>
+          <section class="panel fx-panel" data-fx="disperser" data-on="fx_disp_on" aria-label="Disperser">
+            <h3>Disperser<span class="grow"></span><button class="tog" data-param="fx_disp_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_disp_lane" aria-label="Disperser lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="fx_disp_amount" data-label="Amount"></div>
+              <div data-knob tabindex="0" data-param="fx_disp_freq" data-label="Freq"></div>
+              <div data-knob tabindex="0" data-param="fx_disp_pinch" data-label="Pinch"></div>
+              <div data-knob tabindex="0" data-param="fx_disp_spread" data-label="Spread"></div>
+              <div data-knob tabindex="0" data-param="fx_disp_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="fx_disp_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="resonator" data-on="fx_res_on" aria-label="Resonator">
+            <h3>Resonator<span class="grow"></span><button class="tog" data-param="fx_res_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_res_lane" aria-label="Resonator lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="fx_res_harm" aria-label="Resonator harmonic"></select>
+              <div data-knob tabindex="0" data-param="fx_res_note" data-label="Note"></div>
+              <div data-knob tabindex="0" data-param="fx_res_keytrk" data-label="Key"></div>
+              <div data-knob tabindex="0" data-param="fx_res_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="fx_res_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="fx_res_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="fx_res_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="fx_res_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="transient_shaper" data-on="fx_trans_on" aria-label="Transient Shaper">
+            <h3>Transient Shaper<span class="grow"></span><button class="tog" data-param="fx_trans_clip" data-on-text="Clip" data-off-text="Clip">Clip</button><button class="tog" data-param="fx_trans_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_trans_lane" aria-label="Transient Shaper lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="fx_trans_atk" data-label="Attack"></div>
+              <div data-knob tabindex="0" data-param="fx_trans_pump" data-label="Pump"></div>
+              <div data-knob tabindex="0" data-param="fx_trans_sus" data-label="Sustain"></div>
+              <div data-knob tabindex="0" data-param="fx_trans_speed" data-label="Speed"></div>
+              <div data-knob tabindex="0" data-param="fx_trans_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="fx_trans_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="shaper_table" data-on="fx_shaper_on" aria-label="Shaper Table">
+            <h3>Shaper Table<span class="grow"></span><button class="tog" data-param="fx_shaper_dc" data-on-text="DC" data-off-text="DC">DC</button><button class="tog" data-param="fx_shaper_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_shaper_lane" aria-label="Shaper Table lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="fx_shaper_preset" aria-label="Shaper Table preset"></select>
+              <div data-knob tabindex="0" data-param="fx_shaper_frame" data-label="Frame"></div>
+              <div data-knob tabindex="0" data-param="fx_shaper_drive" data-label="Drive"></div>
+              <div data-knob tabindex="0" data-param="fx_shaper_bias" data-label="Bias"></div>
+              <select class="st-win-sel" data-select data-param="fx_shaper_edge" aria-label="Shaper Table edge"></select>
+              <div data-knob tabindex="0" data-param="fx_shaper_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="fx_shaper_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="tape_stop" data-on="fx_tape_on" aria-label="Tape Stop">
+            <h3>Tape Stop<span class="grow"></span><button class="tog" data-param="fx_tape_stop" data-on-text="Stop" data-off-text="Stop">Stop</button><button class="tog" data-param="fx_tape_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_tape_lane" aria-label="Tape Stop lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="fx_tape_stop_tm" data-label="StopTm"></div>
+              <div data-knob tabindex="0" data-param="fx_tape_start_tm" data-label="StartTm"></div>
+              <div data-knob tabindex="0" data-param="fx_tape_curve" data-label="Curve"></div>
+              <div data-knob tabindex="0" data-param="fx_tape_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="fx_tape_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="filter_table" data-on="fx_flttbl_on" aria-label="Filter Table">
+            <h3>Filter Table<span class="grow"></span><button class="tog" data-param="fx_flttbl_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_flttbl_lane" aria-label="Filter Table lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="fx_flttbl_preset" aria-label="Filter Table preset"></select>
+              <div data-knob tabindex="0" data-param="fx_flttbl_frame" data-label="Frame"></div>
+              <div data-knob tabindex="0" data-param="fx_flttbl_cutoff" data-label="Cutoff"></div>
+              <div data-knob tabindex="0" data-param="fx_flttbl_q" data-label="Q"></div>
+              <div data-knob tabindex="0" data-param="fx_flttbl_tilt" data-label="Tilt"></div>
+              <select class="st-win-sel" data-select data-param="fx_flttbl_phase" aria-label="Filter Table phase"></select>
+              <div data-knob tabindex="0" data-param="fx_flttbl_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="fx_flttbl_level" data-label="Level"></div>
+            </div>
+          </section>
         </div>
       </div>
       <!-- /fx-rack 0 -->
@@ -2357,6 +2433,82 @@
               <button class="tog" data-param="bus1_flt_clean" data-on-text="CLN" data-off-text="CLN" aria-label="Bus 1 Filter clean mode">CLN</button>
             </div>
           </section>
+          <section class="panel fx-panel" data-fx="disperser" data-on="bus1_disp_on" aria-label="Bus 1 Disperser">
+            <h3>Disperser<span class="grow"></span><button class="tog" data-param="bus1_disp_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_disp_lane" aria-label="Bus 1 Disperser lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_disp_amount" data-label="Amount"></div>
+              <div data-knob tabindex="0" data-param="bus1_disp_freq" data-label="Freq"></div>
+              <div data-knob tabindex="0" data-param="bus1_disp_pinch" data-label="Pinch"></div>
+              <div data-knob tabindex="0" data-param="bus1_disp_spread" data-label="Spread"></div>
+              <div data-knob tabindex="0" data-param="bus1_disp_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus1_disp_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="resonator" data-on="bus1_res_on" aria-label="Bus 1 Resonator">
+            <h3>Resonator<span class="grow"></span><button class="tog" data-param="bus1_res_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_res_lane" aria-label="Bus 1 Resonator lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_res_harm" aria-label="Bus 1 Resonator harmonic"></select>
+              <div data-knob tabindex="0" data-param="bus1_res_note" data-label="Note"></div>
+              <div data-knob tabindex="0" data-param="bus1_res_keytrk" data-label="Key"></div>
+              <div data-knob tabindex="0" data-param="bus1_res_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="bus1_res_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus1_res_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus1_res_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus1_res_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="transient_shaper" data-on="bus1_trans_on" aria-label="Bus 1 Transient Shaper">
+            <h3>Transient Shaper<span class="grow"></span><button class="tog" data-param="bus1_trans_clip" data-on-text="Clip" data-off-text="Clip">Clip</button><button class="tog" data-param="bus1_trans_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_trans_lane" aria-label="Bus 1 Transient Shaper lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_trans_atk" data-label="Attack"></div>
+              <div data-knob tabindex="0" data-param="bus1_trans_pump" data-label="Pump"></div>
+              <div data-knob tabindex="0" data-param="bus1_trans_sus" data-label="Sustain"></div>
+              <div data-knob tabindex="0" data-param="bus1_trans_speed" data-label="Speed"></div>
+              <div data-knob tabindex="0" data-param="bus1_trans_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus1_trans_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="shaper_table" data-on="bus1_shaper_on" aria-label="Bus 1 Shaper Table">
+            <h3>Shaper Table<span class="grow"></span><button class="tog" data-param="bus1_shaper_dc" data-on-text="DC" data-off-text="DC">DC</button><button class="tog" data-param="bus1_shaper_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_shaper_lane" aria-label="Bus 1 Shaper Table lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_shaper_preset" aria-label="Bus 1 Shaper Table preset"></select>
+              <div data-knob tabindex="0" data-param="bus1_shaper_frame" data-label="Frame"></div>
+              <div data-knob tabindex="0" data-param="bus1_shaper_drive" data-label="Drive"></div>
+              <div data-knob tabindex="0" data-param="bus1_shaper_bias" data-label="Bias"></div>
+              <select class="st-win-sel" data-select data-param="bus1_shaper_edge" aria-label="Bus 1 Shaper Table edge"></select>
+              <div data-knob tabindex="0" data-param="bus1_shaper_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus1_shaper_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="tape_stop" data-on="bus1_tape_on" aria-label="Bus 1 Tape Stop">
+            <h3>Tape Stop<span class="grow"></span><button class="tog" data-param="bus1_tape_stop" data-on-text="Stop" data-off-text="Stop">Stop</button><button class="tog" data-param="bus1_tape_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_tape_lane" aria-label="Bus 1 Tape Stop lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus1_tape_stop_tm" data-label="StopTm"></div>
+              <div data-knob tabindex="0" data-param="bus1_tape_start_tm" data-label="StartTm"></div>
+              <div data-knob tabindex="0" data-param="bus1_tape_curve" data-label="Curve"></div>
+              <div data-knob tabindex="0" data-param="bus1_tape_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus1_tape_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="filter_table" data-on="bus1_flttbl_on" aria-label="Bus 1 Filter Table">
+            <h3>Filter Table<span class="grow"></span><button class="tog" data-param="bus1_flttbl_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_flttbl_lane" aria-label="Bus 1 Filter Table lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus1_flttbl_preset" aria-label="Bus 1 Filter Table preset"></select>
+              <div data-knob tabindex="0" data-param="bus1_flttbl_frame" data-label="Frame"></div>
+              <div data-knob tabindex="0" data-param="bus1_flttbl_cutoff" data-label="Cutoff"></div>
+              <div data-knob tabindex="0" data-param="bus1_flttbl_q" data-label="Q"></div>
+              <div data-knob tabindex="0" data-param="bus1_flttbl_tilt" data-label="Tilt"></div>
+              <select class="st-win-sel" data-select data-param="bus1_flttbl_phase" aria-label="Bus 1 Filter Table phase"></select>
+              <div data-knob tabindex="0" data-param="bus1_flttbl_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus1_flttbl_level" data-label="Level"></div>
+            </div>
+          </section>
         </div>
       </div>
       <!-- /fx-rack 1 -->
@@ -2639,6 +2791,82 @@
               <div data-knob tabindex="0" data-param="bus2_flt_mix" data-label="Mix"></div>
               <div data-knob tabindex="0" data-param="bus2_flt_level" data-label="Level"></div>
               <button class="tog" data-param="bus2_flt_clean" data-on-text="CLN" data-off-text="CLN" aria-label="Bus 2 Filter clean mode">CLN</button>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="disperser" data-on="bus2_disp_on" aria-label="Bus 2 Disperser">
+            <h3>Disperser<span class="grow"></span><button class="tog" data-param="bus2_disp_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_disp_lane" aria-label="Bus 2 Disperser lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_disp_amount" data-label="Amount"></div>
+              <div data-knob tabindex="0" data-param="bus2_disp_freq" data-label="Freq"></div>
+              <div data-knob tabindex="0" data-param="bus2_disp_pinch" data-label="Pinch"></div>
+              <div data-knob tabindex="0" data-param="bus2_disp_spread" data-label="Spread"></div>
+              <div data-knob tabindex="0" data-param="bus2_disp_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus2_disp_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="resonator" data-on="bus2_res_on" aria-label="Bus 2 Resonator">
+            <h3>Resonator<span class="grow"></span><button class="tog" data-param="bus2_res_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_res_lane" aria-label="Bus 2 Resonator lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_res_harm" aria-label="Bus 2 Resonator harmonic"></select>
+              <div data-knob tabindex="0" data-param="bus2_res_note" data-label="Note"></div>
+              <div data-knob tabindex="0" data-param="bus2_res_keytrk" data-label="Key"></div>
+              <div data-knob tabindex="0" data-param="bus2_res_decay" data-label="Decay"></div>
+              <div data-knob tabindex="0" data-param="bus2_res_tone" data-label="Tone"></div>
+              <div data-knob tabindex="0" data-param="bus2_res_damp" data-label="Damp"></div>
+              <div data-knob tabindex="0" data-param="bus2_res_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus2_res_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="transient_shaper" data-on="bus2_trans_on" aria-label="Bus 2 Transient Shaper">
+            <h3>Transient Shaper<span class="grow"></span><button class="tog" data-param="bus2_trans_clip" data-on-text="Clip" data-off-text="Clip">Clip</button><button class="tog" data-param="bus2_trans_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_trans_lane" aria-label="Bus 2 Transient Shaper lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_trans_atk" data-label="Attack"></div>
+              <div data-knob tabindex="0" data-param="bus2_trans_pump" data-label="Pump"></div>
+              <div data-knob tabindex="0" data-param="bus2_trans_sus" data-label="Sustain"></div>
+              <div data-knob tabindex="0" data-param="bus2_trans_speed" data-label="Speed"></div>
+              <div data-knob tabindex="0" data-param="bus2_trans_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus2_trans_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="shaper_table" data-on="bus2_shaper_on" aria-label="Bus 2 Shaper Table">
+            <h3>Shaper Table<span class="grow"></span><button class="tog" data-param="bus2_shaper_dc" data-on-text="DC" data-off-text="DC">DC</button><button class="tog" data-param="bus2_shaper_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_shaper_lane" aria-label="Bus 2 Shaper Table lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_shaper_preset" aria-label="Bus 2 Shaper Table preset"></select>
+              <div data-knob tabindex="0" data-param="bus2_shaper_frame" data-label="Frame"></div>
+              <div data-knob tabindex="0" data-param="bus2_shaper_drive" data-label="Drive"></div>
+              <div data-knob tabindex="0" data-param="bus2_shaper_bias" data-label="Bias"></div>
+              <select class="st-win-sel" data-select data-param="bus2_shaper_edge" aria-label="Bus 2 Shaper Table edge"></select>
+              <div data-knob tabindex="0" data-param="bus2_shaper_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus2_shaper_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="tape_stop" data-on="bus2_tape_on" aria-label="Bus 2 Tape Stop">
+            <h3>Tape Stop<span class="grow"></span><button class="tog" data-param="bus2_tape_stop" data-on-text="Stop" data-off-text="Stop">Stop</button><button class="tog" data-param="bus2_tape_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_tape_lane" aria-label="Bus 2 Tape Stop lane"></div></div>
+            <div class="inline">
+              <div data-knob tabindex="0" data-param="bus2_tape_stop_tm" data-label="StopTm"></div>
+              <div data-knob tabindex="0" data-param="bus2_tape_start_tm" data-label="StartTm"></div>
+              <div data-knob tabindex="0" data-param="bus2_tape_curve" data-label="Curve"></div>
+              <div data-knob tabindex="0" data-param="bus2_tape_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus2_tape_level" data-label="Level"></div>
+            </div>
+          </section>
+          <section class="panel fx-panel" data-fx="filter_table" data-on="bus2_flttbl_on" aria-label="Bus 2 Filter Table">
+            <h3>Filter Table<span class="grow"></span><button class="tog" data-param="bus2_flttbl_on">On</button></h3>
+            <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_flttbl_lane" aria-label="Bus 2 Filter Table lane"></div></div>
+            <div class="inline">
+              <select class="st-win-sel" data-select data-param="bus2_flttbl_preset" aria-label="Bus 2 Filter Table preset"></select>
+              <div data-knob tabindex="0" data-param="bus2_flttbl_frame" data-label="Frame"></div>
+              <div data-knob tabindex="0" data-param="bus2_flttbl_cutoff" data-label="Cutoff"></div>
+              <div data-knob tabindex="0" data-param="bus2_flttbl_q" data-label="Q"></div>
+              <div data-knob tabindex="0" data-param="bus2_flttbl_tilt" data-label="Tilt"></div>
+              <select class="st-win-sel" data-select data-param="bus2_flttbl_phase" aria-label="Bus 2 Filter Table phase"></select>
+              <div data-knob tabindex="0" data-param="bus2_flttbl_mix" data-label="Mix"></div>
+              <div data-knob tabindex="0" data-param="bus2_flttbl_level" data-label="Level"></div>
             </div>
           </section>
         </div>
