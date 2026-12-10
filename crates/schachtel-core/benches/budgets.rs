@@ -1,8 +1,8 @@
 //! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1, M1b, M2).
 //! 48 kHz, 128-sample blocks, one core. CPU % = time per block / (128 / 48000 s).
 //!
-//! Rows not benchmarked yet (feature not built): Spectral, Stretch,
-//! Convolve. They get a bench in the milestone that adds the feature.
+//! Rows not benchmarked yet (feature not built): Spectral, Stretch. They get a bench in the
+//! milestone that adds the feature.
 
 use std::time::Instant;
 
@@ -68,6 +68,33 @@ fn matrix_routes(draw: bool) -> Vec<ModRoute> {
             r
         })
         .collect()
+}
+
+/// Turns the rack Convolve on with a synthetic 4 s noise IR of `layout` (no asset files).
+fn conv_noise_ir(s: &mut Synth, layout: schachtel_core::IrLayout) {
+    all_sources(s, 1.0);
+    s.set_param(Pid::FxConvOn, 1.0);
+    let n = (4.0 * SR) as usize;
+    let path = |seed: u32| -> Vec<f32> {
+        let mut x = seed;
+        (0..n)
+            .map(|t| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                (x as f32 / u32::MAX as f32 - 0.5) * 0.02 * (-(t as f32) / SR).exp()
+            })
+            .collect()
+    };
+    let p: Vec<Vec<f32>> = (1..=4).map(path).collect();
+    let ir = match layout {
+        schachtel_core::IrLayout::Mono => schachtel_core::PreparedIr::from_mono(&p[0], SR),
+        schachtel_core::IrLayout::Stereo => schachtel_core::PreparedIr::from_stereo(&p[0], &p[1], SR),
+        schachtel_core::IrLayout::TrueStereo => {
+            schachtel_core::PreparedIr::from_true_stereo([&p[0], &p[1], &p[2], &p[3]], SR)
+        }
+    };
+    let _ = s.set_convolve_ir(Some(std::sync::Arc::new(ir)));
 }
 
 fn all_sources(s: &mut Synth, unison: f32) {
@@ -803,6 +830,28 @@ const ROWS: &[Row] = &[
                 s.set_param(p, v);
             }
         },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // User IRs (#70 part 2): 4 s of noise per path, mono / stereo / true stereo.
+        name: "16v x 3 wt osc + FX: convolve 4 s mono",
+        budget_pct: 8.0,
+        setup: |s| conv_noise_ir(s, schachtel_core::IrLayout::Mono),
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve 4 s stereo",
+        budget_pct: 8.0,
+        setup: |s| conv_noise_ir(s, schachtel_core::IrLayout::Stereo),
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "16v x 3 wt osc + FX: convolve 4 s true stereo",
+        budget_pct: 8.0,
+        setup: |s| conv_noise_ir(s, schachtel_core::IrLayout::TrueStereo),
         notes: 16,
         mpe: false,
     },

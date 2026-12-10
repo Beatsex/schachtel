@@ -22,7 +22,8 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
   "Legal (clean-room)" in [CLAUDE.md](CLAUDE.md) and [docs/IMPORT.md](docs/IMPORT.md).
 - **No third-party content.** No presets, wavetables or samples made by others (including those
   bundled with other synths) in the repo, tests or factory content. Test fixtures are synthetic
-  files generated in the test.
+  files generated in the test. The one exception is factory impulse responses under CC0, CC BY 4.0
+  or CC BY-SA 4.0, each listed with source and licence in [docs/LICENSES.md](docs/LICENSES.md).
 - **Real-time safety.** Nothing in the audio path allocates, locks, does file I/O, logs or panics.
   See "Real-time" in [CLAUDE.md](CLAUDE.md).
 

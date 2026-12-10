@@ -48,3 +48,20 @@ CLAP only (`schachtel-plugin` on `x86_64-unknown-linux-gnu`): Rust std, fundsp a
   says MIT); it uses the MIT text of the same author's `objc` crate until upstream publishes one.
 - The Windows CI job installs the built installer into a temp folder and checks both files; the macOS
   and Linux CI jobs check their zip's file list, and the tag `release` job checks both zips again.
+
+## Factory impulse responses
+
+The Convolve module's factory IR library is the one place third-party audio ships with schachtel
+(rule in `CLAUDE.md`, "Legal"). Only CC0, CC BY 4.0 and CC BY-SA 4.0 files qualify; NC/ND licences
+and files without a clear licence stay out. Users can still load any IR they own through the IR loader.
+
+| IRs | Author / rights holder | Source | Licence | Our changes |
+|---|---|---|---|---|
+| Dragonfly plate and tank renders: bright, clear, dark, tank-wide (stereo, 48 kHz / 24-bit) | schachtel contributors (our own renders of Dragonfly Plate Reverb by Michael Willis and Rob van den Berg, DSP from Freeverb3 by Teru Kamogashira) | Rendered with https://github.com/michaelwillis/dragonfly-reverb | CC0 (our own work, like the factory presets) | Only the rendered audio ships, no Dragonfly or Freeverb3 code; settings and render harness in `assets/impulse-responses/ATTRIBUTION.md`. |
+| HybridReverb2 database, "music" set: studio 2 m, living room 2 m, small concert hall 4 m, large concert hall 4 m, huge concert hall 8 m, church 4 m (true stereo, 48 kHz / 24-bit; simulated rooms, synthesized with the tinyAVE auralization software, not measured) | © 2009 Institute of Communication Acoustics, Ruhr-Universität Bochum; author Christian Borß; relicensed July 2018 by Rainer Martin | https://github.com/jpcima/HybridReverb2-impulse-response-database (relicensed on request of the LibraZiK community; terms also in the database's `HybridReverb2_presets.xml` notes) | CC BY-SA 4.0 | The four mono paths per position (`left_fl`, `left_fr`, `right_fl`, `right_fr`) packed into one 4-channel FLAC (LL, LR, RL, RR); the church cut to 4 s with a fade-out. Our versions are CC BY-SA 4.0 as well. |
+
+Not bundled, checked Dec 2026: the EMT 140 plate by Greg Hopkins (terms unclear: the 2012 release thread asks about a
+commercial licence, and later statements are informal posts without a licence page), EchoThief (no redistribution), Samplicity Bricasti M7 (freeware, no
+redistribution), OpenSLR SLR28 (16 kHz mono speech recordings), and the NC/ND rooms of OpenAIR (Elveden
+Hall, Perth City Hall, Abernyte Grain Silo). OpenAIR rooms under CC0 / CC BY 4.0 / CC BY-SA 4.0 may be
+added later; openairlib.net served an expired TLS certificate when this list was made.

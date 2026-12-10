@@ -5,7 +5,7 @@
 ## Checklist
 
 - [ ] Every commit is signed off (`git commit -s`, DCO)
-- [ ] No code from Vital, Surge or PaulXStretch, and no third-party presets, wavetables or samples
+- [ ] No code from Vital, Surge or PaulXStretch, and no third-party presets, wavetables or samples (factory IRs only as allowed in `docs/LICENSES.md`)
 - [ ] `cargo fmt --all --check` passes
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings` passes
 - [ ] `cargo test --workspace` passes (debug build)

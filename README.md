@@ -243,7 +243,7 @@ covered in [BUILDING.md](BUILDING.md) and [docs/COMMANDS.md](docs/COMMANDS.md).
 | `crates/schachtel-import` | Vital and Serum 2 preset import |
 | `crates/schachtel-render` | Offline rendering for tests and listening checks |
 | `ui/editor` | The editor (HTML/CSS/JS in a webview); its design language is [DESIGN.md](DESIGN.md) |
-| `assets/` | Factory presets, README artwork |
+| `assets/` | Factory presets, impulse responses, README artwork |
 | `wrapper/` | VST3/AU build through clap-wrapper |
 
 ## DOCUMENTATION
@@ -297,6 +297,10 @@ Copyright (c) 2026 beatsexuell and contributors.
 - **Factory presets** (`assets/presets/`), including any wavetable data embedded in them:
   [CC0 1.0](assets/presets/LICENSE), no rights reserved. The code that generates the built-in
   wavetables is part of the program (GPL).
+- **Factory impulse responses** (`assets/impulse-responses/`): each file under its own licence
+  (CC0 or CC BY-SA 4.0), with authors and sources in
+  [`ATTRIBUTION.md`](assets/impulse-responses/ATTRIBUTION.md) and
+  [docs/LICENSES.md](docs/LICENSES.md).
 - **Documentation** (`docs/`): [CC BY 4.0](docs/LICENSE.md).
 - **Fonts** in the editor and the README artwork: Geist, Geist Mono and Instrument Serif under the
   [SIL Open Font License 1.1](ui/editor/fonts/).

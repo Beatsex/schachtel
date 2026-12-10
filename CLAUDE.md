@@ -36,6 +36,7 @@ Every audio change keeps or improves bench numbers; report before/after from alt
 - Never copy or translate PaulXStretch or Vital code (Vital source only for file-format field names/units). Stretch comes from public-domain paulstretch_python and our own notes.
 - Import is interoperability only: no decompiling, no circumventing encryption/DRM (stop and report). Allowed: public docs, file bytes, diffing presets the user saves.
 - No third-party presets, wavetables or samples in the repo; private fixtures in git-ignored `tests/fixtures/private/`.
+- Exception: factory impulse responses under CC0, CC BY 4.0 or CC BY-SA 4.0 only (never NC/ND); source, author, licence and changes listed in `docs/LICENSES.md`, attribution ships with installers; processed BY-SA files stay BY-SA.
 
 ## Code style
 `cargo fmt`; clippy `-D warnings`. Public DSP items: one-line doc with units and ranges. Gain linear internally, dB only in UI; Hz and seconds in the API. `unsafe` only in FFI glue (`schachtel-plugin/src/editor.rs`), each with `// SAFETY:`.
