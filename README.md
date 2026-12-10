@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-obsidian.svg">
-  <img src="assets/readme/banner-bone.svg" width="100%" alt="schachtel: a polyphonic MPE synthesizer. 16 voices, each with 3 oscillators, a sub and noise; 5 engines; FM, PM and AM; version 0.2.0 beta.">
+  <img src="assets/readme/banner-bone.svg" width="100%" alt="schachtel: a polyphonic MPE synthesizer. 16 voices, each with 3 oscillators, a sub and noise; 5 engines; FM, PM and AM; version 0.2.1 beta.">
 </picture>
 
 <br>
@@ -12,7 +12,7 @@ of them, and a CPU budget it keeps.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Beatsex/schachtel/ci.yml?branch=main&style=flat-square&label=CI&labelColor=171614&color=e8e4dc)](https://github.com/Beatsex/schachtel/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-e8e4dc?style=flat-square&labelColor=171614)](LICENSE)
-[![Status](https://img.shields.io/badge/status-0.2.0%20public%20beta-e8e4dc?style=flat-square&labelColor=171614)](#project-status)
+[![Status](https://img.shields.io/badge/status-0.2.1%20public%20beta-e8e4dc?style=flat-square&labelColor=171614)](#project-status)
 [![Formats](https://img.shields.io/badge/formats-CLAP%20%C2%B7%20VST3%20%C2%B7%20AU%20%C2%B7%20standalone-e8e4dc?style=flat-square&labelColor=171614)](#download-and-install)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-e8e4dc?style=flat-square&labelColor=171614)](#download-and-install)
 [![Rust](https://img.shields.io/badge/core-Rust-e8e4dc?style=flat-square&labelColor=171614)](#build-from-source)
@@ -32,7 +32,7 @@ VST3 and Audio Unit** plugin plus a **standalone app**, all built from one Rust 
 and editor are the same in every format.
 
 > [!NOTE]
-> **Public beta, 0.2.0.** From this version on, parameter IDs, ranges and defaults are frozen, so
+> **Public beta, 0.2.1.** Since 0.2.0, parameter IDs, ranges and defaults are frozen, so
 > your projects and presets keep working in every later 1.x release. Expect rough edges, and please
 > [report them](#reporting-problems).
 
@@ -263,7 +263,7 @@ covered in [BUILDING.md](BUILDING.md) and [docs/COMMANDS.md](docs/COMMANDS.md).
 
 ## PROJECT STATUS
 
-schachtel 0.2.0 is the first public beta. The 1.0 plan is tracked in the
+schachtel 0.2.1 is the current public beta (the freeze holds since 0.2.0). The 1.0 plan is tracked in the
 [1.0 spec (#29)](https://github.com/Beatsex/schachtel/issues/29) and the
 [roadmap (#14)](https://github.com/Beatsex/schachtel/issues/14). Open work per milestone is listed in
 [docs/STATUS.md](docs/STATUS.md). A Max for Live edition on the same core is planned after 1.0

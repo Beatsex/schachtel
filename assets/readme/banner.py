@@ -179,7 +179,7 @@ def banner(name, c, f):
     fy = 270
     s.append(f'<path d="M0 {fy + .5}H{W}" stroke="{c["rule"]}"/>')
     cells = [("VOICES", "16"), ("PER VOICE", "3 OSC + SUB + NOISE"), ("ENGINES", "5"),
-             ("CROSS-MOD", "FM · PM · AM"), ("EXPRESSION", "MPE"), ("VERSION", "0.2.0 BETA")]
+             ("CROSS-MOD", "FM · PM · AM"), ("EXPRESSION", "MPE"), ("VERSION", "0.2.1 BETA")]
     weights = [1, 2.1, 1, 1.6, 1.15, 1.45]
     unit = W / sum(weights)
     x = 0.0
