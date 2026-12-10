@@ -1,6 +1,6 @@
 # Sound-design feature set (Serum 2–class)
 
-Target feature set. What is built today: `CHANGELOG.md`, `docs/PARAMETERS.md` and `docs/STATUS.md` (for example 8 LFOs and 6 envelopes are registered so far; the target below is 10 LFOs).
+Target feature set. What is built today: `CHANGELOG.md`, `docs/PARAMETERS.md` and `docs/STATUS.md` (10 LFOs and 6 DAHDSR envelopes are registered since Serum 2 parity Wave 1).
 
 Target depth comparable to flagship soft synths like Serum 2. **Feature ideas only** — our own design, names, UI and code; no copied assets, presets, wavetables or look.
 

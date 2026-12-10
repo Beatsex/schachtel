@@ -77,11 +77,11 @@ def diagram(name, c, f):
     box(425, 80, 84, 324); title("MIXER", 438, 104)
     for i, t in enumerate(["level", "pan"]):
         cap(t, 438, 124 + 16 * i)
-    for i, t in enumerate(["route to:", "F1 · F2", "both", "direct"]):
+    for i, t in enumerate(["route to:", "F1 · F2", "both", "+ blend", "direct"]):
         cap(t, 438, 170 + 16 * i)
     wire("M509 140H543"); wire("M509 310H543")
     box(545, 90, 140, 100); s.append(f'<rect x="545" y="90" width="141" height="4" fill="{c["f1"]}"/>')
-    title("FILTER 1", 558, 116, c["f1"]); cap("cutoff reso drive", 558, 136); cap("spread L/R", 558, 152)
+    title("FILTER 1", 558, 116, c["f1"]); cap("cutoff reso drive", 558, 136); cap("spread · level", 558, 152)
     cap("env amount: Env 1", 558, 168)
     box(545, 260, 140, 100); s.append(f'<rect x="545" y="260" width="141" height="4" fill="{c["f2"]}"/>')
     title("FILTER 2", 558, 286, c["f2"]); cap("serial F1 → F2", 558, 306); cap("parallel F1 + F2", 558, 322)
@@ -90,6 +90,8 @@ def diagram(name, c, f):
     box(712, 196, 72, 58); title("AMP", 724, 220); cap("Env 1", 724, 240)
     wire("M685 140H698V212H710"); wire("M685 310H698V238H710")
     wire("M467 404V500H748V256"); cap("DIRECT · no filter", 520, 492)
+    cap("FLT ENV UNTIE: Env 1", 558, 392); cap("before the filters,", 558, 408)
+    cap("tails ring on", 558, 424)
 
     # Global: FX rack, buses, master.
     wire("M784 225H858"); cap("sum of 16", 790, 216)

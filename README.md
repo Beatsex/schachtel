@@ -50,9 +50,9 @@ like the front panel of a hardware instrument, and every region shows what it is
 | **ENGINES** | Five per oscillator, switchable at any time. **Wavetable:** frame morph, two warp slots, spectral warps, unison up to `16` voices with stack. **Sampler:** key and velocity zones, loops. **Granular:** up to `256` grains, `13` grain windows, scan loops, grain unison. **Spectral:** STFT resynthesis with freeze, shift, tilt, transients and a spectral filter. **Stretch:** extreme PaulStretch-style time-stretch with freeze. |
 | **CROSS-MOD** | FM, PM and AM between all oscillators, self-feedback and hard sync, with `2×` oversampling only on the voices that need it. |
 | **SUB + NOISE** | Sub oscillator with six waveforms, `±4 oct`, its own pitch source and phase modes; a noise source per voice. |
-| **FILTERS** | Two filters (ladder, Moog, acid, SVF, comb, formant, phaser, shelf, bell, dual and more) in serial, parallel or split routing, with drive, slope, keytrack and stereo spread. |
+| **FILTERS** | Two filters (ladder, Moog, acid, SVF, comb, formant, phaser, shelf, bell, dual and more, plus `23` extended models such as morphing LP/BP/HP, DJ, EMS ladder, scream and dual comb) in serial, parallel or split routing, with drive, slope, keytrack, stereo spread, morph, output level and a clean headroom mode. Sources sent to both filters set their own F1/F2 blend, and **Untie** lets filter tails ring past the amp release. |
 | **ANALOG** | The Acid filter follows the TB-303 diode ladder and the Moog filter a saturating transistor ladder. Six analog-named wavetables are rebuilt from the waveforms of the instruments they are named after, and a global **Drift** control adds the slow pitch and position wander of real oscillators (zero cost at 0). |
-| **MODULATION** | `8` LFOs (drawable shapes, chaos, sample-and-hold, tempo sync), `6` envelopes, `8` macros and a `64`-route matrix with aux sources and drawable curves. |
+| **MODULATION** | `10` LFOs (drawable shapes, Lorenz and Rössler chaos, 2D path, sample-and-hold, tempo sync, reverse and ping-pong, per-voice or mono), `6` DAHDSR envelopes with curves, tempo sync and legato, `8` macros and a `64`-route matrix with aux sources, drawable curves and rise/fall slew. |
 | **MPE** | Per-note pitch, slide, pressure, strike and lift as sources for any target, Lower/Upper zones, and a full fallback for ordinary keyboards ([docs/MPE.md](docs/MPE.md)). |
 | **FX** | A `10`-slot reorderable rack (distortion, multiband and single-band dynamics, EQ, filter, chorus, flanger, phaser, delay, reverb with six models, convolution, frequency shifter, Hyper/Dimension, utility, three-band splitter), second instances of most effects, and two FX buses with sends and flexible output routing. |
 | **SEQUENCING** | Arpeggiator and a `32`-step sequencer with two modulation lanes. |
@@ -76,7 +76,7 @@ safety limiter.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/signal-flow-obsidian.svg">
-  <img src="assets/readme/signal-flow-bone.svg" width="100%" alt="Signal flow. MIDI/MPE and the arpeggiator/sequencer feed 16 voices. Per voice: Osc 1–3, Sub and Noise go to a mixer (level, pan, route to Filter 1, Filter 2, both or direct); Filter 1 and 2 run serial, parallel or split into the amp (Env 1); a direct path skips the filters. The sum of 16 voices goes to the FX rack (10 slots, 26 modules); sends feed Bus 1 and Bus 2, each with its own rack, which return to the output or the main FX. Then master gain, the limiter at −0.3 dBFS and output L/R. An optional Direct Out bypasses the FX rack.">
+  <img src="assets/readme/signal-flow-bone.svg" width="100%" alt="Signal flow. MIDI/MPE and the arpeggiator/sequencer feed 16 voices. Per voice: Osc 1–3, Sub and Noise go to a mixer (level, pan, route to Filter 1, Filter 2, both or direct); a source routed to both filters sets its own F1/F2 blend; Filter 1 and 2 run serial, parallel or split into the amp (Env 1), or with Filter Env Untie Env 1 acts before the filters so their tails ring on; a direct path skips the filters. The sum of 16 voices goes to the FX rack (10 slots, 26 modules); sends feed Bus 1 and Bus 2, each with its own rack, which return to the output or the main FX. Then master gain, the limiter at −0.3 dBFS and output L/R. An optional Direct Out bypasses the FX rack.">
 </picture>
 
 ### FM / PM / AM PER VOICE
@@ -102,9 +102,9 @@ as its spectral modulator (vocode, morph, gate).
 
 ### MODULATION
 
-| SOURCES (`37`) | → | MOD MATRIX | → | TARGETS |
+| SOURCES (`55`) | → | MOD MATRIX | → | TARGETS |
 |---|:---:|---|:---:|---|
-| **Envelopes** Env 1–6 (Env 1 is the amp envelope)<br>**LFOs** LFO 1–8: free, retrig, env, tempo sync<br>**Macros** Macro 1–8<br>**Per note** velocity, keytrack, random, lift<br>**MIDI / MPE** mod wheel, CC A–D, pitch bend, aftertouch, slide<br>**Step sequencer** mod lanes 1 and 2 | → | `64` routes; only active routes cost CPU. Per route: amount, aux source, curve (5 presets or drawn), uni/bipolar, mute. Control rate `32` samples. | → | Osc level, pitch, position, warps<br>FM amounts<br>Granular, spectral, stretch<br>Filter 1 and 2<br>Amp, envelopes, LFO rate<br>FX rack parameters |
+| **Envelopes** Env 1–6 (Env 1 is the amp envelope)<br>**LFOs** LFO 1–10 and their Y outputs (2D path, Rössler): free, retrig, env, tempo sync<br>**Macros** Macro 1–8<br>**Per note** velocity, keytrack (both through drawable response curves), random, random 2, discrete random, alternate 1/2, voice index, lift<br>**Global** active voices, fixed<br>**MIDI / MPE** mod wheel, CC A–D, pitch bend, aftertouch, slide<br>**Step sequencer** mod lanes 1 and 2 | → | `64` routes; only active routes cost CPU. Per route: amount, aux source with its own curve, curve (5 presets or drawn), rise/fall slew, uni/bipolar, mute. Control rate `32` samples. | → | Osc level, pitch, position, warps<br>FM amounts<br>Granular, spectral, stretch<br>Filter 1 and 2<br>Amp, envelope times, LFO rate<br>FX rack parameters |
 
 > [!NOTE]
 > The **FX rack** hears only global sources: LFOs, macros, mod wheel, CC and sequencer lanes. The
