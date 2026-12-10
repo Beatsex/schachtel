@@ -1738,11 +1738,14 @@ impl Engine for GranularEngine {
 
         // This voice's modulation applies to everything the block reads from the settings
         // (timing, spawning); restored at the end of the block.
-        let base = self.settings;
         let vm = self.voice_mod[voice];
-        if vm != GranularVoiceMod::default() {
+        let saved = if vm != GranularVoiceMod::default() {
+            let base = self.settings;
             self.settings = vm.apply(&base);
-        }
+            Some(base)
+        } else {
+            None
+        };
         let s = self.settings;
         self.lanes.update(mf.unison, mf.detune_cents, mf.width, s.uni_stack, s.uni_curve, s.uni_blend);
         let timing = self.timing();
@@ -2010,7 +2013,9 @@ impl Engine for GranularEngine {
             *or += r * g * gr;
             g += dl;
         }
-        self.settings = base;
+        if let Some(base) = saved {
+            self.settings = base;
+        }
     }
 
     fn shift_phase(&mut self, _voice: usize, _radians: f64) {}
