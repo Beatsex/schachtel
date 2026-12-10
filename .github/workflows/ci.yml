@@ -282,7 +282,7 @@ jobs:
       - name: shellcheck (macOS packaging scripts)
         run: |
           command -v shellcheck >/dev/null || brew install shellcheck
-          shellcheck scripts/package_macos.sh installer/macos/install.command
+          shellcheck scripts/package_macos.sh scripts/package_macos_pkg.sh installer/macos/install.command
 
       - name: Standalone + importer (release)
         run: |
@@ -292,6 +292,15 @@ jobs:
       # Ad-hoc signs every bundle and binary, then zips them with the install script and the notices.
       - name: Package macOS beta zip
         run: scripts/package_macos.sh --skip-build
+
+      # System-wide installer from the staged (already signed) folder; pkgbuild/productbuild run on macOS only.
+      - name: Package macOS installer (.pkg)
+        run: |
+          scripts/package_macos_pkg.sh
+          pkg=$(ls target/dist/schachtel-*-macos-beta.pkg)
+          for f in schachtel.clap schachtel.vst3 schachtel.component schachtel.app schachtel-import; do
+            pkgutil --payload-files "$pkg" | grep -q "$f" || { echo "::error::$f missing from $pkg"; exit 1; }
+          done
 
       - name: Check the zip contents
         run: |
@@ -315,6 +324,14 @@ jobs:
             target/bundled/schachtel.clap
             target/bundled/schachtel.vst3
             target/bundled/schachtel.component
+
+      - name: Upload schachtel-macos-beta pkg
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: schachtel-macos-pkg
+          retention-days: 7
+          path: target/dist/schachtel-*-macos-beta.pkg
 
       # On tags the release job needs this zip, so a failed upload must fail the build.
       - name: Upload schachtel-macos-beta zip
