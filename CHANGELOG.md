@@ -31,6 +31,10 @@ marked **(sound)**.
   applies): loop or one shot, Pitch (±48 st), Fine, keytrack (off = recorded pitch for every
   note), Start and a per-note random start (Rand). New `Noise Pitch` mod-matrix target (±24 st).
   The file is saved with the preset like osc samples.
+- **Serum 2 Parity Wave 3 — granular mod targets (3D, #93):** 12 new mod-matrix targets per osc
+  for the granular engine: Density (±3 octaves), Size (±2 octaves), Spray, Reverse, Pitch Spread
+  (±12 st), Pan Spread, Window Amount, Window Skew, and Length / Level / Window Amount / Window
+  Skew randomness. Each voice gets its own values; they apply to the grains it starts next.
 - Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
   route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
   touching the knob's value.

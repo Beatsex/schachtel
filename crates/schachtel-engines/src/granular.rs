@@ -730,6 +730,63 @@ fn fold_region(x: f64, lo: f64, len: f64, ping_pong: bool) -> f64 {
 }
 
 /// Granular synthesizer for one oscillator slot (all 16 voices share the 256-grain pool).
+/// Per-voice mod-matrix offsets, applied to that voice's blocks: its spawn rate, grain length
+/// and every grain it starts. All zero = the settings unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GranularVoiceMod {
+    /// Density (and grain count) in octaves, `±3` (×1/8..×8).
+    pub density_oct: f32,
+    /// Grain size in octaves, `±2` (×1/4..×4).
+    pub size_oct: f32,
+    /// Additive spray, `±1`.
+    pub spray: f32,
+    /// Additive reverse probability, `±1`.
+    pub reverse: f32,
+    /// Additive pitch spread in semitones, `±12`.
+    pub pitch_spread_st: f32,
+    /// Additive pan spread, `±1`.
+    pub pan_spread: f32,
+    /// Additive window amount, `±1`.
+    pub win_amt: f32,
+    /// Additive window skew, `±2`.
+    pub win_skew: f32,
+    /// Additive grain length randomness, `±1`.
+    pub len_rand: f32,
+    /// Additive grain level randomness, `±1`.
+    pub level_rand: f32,
+    /// Additive window amount randomness, `±1`.
+    pub win_amt_rand: f32,
+    /// Additive window skew randomness, `±1`.
+    pub win_skew_rand: f32,
+}
+
+impl GranularVoiceMod {
+    /// `s` with these offsets applied, each clamped to its parameter's range.
+    fn apply(&self, s: &GranularSettings) -> GranularSettings {
+        let mut o = *s;
+        if self.density_oct != 0.0 {
+            let k = self.density_oct.clamp(-3.0, 3.0).exp2();
+            o.density = (s.density * k).clamp(0.0, 200.0);
+            o.grains = (s.grains * k).clamp(1.0, 64.0);
+        }
+        if self.size_oct != 0.0 {
+            o.size_s = (s.size_s * self.size_oct.clamp(-2.0, 2.0).exp2()).clamp(0.005, 0.5);
+        }
+        let add = |base: f32, m: f32, lo: f32, hi: f32| if m != 0.0 { (base + m).clamp(lo, hi) } else { base };
+        o.spray = add(s.spray, self.spray, 0.0, 1.0);
+        o.reverse = add(s.reverse, self.reverse, 0.0, 1.0);
+        o.pitch_spread = add(s.pitch_spread, self.pitch_spread_st, 0.0, 12.0);
+        o.pan_spread = add(s.pan_spread, self.pan_spread, 0.0, 1.0);
+        o.win_amt = add(s.win_amt, self.win_amt, 0.0, 1.0);
+        o.win_skew = add(s.win_skew, self.win_skew, -1.0, 1.0);
+        o.len_rand = add(s.len_rand, self.len_rand, 0.0, 1.0);
+        o.level_rand = add(s.level_rand, self.level_rand, 0.0, 1.0);
+        o.win_amt_rand = add(s.win_amt_rand, self.win_amt_rand, 0.0, 1.0);
+        o.win_skew_rand = add(s.win_skew_rand, self.win_skew_rand, 0.0, 1.0);
+        o
+    }
+}
+
 pub struct GranularEngine {
     table: Arc<Wavetable>,
     map: Arc<SampleMap>,
@@ -759,6 +816,8 @@ pub struct GranularEngine {
     active_count: usize,
     /// Preallocated scratch space for 2× oversampling entry rollback.
     snapshot: Box<GranularSnapshot>,
+    /// Per-voice mod-matrix offsets ([`GranularEngine::set_voice_mod`]).
+    voice_mod: [GranularVoiceMod; MAX_VOICES],
 }
 
 impl GranularEngine {
@@ -786,6 +845,7 @@ impl GranularEngine {
             voice_grains: [Mask::EMPTY; MAX_VOICES],
             active_count: 0,
             snapshot: Box::new(GranularSnapshot::default()),
+            voice_mod: [GranularVoiceMod::default(); MAX_VOICES],
         };
         e.prepare(48_000.0, CONTROL_BLOCK);
         e
@@ -827,6 +887,13 @@ impl GranularEngine {
     /// Current settings.
     pub fn settings(&self) -> &GranularSettings {
         &self.settings
+    }
+
+    /// Mod-matrix offsets of `voice` for its next blocks (control rate).
+    pub fn set_voice_mod(&mut self, voice: usize, m: GranularVoiceMod) {
+        if let Some(v) = self.voice_mod.get_mut(voice) {
+            *v = m;
+        }
     }
 
     /// Host tempo in BPM for synced density, length and scan (control rate; `20..400`).
@@ -1669,6 +1736,13 @@ impl Engine for GranularEngine {
             return;
         }
 
+        // This voice's modulation applies to everything the block reads from the settings
+        // (timing, spawning); restored at the end of the block.
+        let base = self.settings;
+        let vm = self.voice_mod[voice];
+        if vm != GranularVoiceMod::default() {
+            self.settings = vm.apply(&base);
+        }
         let s = self.settings;
         self.lanes.update(mf.unison, mf.detune_cents, mf.width, s.uni_stack, s.uni_curve, s.uni_blend);
         let timing = self.timing();
@@ -1936,12 +2010,14 @@ impl Engine for GranularEngine {
             *or += r * g * gr;
             g += dl;
         }
+        self.settings = base;
     }
 
     fn shift_phase(&mut self, _voice: usize, _radians: f64) {}
 
     fn reset(&mut self) {
         *self.voices = [GranularVoice::default(); MAX_VOICES];
+        self.voice_mod = [GranularVoiceMod::default(); MAX_VOICES];
         for g in self.grains.iter_mut() {
             g.active = false;
         }
@@ -2514,5 +2590,82 @@ mod tests {
             assert!(hard > 0.05, "{a}..{b}: the seam jumps without a fade ({hard})");
             assert!(soft < hard * 0.25, "{a}..{b}: the fade smooths the seam ({soft} vs {hard})");
         }
+    }
+
+    /// Two voices, voice 0 with `m`: both voices' output, rendered separately.
+    fn two_voices(base: GranularSettings, m: GranularVoiceMod) -> [Vec<f32>; 2] {
+        let mut e =
+            GranularEngine::new(Arc::new(basic_shapes()), Arc::new(SampleMap::single(sine_sample(220.0, SR, 1.0))));
+        e.prepare(SR, CONTROL_BLOCK);
+        e.set_settings(base);
+        e.note_on(0, 57, 1.0, 7);
+        e.note_on(1, 64, 1.0, 9);
+        e.set_voice_mod(0, m);
+        let m0 = mf(220.0, 0.3);
+        let m1 = mf(330.0, 0.6);
+        let mut out = [Vec::new(), Vec::new()];
+        for _ in 0..600 {
+            for (v, mm) in [(0, &m0), (1, &m1)] {
+                let (mut l, mut r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                e.process(v, [&mut l, &mut r], mm, None, None);
+                out[v].extend_from_slice(&l);
+                out[v].extend_from_slice(&r);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn voice_mod_equals_the_same_settings_and_stays_on_its_voice() {
+        let base = GranularSettings {
+            source: GranularSource::Sample,
+            density: 20.0,
+            size_s: 0.04,
+            spray: 0.25,
+            pitch_spread: 2.0,
+            win_skew: -0.5,
+            ..Default::default()
+        };
+        let m = GranularVoiceMod {
+            density_oct: 1.0,
+            size_oct: 1.0,
+            spray: 0.25,
+            pitch_spread_st: 1.0,
+            win_skew: 0.75,
+            level_rand: 0.5,
+            ..Default::default()
+        };
+        let modded = two_voices(base, m);
+        let direct = two_voices(
+            GranularSettings {
+                density: 40.0,
+                size_s: 0.08,
+                spray: 0.5,
+                pitch_spread: 3.0,
+                win_skew: 0.25,
+                level_rand: 0.5,
+                ..base
+            },
+            GranularVoiceMod::default(),
+        );
+        let plain = two_voices(base, GranularVoiceMod::default());
+        // Same grains (same random draws); only the overlap normalisation starts from the
+        // unmodulated density at note-on and settles within a few hundred blocks.
+        let tail = modded[0].len() - 200 * CONTROL_BLOCK;
+        let worst = modded[0][tail..].iter().zip(&direct[0][tail..]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "constant mod = the parameter moved by it (differs by {worst})");
+        assert!(modded[0] != plain[0]);
+        // Voice 1 keeps the plain settings (grain normalisation counts both voices either way).
+        assert!(modded[1] == plain[1], "modulating voice 0 leaves voice 1 alone");
+    }
+
+    #[test]
+    fn voice_mod_clamps_to_the_parameter_ranges() {
+        let s = GranularSettings { density: 150.0, size_s: 0.3, spray: 0.9, win_skew: 0.5, ..Default::default() };
+        let m = GranularVoiceMod { density_oct: 3.0, size_oct: -2.0, spray: 1.0, win_skew: -2.0, ..Default::default() };
+        let o = m.apply(&s);
+        assert_eq!((o.density, o.size_s, o.spray, o.win_skew), (200.0, 0.075, 1.0, -1.0));
+        let same = GranularVoiceMod::default().apply(&s);
+        assert_eq!(format!("{same:?}"), format!("{s:?}"), "no mod: settings untouched");
     }
 }

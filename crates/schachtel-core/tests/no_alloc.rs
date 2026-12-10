@@ -1399,3 +1399,48 @@ fn noise_sample_mode_and_swap_mid_note_allocate_nothing() {
     rx.recv().unwrap().unwrap();
     assert!(peak > 0.01, "expected audible noise sample, peak={peak}");
 }
+
+/// Granular mod targets (density, size, spray, window and random amounts) under LFOs: the
+/// per-voice settings swap and the spawn scheduler allocate nothing and keep spawning.
+#[test]
+fn granular_mod_targets_allocate_nothing() {
+    use schachtel_core::{ModRoute, ModSource, ModTarget};
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Type, 2.0);
+    s.set_param(Pid::Lfo1Rate, 3.0);
+    let mut routes = Vec::new();
+    for (src, dst) in [
+        (ModSource::Lfo1, ModTarget::Osc1GrDensity),
+        (ModSource::Lfo2, ModTarget::Osc1GrSize),
+        (ModSource::Lfo1, ModTarget::Osc1GrSpray),
+        (ModSource::Lfo2, ModTarget::Osc1GrPitchSpread),
+        (ModSource::Lfo1, ModTarget::Osc1GrWinSkew),
+        (ModSource::Lfo2, ModTarget::Osc1GrLenRand),
+        (ModSource::Lfo1, ModTarget::Osc1GrReverse),
+        (ModSource::Lfo2, ModTarget::Osc1GrWinAmtRand),
+    ] {
+        routes.push(ModRoute::new(src, dst, 0.8));
+    }
+    s.set_mod_routes(&routes);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut late = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..1500u32 {
+            if block == 0 {
+                for k in 0..6u8 {
+                    s.queue_midi(0, [0x90, 48 + 5 * k, 100]);
+                }
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                if block >= 1300 {
+                    late = late.max(x.abs());
+                }
+            }
+        }
+    });
+    assert!(late > 0.01, "grains still spawn after 4 s of density modulation, peak={late}");
+}

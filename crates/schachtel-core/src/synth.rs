@@ -35,11 +35,11 @@ use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
-    LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt, PhaseWarpMode,
-    PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpawnPattern, SpectralFilterMode,
-    SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod, SpectralWarpMode,
-    StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack, VoiceAllocator,
-    VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
+    GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt,
+    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpawnPattern,
+    SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
+    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack,
+    VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -2849,9 +2849,75 @@ impl Synth {
                         for (s, &t) in LOOP_TGTS.iter().enumerate() {
                             self.slots[s].sampler_mut().set_voice_loop_shift(v, m1.get(t));
                         }
+                        // Granular: Density, Size, Spray, Reverse, Pitch/Pan Spread, Window
+                        // Amt/Skew, Length/Level/Window Amt/Window Skew Rand, in that order.
+                        const GR_TGTS: [[ModTarget; 12]; 3] = [
+                            [
+                                ModTarget::Osc1GrDensity,
+                                ModTarget::Osc1GrSize,
+                                ModTarget::Osc1GrSpray,
+                                ModTarget::Osc1GrReverse,
+                                ModTarget::Osc1GrPitchSpread,
+                                ModTarget::Osc1GrPanSpread,
+                                ModTarget::Osc1GrWinAmt,
+                                ModTarget::Osc1GrWinSkew,
+                                ModTarget::Osc1GrLenRand,
+                                ModTarget::Osc1GrLevelRand,
+                                ModTarget::Osc1GrWinAmtRand,
+                                ModTarget::Osc1GrWinSkewRand,
+                            ],
+                            [
+                                ModTarget::Osc2GrDensity,
+                                ModTarget::Osc2GrSize,
+                                ModTarget::Osc2GrSpray,
+                                ModTarget::Osc2GrReverse,
+                                ModTarget::Osc2GrPitchSpread,
+                                ModTarget::Osc2GrPanSpread,
+                                ModTarget::Osc2GrWinAmt,
+                                ModTarget::Osc2GrWinSkew,
+                                ModTarget::Osc2GrLenRand,
+                                ModTarget::Osc2GrLevelRand,
+                                ModTarget::Osc2GrWinAmtRand,
+                                ModTarget::Osc2GrWinSkewRand,
+                            ],
+                            [
+                                ModTarget::Osc3GrDensity,
+                                ModTarget::Osc3GrSize,
+                                ModTarget::Osc3GrSpray,
+                                ModTarget::Osc3GrReverse,
+                                ModTarget::Osc3GrPitchSpread,
+                                ModTarget::Osc3GrPanSpread,
+                                ModTarget::Osc3GrWinAmt,
+                                ModTarget::Osc3GrWinSkew,
+                                ModTarget::Osc3GrLenRand,
+                                ModTarget::Osc3GrLevelRand,
+                                ModTarget::Osc3GrWinAmtRand,
+                                ModTarget::Osc3GrWinSkewRand,
+                            ],
+                        ];
+                        for (s, t) in GR_TGTS.iter().enumerate() {
+                            self.slots[s].granular_mut().set_voice_mod(
+                                v,
+                                GranularVoiceMod {
+                                    density_oct: m1.get(t[0]) * 3.0,
+                                    size_oct: m1.get(t[1]) * 2.0,
+                                    spray: m1.get(t[2]),
+                                    reverse: m1.get(t[3]),
+                                    pitch_spread_st: m1.get(t[4]) * 12.0,
+                                    pan_spread: m1.get(t[5]),
+                                    win_amt: m1.get(t[6]),
+                                    win_skew: m1.get(t[7]) * 2.0,
+                                    len_rand: m1.get(t[8]),
+                                    level_rand: m1.get(t[9]),
+                                    win_amt_rand: m1.get(t[10]),
+                                    win_skew_rand: m1.get(t[11]),
+                                },
+                            );
+                        }
                     } else {
                         for s in 0..3 {
                             self.slots[s].sampler_mut().set_voice_loop_shift(v, 0.0);
+                            self.slots[s].granular_mut().set_voice_mod(v, GranularVoiceMod::default());
                             self.slots[s].wavetable_mut().set_voice_warp_mod(v, [0.0; 2]);
                             self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [0.0; 2]);
                             self.slots[s].spectral_mut().set_voice_mod(v, SpectralVoiceMod::default());

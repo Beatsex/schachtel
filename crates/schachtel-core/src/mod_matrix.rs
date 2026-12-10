@@ -404,7 +404,7 @@ impl ModCurve {
 /// Continuous modulation destination target (every variant is live-wired in `Synth`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[repr(u8)]
+#[repr(u16)]
 pub enum ModTarget {
     /// Unassigned.
     #[default]
@@ -761,6 +761,78 @@ pub enum ModTarget {
     Osc3LoopStart = 169,
     /// Noise sample pitch (`±1` = ±24 semitones; sample mode only).
     NoisePitch = 170,
+    /// Osc 1 granular density (×2^±3).
+    Osc1GrDensity = 171,
+    /// Osc 1 granular grain size (×2^±2).
+    Osc1GrSize = 172,
+    /// Osc 1 granular spray (±1).
+    Osc1GrSpray = 173,
+    /// Osc 1 granular reverse probability (±1).
+    Osc1GrReverse = 174,
+    /// Osc 1 granular pitch spread (±12 st).
+    Osc1GrPitchSpread = 175,
+    /// Osc 1 granular pan spread (±1).
+    Osc1GrPanSpread = 176,
+    /// Osc 1 granular window amount (±1).
+    Osc1GrWinAmt = 177,
+    /// Osc 1 granular window skew (±2).
+    Osc1GrWinSkew = 178,
+    /// Osc 1 granular grain length randomness (±1).
+    Osc1GrLenRand = 179,
+    /// Osc 1 granular grain level randomness (±1).
+    Osc1GrLevelRand = 180,
+    /// Osc 1 granular window amount randomness (±1).
+    Osc1GrWinAmtRand = 181,
+    /// Osc 1 granular window skew randomness (±1).
+    Osc1GrWinSkewRand = 182,
+    /// Osc 2 granular density (×2^±3).
+    Osc2GrDensity = 183,
+    /// Osc 2 granular grain size (×2^±2).
+    Osc2GrSize = 184,
+    /// Osc 2 granular spray (±1).
+    Osc2GrSpray = 185,
+    /// Osc 2 granular reverse probability (±1).
+    Osc2GrReverse = 186,
+    /// Osc 2 granular pitch spread (±12 st).
+    Osc2GrPitchSpread = 187,
+    /// Osc 2 granular pan spread (±1).
+    Osc2GrPanSpread = 188,
+    /// Osc 2 granular window amount (±1).
+    Osc2GrWinAmt = 189,
+    /// Osc 2 granular window skew (±2).
+    Osc2GrWinSkew = 190,
+    /// Osc 2 granular grain length randomness (±1).
+    Osc2GrLenRand = 191,
+    /// Osc 2 granular grain level randomness (±1).
+    Osc2GrLevelRand = 192,
+    /// Osc 2 granular window amount randomness (±1).
+    Osc2GrWinAmtRand = 193,
+    /// Osc 2 granular window skew randomness (±1).
+    Osc2GrWinSkewRand = 194,
+    /// Osc 3 granular density (×2^±3).
+    Osc3GrDensity = 195,
+    /// Osc 3 granular grain size (×2^±2).
+    Osc3GrSize = 196,
+    /// Osc 3 granular spray (±1).
+    Osc3GrSpray = 197,
+    /// Osc 3 granular reverse probability (±1).
+    Osc3GrReverse = 198,
+    /// Osc 3 granular pitch spread (±12 st).
+    Osc3GrPitchSpread = 199,
+    /// Osc 3 granular pan spread (±1).
+    Osc3GrPanSpread = 200,
+    /// Osc 3 granular window amount (±1).
+    Osc3GrWinAmt = 201,
+    /// Osc 3 granular window skew (±2).
+    Osc3GrWinSkew = 202,
+    /// Osc 3 granular grain length randomness (±1).
+    Osc3GrLenRand = 203,
+    /// Osc 3 granular grain level randomness (±1).
+    Osc3GrLevelRand = 204,
+    /// Osc 3 granular window amount randomness (±1).
+    Osc3GrWinAmtRand = 205,
+    /// Osc 3 granular window skew randomness (±1).
+    Osc3GrWinSkewRand = 206,
 }
 
 /// `[Attack, Decay, Release]` modulation targets for Env 1..6.
@@ -775,7 +847,7 @@ pub const ENV_TIME_TARGETS: [[ModTarget; 3]; 6] = [
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 171;
+    pub const COUNT: usize = 207;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -950,6 +1022,42 @@ impl ModTarget {
         Self::Osc2LoopStart,
         Self::Osc3LoopStart,
         Self::NoisePitch,
+        Self::Osc1GrDensity,
+        Self::Osc1GrSize,
+        Self::Osc1GrSpray,
+        Self::Osc1GrReverse,
+        Self::Osc1GrPitchSpread,
+        Self::Osc1GrPanSpread,
+        Self::Osc1GrWinAmt,
+        Self::Osc1GrWinSkew,
+        Self::Osc1GrLenRand,
+        Self::Osc1GrLevelRand,
+        Self::Osc1GrWinAmtRand,
+        Self::Osc1GrWinSkewRand,
+        Self::Osc2GrDensity,
+        Self::Osc2GrSize,
+        Self::Osc2GrSpray,
+        Self::Osc2GrReverse,
+        Self::Osc2GrPitchSpread,
+        Self::Osc2GrPanSpread,
+        Self::Osc2GrWinAmt,
+        Self::Osc2GrWinSkew,
+        Self::Osc2GrLenRand,
+        Self::Osc2GrLevelRand,
+        Self::Osc2GrWinAmtRand,
+        Self::Osc2GrWinSkewRand,
+        Self::Osc3GrDensity,
+        Self::Osc3GrSize,
+        Self::Osc3GrSpray,
+        Self::Osc3GrReverse,
+        Self::Osc3GrPitchSpread,
+        Self::Osc3GrPanSpread,
+        Self::Osc3GrWinAmt,
+        Self::Osc3GrWinSkew,
+        Self::Osc3GrLenRand,
+        Self::Osc3GrLevelRand,
+        Self::Osc3GrWinAmtRand,
+        Self::Osc3GrWinSkewRand,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -1126,6 +1234,42 @@ impl ModTarget {
             Self::Osc3FltBlend => "O3 FLT BLD",
             Self::Osc3LoopStart => "O3 LOOP IN",
             Self::NoisePitch => "NSE PITCH",
+            Self::Osc1GrDensity => "O1 GR DENS",
+            Self::Osc1GrSize => "O1 GR SIZE",
+            Self::Osc1GrSpray => "O1 GR SPRAY",
+            Self::Osc1GrReverse => "O1 GR REV",
+            Self::Osc1GrPitchSpread => "O1 GR PITCH SPR",
+            Self::Osc1GrPanSpread => "O1 GR PAN SPR",
+            Self::Osc1GrWinAmt => "O1 GR WIN AMT",
+            Self::Osc1GrWinSkew => "O1 GR WIN SKEW",
+            Self::Osc1GrLenRand => "O1 GR LEN RND",
+            Self::Osc1GrLevelRand => "O1 GR LVL RND",
+            Self::Osc1GrWinAmtRand => "O1 GR WAMT RND",
+            Self::Osc1GrWinSkewRand => "O1 GR WSKW RND",
+            Self::Osc2GrDensity => "O2 GR DENS",
+            Self::Osc2GrSize => "O2 GR SIZE",
+            Self::Osc2GrSpray => "O2 GR SPRAY",
+            Self::Osc2GrReverse => "O2 GR REV",
+            Self::Osc2GrPitchSpread => "O2 GR PITCH SPR",
+            Self::Osc2GrPanSpread => "O2 GR PAN SPR",
+            Self::Osc2GrWinAmt => "O2 GR WIN AMT",
+            Self::Osc2GrWinSkew => "O2 GR WIN SKEW",
+            Self::Osc2GrLenRand => "O2 GR LEN RND",
+            Self::Osc2GrLevelRand => "O2 GR LVL RND",
+            Self::Osc2GrWinAmtRand => "O2 GR WAMT RND",
+            Self::Osc2GrWinSkewRand => "O2 GR WSKW RND",
+            Self::Osc3GrDensity => "O3 GR DENS",
+            Self::Osc3GrSize => "O3 GR SIZE",
+            Self::Osc3GrSpray => "O3 GR SPRAY",
+            Self::Osc3GrReverse => "O3 GR REV",
+            Self::Osc3GrPitchSpread => "O3 GR PITCH SPR",
+            Self::Osc3GrPanSpread => "O3 GR PAN SPR",
+            Self::Osc3GrWinAmt => "O3 GR WIN AMT",
+            Self::Osc3GrWinSkew => "O3 GR WIN SKEW",
+            Self::Osc3GrLenRand => "O3 GR LEN RND",
+            Self::Osc3GrLevelRand => "O3 GR LVL RND",
+            Self::Osc3GrWinAmtRand => "O3 GR WAMT RND",
+            Self::Osc3GrWinSkewRand => "O3 GR WSKW RND",
         }
     }
 
@@ -1303,6 +1447,42 @@ impl ModTarget {
             Self::Osc3FltBlend => Pid::Osc3FltBlend,
             Self::Osc3LoopStart => Pid::Osc3LoopStart,
             Self::NoisePitch => Pid::NoiseSmpPitch,
+            Self::Osc1GrDensity => Pid::Osc1GrDensity,
+            Self::Osc1GrSize => Pid::Osc1GrSize,
+            Self::Osc1GrSpray => Pid::Osc1GrSpray,
+            Self::Osc1GrReverse => Pid::Osc1GrReverse,
+            Self::Osc1GrPitchSpread => Pid::Osc1GrPitchSpread,
+            Self::Osc1GrPanSpread => Pid::Osc1GrPanSpread,
+            Self::Osc1GrWinAmt => Pid::Osc1GrWinAmt,
+            Self::Osc1GrWinSkew => Pid::Osc1GrWinSkew,
+            Self::Osc1GrLenRand => Pid::Osc1GrLenRand,
+            Self::Osc1GrLevelRand => Pid::Osc1GrLevelRand,
+            Self::Osc1GrWinAmtRand => Pid::Osc1GrWinAmtRand,
+            Self::Osc1GrWinSkewRand => Pid::Osc1GrWinSkewRand,
+            Self::Osc2GrDensity => Pid::Osc2GrDensity,
+            Self::Osc2GrSize => Pid::Osc2GrSize,
+            Self::Osc2GrSpray => Pid::Osc2GrSpray,
+            Self::Osc2GrReverse => Pid::Osc2GrReverse,
+            Self::Osc2GrPitchSpread => Pid::Osc2GrPitchSpread,
+            Self::Osc2GrPanSpread => Pid::Osc2GrPanSpread,
+            Self::Osc2GrWinAmt => Pid::Osc2GrWinAmt,
+            Self::Osc2GrWinSkew => Pid::Osc2GrWinSkew,
+            Self::Osc2GrLenRand => Pid::Osc2GrLenRand,
+            Self::Osc2GrLevelRand => Pid::Osc2GrLevelRand,
+            Self::Osc2GrWinAmtRand => Pid::Osc2GrWinAmtRand,
+            Self::Osc2GrWinSkewRand => Pid::Osc2GrWinSkewRand,
+            Self::Osc3GrDensity => Pid::Osc3GrDensity,
+            Self::Osc3GrSize => Pid::Osc3GrSize,
+            Self::Osc3GrSpray => Pid::Osc3GrSpray,
+            Self::Osc3GrReverse => Pid::Osc3GrReverse,
+            Self::Osc3GrPitchSpread => Pid::Osc3GrPitchSpread,
+            Self::Osc3GrPanSpread => Pid::Osc3GrPanSpread,
+            Self::Osc3GrWinAmt => Pid::Osc3GrWinAmt,
+            Self::Osc3GrWinSkew => Pid::Osc3GrWinSkew,
+            Self::Osc3GrLenRand => Pid::Osc3GrLenRand,
+            Self::Osc3GrLevelRand => Pid::Osc3GrLevelRand,
+            Self::Osc3GrWinAmtRand => Pid::Osc3GrWinAmtRand,
+            Self::Osc3GrWinSkewRand => Pid::Osc3GrWinSkewRand,
         })
     }
 
@@ -1338,7 +1518,19 @@ impl ModTarget {
             | Self::Osc1StHiCut
             | Self::Osc1StComp
             | Self::Osc1FltBlend
-            | Self::Osc1LoopStart => "osc1",
+            | Self::Osc1LoopStart
+            | Self::Osc1GrDensity
+            | Self::Osc1GrSize
+            | Self::Osc1GrSpray
+            | Self::Osc1GrReverse
+            | Self::Osc1GrPitchSpread
+            | Self::Osc1GrPanSpread
+            | Self::Osc1GrWinAmt
+            | Self::Osc1GrWinSkew
+            | Self::Osc1GrLenRand
+            | Self::Osc1GrLevelRand
+            | Self::Osc1GrWinAmtRand
+            | Self::Osc1GrWinSkewRand => "osc1",
             Self::Osc2Pos
             | Self::Osc2Level
             | Self::Osc2Pan
@@ -1368,7 +1560,19 @@ impl ModTarget {
             | Self::Osc2StHiCut
             | Self::Osc2StComp
             | Self::Osc2FltBlend
-            | Self::Osc2LoopStart => "osc2",
+            | Self::Osc2LoopStart
+            | Self::Osc2GrDensity
+            | Self::Osc2GrSize
+            | Self::Osc2GrSpray
+            | Self::Osc2GrReverse
+            | Self::Osc2GrPitchSpread
+            | Self::Osc2GrPanSpread
+            | Self::Osc2GrWinAmt
+            | Self::Osc2GrWinSkew
+            | Self::Osc2GrLenRand
+            | Self::Osc2GrLevelRand
+            | Self::Osc2GrWinAmtRand
+            | Self::Osc2GrWinSkewRand => "osc2",
             Self::Osc3Pos
             | Self::Osc3Level
             | Self::Osc3Pan
@@ -1398,7 +1602,19 @@ impl ModTarget {
             | Self::Osc3StHiCut
             | Self::Osc3StComp
             | Self::Osc3FltBlend
-            | Self::Osc3LoopStart => "osc3",
+            | Self::Osc3LoopStart
+            | Self::Osc3GrDensity
+            | Self::Osc3GrSize
+            | Self::Osc3GrSpray
+            | Self::Osc3GrReverse
+            | Self::Osc3GrPitchSpread
+            | Self::Osc3GrPanSpread
+            | Self::Osc3GrWinAmt
+            | Self::Osc3GrWinSkew
+            | Self::Osc3GrLenRand
+            | Self::Osc3GrLevelRand
+            | Self::Osc3GrWinAmtRand
+            | Self::Osc3GrWinSkewRand => "osc3",
             Self::SubLevel
             | Self::SubPan
             | Self::SubPitch
