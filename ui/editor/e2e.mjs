@@ -553,12 +553,13 @@ try {
       await page.click('[data-more="1"]');
       check(await page.evaluate(() => !document.querySelector('[data-deck-main="1"]').hidden), 'pressing MORE again goes back to the main deck');
 
-      // FX rack: 10 slots top → bottom plus 16 spare (5 more types and 11 second instances);
+      // FX rack: 10 slots top → bottom plus 22 spare (5 more types, 11 second instances and
+      // the 6 signature effects);
       // moves reach the host as one fx-order each.
       await page.click('#tabs button[data-page="fx"]');
       await page.waitForTimeout(150);
       const rows = await page.evaluate(() => [document.querySelectorAll('#fx-list .fx-row').length, document.querySelectorAll('#fx-spare .fx-row').length]);
-      check(rows[0] === 10 && rows[1] === 16, `FX rack shows 10 slots + 16 spare (${rows.join(' + ')})`);
+      check(rows[0] === 10 && rows[1] === 22, `FX rack shows 10 slots + 22 spare (${rows.join(' + ')})`);
       // A second instance (#71) gets a clone of its first instance's panel on its own parameters.
       await page.click('#fx-rack-chain .fx-row[data-fx="delay2"] .fx-name');
       const d2 = await page.evaluate(() => {

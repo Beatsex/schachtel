@@ -700,9 +700,12 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .flt-slope { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 8px; padding-left: 6px; font: 600 11px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
 .flt-slope .flt-sel { width: 70px; }
 .flt-knobs .sg-knob { width: 52px; }
+.flt-knobs.flt-knobs-4 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .flt-knobs.flt-knobs-4 .sg-knob { width: 40px; }
+.flt-knobs-4 .flt-slope { grid-column: span 2; align-self: center; justify-self: center; padding-left: 0; }
+.flt-knobs-4 .flt-slope > span { display: none; }
 .flt-knobs.flt-knobs-4 .sg-knob .dial, .flt-knobs.flt-knobs-4 .sg-knob svg { width: 26px; height: 26px; }
-.flt-knobs.flt-knobs-4 .sg-knob .lbl { max-width: 40px; font-size: 11px; }
+.flt-knobs.flt-knobs-4 .sg-knob .lbl { max-width: 46px; font-size: 11px; }
 .flt-untie { height: 16px; padding: 0 4px; font: 700 10px/14px var(--font-mono); }
 .flt-knobs .sg-knob .dial, .flt-knobs .sg-knob svg { width: 32px; height: 32px; }
 .flt-knobs .sg-knob .lbl { max-width: 52px; font-size: 11px; }
@@ -940,7 +943,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 0;
   border-right: 1px solid var(--studio-rule);
   background: transparent;
@@ -1016,7 +1019,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .env-knobs-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .env-opts {
   flex: none;
-  height: 40px;
+  height: 54px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
   align-items: center;
@@ -1748,6 +1751,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   background-position: calc(100% - 11px) 50%, calc(100% - 8px) 50%;
 }
 :is([data-theme="slate"], [data-theme="canopy"]) :is(.st-win-sel, .lfo-sel):hover { background-color: var(--ground-200); }
+:is([data-theme="slate"], [data-theme="canopy"]) .lfo-ext-row .lfo-sel { height: 20px; font-size: 11px; line-height: 20px; padding: 0 11px 0 4px; background-position: calc(100% - 7px) 50%, calc(100% - 4px) 50%; }
 :is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs { gap: 2px; }
 :is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs button { border: 0; border-radius: 4px; background: var(--studio-surface); color: var(--ink-2); font-weight: 500; padding: 6px 14px; }
 :is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs button:hover { color: var(--ink); background: var(--ground-200); }

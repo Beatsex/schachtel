@@ -152,6 +152,8 @@ marked **(sound)**.
 
 ### Fixed
 
+- Editor: at the default window size the filter's Morph, Level and Slope controls, the envelope
+  curve knobs, the LFO 10 tab and the LFO topology/direction pickers are no longer cut off.
 - **(sound)** Wavetable files whose single cycles are longer than 2048 samples are now resampled
   in the frequency domain, so high harmonics no longer fold back as aliasing.
 - **(sound)** Phase warps (Sync, Bend, Mirror, PWM, Quantize, Flip, Remap) now also apply when the
