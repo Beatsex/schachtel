@@ -11057,7 +11057,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1870 of the registry.
+/// Parameters 1856..1879 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Tape Stop curve.
@@ -11102,6 +11102,33 @@ pub struct ParamGroup29 {
     /// Bus 2: Filter Table level.
     #[id = "bus2_flttbl_level"]
     pub bus2_flttbl_level: FloatParam,
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    #[id = "osc1_loop_ext"]
+    pub osc1_loop_ext: IntParam,
+    /// Sampler: loop-start modulation moves Osc 1's loop end along, keeping the loop length.
+    #[id = "osc1_loop_link"]
+    pub osc1_loop_link: BoolParam,
+    /// Sampler: where Osc 1's sample ends; playback stops and loops stay before it.
+    #[id = "osc1_end"]
+    pub osc1_end: FloatParam,
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    #[id = "osc2_loop_ext"]
+    pub osc2_loop_ext: IntParam,
+    /// Sampler: loop-start modulation moves Osc 2's loop end along, keeping the loop length.
+    #[id = "osc2_loop_link"]
+    pub osc2_loop_link: BoolParam,
+    /// Sampler: where Osc 2's sample ends; playback stops and loops stay before it.
+    #[id = "osc2_end"]
+    pub osc2_end: FloatParam,
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    #[id = "osc3_loop_ext"]
+    pub osc3_loop_ext: IntParam,
+    /// Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length.
+    #[id = "osc3_loop_link"]
+    pub osc3_loop_link: BoolParam,
+    /// Sampler: where Osc 3's sample ends; playback stops and loops stay before it.
+    #[id = "osc3_end"]
+    pub osc3_end: FloatParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11147,6 +11174,27 @@ impl Default for ParamGroup29 {
             bus2_flttbl_level: FloatParam::new("Bus 2 Filter Table Level", 0.0_f32, FloatRange::Linear { min: -36.0_f32, max: 12.0_f32 })
                 .with_value_to_string(v2s(1869))
                 .with_string_to_value(s2v(1869)),
+            osc1_loop_ext: IntParam::new("Osc 1 Loop Ext", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1870))
+                .with_string_to_value(s2v_int(1870)),
+            osc1_loop_link: BoolParam::new("Osc 1 Loop Link", false),
+            osc1_end: FloatParam::new("Osc 1 End", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1872))
+                .with_string_to_value(s2v(1872)),
+            osc2_loop_ext: IntParam::new("Osc 2 Loop Ext", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1873))
+                .with_string_to_value(s2v_int(1873)),
+            osc2_loop_link: BoolParam::new("Osc 2 Loop Link", false),
+            osc2_end: FloatParam::new("Osc 2 End", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1875))
+                .with_string_to_value(s2v(1875)),
+            osc3_loop_ext: IntParam::new("Osc 3 Loop Ext", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1876))
+                .with_string_to_value(s2v_int(1876)),
+            osc3_loop_link: BoolParam::new("Osc 3 Loop Link", false),
+            osc3_end: FloatParam::new("Osc 3 End", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1878))
+                .with_string_to_value(s2v(1878)),
         }
     }
 }
@@ -13024,5 +13072,14 @@ impl SchachtelParams {
         out[1867] = self.g29.bus2_flttbl_mix.value();
         out[1868] = self.g29.bus2_flttbl_lane.value() as f32;
         out[1869] = self.g29.bus2_flttbl_level.value();
+        out[1870] = self.g29.osc1_loop_ext.value() as f32;
+        out[1871] = if self.g29.osc1_loop_link.value() { 1.0 } else { 0.0 };
+        out[1872] = self.g29.osc1_end.value();
+        out[1873] = self.g29.osc2_loop_ext.value() as f32;
+        out[1874] = if self.g29.osc2_loop_link.value() { 1.0 } else { 0.0 };
+        out[1875] = self.g29.osc2_end.value();
+        out[1876] = self.g29.osc3_loop_ext.value() as f32;
+        out[1877] = if self.g29.osc3_loop_link.value() { 1.0 } else { 0.0 };
+        out[1878] = self.g29.osc3_end.value();
     }
 }

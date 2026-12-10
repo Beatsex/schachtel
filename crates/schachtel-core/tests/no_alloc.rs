@@ -1255,3 +1255,70 @@ fn signature_fx_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible output in signature_fx no_alloc test, peak={peak}");
 }
+
+#[test]
+fn sampler_loop_ext_link_and_loop_start_mod_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    let dir = std::env::temp_dir().join(format!("schachtel-noalloc-lp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("l.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(&path, spec).unwrap();
+    for i in 0..44_100 {
+        let v = ((i as f32 * 0.027).sin() * 15_000.0) as i16;
+        w.write_sample(v).unwrap();
+        w.write_sample(-v).unwrap();
+    }
+    w.finalize().unwrap();
+    s.table_loader().load_sample_blocking(0, Some(path.into())).unwrap();
+    for (p, v) in [
+        (Pid::Osc1Type, 1.0),
+        (Pid::Osc1Loop, 1.0),
+        (Pid::Osc1LoopExt, 1.0), // Reverse
+        (Pid::Osc1LoopStart, 0.3),
+        (Pid::Osc1LoopEnd, 0.6),
+        (Pid::Osc1Xfade, 0.25),
+        (Pid::Osc1LoopLink, 1.0),
+        (Pid::Osc1End, 0.9),
+    ] {
+        s.set_param(p, v);
+    }
+    s.set_mod_routes(&[schachtel_core::ModRoute::new(
+        schachtel_core::ModSource::Lfo1,
+        schachtel_core::ModTarget::Osc1LoopStart,
+        0.2,
+    )]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..200u32 {
+            match block {
+                0 => {
+                    for k in 0..4u8 {
+                        s.queue_midi(0, [0x90, 48 + 7 * k, 100]);
+                    }
+                }
+                60 => s.set_param(Pid::Osc1LoopExt, 0.0), // Classic Forward mid-note
+                100 => s.set_param(Pid::Osc1LoopLink, 0.0),
+                140 => {
+                    s.set_param(Pid::Osc1LoopExt, 1.0);
+                    s.set_param(Pid::Osc1End, 0.5);
+                }
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible sampler output, peak={peak}");
+}

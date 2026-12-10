@@ -753,6 +753,12 @@ pub enum ModTarget {
     Osc2FltBlend = 165,
     /// Osc 3 F1<->F2 blend (`±1`).
     Osc3FltBlend = 166,
+    /// Osc 1 sampler loop start (`±1` of the sample length; with Loop Link the loop end follows).
+    Osc1LoopStart = 167,
+    /// Osc 2 sampler loop start (`±1` of the sample length; with Loop Link the loop end follows).
+    Osc2LoopStart = 168,
+    /// Osc 3 sampler loop start (`±1` of the sample length; with Loop Link the loop end follows).
+    Osc3LoopStart = 169,
 }
 
 /// `[Attack, Decay, Release]` modulation targets for Env 1..6.
@@ -767,7 +773,7 @@ pub const ENV_TIME_TARGETS: [[ModTarget; 3]; 6] = [
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 167;
+    pub const COUNT: usize = 170;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -938,6 +944,9 @@ impl ModTarget {
         Self::SubPitch,
         Self::FxSplitFreq2,
         Self::Drift,
+        Self::Osc1LoopStart,
+        Self::Osc2LoopStart,
+        Self::Osc3LoopStart,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -1108,8 +1117,11 @@ impl ModTarget {
             Self::Flt1Level => "F1 LVL",
             Self::Flt2Level => "F2 LVL",
             Self::Osc1FltBlend => "O1 FLT BLD",
+            Self::Osc1LoopStart => "O1 LOOP IN",
             Self::Osc2FltBlend => "O2 FLT BLD",
+            Self::Osc2LoopStart => "O2 LOOP IN",
             Self::Osc3FltBlend => "O3 FLT BLD",
+            Self::Osc3LoopStart => "O3 LOOP IN",
         }
     }
 
@@ -1281,8 +1293,11 @@ impl ModTarget {
             Self::Flt1Level => Pid::Flt1Level,
             Self::Flt2Level => Pid::Flt2Level,
             Self::Osc1FltBlend => Pid::Osc1FltBlend,
+            Self::Osc1LoopStart => Pid::Osc1LoopStart,
             Self::Osc2FltBlend => Pid::Osc2FltBlend,
+            Self::Osc2LoopStart => Pid::Osc2LoopStart,
             Self::Osc3FltBlend => Pid::Osc3FltBlend,
+            Self::Osc3LoopStart => Pid::Osc3LoopStart,
         })
     }
 
@@ -1317,7 +1332,8 @@ impl ModTarget {
             | Self::Osc1StLoCut
             | Self::Osc1StHiCut
             | Self::Osc1StComp
-            | Self::Osc1FltBlend => "osc1",
+            | Self::Osc1FltBlend
+            | Self::Osc1LoopStart => "osc1",
             Self::Osc2Pos
             | Self::Osc2Level
             | Self::Osc2Pan
@@ -1346,7 +1362,8 @@ impl ModTarget {
             | Self::Osc2StLoCut
             | Self::Osc2StHiCut
             | Self::Osc2StComp
-            | Self::Osc2FltBlend => "osc2",
+            | Self::Osc2FltBlend
+            | Self::Osc2LoopStart => "osc2",
             Self::Osc3Pos
             | Self::Osc3Level
             | Self::Osc3Pan
@@ -1375,7 +1392,8 @@ impl ModTarget {
             | Self::Osc3StLoCut
             | Self::Osc3StHiCut
             | Self::Osc3StComp
-            | Self::Osc3FltBlend => "osc3",
+            | Self::Osc3FltBlend
+            | Self::Osc3LoopStart => "osc3",
             Self::SubLevel | Self::SubPan | Self::SubPitch | Self::NoiseLevel | Self::NoiseTone | Self::NoisePan => {
                 "sub"
             }

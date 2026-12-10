@@ -633,14 +633,18 @@ impl Synth {
         let settings = SampleSettings {
             root: v(ids.root),
             start: v(ids.start),
-            loop_mode: match v(ids.looping) as u32 {
-                1 => LoopMode::Forward,
-                2 => LoopMode::PingPong,
+            // Ext 1 = Reverse; Classic (0) and Tailed (2, not built yet) use the legacy menu.
+            loop_mode: match (v(ids.loop_ext) as u32, v(ids.looping) as u32) {
+                (1, _) => LoopMode::Reverse,
+                (_, 1) => LoopMode::Forward,
+                (_, 2) => LoopMode::PingPong,
                 _ => LoopMode::Off,
             },
             loop_start: v(ids.loop_start),
             loop_end: v(ids.loop_end),
             crossfade: v(ids.xfade),
+            end: v(ids.end),
+            link: v(ids.loop_link) >= 0.5,
         };
         let gx = |e: GrExt| v(ids.gr_ext[e as usize]);
         let sx = |e: SpExt| v(ids.sp_ext[e as usize]);
@@ -1116,6 +1120,9 @@ impl Synth {
                 o.warp2_mode,
                 o.warp1_ext,
                 o.warp2_ext,
+                o.loop_ext,
+                o.loop_link,
+                o.end,
                 o.uni_stack,
                 o.uni_curve,
                 o.uni_blend,
@@ -2798,8 +2805,14 @@ impl Synth {
                         for (s, &(w1, w2)) in PW_MOD_TGTS.iter().enumerate() {
                             self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [m1.get(w1), m1.get(w2)]);
                         }
+                        const LOOP_TGTS: [ModTarget; 3] =
+                            [ModTarget::Osc1LoopStart, ModTarget::Osc2LoopStart, ModTarget::Osc3LoopStart];
+                        for (s, &t) in LOOP_TGTS.iter().enumerate() {
+                            self.slots[s].sampler_mut().set_voice_loop_shift(v, m1.get(t));
+                        }
                     } else {
                         for s in 0..3 {
+                            self.slots[s].sampler_mut().set_voice_loop_shift(v, 0.0);
                             self.slots[s].wavetable_mut().set_voice_warp_mod(v, [0.0; 2]);
                             self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [0.0; 2]);
                             self.slots[s].spectral_mut().set_voice_mod(v, SpectralVoiceMod::default());

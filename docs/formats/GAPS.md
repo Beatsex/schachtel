@@ -20,7 +20,7 @@ Additional rows from the 13-file analysis:
 | Distortion modes `kDownsample`, `kZeroSquare` (+ Diode 2, Lin Fold, Asym, Rectify, Overdrive, pre/post filter, DC bias) | **HAVE** (#64): `fx_dist_shape` adds the shapes, `fx_dist_flt*` the morph filter, `fx_dist_bias` the bias; Downsample → Crush APPROX. Filter/bias import keys still unknown | M5d |
 | Osc `kParamScanRate` (sample/table scan speed, modulatable) | **PLANNED:** scan rate per osc (auto-advance position) | M5c |
 | Unison `kDetuneRandom`, phase memory per voice, initial phase as mod target | **PLANNED:** detune distribution modes (even/random), phase memory option, initial phase target | M5c |
-| Sampler: loop crossfade, tailed loop mode, linked loop length, FLAC files | HAVE (crossfade) / **PLANNED:** tailed loop mode, linked loop length; FLAC loading | M2 |
+| Sampler: loop crossfade, reverse loop, tailed loop mode, linked loop length, FLAC files | HAVE (crossfade, Reverse via `osc*_loop_ext`, linked loop-start modulation via `osc*_loop_link`, sample end `osc*_end`) / **PLANNED:** tailed loop mode (Wave 3A-2, needs a black-box probe); FLAC test (3B) | M2 / Wave 3 |
 | Embedded user wavetables (up to 256 × 2048 float) | HAVE (decode → WAV in Imported folder) | I3 |
 | Per-osc output routing filter/master (`kParamRoutingDest`) | HAVE (F1 / F2 / both / direct) | M5b |
 | Global mod targets: voice amp, master tuning | HAVE (as matrix targets) | M5a |

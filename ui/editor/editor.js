@@ -24,7 +24,31 @@
   // ---- gestures -------------------------------------------------------------------------------
   function begin(id) { if (active !== id) { if (active) end(active); active = id; send({ t: 'begin', id: id }); } }
   function end(id) { if (active === id) { send({ t: 'end', id: id }); active = null; } }
-  function set(id, v) { var p = params[id]; if (!p) return; p.v = v; send({ t: 'set', id: id, v: v }); markPreset(); }
+  function set(id, v) {
+    var p = params[id];
+    if (!p) return;
+    linkLoopEnd(id, v - p.v);
+    p.v = v;
+    send({ t: 'set', id: id, v: v });
+    markPreset();
+  }
+  // Sampler Loop Link: dragging Loop In moves Loop Out by the same amount (its own gesture, so
+  // the Loop In gesture stays open). Both are 0..1, so normalized and plain values agree.
+  /** @param {string} id @param {number} d */
+  function linkLoopEnd(id, d) {
+    var m = /^osc([123])_loop_start$/.exec(id);
+    if (!m || !d) return;
+    var lk = params['osc' + m[1] + '_loop_link'];
+    var leId = 'osc' + m[1] + '_loop_end';
+    var le = params[leId];
+    if (!lk || !le || lk.v < 0.5) return;
+    var nv = Math.min(1, Math.max(0, le.v + d));
+    if (nv === le.v) return;
+    le.v = nv;
+    send({ t: 'begin', id: leId });
+    send({ t: 'set', id: leId, v: nv });
+    send({ t: 'end', id: leId });
+  }
   function oneShot(id, v) { begin(id); set(id, v); end(id); }
 
   // ---- knobs ----------------------------------------------------------------------------------
@@ -649,10 +673,12 @@
       var l0 = paramVal('osc' + n + '_loop_start', 0);
       var l1 = paramVal('osc' + n + '_loop_end', 1);
       var lpMode = paramIdx('osc' + n + '_loop');
+      // Ext Reverse (1) overrides the legacy menu; Tailed (2) is not built yet and plays as it.
+      if (paramIdx('osc' + n + '_loop_ext') === 1) lpMode = 3;
       var sm = sampleSlots[slot];
       if (tag) tag.textContent = 'Sampler';
       if (vtl) vtl.textContent = sm ? sm.name : 'No sample';
-      if (vtr) vtr.textContent = ['Off', 'Fwd', 'P-P'][lpMode] || 'Off';
+      if (vtr) vtr.textContent = ['Off', 'Fwd', 'P-P', 'Rev'][lpMode] || 'Off';
       if (vbl) vbl.textContent = 'Start ' + Math.round(st * 100) + '%';
       if (vbr) vbr.textContent = params['osc' + n + '_root'] ? 'Root ' + params['osc' + n + '_root'].text : '';
       var cy = (H - bottomPad) * 0.5;
