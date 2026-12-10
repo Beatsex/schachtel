@@ -91,7 +91,10 @@ fn cents(hz: f32, want: f32) -> f32 {
 
 /// Pitch of `note` with the 200 Hz sample loaded (rand 0 so every note starts at 0).
 fn pitch_of(params: &[(Pid, f32)], note: u8) -> f32 {
-    let dir = tmp_dir("pitch");
+    // One folder per call: tests run in parallel and would otherwise rewrite the same file.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = tmp_dir(&format!("pitch{n}"));
     let mut s = noise_synth();
     load(&mut s, &sine_wav(&dir, "s200.wav", 200.0, 1.0, 1));
     s.set_param(Pid::NoiseSmp, 1.0);
