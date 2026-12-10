@@ -1953,6 +1953,21 @@ impl ModMatrix {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_target_with_a_knob_names_one_distinct_continuous_param() {
+        use crate::params::{ParamKind, PARAMS};
+        let mut seen = std::collections::HashSet::new();
+        for t in ModTarget::ALL {
+            match t.param() {
+                None => assert!(matches!(t, ModTarget::None | ModTarget::AmpLevel), "{t:?} has no param"),
+                Some(p) => {
+                    assert!(seen.insert(p), "{t:?} shares its param");
+                    assert!(!matches!(PARAMS[p as usize].kind, ParamKind::Bool { .. }), "{t:?} maps to a switch");
+                }
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

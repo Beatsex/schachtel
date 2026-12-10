@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 /// Persisted as the plugin state field `editor`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EditorState {
-    /// `"bone"`, `"obsidian"`, `"dark"` or `"vellum"`; empty (new instances) and older projects' `"monolith"` = Bone.
+    /// `"bone"`, `"obsidian"`, `"dark"`, `"vellum"`, `"slate"` or `"canopy"`; empty (new instances) = Slate; older projects' `"monolith"` = Bone.
     #[serde(default)]
     pub theme: String,
     /// Key of the preset loaded last (`init`, `factory/<file>`, `user/<file>`; older projects

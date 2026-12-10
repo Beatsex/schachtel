@@ -368,7 +368,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   flex: none;
   height: 332px;
   display: grid;
-  grid-template-columns: 118px repeat(3, minmax(0, 1fr)) 172px 172px;
+  grid-template-columns: 118px repeat(3, minmax(0, 1fr)) 236px;
   gap: var(--studio-gap);
 }
 :is([data-theme="bone"], [data-theme="obsidian"]) .rack {
@@ -394,6 +394,34 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 :is(.mod.off .mod-viz, .mod.off .mod-deck, .panel.off .inline, .panel.off .knobs, .mix-strip.off .mix-body)
   :is(svg, canvas, .dial, .vf-track, .vf-cap) { opacity: .45; }
 :is(.mod.off .mod-deck, .panel.off .inline, .panel.off .knobs, .mix-strip.off .mix-body) :is(.val, .vf-val) { color: var(--ink-2); }
+
+/* Filter column: Filter 1 and 2 behind a tab bar, routing between the tabs and the panel. */
+.flt-stack {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--studio-surface);
+  border-radius: var(--studio-rad);
+  border: 1px solid var(--studio-rule);
+  overflow: hidden;
+}
+:is([data-theme="bone"], [data-theme="obsidian"]) .flt-stack { border: 0; border-left: 1px solid var(--studio-rule); }
+.flt-stack > .mod-flt { flex: 1; min-height: 0; height: auto; border: 0; border-radius: 0; box-shadow: none; }
+.flt-tabs { flex: none; height: 28px; display: flex; align-items: stretch; background: var(--studio-head); border-bottom: 1px solid var(--studio-rule); }
+.flt-tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 10px;
+  border: 0; border-right: 1px solid var(--studio-rule); background: transparent;
+  color: var(--ink-2); font: 700 11px/1 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; cursor: pointer;
+}
+.flt-tab:hover { color: var(--ink); }
+.flt-tab.is-active { background: var(--ink); color: var(--accent-ink); }
+.flt-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.flt-stack:has(.mod-flt[data-flt-mod="0"].off) .flt-tab[data-flt-tab="0"] .sq,
+.flt-stack:has(.mod-flt[data-flt-mod="1"].off) .flt-tab[data-flt-tab="1"] .sq { background: var(--ink-3); }
+.flt-route-lbl { display: inline-flex; align-items: center; padding: 0 8px; font: 600 11px/1 var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+.flt-route { flex: none; height: 26px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--studio-rule); }
+.flt-stack .mod-flt .mod-title { display: none; }
+.flt-stack .mod-flt .eng-sel { border-left: 0; }
 
 /* Module Header (28px) */
 .mod-h {
@@ -645,9 +673,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .deck-act { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 2px; }
 .deck-act .flt-sel { min-width: 0; }
 /* Wavetable engine: the header already names the engine, so the table picker takes the tag's room. */
-.deck-bar:has(.wt-sel:not([hidden])) .deck-tag { display: none; }
-.deck-bar:has(.wt-sel:not([hidden])) .deck-act { flex: 1 1 auto; }
-.deck-act .wt-sel { flex: 1 1 auto; text-overflow: ellipsis; }
+.mod:has(.wt-sel:not([hidden])) .deck-tag { display: none; }
+.mod:has(.wt-sel:not([hidden])) .deck-act { flex: 1 1 auto; justify-content: flex-end; }
 .flt-sel {
   height: 16px;
   padding: 0 11px 0 3px;
@@ -732,7 +759,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .aux-row .sg-seg button { min-width: 0; height: 22px; padding: 0 3px; font-size: 11px; letter-spacing: 0; }
 .sub-combo { display: contents; }
 .aux-deck .sub-row { gap: 3px; flex-wrap: wrap; }
-.aux-deck .sub-row .flt-sel { flex: 1 1 0; min-width: 0; border: 1px solid var(--studio-rule); font-size: 11px; }
+.aux-deck .sub-row .flt-sel { flex: 1 1 auto; min-width: 0; border: 1px solid var(--studio-rule); font-size: 11px; }
 
 /* Freeze toggle cell matching knob height in Spectral 2x3 grid */
 .cell-tog {
@@ -1241,9 +1268,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .fm .cell.note { color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
 
 /* ---- Dark & Vellum Soft Card Sizing Adjustment ---------------------------------------------- */
-:is([data-theme="dark"], [data-theme="vellum"]) .rack { height: 326px; }
-:is([data-theme="dark"], [data-theme="vellum"]) .mod-viz { height: 110px; }
-:is([data-theme="dark"], [data-theme="vellum"]) .lfo-knobs { height: 78px; }
+:is([data-theme="dark"], [data-theme="vellum"], :is([data-theme="slate"], [data-theme="canopy"])) .rack { height: 326px; }
+:is([data-theme="dark"], [data-theme="vellum"], :is([data-theme="slate"], [data-theme="canopy"])) .mod-viz { height: 110px; }
+:is([data-theme="dark"], [data-theme="vellum"], :is([data-theme="slate"], [data-theme="canopy"])) .env-knobs,
+:is([data-theme="dark"], [data-theme="vellum"], :is([data-theme="slate"], [data-theme="canopy"])) .lfo-knobs { height: 78px; }
 [data-theme="vellum"] .panel, [data-theme="vellum"] .mod, [data-theme="vellum"] .top,
 [data-theme="vellum"] .foot, [data-theme="vellum"] .bay-macros, [data-theme="vellum"] .bay-center, [data-theme="vellum"] .bay-matrix {
   border: 1.5px solid var(--line);
@@ -1313,7 +1341,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .mix-bus-edit { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: transparent; color: var(--ink); border: 1px solid var(--ink-3); border-radius: var(--studio-rad); padding: 4px 8px; }
 .mix-bus-edit:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .fx-rack { flex: 1; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--space-3); }
-.fx-chain { display: flex; flex-direction: column; min-height: 0; padding: var(--space-2); }
+.fx-chain { display: flex; flex-direction: column; min-height: 0; padding: var(--space-2); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
 .fx-chain h3 { padding: 0 var(--space-1); }
 .fx-io { font: 500 11px/14px var(--font-mono); letter-spacing: .1em; color: var(--ink-3); }
 .fx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1502,10 +1530,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .viz-step:first-child { margin-left: -4px; }
 .mod:has(.wt-sel[hidden]) .viz-step { display: none; }
 .stepper { display: flex; align-items: stretch; width: 100%; min-width: 0; }
-.stepper > select { flex: 1; min-width: 0; padding: 0 3px; background-image: none; text-align-last: center; }
+.stepper > select { flex: 1; min-width: 0; padding: 0 1px; font-family: var(--font-sans); letter-spacing: 0; background-image: none; text-align-last: center; }
 .step-btn {
   flex: none;
-  width: 18px;
+  width: 14px;
   padding: 0;
   border: 1px solid var(--studio-rule);
   background: var(--studio-card);
@@ -1535,3 +1563,293 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   content: attr(data-preview); position: absolute; right: 18px; bottom: 18px; padding: 2px 6px;
   font: 700 11px/14px var(--font-mono); color: var(--ink); background: var(--studio-head); border: 1px solid var(--studio-rule);
 }
+
+/* ---- Slate: solid studio-console theme ------------------------------------------------------
+   Layered blue-grey surfaces (stage < panel < header), sentence-case sans labels, mono only for
+   values, heavier knob arcs and filled displays. Solid like the ruled themes (no glass, no
+   blobs), rounded and gapped like the card themes. */
+[data-theme="slate"] {
+  --ground-000: #15181c;
+  --ground-100: #1f2328;
+  --ground-200: #2f353d;
+  --studio-bg: #15181c;
+  --studio-surface: #1f2328;
+  --studio-well: #121418;
+  --studio-head: #272c32;
+  --studio-rule: rgba(255, 255, 255, .07);
+  --studio-grid: rgba(255, 255, 255, .05);
+  --studio-rad: 6px;
+  --studio-gap: 4px;
+  --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-pill: 4px;
+  --line: #343a42;
+  --track: #353c45;
+  --ink: #e9edf2;
+  --ink-2: #b4bcc6;
+  --ink-3: #8d96a1;
+  --ink-disabled: #5f6772;
+  --accent-ink: #101215;
+  --osc-1: #5c9dff;
+  --osc-2: #b4e04c;
+  --osc-3: #3fcfa6;
+  --sub: #b59cff;
+  --flt-1: #ff9b4d;
+  --flt-2: #ff709f;
+  --mod: #ff5a62;
+  --warn: #e8b04a;
+  --clip: #ff7a45;
+  --shadow-glass: 0 6px 20px rgba(0, 0, 0, .45);
+  --shadow-glass-sm: 0 1px 3px rgba(0, 0, 0, .4);
+}
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-blob { display: none; }
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-glass {
+  background: var(--studio-head);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none !important;
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-glass);
+}
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-glass::after { display: none; }
+
+/* Surfaces: panels read as raised plates over the stage, headers one step lighter. */
+:is([data-theme="slate"], [data-theme="canopy"]) :is(.mod, .top, .foot, .bay-macros, .bay-center, .bay-matrix, .panel) {
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 1px 2px rgba(0, 0, 0, .35);
+}
+:is([data-theme="slate"], [data-theme="canopy"]) .mod-h { border-bottom: 0; }
+:is([data-theme="slate"], [data-theme="canopy"]) .mod-viz { margin: 4px 4px 0; border-radius: 4px; background: var(--studio-well); overflow: hidden; }
+
+/* Type: sans, sentence case, no tracking; mono stays for values and readouts only. */
+:is([data-theme="slate"], [data-theme="canopy"]) .app :is(.lbl, .label, .section, .title, .tabs button, .tog, .mod-title,
+  .viz-tl, .viz-tr, .viz-bl, .viz-br, .cell-lbl, .mix-lbl, .meter, .deck-tag, .more-btn, .fm-cap,
+  .eng-sel, .flt-sel, .wt-sel, .mx-sel, .zones-table th, .preset-menu .group, button) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-sans);
+}
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-knob .lbl { font: 500 11px/14px var(--font-sans); color: var(--ink-3); }
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-knob .val,
+:is([data-theme="slate"], [data-theme="canopy"]) .app :is(.val, .vf-val, .meter b) { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+:is([data-theme="slate"], [data-theme="canopy"]) .mod-title { font-weight: 600; font-size: 12px; gap: 6px; padding: 0 8px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .sq { width: 3px; height: 14px; border-radius: 2px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .viz-tl { font-weight: 600; }
+:is([data-theme="slate"], [data-theme="canopy"]) .tabs button { font: 500 12px/1 var(--font-sans); min-width: 0; padding: 0 12px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .tabs button + button { border-left: 0; }
+:is([data-theme="slate"], [data-theme="canopy"]) .tabs .seg-thumb { top: 7px; bottom: 7px; border-radius: 4px; background: var(--ground-200); }
+:is([data-theme="slate"], [data-theme="canopy"]) .tabs button[aria-pressed="true"] { background: transparent; color: var(--ink); }
+:is([data-theme="slate"], [data-theme="canopy"]) .ab button[aria-pressed="true"] { background: var(--ground-200); color: var(--ink); }
+:is([data-theme="slate"], [data-theme="canopy"]) .wordmark { font: var(--text-wordmark); letter-spacing: 0; }
+:is([data-theme="slate"], [data-theme="canopy"]) .scope path { stroke: var(--osc-1); }
+
+/* Controls: on = accent fill with dark ink; selects look like fields. */
+:is([data-theme="slate"], [data-theme="canopy"]) .mod-h .mod-on { border-left: 0; margin: 4px; height: auto; border-radius: 4px; font-weight: 600; }
+:is([data-theme="slate"], [data-theme="canopy"]) .eng-sel { border-left: 0; }
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-seg.is-flat { background: var(--studio-well); border-radius: 4px; }
+
+/* Knobs: heavier arcs and a raised cap, so value and position read at a glance. */
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-knob .k-track { stroke-width: 4; }
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-knob .k-fill { stroke-width: 4; }
+:is([data-theme="slate"], [data-theme="canopy"]) .sg-knob .cap { background: var(--ground-200); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 2px 4px rgba(0, 0, 0, .5); }
+
+/* Displays: wave and curve traces get a soft fill underneath. */
+:is([data-theme="slate"], [data-theme="canopy"]) .viz-svg .v-main,
+:is([data-theme="slate"], [data-theme="canopy"]) .viz-svg .vp-curve { stroke-width: 2; }
+:is([data-theme="slate"], [data-theme="canopy"]) .viz-svg .v-area { fill-opacity: .22; }
+
+/* Modulation bay and footer: sans headings, quiet tabs, count chips instead of boxed numbers. */
+:is([data-theme="slate"], [data-theme="canopy"]) :is(.bay-h, .mx-head, .foot-info, .bay-sub, .bay-hint, .btab, .mix-cell, .mix-cell *) {
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+:is([data-theme="slate"], [data-theme="canopy"]) .bay-h { font-weight: 600; font-size: 12px; border-bottom: 0; }
+:is([data-theme="slate"], [data-theme="canopy"]) .bay-sub { font-weight: 500; }
+:is([data-theme="slate"], [data-theme="canopy"]) .mx-head { font-weight: 500; }
+:is([data-theme="slate"], [data-theme="canopy"]) .bay-tabs { border-bottom: 0; padding: 3px; gap: 2px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .btab { border-right: 0; border-radius: 4px; font-weight: 500; font-size: 12px; padding: 0 7px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .btab:hover { background: var(--ground-200); }
+:is([data-theme="slate"], [data-theme="canopy"]) .btab.is-active { background: var(--ground-200); color: var(--ink); box-shadow: inset 0 -2px 0 var(--sg-accent, var(--ink)); }
+:is([data-theme="slate"], [data-theme="canopy"]) [data-env-tab].is-active { --sg-accent: var(--src-env); }
+:is([data-theme="slate"], [data-theme="canopy"]) [data-lfo-tab].is-active { --sg-accent: var(--src-lfo); }
+:is([data-theme="slate"], [data-theme="canopy"]) .btab .cnt { border: 0; padding: 1px 4px; border-radius: 3px; background: var(--studio-well); font: 600 10px/13px var(--font-sans); opacity: 1; }
+:is([data-theme="slate"], [data-theme="canopy"]) .btab[data-rc]::after,
+:is([data-theme="slate"], [data-theme="canopy"]) .bay-macros [data-rc] .lbl::after { border: 0; border-radius: 3px; background: var(--studio-well); padding: 0 4px; font-family: var(--font-mono); }
+:is([data-theme="slate"], [data-theme="canopy"]) .btab.is-active[data-rc]::after { color: var(--sg-accent); }
+:is([data-theme="slate"], [data-theme="canopy"]) .foot-info { font-weight: 500; }
+
+/* Slate sets no text in capitals and no tracked labels; headings and captions use the sans. */
+:is([data-theme="slate"], [data-theme="canopy"]) .app *, :is([data-theme="slate"], [data-theme="canopy"]) .app *::after { text-transform: none !important; letter-spacing: 0 !important; }
+:is([data-theme="slate"], [data-theme="canopy"]) :is(.flt-slope, .mix-cap, .mxp-head, .mxp-ced-head, .br-sec, .br-head button, .br-dl dt, .field > span,
+  .panel h3, .fm .col-h, .fm .row-h, .fx-name, .fx-spare-h, .cell-lbl, .deck-tag, .mx-sel, .mix-lbl, .preset-menu .group,
+  .zones-head .title, .zones-table th, .sample-zones, .sample-to-wt, .imp-st, .import-badge) {
+  font-family: var(--font-sans);
+}
+
+/* Deck bars: field-style selects and quiet text buttons in the sans, which fits table names. */
+:is([data-theme="slate"], [data-theme="canopy"]) .deck-bar { height: 24px; border-bottom: 0; padding: 0 4px; margin: 2px 0 2px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-sel {
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background-color: var(--studio-well);
+  color: var(--ink);
+  font: 500 11px/20px var(--font-sans);
+  background-position: calc(100% - 7px) 8px, calc(100% - 4px) 8px;
+}
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-sel:hover { background-color: var(--ground-200); }
+:is([data-theme="slate"], [data-theme="canopy"]) .more-btn {
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 11px/20px var(--font-sans);
+  padding: 0 5px;
+}
+:is([data-theme="slate"], [data-theme="canopy"]) .more-btn:hover { background: var(--ground-200); color: var(--ink); }
+:is([data-theme="slate"], [data-theme="canopy"]) .more-btn[aria-pressed="true"] { background: var(--ground-200); color: var(--sg-accent, var(--ink)); }
+:is([data-theme="slate"], [data-theme="canopy"]) .rack { grid-template-columns: 128px repeat(3, minmax(0, 1fr)) 236px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .panel h3 { white-space: nowrap; font: 600 12px/16px var(--font-sans); }
+
+/* Slate filter column: tabs like the bay tabs, routing row on the panel ground. */
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-stack { border: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 1px 2px rgba(0, 0, 0, .35); }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-tabs { border-bottom: 0; padding: 3px; gap: 2px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-tab { border-right: 0; border-radius: 4px; font: 600 12px/1 var(--font-sans); padding: 0 9px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-tab:hover { background: var(--ground-200); }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-tab.is-active { background: var(--ground-200); color: var(--ink); box-shadow: inset 0 -2px 0 var(--sg-accent); }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-tab .sq { width: 3px; height: 12px; border-radius: 2px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-route { border-bottom: 0; padding: 4px 6px 0; height: 30px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-route-lbl { font-family: var(--font-sans); }
+:is([data-theme="slate"], [data-theme="canopy"]) .flt-stack .mod-flt .mod-h { background: transparent; }
+.flt-stack .mod-flt .mod-viz { height: 78px !important; flex: none; }
+.flt-stack .mod-flt .deck-main { justify-content: space-evenly; }
+
+/* FX module layout: header across, labelled settings column left, knob grid right. */
+.fx-detail .fx-panel { display: grid; grid-template-columns: 256px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-6); align-content: start; }
+.fx-detail .fx-panel.no-side { grid-template-columns: minmax(0, 1fr); }
+.fx-detail .fx-panel > h3 { grid-column: 1 / -1; margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--studio-rule); }
+.fx-side { display: flex; flex-direction: column; gap: var(--space-2); }
+.fx-side .fx-lane { padding-top: 0; }
+.fx-side .fx-lane, .ctl-field { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: 28px; }
+.ctl-field:has(> [hidden]) { display: none; }
+.ctl-field-lbl, .fx-side .fx-lane-lbl { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctl-field > select { width: 100%; }
+.ctl-field > .sg-seg, .fx-side .fx-lane > .sg-seg { justify-self: start; }
+.fx-knobs { min-width: 0; display: flex; flex-direction: column; }
+.fx-detail .fx-panel .fx-knobs > .inline { display: grid; grid-template-columns: repeat(auto-fill, 76px); gap: var(--space-3) var(--space-1); padding: var(--space-3) 0; }
+.fx-knobs > .inline + .inline { border-top: 1px solid var(--studio-rule); }
+.fx-knobs > .inline:first-child { padding-top: 0; }
+.fx-knobs .inline .sg-knob { width: 76px; min-width: 0; }
+
+/* Slate FX page: segmented rack tabs, a quiet chain list, field-style dropdowns. */
+:is([data-theme="slate"], [data-theme="canopy"]) :is(.st-win-sel, .lfo-sel) {
+  height: 24px; border: 0; border-radius: 4px; background-color: var(--studio-well);
+  font: 500 12px/24px var(--font-sans); padding: 0 18px 0 8px;
+  background-position: calc(100% - 11px) 50%, calc(100% - 8px) 50%;
+}
+:is([data-theme="slate"], [data-theme="canopy"]) :is(.st-win-sel, .lfo-sel):hover { background-color: var(--ground-200); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs { gap: 2px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs button { border: 0; border-radius: 4px; background: var(--studio-surface); color: var(--ink-2); font-weight: 500; padding: 6px 14px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs button:hover { color: var(--ink); background: var(--ground-200); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs button[aria-pressed="true"] { background: var(--ground-200); color: var(--ink); box-shadow: inset 0 -2px 0 var(--osc-1); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-tabs-hint { color: var(--ink-3); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-io { font-family: var(--font-sans); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-list { gap: 1px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-row { height: 28px; border: 0; border-radius: 4px; background: transparent; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-row:hover { background: var(--studio-well); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-row.is-selected { background: var(--ground-200); box-shadow: inset 3px 0 0 var(--osc-1); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-list.is-spare .fx-row { border: 0; background: transparent; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-list.is-spare .fx-name { color: var(--ink-3); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-mv { color: var(--ink-3); opacity: 0; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-row:is(:hover, .is-selected, :focus-within) .fx-mv { opacity: 1; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-row .tog { height: 20px; border-radius: 4px; }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-spare-h { border-top: 1px solid var(--studio-rule); padding-top: var(--space-2); }
+:is([data-theme="slate"], [data-theme="canopy"]) .fx-detail .fx-panel > h3 { font-size: 14px; }
+
+/* Global page: five cards on a fixed 3-column grid; each card = knob row, then labelled settings. */
+.gl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; gap: var(--studio-gap, 6px); align-content: start; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .gl-grid { gap: var(--space-3); }
+.gl-card { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.gl-card.gl-tall { grid-column: 3; grid-row: 1 / span 2; }
+.gl-card > h3 { margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--studio-rule); }
+.gl-knobs { display: grid; grid-template-columns: repeat(auto-fill, 88px); gap: var(--space-3) var(--space-1); }
+.gl-knobs .sg-knob { width: 88px; }
+.gl-fields { display: flex; flex-direction: column; gap: var(--space-2); }
+.gl-fields .ctl-field { grid-template-columns: 104px minmax(0, 1fr); }
+.gl-fields .ctl-field > select { max-width: 160px; }
+
+/* The markup is in sentence case since Slate; the four original themes keep their capitals. */
+:is([data-theme="bone"], [data-theme="obsidian"], [data-theme="dark"], [data-theme="vellum"])
+  :is(.mod-title, .aux-tab, .bay-h, .btab, .mx-head, .foot-info > div:first-child, .mix-cell, .more-btn, .flt-tab,
+      .flt-route-lbl, .deck-tag, .tog, .bay-hint) { text-transform: uppercase; }
+:is([data-theme="bone"], [data-theme="obsidian"]) .flt-route-lbl { display: none; }
+
+/* Wavetable picker inside the osc display: reads as the display's caption, opens the table list. */
+.viz-wt .wt-sel {
+  height: 18px; max-width: 160px; padding: 0 12px 0 2px; border: 0; border-radius: 3px;
+  background-color: transparent; color: var(--ink-2); font: inherit; letter-spacing: inherit; text-transform: inherit;
+  background-position: calc(100% - 7px) 7px, calc(100% - 4px) 7px;
+}
+.viz-wt .wt-sel:hover { background-color: var(--ground-200); color: var(--ink); }
+.gl-knobs .sg-knob .lbl, .fx-knobs .sg-knob .lbl { max-width: none; }
+/* Sub/Noise column: a slightly shorter display leaves room for the second row of sub menus. */
+:is(.rack) > .mod:has(#sub-viz) .mod-viz { height: 84px !important; }
+
+/* ---- Canopy: Slate's structure in a forest at sunset --------------------------------------------
+   Deep green-black ground, warm mist ink, sky-blue / sun-gold / leaf-green sources, and one soft
+   band of low sun behind the panels. Modulation keeps its red. */
+[data-theme="canopy"] {
+  --ground-000: #0c130f;
+  --ground-100: #141d17;
+  --ground-200: #24302a;
+  --studio-bg: #0c130f;
+  --studio-surface: #141d17;
+  --studio-well: #09100c;
+  --studio-head: #1b2620;
+  --studio-rule: rgba(236, 232, 210, .07);
+  --studio-grid: rgba(236, 232, 210, .05);
+  --studio-rad: 6px;
+  --studio-gap: 4px;
+  --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px; --radius-pill: 4px;
+  --line: #2c3a32;
+  --track: #2f3d35;
+  --ink: #efeddc;
+  --ink-2: #bfc2aa;
+  --ink-3: #939a85;
+  --ink-disabled: #5e665a;
+  --accent-ink: #0c130f;
+  --osc-1: #86b6dc;
+  --osc-2: #f4c14f;
+  --osc-3: #7fcb7c;
+  --sub: #bba9dc;
+  --flt-1: #f2953e;
+  --flt-2: #ec7c9d;
+  --mod: #ff5d55;
+  --warn: #e9b24a;
+  --clip: #ff7a45;
+  --shadow-glass: 0 6px 20px rgba(0, 0, 0, .5);
+  --shadow-glass-sm: 0 1px 3px rgba(0, 0, 0, .45);
+}
+[data-theme="canopy"] .app {
+  background:
+    radial-gradient(ellipse 60% 38% at 38% 104%, rgba(244, 193, 79, .16), transparent 70%),
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(134, 182, 220, .10), transparent 70%),
+    var(--studio-bg);
+}
+[data-theme="canopy"] :is(.mod, .top, .foot, .bay-macros, .bay-center, .bay-matrix, .panel, .flt-stack) {
+  background-color: rgba(20, 29, 23, .92);
+}
+
+/* Drag an Env / LFO tab onto a knob to modulate it. */
+.mod-ghost {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none;
+  padding: 3px 8px; border-radius: 4px;
+  background: var(--ghost-c, var(--mod)); color: var(--accent-ink, #000);
+  font: 600 11px/1.2 var(--font-sans, sans-serif);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+.is-mod-dragging, .is-mod-dragging * { cursor: grabbing !important; }
+.is-mod-dragging [data-knob]:not(.is-mod-target) { opacity: .45; }
+.is-mod-dragging [data-knob].is-mod-target .dial { outline: 1px dashed var(--mod); outline-offset: 2px; border-radius: 50%; }
+[data-knob].is-mod-hover .dial { outline: 2px solid var(--mod) !important; outline-offset: 3px; border-radius: 50%; }
+[data-knob].is-mod-added .dial { outline: 2px solid var(--mod); outline-offset: 3px; border-radius: 50%; transition: outline-color .6s; }
+[data-knob].is-mod-dup .dial { outline: 2px solid var(--ink-3); outline-offset: 3px; border-radius: 50%; }
+:is([data-env-tab], [data-lfo-tab]) { touch-action: none; cursor: grab; }

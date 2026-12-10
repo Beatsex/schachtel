@@ -23,6 +23,12 @@ marked **(sound)**.
 - Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
   route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
   touching the knob's value.
+- Editor theme **Slate** (Settings → Theme): layered blue-grey surfaces, sentence-case sans
+  labels with mono kept for values, heavier knob arcs and filled displays.
+- Editor theme **Canopy** (Settings → Theme): Slate's layout in forest greens with sky blue, sun
+  gold and leaf green accents and a soft warm glow from below.
+- Drag an Env or LFO tab onto any knob that can be modulated to add a route from that source
+  (amount 50 %). While dragging, the knobs that can take it are marked.
 - Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
   wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
   moves a little, like an analog oscillator that isn't perfectly stable. Every voice and
@@ -97,6 +103,14 @@ marked **(sound)**.
 
 ### Changed
 
+- Slate is the default editor theme for new instances; projects that chose another theme keep it.
+- The wavetable display draws the frames across the full width of the box.
+- Editor: Filter 1 and Filter 2 share one rack column and switch with a tab bar; the filter
+  routing (Serial / Parallel, Split) sits under the tabs. The oscillators get the freed width.
+- Editor: FX modules show their pickers (lane, mode, shape …) as labelled rows on the left and
+  their knobs in an even grid on the right; the Global page is a fixed grid of five cards.
+- Editor: labels are written in sentence case (Bone, Obsidian, Dark and Vellum still show them in
+  capitals); wavetable names keep their own spelling.
 - **(sound)** The built-in wavetables Analog Mini, Juno Saw, Oberheim Tri-Saw, MS Sync, Hoover
   Detune and Acid Reese are rebuilt from the waveforms of the instruments they are named after
   (Minimoog, Juno DCO, SEM, MS-20, Alpha Juno PWM saw, TB-303 plus a Reese saw pair). Patches

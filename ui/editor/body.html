@@ -13,7 +13,7 @@
       <button aria-pressed="true" data-page="osc">Osc</button><button aria-pressed="false" data-page="mix">Mix</button><button aria-pressed="false" data-page="fm">FM</button><button aria-pressed="false" data-page="matrix">Matrix</button><button aria-pressed="false" data-page="fx">FX</button><button aria-pressed="false" data-page="global">Global</button><button aria-pressed="false" data-page="browse">Browse</button>
     </div>
     <span class="grow"></span>
-    <span class="meter" id="m-voices" title="Sounding voices of 16">VOICES <b>0</b> / 16</span>
+    <span class="meter" id="m-voices" title="Sounding voices of 16">Voices <b>0</b> / 16</span>
     <span class="meter" id="m-cpu" title="Audio thread load of this instance">CPU <b>0.0</b> %</span>
     <svg class="scope" viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label="Output waveform"><path id="scope-path" d="M0 16 L120 16"/></svg>
     <button class="ib" id="settings-btn" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="2.2"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M2.8 11.2l1.4-1.4M9.8 4.2l1.4-1.4"/></svg></button>
@@ -35,7 +35,7 @@
   <div class="sg-glass is-strong settings" id="settings" hidden role="dialog" aria-label="Settings">
     <div class="title">Settings</div>
     <div class="field-row"><span class="section">Theme</span>
-      <div class="sg-seg is-flat" id="theme-seg" data-seg aria-label="Theme"><button aria-pressed="true" data-theme-name="bone">Bone</button><button aria-pressed="false" data-theme-name="obsidian">Obsidian</button><button aria-pressed="false" data-theme-name="dark">Dark</button><button aria-pressed="false" data-theme-name="vellum">Vellum</button></div>
+      <div class="sg-seg is-flat" id="theme-seg" data-seg aria-label="Theme"><button aria-pressed="false" data-theme-name="bone">Bone</button><button aria-pressed="false" data-theme-name="obsidian">Obsidian</button><button aria-pressed="false" data-theme-name="dark">Dark</button><button aria-pressed="false" data-theme-name="vellum">Vellum</button><button aria-pressed="true" data-theme-name="slate">Slate</button><button aria-pressed="false" data-theme-name="canopy">Canopy</button></div>
     </div>
     <div class="field-row"><span class="section">Size</span>
       <div class="sg-seg is-flat" id="zoom-seg" data-seg aria-label="Editor size"><button aria-pressed="false" data-zoom="0.75">75</button><button aria-pressed="false" data-zoom="0.9">90</button><button aria-pressed="true" data-zoom="1">100</button><button aria-pressed="false" data-zoom="1.25">125</button><button aria-pressed="false" data-zoom="1.5">150</button></div>
@@ -76,9 +76,9 @@
         <option value="sel-32">Selection 32-bit float</option>
         <option value="sel-16">Selection 16-bit PCM</option>
       </select>
-      <button class="more-btn" id="wte-live" aria-pressed="false" title="Auto-apply edits to the osc for live auditioning">LIVE</button>
-      <button class="more-btn" id="wte-undo" title="Undo (Ctrl+Z)">UNDO</button>
-      <button class="more-btn" id="wte-apply" title="Use this table on the osc (saved in the preset)">APPLY</button>
+      <button class="more-btn" id="wte-live" aria-pressed="false" title="Auto-apply edits to the osc for live auditioning">Live</button>
+      <button class="more-btn" id="wte-undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="more-btn" id="wte-apply" title="Use this table on the osc (saved in the preset)">Apply</button>
       <button class="ib" id="wte-close" aria-label="Close wavetable editor" title="Close">×</button>
     </div>
     <div class="wte-frames-row">
@@ -88,8 +88,8 @@
         <button class="more-btn" id="wte-del" title="Remove selected frame(s)">−</button>
         <button class="more-btn" id="wte-left" title="Move frame left" aria-label="Move frame left">◀</button>
         <button class="more-btn" id="wte-right" title="Move frame right" aria-label="Move frame right">▶</button>
-        <button class="more-btn" id="wte-copy" title="Copy selected frame(s) (Ctrl+C)">COPY</button>
-        <button class="more-btn" id="wte-paste" title="Paste after selection (Ctrl+V)">PASTE</button>
+        <button class="more-btn" id="wte-copy" title="Copy selected frame(s) (Ctrl+C)">Copy</button>
+        <button class="more-btn" id="wte-paste" title="Paste after selection (Ctrl+V)">Paste</button>
         <select class="flt-sel" id="wte-sort" aria-label="Sort frames">
           <option value="">Sort…</option>
           <option value="centroid">Centroid (dark → bright)</option>
@@ -115,7 +115,7 @@
         <option value="(1-z)*sin(pi*x) + z*(2*abs(x)-1)">Sine → Tri</option>
         <option value="y * cos(pi*x*z)">AM current wave</option>
       </select>
-      <button class="more-btn" id="wte-formula-run" title="Evaluate formula (Enter)">RUN</button>
+      <button class="more-btn" id="wte-formula-run" title="Evaluate formula (Enter)">Run</button>
     </div>
     <div class="wte-main">
       <div class="wte-col">
@@ -245,8 +245,8 @@
         <!-- COL 1: SUB / NOISE -->
         <section class="mod mod-aux" id="mod-aux" style="--sg-accent: var(--sub)" data-on="sub_on" aria-label="Sub and Noise">
           <div class="mod-h">
-            <button class="aux-tab is-active" id="aux-btn-sub" aria-pressed="true" title="Sub oscillator"><span class="sq" style="background: var(--sub)"></span>SUB</button>
-            <button class="aux-tab" id="aux-btn-noise" aria-pressed="false" title="Noise generator"><span class="sq" style="background: var(--ink-2)"></span>NSE</button>
+            <button class="aux-tab is-active" id="aux-btn-sub" aria-pressed="true" title="Sub oscillator"><span class="sq" style="background: var(--sub)"></span>Sub</button>
+            <button class="aux-tab" id="aux-btn-noise" aria-pressed="false" title="Noise generator"><span class="sq" style="background: var(--ink-2)"></span>Noise</button>
             <button class="tog mod-on" id="aux-on-sub" data-param="sub_on">On</button>
             <button class="tog mod-on" id="aux-on-noise" data-param="noise_on" hidden>On</button>
           </div>
@@ -254,7 +254,7 @@
           <div class="aux-pane" id="aux-pane-sub">
             <div class="mod-viz">
               <svg class="viz-svg" id="sub-viz" viewBox="0 0 116 112" preserveAspectRatio="none" role="img" aria-label="Sub waveform"></svg>
-              <span class="viz-tl" id="sub-lbl-shape">SINE</span>
+              <span class="viz-tl" id="sub-lbl-shape">Sine</span>
               <span class="viz-bl" id="sub-lbl-oct">-1 OCT</span>
             </div>
             <div class="mod-deck aux-deck">
@@ -282,8 +282,8 @@
           <div class="aux-pane" id="aux-pane-noise" hidden>
             <div class="mod-viz">
               <svg class="viz-svg" id="noise-viz" viewBox="0 0 116 112" preserveAspectRatio="none" role="img" aria-label="Noise color"></svg>
-              <span class="viz-tl" id="noise-lbl-color">WHITE</span>
-              <span class="viz-bl" id="noise-lbl-st">STEREO</span>
+              <span class="viz-tl" id="noise-lbl-color">White</span>
+              <span class="viz-bl" id="noise-lbl-st">Stereo</span>
             </div>
             <div class="mod-deck aux-deck">
               <div class="deck-bar">
@@ -307,16 +307,16 @@
         <!-- COL 2: OSC 1 -->
         <section class="mod mod-osc" data-osc="0" style="--sg-accent: var(--osc-1)" data-on="osc1_on" aria-label="Oscillator 1">
           <div class="mod-h">
-            <span class="mod-title"><span class="sq"></span>OSC 1</span>
+            <span class="mod-title"><span class="sq"></span>Osc 1</span>
             <select class="eng-sel" data-select data-param="osc1_type" aria-label="Osc 1 engine"></select>
             <button class="tog mod-on" data-param="osc1_on">On</button>
           </div>
           <div class="mod-viz" data-drop-slot="0">
             <svg class="viz-svg osc-viz" data-slot="0" viewBox="0 0 200 112" preserveAspectRatio="none" role="img" aria-label="Osc 1 display"></svg>
-            <span class="viz-tl" data-vtl="0">POS 0 %</span>
+            <span class="viz-tl" data-vtl="0">Pos 0 %</span>
             <span class="viz-tr" data-vtr="0"></span>
-            <span class="viz-bl viz-wt"><button class="viz-step" data-wt-step="-1" data-slot="0" aria-label="Previous Osc 1 wavetable">‹</button><span data-vbl="0">BASIC SHAPES</span><button class="viz-step" data-wt-step="1" data-slot="0" aria-label="Next Osc 1 wavetable">›</button></span>
-            <span class="viz-br" data-vbr="0">UNI 1</span>
+            <span class="viz-bl viz-wt"><button class="viz-step" data-wt-step="-1" data-slot="0" aria-label="Previous Osc 1 wavetable">‹</button><span data-vbl="0">Basic shapes</span><button class="viz-step" data-wt-step="1" data-slot="0" aria-label="Next Osc 1 wavetable">›</button></span>
+            <span class="viz-br" data-vbr="0">Uni 1</span>
             <div class="sample viz-sample" data-slot="0" data-sample-vis="0" hidden>
               <span class="sample-name">Drop audio files or folder</span>
               <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 1 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
@@ -326,12 +326,12 @@
           </div>
           <div class="mod-deck" data-deck="0">
             <div class="deck-bar">
-              <span class="deck-tag" data-deck-tag="0">WAVETABLE</span>
+              <span class="deck-tag" data-deck-tag="0">Wavetable</span>
               <div class="deck-act">
                 <select class="flt-sel wt-sel" data-wt-slot="0" data-engine="osc1_type" data-when="0" aria-label="Osc 1 wavetable" title="Osc 1 Wavetable"></select>
-                <button class="more-btn" data-wte="0" data-engine="osc1_type" data-when="0" title="Edit Osc 1's wavetable">EDIT</button>
+                <button class="more-btn" data-wte="0" data-engine="osc1_type" data-when="0" title="Edit Osc 1's wavetable">Edit</button>
                 <select class="flt-sel" data-select data-param="osc1_flt" aria-label="Osc 1 filter route" title="Osc 1 filter routing"></select>
-                <button class="more-btn" data-more="0" aria-pressed="false" title="Show secondary parameters">MORE</button>
+                <button class="more-btn" data-more="0" aria-pressed="false" title="Show secondary parameters">More</button>
                 <button class="more-btn" data-fm="0" aria-pressed="false" title="Show Osc 1's FM / PM / AM inputs">FM</button>
               </div>
             </div>
@@ -362,13 +362,13 @@
                   <div data-knob tabindex="0" data-param="osc1_sp_blur" data-label="Blur"></div>
                   <div data-knob tabindex="0" data-param="osc1_sp_shift" data-label="Shift"></div>
                   <div data-knob tabindex="0" data-param="osc1_sp_tilt" data-label="Tilt"></div>
-                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc1_sp_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc1_sp_freeze" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Freeze</span></div>
                 </div>
                 <div class="eng-cells" data-engine="osc1_type" data-when="4" hidden>
                   <div data-knob tabindex="0" data-param="osc1_st_stretch" data-label="Stretch"></div>
                   <div data-knob tabindex="0" data-param="osc1_st_pos" data-label="Pos"></div>
                   <div data-knob tabindex="0" data-param="osc1_st_spread" data-label="Spread"></div>
-                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc1_st_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc1_st_freeze" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Freeze</span></div>
                 </div>
               </div>
             </div>
@@ -451,8 +451,8 @@
                   <div data-knob tabindex="0" data-param="osc1_gr_win_skew_rand" data-label="Skew ±"></div>
                   <div data-knob tabindex="0" data-param="osc1_gr_len_rand" data-label="Len ±"></div>
                   <div data-knob tabindex="0" data-param="osc1_gr_level_rand" data-label="Lvl ±"></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_rev_all" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_jump" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">JUMP</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_rev_all" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_jump" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Jump</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc1_gr_dens_mode" aria-label="Osc 1 density mode"></div>
@@ -473,14 +473,14 @@
                   <select class="st-win-sel" data-select data-param="osc1_gr_scan_div" aria-label="Osc 1 scan division"></select>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_scan_rev" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_scan_kt" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Key</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc1_gr_loop" aria-label="Osc 1 granular loop"></div>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_loop_grains" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">LP GR</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_loop_grains" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Loop gr</span></div>
                   <div data-knob tabindex="0" data-param="osc1_loop_start" data-label="Loop In"></div>
                   <div data-knob tabindex="0" data-param="osc1_loop_end" data-label="Loop Out"></div>
                   <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
@@ -520,9 +520,9 @@
                   <select class="st-win-sel" data-select data-param="osc1_sp_scan_div" aria-label="Osc 1 spectral scan division"></select>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_transients" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">TRANS</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_scan_rev" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_scan_kt" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Key</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_transients" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Trans</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc1_sp_loop" aria-label="Osc 1 spectral loop"></div>
@@ -554,7 +554,7 @@
                 </div>
               </div>
               <div class="knobs4 compact-4 key-row">
-                <div class="cell-tog"><button class="tog" data-param="osc1_keytrack" data-on-text="ON" data-off-text="OFF">ON</button><span class="cell-lbl">KEY</span></div>
+                <div class="cell-tog"><button class="tog" data-param="osc1_keytrack" data-on-text="ON" data-off-text="OFF">On</button><span class="cell-lbl">Key</span></div>
                 <div data-knob tabindex="0" data-param="osc1_key_lo" data-label="Key Lo"></div>
                 <div data-knob tabindex="0" data-param="osc1_key_hi" data-label="Key Hi"></div>
                 <div class="eng-cells" data-engine="osc1_type" data-when="0">
@@ -568,16 +568,16 @@
         <!-- COL 3: OSC 2 -->
         <section class="mod mod-osc" data-osc="1" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Oscillator 2">
           <div class="mod-h">
-            <span class="mod-title"><span class="sq"></span>OSC 2</span>
+            <span class="mod-title"><span class="sq"></span>Osc 2</span>
             <select class="eng-sel" data-select data-param="osc2_type" aria-label="Osc 2 engine"></select>
             <button class="tog mod-on" data-param="osc2_on">On</button>
           </div>
           <div class="mod-viz" data-drop-slot="1">
             <svg class="viz-svg osc-viz" data-slot="1" viewBox="0 0 200 112" preserveAspectRatio="none" role="img" aria-label="Osc 2 display"></svg>
-            <span class="viz-tl" data-vtl="1">POS 0 %</span>
+            <span class="viz-tl" data-vtl="1">Pos 0 %</span>
             <span class="viz-tr" data-vtr="1"></span>
-            <span class="viz-bl viz-wt"><button class="viz-step" data-wt-step="-1" data-slot="1" aria-label="Previous Osc 2 wavetable">‹</button><span data-vbl="1">BASIC SHAPES</span><button class="viz-step" data-wt-step="1" data-slot="1" aria-label="Next Osc 2 wavetable">›</button></span>
-            <span class="viz-br" data-vbr="1">UNI 1</span>
+            <span class="viz-bl viz-wt"><button class="viz-step" data-wt-step="-1" data-slot="1" aria-label="Previous Osc 2 wavetable">‹</button><span data-vbl="1">Basic shapes</span><button class="viz-step" data-wt-step="1" data-slot="1" aria-label="Next Osc 2 wavetable">›</button></span>
+            <span class="viz-br" data-vbr="1">Uni 1</span>
             <div class="sample viz-sample" data-slot="1" data-sample-vis="1" hidden>
               <span class="sample-name">Drop audio files or folder</span>
               <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 2 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
@@ -587,12 +587,12 @@
           </div>
           <div class="mod-deck" data-deck="1">
             <div class="deck-bar">
-              <span class="deck-tag" data-deck-tag="1">WAVETABLE</span>
+              <span class="deck-tag" data-deck-tag="1">Wavetable</span>
               <div class="deck-act">
                 <select class="flt-sel wt-sel" data-wt-slot="1" data-engine="osc2_type" data-when="0" aria-label="Osc 2 wavetable" title="Osc 2 Wavetable"></select>
-                <button class="more-btn" data-wte="1" data-engine="osc2_type" data-when="0" title="Edit Osc 2's wavetable">EDIT</button>
+                <button class="more-btn" data-wte="1" data-engine="osc2_type" data-when="0" title="Edit Osc 2's wavetable">Edit</button>
                 <select class="flt-sel" data-select data-param="osc2_flt" aria-label="Osc 2 filter route" title="Osc 2 filter routing"></select>
-                <button class="more-btn" data-more="1" aria-pressed="false" title="Show secondary parameters">MORE</button>
+                <button class="more-btn" data-more="1" aria-pressed="false" title="Show secondary parameters">More</button>
                 <button class="more-btn" data-fm="1" aria-pressed="false" title="Show Osc 2's FM / PM / AM inputs">FM</button>
               </div>
             </div>
@@ -622,13 +622,13 @@
                   <div data-knob tabindex="0" data-param="osc2_sp_blur" data-label="Blur"></div>
                   <div data-knob tabindex="0" data-param="osc2_sp_shift" data-label="Shift"></div>
                   <div data-knob tabindex="0" data-param="osc2_sp_tilt" data-label="Tilt"></div>
-                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc2_sp_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc2_sp_freeze" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Freeze</span></div>
                 </div>
                 <div class="eng-cells" data-engine="osc2_type" data-when="4" hidden>
                   <div data-knob tabindex="0" data-param="osc2_st_stretch" data-label="Stretch"></div>
                   <div data-knob tabindex="0" data-param="osc2_st_pos" data-label="Pos"></div>
                   <div data-knob tabindex="0" data-param="osc2_st_spread" data-label="Spread"></div>
-                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc2_st_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc2_st_freeze" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Freeze</span></div>
                 </div>
               </div>
             </div>
@@ -712,8 +712,8 @@
                   <div data-knob tabindex="0" data-param="osc2_gr_win_skew_rand" data-label="Skew ±"></div>
                   <div data-knob tabindex="0" data-param="osc2_gr_len_rand" data-label="Len ±"></div>
                   <div data-knob tabindex="0" data-param="osc2_gr_level_rand" data-label="Lvl ±"></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_rev_all" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_jump" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">JUMP</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_rev_all" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_jump" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Jump</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc2_gr_dens_mode" aria-label="Osc 2 density mode"></div>
@@ -734,14 +734,14 @@
                   <select class="st-win-sel" data-select data-param="osc2_gr_scan_div" aria-label="Osc 2 scan division"></select>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_scan_rev" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_scan_kt" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Key</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc2_gr_loop" aria-label="Osc 2 granular loop"></div>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_loop_grains" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">LP GR</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_loop_grains" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Loop gr</span></div>
                   <div data-knob tabindex="0" data-param="osc2_loop_start" data-label="Loop In"></div>
                   <div data-knob tabindex="0" data-param="osc2_loop_end" data-label="Loop Out"></div>
                   <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
@@ -781,9 +781,9 @@
                   <select class="st-win-sel" data-select data-param="osc2_sp_scan_div" aria-label="Osc 2 spectral scan division"></select>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_transients" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">TRANS</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_scan_rev" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_scan_kt" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Key</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_transients" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Trans</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc2_sp_loop" aria-label="Osc 2 spectral loop"></div>
@@ -815,7 +815,7 @@
                 </div>
               </div>
               <div class="knobs4 compact-4 key-row">
-                <div class="cell-tog"><button class="tog" data-param="osc2_keytrack" data-on-text="ON" data-off-text="OFF">ON</button><span class="cell-lbl">KEY</span></div>
+                <div class="cell-tog"><button class="tog" data-param="osc2_keytrack" data-on-text="ON" data-off-text="OFF">On</button><span class="cell-lbl">Key</span></div>
                 <div data-knob tabindex="0" data-param="osc2_key_lo" data-label="Key Lo"></div>
                 <div data-knob tabindex="0" data-param="osc2_key_hi" data-label="Key Hi"></div>
                 <div class="eng-cells" data-engine="osc2_type" data-when="0">
@@ -829,16 +829,16 @@
         <!-- COL 4: OSC 3 -->
         <section class="mod mod-osc" data-osc="2" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Oscillator 3">
           <div class="mod-h">
-            <span class="mod-title"><span class="sq"></span>OSC 3</span>
+            <span class="mod-title"><span class="sq"></span>Osc 3</span>
             <select class="eng-sel" data-select data-param="osc3_type" aria-label="Osc 3 engine"></select>
             <button class="tog mod-on" data-param="osc3_on">On</button>
           </div>
           <div class="mod-viz" data-drop-slot="2">
             <svg class="viz-svg osc-viz" data-slot="2" viewBox="0 0 200 112" preserveAspectRatio="none" role="img" aria-label="Osc 3 display"></svg>
-            <span class="viz-tl" data-vtl="2">POS 0 %</span>
+            <span class="viz-tl" data-vtl="2">Pos 0 %</span>
             <span class="viz-tr" data-vtr="2"></span>
-            <span class="viz-bl viz-wt"><button class="viz-step" data-wt-step="-1" data-slot="2" aria-label="Previous Osc 3 wavetable">‹</button><span data-vbl="2">BASIC SHAPES</span><button class="viz-step" data-wt-step="1" data-slot="2" aria-label="Next Osc 3 wavetable">›</button></span>
-            <span class="viz-br" data-vbr="2">UNI 1</span>
+            <span class="viz-bl viz-wt"><button class="viz-step" data-wt-step="-1" data-slot="2" aria-label="Previous Osc 3 wavetable">‹</button><span data-vbl="2">Basic shapes</span><button class="viz-step" data-wt-step="1" data-slot="2" aria-label="Next Osc 3 wavetable">›</button></span>
+            <span class="viz-br" data-vbr="2">Uni 1</span>
             <div class="sample viz-sample" data-slot="2" data-sample-vis="2" hidden>
               <span class="sample-name">Drop audio files or folder</span>
               <button class="sample-zones" title="Edit key and velocity zones" aria-label="Edit Osc 3 zones" aria-expanded="false" aria-controls="zones-box" hidden>Zones</button>
@@ -848,12 +848,12 @@
           </div>
           <div class="mod-deck" data-deck="2">
             <div class="deck-bar">
-              <span class="deck-tag" data-deck-tag="2">WAVETABLE</span>
+              <span class="deck-tag" data-deck-tag="2">Wavetable</span>
               <div class="deck-act">
                 <select class="flt-sel wt-sel" data-wt-slot="2" data-engine="osc3_type" data-when="0" aria-label="Osc 3 wavetable" title="Osc 3 Wavetable"></select>
-                <button class="more-btn" data-wte="2" data-engine="osc3_type" data-when="0" title="Edit Osc 3's wavetable">EDIT</button>
+                <button class="more-btn" data-wte="2" data-engine="osc3_type" data-when="0" title="Edit Osc 3's wavetable">Edit</button>
                 <select class="flt-sel" data-select data-param="osc3_flt" aria-label="Osc 3 filter route" title="Osc 3 filter routing"></select>
-                <button class="more-btn" data-more="2" aria-pressed="false" title="Show secondary parameters">MORE</button>
+                <button class="more-btn" data-more="2" aria-pressed="false" title="Show secondary parameters">More</button>
                 <button class="more-btn" data-fm="2" aria-pressed="false" title="Show Osc 3's FM / PM / AM inputs">FM</button>
               </div>
             </div>
@@ -883,13 +883,13 @@
                   <div data-knob tabindex="0" data-param="osc3_sp_blur" data-label="Blur"></div>
                   <div data-knob tabindex="0" data-param="osc3_sp_shift" data-label="Shift"></div>
                   <div data-knob tabindex="0" data-param="osc3_sp_tilt" data-label="Tilt"></div>
-                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc3_sp_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc3_sp_freeze" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Freeze</span></div>
                 </div>
                 <div class="eng-cells" data-engine="osc3_type" data-when="4" hidden>
                   <div data-knob tabindex="0" data-param="osc3_st_stretch" data-label="Stretch"></div>
                   <div data-knob tabindex="0" data-param="osc3_st_pos" data-label="Pos"></div>
                   <div data-knob tabindex="0" data-param="osc3_st_spread" data-label="Spread"></div>
-                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc3_st_freeze" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">FREEZE</span></div>
+                  <div class="cell-tog"><button class="tog sp-freeze" data-param="osc3_st_freeze" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Freeze</span></div>
                 </div>
               </div>
             </div>
@@ -973,8 +973,8 @@
                   <div data-knob tabindex="0" data-param="osc3_gr_win_skew_rand" data-label="Skew ±"></div>
                   <div data-knob tabindex="0" data-param="osc3_gr_len_rand" data-label="Len ±"></div>
                   <div data-knob tabindex="0" data-param="osc3_gr_level_rand" data-label="Lvl ±"></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_rev_all" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_jump" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">JUMP</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_rev_all" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_jump" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Jump</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc3_gr_dens_mode" aria-label="Osc 3 density mode"></div>
@@ -995,14 +995,14 @@
                   <select class="st-win-sel" data-select data-param="osc3_gr_scan_div" aria-label="Osc 3 scan division"></select>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_scan_rev" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_scan_kt" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Key</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc3_gr_loop" aria-label="Osc 3 granular loop"></div>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_loop_grains" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">LP GR</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_loop_grains" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Loop gr</span></div>
                   <div data-knob tabindex="0" data-param="osc3_loop_start" data-label="Loop In"></div>
                   <div data-knob tabindex="0" data-param="osc3_loop_end" data-label="Loop Out"></div>
                   <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
@@ -1042,9 +1042,9 @@
                   <select class="st-win-sel" data-select data-param="osc3_sp_scan_div" aria-label="Osc 3 spectral scan division"></select>
                 </div>
                 <div class="knobs4 compact-4">
-                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_scan_rev" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.REV</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_scan_kt" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">S.KEY</span></div>
-                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_transients" data-on-text="ON" data-off-text="OFF">OFF</button><span class="cell-lbl">TRANS</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_scan_rev" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Rev</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_scan_kt" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">S.Key</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_transients" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Trans</span></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc3_sp_loop" aria-label="Osc 3 spectral loop"></div>
@@ -1076,7 +1076,7 @@
                 </div>
               </div>
               <div class="knobs4 compact-4 key-row">
-                <div class="cell-tog"><button class="tog" data-param="osc3_keytrack" data-on-text="ON" data-off-text="OFF">ON</button><span class="cell-lbl">KEY</span></div>
+                <div class="cell-tog"><button class="tog" data-param="osc3_keytrack" data-on-text="ON" data-off-text="OFF">On</button><span class="cell-lbl">Key</span></div>
                 <div data-knob tabindex="0" data-param="osc3_key_lo" data-label="Key Lo"></div>
                 <div data-knob tabindex="0" data-param="osc3_key_hi" data-label="Key Hi"></div>
                 <div class="eng-cells" data-engine="osc3_type" data-when="0">
@@ -1088,9 +1088,22 @@
         </section>
 
         <!-- COL 5: FILTER 1 (LIVE M5b) -->
+        <!-- COL 5: FILTERS 1 + 2, one at a time behind a tab bar; routing lives in the bar -->
+        <div class="flt-stack">
+          <div class="flt-tabs" role="tablist" aria-label="Filters">
+            <button class="flt-tab is-active" role="tab" aria-selected="true" data-flt-tab="0" style="--sg-accent: var(--flt-1)"><span class="sq"></span>Filter 1</button>
+            <button class="flt-tab" role="tab" aria-selected="false" data-flt-tab="1" style="--sg-accent: var(--flt-1)"><span class="sq"></span>Filter 2</button>
+            <span class="grow"></span>
+            <span class="flt-route-lbl" id="flt2-route-lbl" title="Signal path">F1 → F2</span>
+          </div>
+          <div class="flt-route">
+            <span class="sr-only">Filter routing</span>
+            <div class="sg-seg is-flat flt-route-seg" data-seg data-param="flt_routing" aria-label="Filter topology"></div>
+            <button class="tog flt-split" data-param="flt_split" data-on-text="Split" data-off-text="Split" title="Split: left channel through Filter 1, right through Filter 2">Split</button>
+          </div>
         <section class="mod mod-flt" data-flt-mod="0" style="--sg-accent: var(--flt-1)" data-on="flt1_on" aria-label="Filter 1">
           <div class="mod-h">
-            <span class="mod-title"><span class="sq"></span>FLT 1</span>
+            <span class="mod-title"><span class="sq"></span>Flt 1</span>
             <select class="eng-sel" data-select data-param="flt1_type" aria-label="Filter 1 type"></select>
             <select class="flt-sel flt-ext-sel" data-select data-param="flt1_ext_type" aria-label="Filter 1 extended type" title="Extended filter algorithm (Classic uses Type)"></select>
             <button class="tog flt-clean-tog" data-param="flt1_clean" data-on-text="CLN" data-off-text="CLN" title="Clean headroom mode">CLN</button>
@@ -1099,15 +1112,11 @@
           <div class="mod-viz">
             <svg class="viz-svg flt-viz" data-flt="0" viewBox="0 0 180 112" preserveAspectRatio="none" role="img" aria-label="Filter 1 response"></svg>
             <span class="viz-tl" data-ftl="0">1.80 kHz</span>
-            <span class="viz-tr" data-ftr="0">RES 25 %</span>
+            <span class="viz-tr" data-ftr="0">Res 25 %</span>
             <span class="viz-bl">20 Hz</span>
             <span class="viz-br">20 kHz</span>
           </div>
           <div class="mod-deck">
-            <div class="deck-bar">
-              <span class="sr-only">Filter routing</span>
-              <div class="sg-seg is-flat flt-route-seg" data-seg data-param="flt_routing" aria-label="Filter topology"></div>
-            </div>
             <div class="deck-main">
               <div class="knobs4 compact-4 flt-knobs flt-knobs-4">
                 <div data-knob tabindex="0" data-param="flt1_cutoff" data-label="Cut"></div>
@@ -1129,10 +1138,9 @@
           </div>
         </section>
 
-        <!-- COL 6: FILTER 2 (LIVE M5b) -->
-        <section class="mod mod-flt" data-flt-mod="1" style="--sg-accent: var(--flt-1)" data-on="flt2_on" aria-label="Filter 2">
+        <section class="mod mod-flt" data-flt-mod="1" hidden style="--sg-accent: var(--flt-1)" data-on="flt2_on" aria-label="Filter 2">
           <div class="mod-h">
-            <span class="mod-title"><span class="sq"></span>FLT 2</span>
+            <span class="mod-title"><span class="sq"></span>Flt 2</span>
             <select class="eng-sel" data-select data-param="flt2_type" aria-label="Filter 2 type"></select>
             <select class="flt-sel flt-ext-sel" data-select data-param="flt2_ext_type" aria-label="Filter 2 extended type" title="Extended filter algorithm (Classic uses Type)"></select>
             <button class="tog flt-clean-tog" data-param="flt2_clean" data-on-text="CLN" data-off-text="CLN" title="Clean headroom mode">CLN</button>
@@ -1141,18 +1149,11 @@
           <div class="mod-viz">
             <svg class="viz-svg flt-viz" data-flt="1" viewBox="0 0 180 112" preserveAspectRatio="none" role="img" aria-label="Filter 2 response"></svg>
             <span class="viz-tl" data-ftl="1">180 Hz</span>
-            <span class="viz-tr" data-ftr="1">RES 10 %</span>
+            <span class="viz-tr" data-ftr="1">Res 10 %</span>
             <span class="viz-bl">20 Hz</span>
             <span class="viz-br">20 kHz</span>
           </div>
           <div class="mod-deck">
-            <div class="deck-bar">
-              <span class="deck-tag" id="flt2-route-lbl">F1 → F2</span>
-              <div class="deck-act">
-                <button class="tog flt-untie" data-param="flt_env_untie" data-on-text="UNTIE" data-off-text="UNTIE" title="Scale filter inputs by Env 1 so filter tails can ring past Env 1 release">UNTIE</button>
-                <button class="tog flt-split" data-param="flt_split" data-on-text="SPLIT" data-off-text="SPLIT" title="Split: left channel through Filter 1, right through Filter 2">SPLIT</button>
-              </div>
-            </div>
             <div class="deck-main">
               <div class="knobs4 compact-4 flt-knobs flt-knobs-4">
                 <div data-knob tabindex="0" data-param="flt2_cutoff" data-label="Cut"></div>
@@ -1173,13 +1174,14 @@
             </div>
           </div>
         </section>
+        </div>
       </div>
 
       <!-- LOWER HALF: MODULATION BAY (MACROS 1-8 + MIDI CC A-D | ENV 1-6 + LFO 1-8 | 64-SLOT MATRIX) -->
       <section class="mod-bay" aria-label="Modulation bay">
         <!-- LEFT: MACROS 1–8 -->
         <div class="bay-macros" style="--sg-accent: var(--src-macro)">
-          <div class="bay-h"><span>MACROS</span><span class="bay-sub">M1–M8</span></div>
+          <div class="bay-h"><span>Macros</span><span class="bay-sub">M1–M8</span></div>
           <div class="macro-grid">
             <div data-knob tabindex="0" data-param="macro_1" data-label="M1"></div>
             <div data-knob tabindex="0" data-param="macro_2" data-label="M2"></div>
@@ -1202,9 +1204,9 @@
         <!-- CENTER: ENV 1–6 + LFO 1–8 -->
         <div class="bay-center">
           <div class="bay-tabs">
-            <button class="btab is-active" data-env-tab="0" aria-pressed="true">ENV 1 <span class="cnt">AMP</span></button>
-            <button class="btab" data-env-tab="1" aria-pressed="false">ENV 2</button>
-            <button class="btab" data-env-tab="2" aria-pressed="false">ENV 3</button>
+            <button class="btab is-active" data-env-tab="0" aria-pressed="true">Env 1 <span class="cnt">Amp</span></button>
+            <button class="btab" data-env-tab="1" aria-pressed="false">Env 2</button>
+            <button class="btab" data-env-tab="2" aria-pressed="false">Env 3</button>
             <button class="btab" data-env-tab="3" aria-pressed="false">E4</button>
             <button class="btab" data-env-tab="4" aria-pressed="false">E5</button>
             <button class="btab" data-env-tab="5" aria-pressed="false">E6</button>
@@ -1220,7 +1222,7 @@
             <button class="btab" data-lfo-tab="8" aria-pressed="false">L9</button>
             <button class="btab" data-lfo-tab="9" aria-pressed="false">L10</button>
             <span class="grow"></span>
-            <span class="bay-hint">MOD</span>
+            <span class="bay-hint">Mod</span>
           </div>
           <div class="bay-split">
             <!-- ENVELOPES 1–3 -->
@@ -1233,7 +1235,7 @@
                   <path id="env-path" d="M0 112 L320 112"/>
                   <g id="env-nodes"></g>
                 </svg>
-                <span class="viz-tl" id="env-title">ENV 1 · AMP</span>
+                <span class="viz-tl" id="env-title">Env 1 · Amp</span>
                 <span class="viz-tr" id="env-total">0.50 s</span>
               </div>
               <div class="env-pane" data-env-pane="0">
@@ -1352,11 +1354,11 @@
                     <g id="lfo-nodes"></g>
                   </svg>
                   <span class="viz-tl" id="lfo-title">LFO 1</span>
-                  <span class="viz-tr" id="lfo-shape-lbl">SINE</span>
+                  <span class="viz-tr" id="lfo-shape-lbl">Sine</span>
                   <span class="viz-bl" id="lfo-rate-lbl">1.50 HZ</span>
-                  <span class="viz-br" id="lfo-mode-lbl">RETRIG</span>
+                  <span class="viz-br" id="lfo-mode-lbl">Retrig</span>
                   <div class="mseg-bar" id="mseg-bar" hidden>
-                    <button class="mseg-btn" data-mseg="pluck">PLUCK</button><button class="mseg-btn" data-mseg="pump">PUMP</button><button class="mseg-btn" data-mseg="wobble">WOB</button><button class="mseg-btn" data-mseg="stairs">STEP</button>
+                    <button class="mseg-btn" data-mseg="pluck">Pluck</button><button class="mseg-btn" data-mseg="pump">Pump</button><button class="mseg-btn" data-mseg="wobble">Wob</button><button class="mseg-btn" data-mseg="stairs">Step</button>
                   </div>
                   <div class="mseg-bar" id="path-bar" hidden>
                     <button class="mseg-btn" data-path-preset="circle">CIRC</button><button class="mseg-btn" data-path-preset="fig8">FIG8</button><button class="mseg-btn" data-path-preset="diamond">DIAM</button><button class="mseg-btn" data-path-preset="spiral">SPRL</button>
@@ -1366,7 +1368,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo1_mode" aria-label="LFO 1 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo1_shape" aria-label="LFO 1 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo1_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo1_sync" data-on-text="SYNC" data-off-text="HZ">Hz</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo1_div" aria-label="LFO 1 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1382,7 +1384,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo2_mode" aria-label="LFO 2 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo2_shape" aria-label="LFO 2 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo2_sync" data-on-text="SYNC" data-off-text="HZ">SYNC</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo2_sync" data-on-text="SYNC" data-off-text="HZ">Sync</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo2_div" aria-label="LFO 2 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1398,7 +1400,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo3_mode" aria-label="LFO 3 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo3_shape" aria-label="LFO 3 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo3_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo3_sync" data-on-text="SYNC" data-off-text="HZ">Hz</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo3_div" aria-label="LFO 3 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1414,7 +1416,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo4_mode" aria-label="LFO 4 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo4_shape" aria-label="LFO 4 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo4_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo4_sync" data-on-text="SYNC" data-off-text="HZ">Hz</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo4_div" aria-label="LFO 4 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1430,7 +1432,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo5_mode" aria-label="LFO 5 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo5_shape" aria-label="LFO 5 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo5_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo5_sync" data-on-text="SYNC" data-off-text="HZ">Hz</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo5_div" aria-label="LFO 5 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1446,7 +1448,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo6_mode" aria-label="LFO 6 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo6_shape" aria-label="LFO 6 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo6_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo6_sync" data-on-text="SYNC" data-off-text="HZ">Hz</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo6_div" aria-label="LFO 6 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1462,7 +1464,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo7_mode" aria-label="LFO 7 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo7_shape" aria-label="LFO 7 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo7_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo7_sync" data-on-text="SYNC" data-off-text="HZ">Hz</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo7_div" aria-label="LFO 7 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1478,7 +1480,7 @@
                   <div class="sg-seg is-flat lfo-mode-seg" data-seg data-param="lfo8_mode" aria-label="LFO 8 mode"></div>
                   <select class="lfo-sel" data-select data-param="lfo8_shape" aria-label="LFO 8 shape"></select>
                   <div class="lfo-sync-row">
-                    <button class="tog lfo-sync-tog" data-param="lfo8_sync" data-on-text="SYNC" data-off-text="HZ">HZ</button>
+                    <button class="tog lfo-sync-tog" data-param="lfo8_sync" data-on-text="SYNC" data-off-text="HZ">Hz</button>
                     <select class="lfo-sel lfo-div-sel" data-select data-param="lfo8_div" aria-label="LFO 8 sync division"></select>
                   </div>
                   <div class="lfo-ext-row">
@@ -1600,13 +1602,13 @@
         <!-- RIGHT: 64-SLOT MODULATION MATRIX -->
         <div class="bay-matrix" style="--sg-accent: var(--mod)">
           <div class="bay-h">
-            <span><span class="sq" style="background: var(--mod)"></span>MATRIX</span>
+            <span><span class="sq" style="background: var(--mod)"></span>Matrix</span>
             <span class="mx-h-act">
               <span class="bay-sub" id="mx-count">0/64</span>
               <button class="mx-add" id="mx-add" title="Add modulation route">+</button>
             </span>
           </div>
-          <div class="mx-head"><span>SRC</span><span>DEST</span><span>AMT</span><span></span></div>
+          <div class="mx-head"><span>Src</span><span>Dest</span><span>Amt</span><span></span></div>
           <div class="mx-rows" id="mx-rows"></div>
         </div>
       </section>
@@ -1617,11 +1619,12 @@
       <div class="mix-head">
         <span class="mix-cap">Sources → filters → out</span>
         <label class="field mix-topo"><span>Filters</span><div class="sg-seg is-flat" data-seg data-param="flt_routing" aria-label="Filter topology"></div></label>
+        <button class="tog" data-param="flt_env_untie" data-on-text="Filter env untie" data-off-text="Filter env untie" title="Scale filter inputs by Env 1 so filter tails can ring past Env 1 release">Filter env untie</button>
         <button class="tog" data-param="flt_split" data-on-text="Split L/R" data-off-text="Split L/R" title="Split: left channel through Filter 1, right through Filter 2">Split L/R</button>
       </div>
       <div class="mix-strips">
         <section class="panel mix-strip" style="--sg-accent: var(--osc-1)" data-on="osc1_on" aria-label="Osc 1 channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 1</span><span class="grow"></span><button class="tog mod-on" data-param="osc1_on">On</button></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Osc 1</span><span class="grow"></span><button class="tog mod-on" data-param="osc1_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="osc1_flt" aria-label="Osc 1 filter route" title="Osc 1: which filter it feeds"></select>
             <div data-knob tabindex="0" data-param="osc1_flt_blend" data-label="Blend" title="Osc 1 F1 ↔ F2 balance in Both mode"></div>
@@ -1631,7 +1634,7 @@
           </div>
         </section>
         <section class="panel mix-strip" style="--sg-accent: var(--osc-2)" data-on="osc2_on" aria-label="Osc 2 channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 2</span><span class="grow"></span><button class="tog mod-on" data-param="osc2_on">On</button></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Osc 2</span><span class="grow"></span><button class="tog mod-on" data-param="osc2_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="osc2_flt" aria-label="Osc 2 filter route" title="Osc 2: which filter it feeds"></select>
             <div data-knob tabindex="0" data-param="osc2_flt_blend" data-label="Blend" title="Osc 2 F1 ↔ F2 balance in Both mode"></div>
@@ -1641,7 +1644,7 @@
           </div>
         </section>
         <section class="panel mix-strip" style="--sg-accent: var(--osc-3)" data-on="osc3_on" aria-label="Osc 3 channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OSC 3</span><span class="grow"></span><button class="tog mod-on" data-param="osc3_on">On</button></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Osc 3</span><span class="grow"></span><button class="tog mod-on" data-param="osc3_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="osc3_flt" aria-label="Osc 3 filter route" title="Osc 3: which filter it feeds"></select>
             <div data-knob tabindex="0" data-param="osc3_flt_blend" data-label="Blend" title="Osc 3 F1 ↔ F2 balance in Both mode"></div>
@@ -1651,7 +1654,7 @@
           </div>
         </section>
         <section class="panel mix-strip" style="--sg-accent: var(--sub)" data-on="sub_on" aria-label="Sub channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>SUB</span><span class="grow"></span><button class="tog mod-on" data-param="sub_on">On</button></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Sub</span><span class="grow"></span><button class="tog mod-on" data-param="sub_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="sub_flt" aria-label="Sub filter route" title="Sub: which filter it feeds"></select>
             <div data-knob tabindex="0" data-param="sub_flt_blend" data-label="Blend" title="Sub F1 ↔ F2 balance in Both mode"></div>
@@ -1661,7 +1664,7 @@
           </div>
         </section>
         <section class="panel mix-strip" style="--sg-accent: var(--sub)" data-on="noise_on" aria-label="Noise channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>NOISE</span><span class="grow"></span><button class="tog mod-on" data-param="noise_on">On</button></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Noise</span><span class="grow"></span><button class="tog mod-on" data-param="noise_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="noise_flt" aria-label="Noise filter route" title="Noise: which filter it feeds"></select>
             <div data-knob tabindex="0" data-param="noise_flt_blend" data-label="Blend" title="Noise F1 ↔ F2 balance in Both mode"></div>
@@ -1671,7 +1674,7 @@
           </div>
         </section>
         <section class="panel mix-strip" style="--sg-accent: var(--flt-1)" data-on="flt1_on" aria-label="Flt 1 channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>FLT 1</span><span class="grow"></span><button class="tog mod-on" data-param="flt1_on">On</button></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Flt 1</span><span class="grow"></span><button class="tog mod-on" data-param="flt1_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="flt1_type" aria-label="Filter 1 type"></select>
             <div data-knob tabindex="0" data-param="flt1_drive" data-label="Drive"></div>
@@ -1680,7 +1683,7 @@
           </div>
         </section>
         <section class="panel mix-strip" style="--sg-accent: var(--flt-2)" data-on="flt2_on" aria-label="Flt 2 channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>FLT 2</span><span class="grow"></span><button class="tog mod-on" data-param="flt2_on">On</button></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Flt 2</span><span class="grow"></span><button class="tog mod-on" data-param="flt2_on">On</button></div>
           <div class="mix-body">
             <select class="flt-sel mix-route" data-select data-param="flt2_type" aria-label="Filter 2 type"></select>
             <div data-knob tabindex="0" data-param="flt2_drive" data-label="Drive"></div>
@@ -1689,7 +1692,7 @@
           </div>
         </section>
         <section class="panel mix-strip mix-bus" style="--sg-accent: var(--ink-2)" aria-label="Bus 1 return">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>BUS 1</span><span class="grow"></span></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Bus 1</span><span class="grow"></span></div>
           <div class="mix-body">
             <button class="mix-route mix-bus-edit" type="button" data-fx-goto="1" title="Open the Bus 1 rack and its sends on the FX page">FX ›</button>
             <span class="mix-pan-gap"></span>
@@ -1698,7 +1701,7 @@
           </div>
         </section>
         <section class="panel mix-strip mix-bus" style="--sg-accent: var(--ink-2)" aria-label="Bus 2 return">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>BUS 2</span><span class="grow"></span></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Bus 2</span><span class="grow"></span></div>
           <div class="mix-body">
             <button class="mix-route mix-bus-edit" type="button" data-fx-goto="2" title="Open the Bus 2 rack and its sends on the FX page">FX ›</button>
             <span class="mix-pan-gap"></span>
@@ -1707,9 +1710,9 @@
           </div>
         </section>
         <section class="panel mix-strip" style="--sg-accent: var(--ink)" aria-label="Out channel">
-          <div class="mod-h"><span class="mod-title"><span class="sq"></span>OUT</span><span class="grow"></span></div>
+          <div class="mod-h"><span class="mod-title"><span class="sq"></span>Out</span><span class="grow"></span></div>
           <div class="mix-body">
-            <button class="tog mix-route" data-param="direct_out" data-on-text="DIR OUT" data-off-text="DIR OUT" title="Direct Out: sources routed to Direct skip the FX rack too">DIR OUT</button>
+            <button class="tog mix-route" data-param="direct_out" data-on-text="DIR OUT" data-off-text="DIR OUT" title="Direct Out: sources routed to Direct skip the FX rack too">Dir out</button>
             <span class="mix-pan-gap"></span>
             <div class="vfader" data-vfader data-param="gain" tabindex="0" role="slider" aria-label="Out gain"><div class="vf-track"><b class="vf-fill"></b><i class="vf-cap"></i></div></div>
             <span class="mix-lbl">Gain</span>
@@ -2875,54 +2878,32 @@
     </section>
 
     <!-- GLOBAL PAGE -->
-    <section class="page page-sub" data-page="global" hidden>
-      <div class="row-global">
-        <section class="panel" aria-label="Output">
+    <section class="page page-sub page-global" data-page="global" hidden>
+      <div class="gl-grid">
+        <section class="panel gl-card" aria-label="Output">
           <h3>Output</h3>
-          <div class="inline">
-            <div data-knob tabindex="0" data-param="gain" data-label="Gain"></div>
-            <label class="field"><span>Quality</span><div class="sg-seg is-flat" data-seg data-param="quality"></div></label>
-            <div data-knob tabindex="0" data-param="bend_range" data-label="Bend"></div>
-          </div>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="gain" data-label="Gain"></div><div data-knob tabindex="0" data-param="bend_range" data-label="Bend"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Quality</span><div class="sg-seg is-flat" data-seg data-param="quality" aria-label="Quality"></div></div></div>
         </section>
-
-        <section class="panel wide" aria-label="Voicing and Glide">
+        <section class="panel gl-card" aria-label="Voicing and Glide">
           <h3>Voicing &amp; Glide</h3>
-          <div class="inline">
-            <label class="field"><span>Mode</span><div class="sg-seg is-flat" data-seg data-param="voice_mode"></div></label>
-            <div data-knob tabindex="0" data-param="voice_limit" data-label="Voices"></div>
-            <div data-knob tabindex="0" data-param="glide_time" data-label="Glide"></div>
-            <label class="field"><span>Glide Mode</span><div class="sg-seg is-flat" data-seg data-param="glide_mode"></div></label>
-            <label class="field"><span>Glide Type</span><div class="sg-seg is-flat" data-seg data-param="glide_type"></div></label>
-            <div data-knob tabindex="0" data-param="drift" data-label="Drift"></div>
-          </div>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="voice_limit" data-label="Voices"></div><div data-knob tabindex="0" data-param="glide_time" data-label="Glide"></div><div data-knob tabindex="0" data-param="drift" data-label="Drift"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Mode</span><div class="sg-seg is-flat" data-seg data-param="voice_mode" aria-label="Voice mode"></div></div><div class="ctl-field"><span class="ctl-field-lbl">Glide mode</span><div class="sg-seg is-flat" data-seg data-param="glide_mode" aria-label="Glide mode"></div></div><div class="ctl-field"><span class="ctl-field-lbl">Glide type</span><div class="sg-seg is-flat" data-seg data-param="glide_type" aria-label="Glide type"></div></div></div>
         </section>
-        <section class="panel wide" data-on="arp_on" aria-label="Arpeggiator and Step Sequencer">
+        <section class="panel gl-card gl-tall" data-on="arp_on" aria-label="Arpeggiator and Step Sequencer">
           <h3>Arp &amp; Seq<span class="grow"></span><button class="tog" data-param="seq_on" data-on-text="Seq" data-off-text="Seq">Seq</button><button class="tog" data-param="arp_latch" data-on-text="Latch" data-off-text="Latch">Latch</button><button class="tog" data-param="arp_retrig" data-on-text="Retrig" data-off-text="Retrig">Retrig</button><button class="tog" data-param="arp_on">On</button></h3>
-          <div class="inline">
-            <select class="st-win-sel" data-select data-param="arp_mode" aria-label="Arp mode"></select>
-            <select class="st-win-sel" data-select data-param="arp_rate" aria-label="Arp rate"></select>
-            <div data-knob tabindex="0" data-param="arp_octaves" data-label="Oct"></div>
-            <div data-knob tabindex="0" data-param="arp_gate" data-label="Gate"></div>
-            <div data-knob tabindex="0" data-param="arp_swing" data-label="Swing"></div>
-            <div data-knob tabindex="0" data-param="seq_len" data-label="Steps"></div>
-          </div>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="arp_octaves" data-label="Oct"></div><div data-knob tabindex="0" data-param="arp_gate" data-label="Gate"></div><div data-knob tabindex="0" data-param="arp_swing" data-label="Swing"></div><div data-knob tabindex="0" data-param="seq_len" data-label="Steps"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Pattern</span><select class="st-win-sel" data-select data-param="arp_mode" aria-label="Arp mode"></select></div><div class="ctl-field"><span class="ctl-field-lbl">Rate</span><select class="st-win-sel" data-select data-param="arp_rate" aria-label="Arp rate"></select></div></div>
         </section>
-        <section class="panel" data-on="mpe" aria-label="MPE">
+        <section class="panel gl-card" data-on="mpe" aria-label="MPE">
           <h3>MPE<span class="grow"></span><button class="tog" data-param="mpe">On</button></h3>
-          <div class="inline">
-            <label class="field"><span>Zone</span><div class="sg-seg is-flat" data-seg data-param="mpe_zone"></div></label>
-            <div data-knob tabindex="0" data-param="mpe_bend_range" data-label="MPE Bend"></div>
-          </div>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="mpe_bend_range" data-label="MPE Bend"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Zone</span><div class="sg-seg is-flat" data-seg data-param="mpe_zone" aria-label="MPE zone"></div></div></div>
         </section>
-        <section class="panel wide" aria-label="Expression">
+        <section class="panel gl-card" aria-label="Expression">
           <h3>Expression</h3>
-          <div class="inline">
-            <div data-knob tabindex="0" data-param="slide_amt" data-label="Slide"></div>
-            <div data-knob tabindex="0" data-param="pressure_amt" data-label="Pressure"></div>
-            <label class="field"><span>Pressure curve</span><div class="sg-seg is-flat" data-seg data-param="pressure_curve"></div></label>
-            <div data-knob tabindex="0" data-param="lift_amt" data-label="Lift"></div>
-          </div>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="slide_amt" data-label="Slide"></div><div data-knob tabindex="0" data-param="pressure_amt" data-label="Pressure"></div><div data-knob tabindex="0" data-param="lift_amt" data-label="Lift"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Pressure curve</span><div class="sg-seg is-flat" data-seg data-param="pressure_curve" aria-label="Pressure curve"></div></div></div>
         </section>
       </div>
     </section>
@@ -2968,31 +2949,31 @@
   <!-- BOTTOM STATUS + LIVE MIXER FOOTER -->
   <footer class="foot" aria-label="Status and output mixer">
     <div class="foot-info">
-      <div id="foot-lat">LATENCY 0 SMP</div>
+      <div id="foot-lat">Latency 0 smp</div>
       <div id="foot-sr">48.0 kHz · NORMAL</div>
     </div>
     <div class="mix-cell" data-mix-level="osc1_level" data-mix-on="osc1_on" style="--sg-accent: var(--osc-1)" title="Drag to adjust Osc 1 level">
-      <div class="mix-top"><span>OSC 1</span><b data-mix-val="osc1_level">-6.0</b></div>
+      <div class="mix-top"><span>Osc 1</span><b data-mix-val="osc1_level">-6.0</b></div>
       <div class="mix-track"><span class="mix-fill" data-mix-fill="osc1_level"></span></div>
     </div>
     <div class="mix-cell" data-mix-level="osc2_level" data-mix-on="osc2_on" style="--sg-accent: var(--osc-2)" title="Drag to adjust Osc 2 level">
-      <div class="mix-top"><span>OSC 2</span><b data-mix-val="osc2_level">OFF</b></div>
+      <div class="mix-top"><span>Osc 2</span><b data-mix-val="osc2_level">Off</b></div>
       <div class="mix-track"><span class="mix-fill" data-mix-fill="osc2_level"></span></div>
     </div>
     <div class="mix-cell" data-mix-level="osc3_level" data-mix-on="osc3_on" style="--sg-accent: var(--osc-3)" title="Drag to adjust Osc 3 level">
-      <div class="mix-top"><span>OSC 3</span><b data-mix-val="osc3_level">OFF</b></div>
+      <div class="mix-top"><span>Osc 3</span><b data-mix-val="osc3_level">Off</b></div>
       <div class="mix-track"><span class="mix-fill" data-mix-fill="osc3_level"></span></div>
     </div>
     <div class="mix-cell" data-mix-level="sub_level" data-mix-on="sub_on" style="--sg-accent: var(--sub)" title="Drag to adjust Sub level">
-      <div class="mix-top"><span>SUB</span><b data-mix-val="sub_level">OFF</b></div>
+      <div class="mix-top"><span>Sub</span><b data-mix-val="sub_level">Off</b></div>
       <div class="mix-track"><span class="mix-fill" data-mix-fill="sub_level"></span></div>
     </div>
     <div class="mix-cell" data-mix-level="noise_level" data-mix-on="noise_on" style="--sg-accent: var(--ink-2)" title="Drag to adjust Noise level">
-      <div class="mix-top"><span>NOISE</span><b data-mix-val="noise_level">OFF</b></div>
+      <div class="mix-top"><span>Noise</span><b data-mix-val="noise_level">Off</b></div>
       <div class="mix-track"><span class="mix-fill" data-mix-fill="noise_level"></span></div>
     </div>
     <div class="mix-cell mix-out" data-mix-level="gain" style="--sg-accent: var(--flt-1)" title="Drag to adjust Master Output Gain">
-      <div class="mix-top"><span>OUT</span><b data-mix-val="gain">-6.0</b></div>
+      <div class="mix-top"><span>Out</span><b data-mix-val="gain">-6.0</b></div>
       <div class="mix-track"><span class="mix-fill" data-mix-fill="gain"></span></div>
     </div>
   </footer>

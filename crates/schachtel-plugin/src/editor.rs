@@ -691,11 +691,11 @@ impl Editor for WebEditor {
                         Some("mix-meters") => viz.set_levels_on(msg["on"].as_bool().unwrap_or(false)),
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
-                                ed.theme = msg["name"]
-                                    .as_str()
-                                    .filter(|t| matches!(*t, "obsidian" | "dark" | "vellum"))
-                                    .unwrap_or("bone")
-                                    .to_string();
+                                ed.theme = match msg["name"].as_str() {
+                                    Some(t @ ("bone" | "obsidian" | "dark" | "vellum" | "canopy")) => t,
+                                    _ => "slate",
+                                }
+                                .to_string();
                             }
                         }
                         // Load a preset (Init, factory or user): one host gesture per parameter

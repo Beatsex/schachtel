@@ -28,7 +28,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
 const browser = await chromium.launch();
 try {
-  for (const theme of ['bone', 'obsidian', 'dark', 'vellum']) {
+  for (const theme of ['bone', 'obsidian', 'dark', 'vellum', 'slate', 'canopy']) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: shots ? 2 : 1 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -37,6 +37,43 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
     await page.evaluate(() => document.fonts.ready);
+    // No cut-off text: on every page, no text box clips its own text and no dropdown is narrower
+    // than the entry it shows (selects don't report clipping, so the text is measured).
+    for (const pg of ['osc', 'mix', 'fm', 'matrix', 'fx', 'global', 'browse']) {
+      await page.click(`.tabs button[data-page="${pg}"]`);
+      await page.waitForTimeout(80);
+      const clipped = await page.evaluate(() => {
+        const out = [], cv = document.createElement('canvas').getContext('2d');
+        for (const el of document.querySelectorAll('.app *')) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height || el.closest('.sr-only')) continue;
+          const cs = getComputedStyle(el);
+          if (el.tagName === 'SELECT') {
+            const t = el.options[el.selectedIndex]?.text || '';
+            cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            if (cv.measureText(t).width > el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + 0.5) out.push(t);
+          } else if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) {
+            out.push(el.textContent.trim().slice(0, 24));
+          }
+          // A control pushed outside its panel is cut off by the panel's overflow.
+          // (Entries of a scrolling list are reachable, so they don't count; a knob counts by its dial
+          // and label, not its wider cell.)
+          if (el.matches('select, button, [data-knob], [data-seg]')) {
+            const box = el.parentElement.closest('.mod, .panel, .flt-stack, .mod-bay > *');
+            let scrolls = false;
+            for (let a = el.parentElement; a; a = a.parentElement) { if (/(auto|scroll)/.test(getComputedStyle(a).overflowY)) scrolls = true; if (a === box) break; }
+            const parts = el.matches('[data-knob]') ? [...el.querySelectorAll('.dial, .lbl, .val')] : [el];
+            const b = box && box.getBoundingClientRect();
+            if (b && !scrolls && parts.some((q) => { const k = q.getBoundingClientRect(); return k.width && (k.bottom > b.bottom + 1 || k.right > b.right + 1 || k.left < b.left - 1); })) {
+              out.push('outside panel: ' + (el.getAttribute('aria-label') || el.dataset.param || el.textContent.trim().slice(0, 24)));
+            }
+          }
+        }
+        return out;
+      });
+      check(clipped.length === 0, `${theme}: no cut-off text on the ${pg} page${clipped.length ? ' (' + clipped.join(' | ') + ')' : ''}`);
+    }
+    await page.click('.tabs button[data-page="osc"]');
 
     check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `${theme}: theme applied from host`);
     // Sub and Noise share one header: Noise's On button shows only on the NSE tab.
@@ -48,6 +85,36 @@ try {
     check(hidden.length === 0, `${theme}: every control bound (unbound: ${hidden.join(', ') || 'none'})`);
 
     if (theme === 'dark') {
+      // Drag the LFO 2 tab onto Osc 2 Level: one route add LFO 2 → OSC 2 LVL, and the tab
+      // does not switch (a drag is not a click). Dropping it again adds nothing.
+      {
+        const tab = page.locator('[data-lfo-tab="1"]');
+        const before = await page.evaluate(() => document.querySelector('[data-lfo-tab="0"]').getAttribute('aria-pressed'));
+        const tb = await tab.boundingBox();
+        const kb = await page.locator('[data-param="osc2_level"] .dial').boundingBox();
+        const dragTo = async () => {
+          await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(kb.x + kb.width / 2, kb.y + kb.height / 2, { steps: 8 });
+          const marked = await page.evaluate(() => [document.documentElement.classList.contains('is-mod-dragging'), !!document.querySelector('[data-param="osc2_level"].is-mod-hover')]);
+          await page.mouse.up();
+          await page.waitForTimeout(50);
+          return marked;
+        };
+        const marked = await dragTo();
+        check(marked[0] && marked[1], `drag from an LFO tab marks the knob under the pointer (${marked})`);
+        const adds = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.op === 'add'));
+        const a1 = await adds();
+        const meta = await page.evaluate(() => window.SCHACHTEL_MOCK_MOD_META);
+        const want = [meta.sources.find((x) => x.label === 'LFO 2').i, meta.targets.find((x) => x.p === 'osc2_level').i];
+        check(a1.length === 1 && a1[0].src === want[0] && a1[0].dst === want[1], `dropping LFO 2 on Osc 2 Level adds that route (${JSON.stringify(a1)})`);
+        const after = await page.evaluate(() => document.querySelector('[data-lfo-tab="0"]').getAttribute('aria-pressed'));
+        check(before === after, `a tab drag does not switch tabs (${before} → ${after})`);
+        await dragTo();
+        check((await adds()).length === 1, 'dropping the same source on the same knob again adds no second route');
+        check(!(await page.evaluate(() => document.documentElement.classList.contains('is-mod-dragging'))), 'drag state cleared after drop');
+      }
+
       // Drag a knob: begin, sets, end, in that order, for one parameter.
       const knob = page.locator('[data-param="osc1_pos"]');
       const box = await knob.locator('.dial').boundingBox();
@@ -448,7 +515,7 @@ try {
       await page.click('[data-wt-step="1"][data-slot="0"]');
       await page.waitForTimeout(100);
       const wtStep = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'wavetable').at(-1), document.querySelector('[data-vbl="0"]').textContent, document.querySelector('.wt-sel[data-wt-slot="0"]').options[1].value]);
-      check(wtStep[0] && wtStep[0].slot === 0 && wtStep[0].name === wtStep[2] && wtStep[1] === wtStep[2].toUpperCase(), `› by the table name loads the next wavetable (${wtStep[1]})`);
+      check(wtStep[0] && wtStep[0].slot === 0 && wtStep[0].name === wtStep[2] && wtStep[1] === wtStep[2], `› by the table name loads the next wavetable (${wtStep[1]})`);
       await page.click('[data-wt-step="-1"][data-slot="0"]');
       await page.waitForTimeout(100);
 
