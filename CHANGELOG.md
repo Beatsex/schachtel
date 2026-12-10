@@ -9,7 +9,7 @@ marked **(sound)**.
 
 ### Added
 
-- **Wave 3 — Signature FX Suite (Main, Bus 1 & Bus 2):**
+- **Signature FX Suite (Main, Bus 1 & Bus 2):**
   - **Disperser:** 32-stage `f64` ZDF TPT-SVF phase dispersion cascade with fractional stage crossfading, Pinch resonance, and stereo frequency spread.
   - **Resonator:** Tuned fractional-delay stereo waveguide resonator with MIDI keytracking, `Even`/`Odd` harmonic polarity, Comb-to-All-Pass `Tone` morphing, and 1-pole loop damping.
   - **Transient Shaper:** Differential fast/slow RMS envelope detector driving attack boost/cut, post-transient recovery pump, sustain shaping, and an optional C¹ rational soft clipper above `-0.9 dBFS`.
