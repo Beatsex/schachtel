@@ -74,6 +74,11 @@ pub fn prepare_synth(patch: &Patch, opts: &RenderOptions) -> Result<Synth, Strin
             loader.load_sample_blocking(slot, path.clone()).map_err(|e| format!("osc {} sample: {e}", slot + 1))?;
         }
     }
+    if patch.blobs.noise_sample.is_some() {
+        loader
+            .load_sample_blocking(schachtel_core::tables::NOISE_SLOT, patch.blobs.noise_sample.clone())
+            .map_err(|e| format!("noise sample: {e}"))?;
+    }
     synth.apply_patch_params(patch);
     // prepare() resets voices and snaps smoothers to the patch values.
     synth.prepare(opts.sample_rate, opts.block_size);

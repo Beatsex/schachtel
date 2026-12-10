@@ -3022,6 +3022,20 @@ registry! {
         "Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length."),
     Osc3End => float("osc3_end", "Osc 3 End", "O3 End", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
         "Sampler: where Osc 3's sample ends; playback stops and loops stay before it."),
+    NoiseSmp => boolean("noise_smp", "Noise Sample", "Nse Smp", false,
+        "Noise plays its loaded sample instead of a noise color (no sample loaded = the color)."),
+    NoiseSmpPitch => int("noise_smp_pitch", "Noise Sample Pitch", "Nse Ptch", Unit::Semitones, (-48, 48, 0),
+        "Noise sample transpose in semitones."),
+    NoiseSmpFine => float("noise_smp_fine", "Noise Sample Fine", "Nse Fine", Unit::Cents, (-100.0, 100.0, 0.0, 1.0), SMOOTH,
+        "Noise sample fine tune."),
+    NoiseSmpKt => boolean("noise_smp_kt", "Noise Sample Keytrack", "Nse KT", false,
+        "Noise sample follows the note (off = plays at its recorded pitch for every note)."),
+    NoiseSmpOneShot => boolean("noise_smp_oneshot", "Noise Sample One Shot", "Nse 1Sh", false,
+        "Noise sample plays once (off = loops the whole sample)."),
+    NoiseSmpStart => float("noise_smp_start", "Noise Sample Start", "Nse Strt", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Noise sample start point."),
+    NoiseSmpRand => float("noise_smp_rand", "Noise Sample Random Start", "Nse Rand", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Noise sample: random offset added to the start per note (100 % = anywhere in the sample)."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.

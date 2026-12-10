@@ -759,6 +759,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .aux-row .sg-seg button { min-width: 0; height: 22px; padding: 0 3px; font-size: 11px; letter-spacing: 0; }
 .sub-combo { display: contents; }
 .aux-deck .sub-row { gap: 3px; flex-wrap: wrap; }
+#aux-pane-noise .sub-row .aux-tog { padding: 0 4px; }
+#aux-pane-noise .sub-row > span:not([hidden]) { display: contents; }
 .aux-deck .sub-row .flt-sel { flex: 1 1 auto; min-width: 0; border: 1px solid var(--studio-rule); font-size: 11px; }
 
 /* Freeze toggle cell matching knob height in Spectral 2x3 grid */

@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1879 parameters.
+1886 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1889,3 +1889,10 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 3 Loop Ext | `osc3_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
 | Osc 3 Loop Link | `osc3_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length. |
 | Osc 3 End | `osc3_end` | 0 % to 100 % | 100 % | Sampler: where Osc 3's sample ends; playback stops and loops stay before it. |
+| Noise Sample | `noise_smp` | Off, On | Off | Noise plays its loaded sample instead of a noise color (no sample loaded = the color). |
+| Noise Sample Pitch | `noise_smp_pitch` | -48 st to +48 st | +0 st | Noise sample transpose in semitones. |
+| Noise Sample Fine | `noise_smp_fine` | -100.0 ct to +100.0 ct | +0.0 ct | Noise sample fine tune. |
+| Noise Sample Keytrack | `noise_smp_kt` | Off, On | Off | Noise sample follows the note (off = plays at its recorded pitch for every note). |
+| Noise Sample One Shot | `noise_smp_oneshot` | Off, On | Off | Noise sample plays once (off = loops the whole sample). |
+| Noise Sample Start | `noise_smp_start` | 0 % to 100 % | 0 % | Noise sample start point. |
+| Noise Sample Random Start | `noise_smp_rand` | 0 % to 100 % | 100 % | Noise sample: random offset added to the start per note (100 % = anywhere in the sample). |

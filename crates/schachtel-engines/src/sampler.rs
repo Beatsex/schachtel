@@ -50,6 +50,9 @@ pub struct SampleSettings {
     pub end: f32,
     /// Loop-start modulation moves the loop end with it, keeping the loop length.
     pub link: bool,
+    /// Random start per note: up to this fraction (0..1) of the sample length is added to
+    /// `start` (wrapping), from the note's seed. 0 for the osc slots.
+    pub start_rand: f32,
 }
 
 impl Default for SampleSettings {
@@ -63,6 +66,7 @@ impl Default for SampleSettings {
             crossfade: 0.0,
             end: 1.0,
             link: false,
+            start_rand: 0.0,
         }
     }
 }
@@ -286,6 +290,8 @@ pub struct SamplerVoice {
     zone: u16,
     note: u8,
     vel: u8,
+    /// Note seed (random start), kept for a deferred voice.
+    seed: u32,
 }
 
 /// Length of each half of a region-change duck, in rendered samples (~1.3 ms at 48 kHz; half
@@ -383,11 +389,30 @@ pub struct SamplerEngine {
     loop_shift: [f32; MAX_VOICES],
 }
 
-/// A voice starting `note` at `vel` on `map`, with loop-start offset `shift`.
-fn start(map: &SampleMap, s: &SampleSettings, note: u8, vel: u8, shift: f32) -> SamplerVoice {
+/// A voice starting `note` at `vel` on `map`, with loop-start offset `shift` and note `seed`.
+fn start(map: &SampleMap, s: &SampleSettings, note: u8, vel: u8, shift: f32, seed: u32) -> SamplerVoice {
     let zone = map.pick(note, vel);
-    let r = Region::new(s, map.zone(zone).sample.len(), shift);
-    SamplerVoice { pos: r.start, active: true, region: r, zone: zone as u16, note, vel, ..SamplerVoice::default() }
+    let len = map.zone(zone).sample.len();
+    let r = Region::new(s, len, shift);
+    let pos = if s.start_rand > 0.0 {
+        // The region keeps the set start (so it still matches the settings); only the read
+        // position moves, placed by the same rules (before the end, inside an active loop).
+        let u = (mix32(seed) >> 8) as f32 / (1u32 << 24) as f32;
+        let st = (s.start + s.start_rand.min(1.0) * u).fract();
+        Region::new(&SampleSettings { start: st, ..*s }, len, shift).start
+    } else {
+        r.start
+    };
+    SamplerVoice { pos, active: true, region: r, zone: zone as u16, note, vel, seed, ..SamplerVoice::default() }
+}
+
+/// 32-bit integer hash (lowbias32), for the random start.
+fn mix32(mut x: u32) -> u32 {
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^ (x >> 16)
 }
 
 impl SamplerEngine {
@@ -458,7 +483,7 @@ impl SamplerEngine {
         }
         for (v, &shift) in self.voices.iter_mut().zip(&self.loop_shift) {
             *v = if v.deferred {
-                let mut s = start(next, &self.settings, v.note, v.vel, shift);
+                let mut s = start(next, &self.settings, v.note, v.vel, shift, v.seed);
                 s.duck_in = DUCK;
                 s
             } else {
@@ -840,13 +865,13 @@ impl Engine for SamplerEngine {
         self.swap_len = ((0.002 * self.sample_rate) as u32).max(1);
     }
 
-    fn note_on(&mut self, voice: usize, note: u8, velocity: f32, _seed: u32) {
+    fn note_on(&mut self, voice: usize, note: u8, velocity: f32, seed: u32) {
         let vel = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
         let swapping = self.next.is_some();
         let next_voice = if swapping {
-            SamplerVoice { deferred: true, note, vel, ..SamplerVoice::default() }
+            SamplerVoice { deferred: true, note, vel, seed, ..SamplerVoice::default() }
         } else {
-            start(&self.map, &self.settings, note, vel, self.loop_shift.get(voice).copied().unwrap_or(0.0))
+            start(&self.map, &self.settings, note, vel, self.loop_shift.get(voice).copied().unwrap_or(0.0), seed)
         };
         if let Some(v) = self.voices.get_mut(voice) {
             *v = next_voice;
@@ -868,13 +893,53 @@ impl Engine for SamplerEngine {
         if n == 0 || voice >= MAX_VOICES {
             return;
         }
-        let v = &mut self.voices[voice];
-        if !v.active {
+        let mut sl = [0.0f32; CONTROL_BLOCK];
+        let mut sr = [0.0f32; CONTROL_BLOCK];
+        let Some((zone_gain, stereo)) = self.render_block(voice, mf, &mut sl[..n], &mut sr[..n]) else {
             if let Some(m) = mono {
                 let k = n.min(m.len());
                 m[..k].fill(0.0);
             }
             return;
+        };
+        let (sl, sr) = (&sl[..n], &sr[..n]);
+        if let Some(m) = mono {
+            for ((m, l), r) in m.iter_mut().zip(sl.iter()).zip(sr.iter()) {
+                *m = 0.5 * (l + r) * zone_gain;
+            }
+        }
+        // Level ramp and pan. A stereo sample keeps its image: pan acts as a balance that leaves
+        // the centre at unity; a mono sample is panned equal-power like the other sources.
+        let (gl, gr) = pan_gains(mf.pan);
+        let (gl, gr) = if stereo { (gl * std::f32::consts::SQRT_2, gr * std::f32::consts::SQRT_2) } else { (gl, gr) };
+        let (gl, gr) = if stereo { (gl.min(1.0), gr.min(1.0)) } else { (gl, gr) };
+        let (l0, l1) = (mf.level[0] * zone_gain, mf.level[1] * zone_gain);
+        let dl = (l1 - l0) / n as f32;
+        let mut g = l0;
+        for ((ol, or), (&l, &r)) in out_l[..n].iter_mut().zip(&mut out_r[..n]).zip(sl.iter().zip(sr.iter())) {
+            *ol += l * g * gl;
+            *or += r * g * gr;
+            g += dl;
+        }
+    }
+
+    fn shift_phase(&mut self, _voice: usize, _radians: f64) {}
+
+    fn reset(&mut self) {
+        self.voices = [SamplerVoice::default(); MAX_VOICES];
+        self.swap_left = 0;
+    }
+}
+
+impl SamplerEngine {
+    /// Render the next block of `voice` (`sl.len()` ≤ `CONTROL_BLOCK` samples, `sl`/`sr` zeroed)
+    /// with no level, pan or zone gain. Returns the zone gain (linear) and whether the sample is
+    /// stereo (a mono sample is written to both channels), or `None` for a silent voice.
+    fn render_block(&mut self, voice: usize, mf: &ModFrame, sl: &mut [f32], sr: &mut [f32]) -> Option<(f32, bool)> {
+        let n = sl.len();
+        let v = &mut self.voices[voice];
+        if !v.active {
+            return None;
         }
         let zone = self.map.zone(v.zone as usize);
         let sample = &*zone.sample;
@@ -927,9 +992,6 @@ impl Engine for SamplerEngine {
         }
         let r = v.region;
         let duck = (v.duck_out, v.duck_in);
-        let mut sl = [0.0f32; CONTROL_BLOCK];
-        let mut sr = [0.0f32; CONTROL_BLOCK];
-        let (sl, sr) = (&mut sl[..n], &mut sr[..n]);
         let stereo = sample.channels() == 2;
         // Mip level from the block's fastest increment: the smallest L with inc / 2^L <= 1.5, so
         // at or below ~1.5x (and everything at or below root) nothing changes, and above it the
@@ -998,32 +1060,24 @@ impl Engine for SamplerEngine {
                 v.faded = f0.saturating_add(n as u32).min(self.swap_len);
             }
         }
-        if let Some(m) = mono {
-            let zg = zone.gain;
-            for ((m, l), r) in m.iter_mut().zip(sl.iter()).zip(sr.iter()) {
-                *m = 0.5 * (l + r) * zg;
-            }
-        }
-        // Level ramp and pan. A stereo sample keeps its image: pan acts as a balance that leaves
-        // the centre at unity; a mono sample is panned equal-power like the other sources.
-        let (gl, gr) = pan_gains(mf.pan);
-        let (gl, gr) = if stereo { (gl * std::f32::consts::SQRT_2, gr * std::f32::consts::SQRT_2) } else { (gl, gr) };
-        let (gl, gr) = if stereo { (gl.min(1.0), gr.min(1.0)) } else { (gl, gr) };
-        let (l0, l1) = (mf.level[0] * zone.gain, mf.level[1] * zone.gain);
-        let dl = (l1 - l0) / n as f32;
-        let mut g = l0;
-        for ((ol, or), (&l, &r)) in out_l[..n].iter_mut().zip(&mut out_r[..n]).zip(sl.iter().zip(sr.iter())) {
-            *ol += l * g * gl;
-            *or += r * g * gr;
-            g += dl;
-        }
+        Some((zone.gain, stereo))
     }
 
-    fn shift_phase(&mut self, _voice: usize, _radians: f64) {}
-
-    fn reset(&mut self) {
-        self.voices = [SamplerVoice::default(); MAX_VOICES];
-        self.swap_left = 0;
+    /// The next block of `voice` dry (no level or pan, zone gain applied) into `l`/`r`
+    /// (overwritten, ≤ `CONTROL_BLOCK` samples): the noise source's sample player. A mono sample
+    /// fills both channels; a silent voice gives zeros.
+    pub fn render_dry(&mut self, voice: usize, mf: &ModFrame, l: &mut [f32], r: &mut [f32]) {
+        let n = l.len().min(r.len()).min(CONTROL_BLOCK);
+        l[..n].fill(0.0);
+        r[..n].fill(0.0);
+        if n == 0 || voice >= MAX_VOICES {
+            return;
+        }
+        if let Some((g, _)) = self.render_block(voice, mf, &mut l[..n], &mut r[..n]) {
+            if g != 1.0 {
+                l[..n].iter_mut().chain(r[..n].iter_mut()).for_each(|x| *x *= g);
+            }
+        }
     }
 }
 
@@ -1470,6 +1524,7 @@ mod tests {
                                 // One case with the sample end marker before the sample's end.
                                 end: if ls == 0.2 { 0.85 } else { 1.0 },
                                 link: false,
+                                start_rand: 0.0,
                             };
                             let reg = Region::new(&set, smp.len(), 0.0);
                             let mut a = SamplerVoice { pos: reg.start, active: true, ..SamplerVoice::default() };

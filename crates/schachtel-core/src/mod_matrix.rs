@@ -759,6 +759,8 @@ pub enum ModTarget {
     Osc2LoopStart = 168,
     /// Osc 3 sampler loop start (`±1` of the sample length; with Loop Link the loop end follows).
     Osc3LoopStart = 169,
+    /// Noise sample pitch (`±1` = ±24 semitones; sample mode only).
+    NoisePitch = 170,
 }
 
 /// `[Attack, Decay, Release]` modulation targets for Env 1..6.
@@ -773,7 +775,7 @@ pub const ENV_TIME_TARGETS: [[ModTarget; 3]; 6] = [
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 170;
+    pub const COUNT: usize = 171;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -947,6 +949,7 @@ impl ModTarget {
         Self::Osc1LoopStart,
         Self::Osc2LoopStart,
         Self::Osc3LoopStart,
+        Self::NoisePitch,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -1122,6 +1125,7 @@ impl ModTarget {
             Self::Osc2LoopStart => "O2 LOOP IN",
             Self::Osc3FltBlend => "O3 FLT BLD",
             Self::Osc3LoopStart => "O3 LOOP IN",
+            Self::NoisePitch => "NSE PITCH",
         }
     }
 
@@ -1298,6 +1302,7 @@ impl ModTarget {
             Self::Osc2LoopStart => Pid::Osc2LoopStart,
             Self::Osc3FltBlend => Pid::Osc3FltBlend,
             Self::Osc3LoopStart => Pid::Osc3LoopStart,
+            Self::NoisePitch => Pid::NoiseSmpPitch,
         })
     }
 
@@ -1394,9 +1399,13 @@ impl ModTarget {
             | Self::Osc3StComp
             | Self::Osc3FltBlend
             | Self::Osc3LoopStart => "osc3",
-            Self::SubLevel | Self::SubPan | Self::SubPitch | Self::NoiseLevel | Self::NoiseTone | Self::NoisePan => {
-                "sub"
-            }
+            Self::SubLevel
+            | Self::SubPan
+            | Self::SubPitch
+            | Self::NoiseLevel
+            | Self::NoiseTone
+            | Self::NoisePan
+            | Self::NoisePitch => "sub",
             Self::Flt1Cutoff
             | Self::Flt1Res
             | Self::Flt1Drive

@@ -34,7 +34,7 @@ Rows from the first sample:
 | Wavetable osc: table pos, warp menu (PWM, Quantize, …), unison + stack | HAVE (warp list grows to cover every Serum/Vital warp name found) | M5c |
 | Warp modes we don't have yet (e.g. `kDLM` — meaning unknown) | PLANNED once identified | M5c |
 | Sample / multisample / granular / spectral osc | HAVE (sampler with zones, granular, spectral) | M2–M4 |
-| **Noise osc plays a sample** (e.g. `AC hum1.wav`), with detune | **PLANNED:** noise source gets a "sample" mode (looped WAV, pitch/detune, keytrack on/off) next to white/pink/brown | M5f |
+| **Noise osc plays a sample** (e.g. `AC hum1.wav`), with detune; Geiger color | **HAVE:** `noise_smp` sample mode (stereo, loop or one shot, `noise_smp_pitch`/`_fine`, keytrack `noise_smp_kt`, `noise_smp_start`/`_rand`, `NoisePitch` mod target; file in `blobs.noise_sample`). **PLANNED:** importing Serum's `relativePathToNoiseSample`/`detuneFactor` (Wave 3F), embedded noise samples, Geiger color | Wave 3 |
 | Sub osc (shape incl. rounded rect/pulse, octave -4..+4, coarse, phase + contiguous, level, pan) | HAVE (importer maps octave/level/on; shape, coarse, phase need diff presets) | M1 / sub-osc parity |
 | Voice filter types (e.g. `N12`) | HAVE / APPROX per type; every type code found gets a row | M5b |
 | **3 FX racks** (main + 2) | **HAVE:** 2 FX buses (`bus{1,2}_*`), each a full 10-slot rack with its own order, sends from Osc 1–3 / Sub / Noise (pre-filter) and a return level. Importer: Serum 2 `FXRack1/2` not mapped yet (send parameter names need diff presets) | M5f |

@@ -1322,3 +1322,80 @@ fn sampler_loop_ext_link_and_loop_start_mod_allocate_nothing() {
     });
     assert!(peak > 0.01, "expected audible sampler output, peak={peak}");
 }
+
+/// Noise in sample mode (stereo, one shot and loop, random start, pitch modulation, keytrack),
+/// with a new noise sample swapped in while notes play.
+#[test]
+fn noise_sample_mode_and_swap_mid_note_allocate_nothing() {
+    use schachtel_core::tables::NOISE_SLOT;
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    let dir = std::env::temp_dir().join(format!("schachtel-noalloc-nsmp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = |name: &str, ch: u16, k: f32| {
+        let path = dir.join(name);
+        let spec = hound::WavSpec {
+            channels: ch,
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).unwrap();
+        for i in 0..22_050 {
+            let v = ((i as f32 * k).sin() * 15_000.0) as i16;
+            for _ in 0..ch {
+                w.write_sample(v).unwrap();
+            }
+        }
+        w.finalize().unwrap();
+        path
+    };
+    let (a, b) = (wav("a.wav", 2, 0.031), wav("b.wav", 1, 0.07));
+    let loader = s.table_loader();
+    loader.load_sample_blocking(NOISE_SLOT, Some(a.into())).unwrap();
+    s.install_pending_tables();
+    for (p, v) in [
+        (Pid::NoiseOn, 1.0),
+        (Pid::NoiseLevel, 1.0),
+        (Pid::NoiseSmp, 1.0),
+        (Pid::NoiseSmpKt, 1.0),
+        (Pid::NoiseSmpRand, 0.7),
+        (Pid::NoiseTone, 0.4),
+        (Pid::FmNoiseTo1, 0.3),
+    ] {
+        s.set_param(p, v);
+    }
+    s.set_mod_routes(&[schachtel_core::ModRoute::new(
+        schachtel_core::ModSource::Lfo1,
+        schachtel_core::ModTarget::NoisePitch,
+        0.2,
+    )]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    // The worker loads it off the audio thread while the notes play; `process` installs it and
+    // fades the sounding notes out, then they restart on the new sample.
+    let rx = loader.load_sample(NOISE_SLOT, Some(b.into()));
+    assert_no_alloc(|| {
+        for block in 0..300u32 {
+            match block {
+                0 => {
+                    for k in 0..4u8 {
+                        s.queue_midi(0, [0x90, 48 + 7 * k, 100]);
+                    }
+                }
+                60 => s.set_param(Pid::NoiseSmpOneShot, 1.0),
+                120 => s.set_param(Pid::NoiseSmpOneShot, 0.0),
+                200 => s.queue_midi(0, [0x90, 70, 100]),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    rx.recv().unwrap().unwrap();
+    assert!(peak > 0.01, "expected audible noise sample, peak={peak}");
+}

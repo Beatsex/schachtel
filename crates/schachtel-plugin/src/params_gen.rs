@@ -11057,7 +11057,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1879 of the registry.
+/// Parameters 1856..1886 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Tape Stop curve.
@@ -11129,6 +11129,27 @@ pub struct ParamGroup29 {
     /// Sampler: where Osc 3's sample ends; playback stops and loops stay before it.
     #[id = "osc3_end"]
     pub osc3_end: FloatParam,
+    /// Noise plays its loaded sample instead of a noise color (no sample loaded = the color).
+    #[id = "noise_smp"]
+    pub noise_smp: BoolParam,
+    /// Noise sample transpose in semitones.
+    #[id = "noise_smp_pitch"]
+    pub noise_smp_pitch: IntParam,
+    /// Noise sample fine tune.
+    #[id = "noise_smp_fine"]
+    pub noise_smp_fine: FloatParam,
+    /// Noise sample follows the note (off = plays at its recorded pitch for every note).
+    #[id = "noise_smp_kt"]
+    pub noise_smp_kt: BoolParam,
+    /// Noise sample plays once (off = loops the whole sample).
+    #[id = "noise_smp_oneshot"]
+    pub noise_smp_oneshot: BoolParam,
+    /// Noise sample start point.
+    #[id = "noise_smp_start"]
+    pub noise_smp_start: FloatParam,
+    /// Noise sample: random offset added to the start per note (100 % = anywhere in the sample).
+    #[id = "noise_smp_rand"]
+    pub noise_smp_rand: FloatParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11195,6 +11216,21 @@ impl Default for ParamGroup29 {
             osc3_end: FloatParam::new("Osc 3 End", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1878))
                 .with_string_to_value(s2v(1878)),
+            noise_smp: BoolParam::new("Noise Sample", false),
+            noise_smp_pitch: IntParam::new("Noise Sample Pitch", 0, IntRange::Linear { min: -48, max: 48 })
+                .with_value_to_string(v2s_int(1880))
+                .with_string_to_value(s2v_int(1880)),
+            noise_smp_fine: FloatParam::new("Noise Sample Fine", 0.0_f32, FloatRange::Linear { min: -100.0_f32, max: 100.0_f32 })
+                .with_value_to_string(v2s(1881))
+                .with_string_to_value(s2v(1881)),
+            noise_smp_kt: BoolParam::new("Noise Sample Keytrack", false),
+            noise_smp_oneshot: BoolParam::new("Noise Sample One Shot", false),
+            noise_smp_start: FloatParam::new("Noise Sample Start", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1884))
+                .with_string_to_value(s2v(1884)),
+            noise_smp_rand: FloatParam::new("Noise Sample Random Start", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1885))
+                .with_string_to_value(s2v(1885)),
         }
     }
 }
@@ -13081,5 +13117,12 @@ impl SchachtelParams {
         out[1876] = self.g29.osc3_loop_ext.value() as f32;
         out[1877] = if self.g29.osc3_loop_link.value() { 1.0 } else { 0.0 };
         out[1878] = self.g29.osc3_end.value();
+        out[1879] = if self.g29.noise_smp.value() { 1.0 } else { 0.0 };
+        out[1880] = self.g29.noise_smp_pitch.value() as f32;
+        out[1881] = self.g29.noise_smp_fine.value();
+        out[1882] = if self.g29.noise_smp_kt.value() { 1.0 } else { 0.0 };
+        out[1883] = if self.g29.noise_smp_oneshot.value() { 1.0 } else { 0.0 };
+        out[1884] = self.g29.noise_smp_start.value();
+        out[1885] = self.g29.noise_smp_rand.value();
     }
 }

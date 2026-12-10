@@ -194,7 +194,7 @@
 
   // ---- samples & zones ------------------------------------------------------------------------
   var dropSlot = null;
-  var sampleSlots = [null, null, null];
+  var sampleSlots = [null, null, null, null];
   var zonesSlot = null;
   var SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -344,18 +344,18 @@
   }
 
   function samples(list) {
-    sampleSlots = [list[0] || null, list[1] || null, list[2] || null];
+    sampleSlots = [list[0] || null, list[1] || null, list[2] || null, list[3] || null];
     $$('.sample').forEach(function (box) {
       var s = sampleSlots[+box.dataset.slot];
-      $('.sample-name', box).textContent = s ? s.name : 'Drop audio files or folder';
+      var noise = box.dataset.slot === '3';
+      $('.sample-name', box).textContent = s ? s.name : noise ? 'Drop audio' : 'Drop audio files or folder';
       box.title = s ? s.info : 'Drag WAV files or a folder from your computer onto this display.';
       box.classList.toggle('has', !!s);
       box.classList.toggle('err', false);
-      $('.sample-zones', box).hidden = !s;
-      $('.sample-to-wt', box).hidden = !s;
-      $('.sample-clear', box).hidden = !s;
+      $$('.sample-zones, .sample-to-wt, .sample-clear', box).forEach(function (b) { b.hidden = !s; });
     });
     for (var s = 0; s < 3; s++) drawOscViz(s);
+    drawNoise();
     if (zonesSlot !== null) renderZones();
   }
 
@@ -576,8 +576,15 @@
     var tone = paramVal('noise_tone', 0.5);
     var st = paramVal('noise_stereo', 1) >= 0.5;
     var names = ['White', 'Pink', 'Brown'];
-    $('#noise-lbl-color').textContent = names[color] || 'White';
-    $('#noise-lbl-st').textContent = st ? 'Stereo' : 'Mono';
+    var smp = paramVal('noise_smp', 0) >= 0.5;
+    var smpName = sampleSlots[3] ? sampleSlots[3].name : '';
+    $$('.noise-smp, .noise-smp-only, .sample[data-slot="3"]').forEach(function (el) { el.hidden = !smp; });
+    $$('.noise-color-only').forEach(function (el) { el.hidden = smp; });
+    $('#noise-lbl-st').hidden = smp;
+    var colSel = $('select[data-param="noise_color"]');
+    if (colSel) colSel.disabled = smp && !!smpName;
+    $('#noise-lbl-color').textContent = smp ? (smpName || 'No sample: ' + (names[color] || 'White')) : (names[color] || 'White');
+    $('#noise-lbl-st').textContent = smp ? 'Sample' : st ? 'Stereo' : 'Mono';
     var slope = (tone - 0.5) * 28 - color * 12;
     var d = '';
     for (var i = 0; i <= 58; i++) {

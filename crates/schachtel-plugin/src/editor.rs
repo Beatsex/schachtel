@@ -337,7 +337,14 @@ fn samples_msg(params: &SchachtelParams) -> Value {
     let list: Vec<Value> = params
         .blobs
         .read()
-        .map(|b| b.samples.iter().map(|p| samples::sample_entry(p.as_ref())).collect())
+        .map(|b| {
+            // Osc 1–3, then the noise sample (`NOISE_SLOT`).
+            b.samples
+                .iter()
+                .chain(std::iter::once(&b.noise_sample))
+                .map(|p| samples::sample_entry(p.as_ref()))
+                .collect()
+        })
         .unwrap_or_default();
     json!({"t": "samples", "list": list})
 }
@@ -616,8 +623,10 @@ impl Editor for WebEditor {
                         }
                         // Give osc `slot` the dropped files (or remove its sample): saved in the
                         // persisted blobs, loaded now on the worker, installed at the next block.
+                        // Slot `NOISE_SLOT` is the noise sample: the first dropped file.
                         Some("sample") => {
-                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                            let noise = schachtel_core::tables::NOISE_SLOT;
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s <= noise) else {
                                 return;
                             };
                             let source = if msg["clear"].as_bool() == Some(true) {
@@ -631,11 +640,18 @@ impl Editor for WebEditor {
                                         .push_back(json!({"t": "sample-error", "text": text, "slot": slot}));
                                     return;
                                 }
-                                schachtel_core::zones::auto_map(&paths)
+                                if slot == noise {
+                                    paths.first().cloned().map(schachtel_core::patch::SampleSource::File)
+                                } else {
+                                    schachtel_core::zones::auto_map(&paths)
+                                }
                             };
                             loader.load_sample_detached(slot, source.clone());
                             if let Ok(mut b) = params.blobs.write() {
-                                b.samples[slot] = source;
+                                match b.samples.get_mut(slot) {
+                                    Some(s) => *s = source,
+                                    None => b.noise_sample = source,
+                                }
                             }
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }

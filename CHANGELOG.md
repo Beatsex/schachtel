@@ -26,6 +26,11 @@ marked **(sound)**.
   `Tailed` is reserved and plays as Classic until it is built). New sample `End` marker, `Link`
   (loop-start modulation moves the loop end along and dragging Loop In moves Loop Out) and
   `Osc{1..3}LoopStart` mod-matrix targets (±the sample length). Existing presets render the same.
+- **Serum 2 Parity Wave 3 — noise plays a sample (3C, #93):** the Noise panel's `Smp` button
+  switches the noise source from its color to a dropped audio file (stereo kept, Tone still
+  applies): loop or one shot, Pitch (±48 st), Fine, keytrack (off = recorded pitch for every
+  note), Start and a per-note random start (Rand). New `Noise Pitch` mod-matrix target (±24 st).
+  The file is saved with the preset like osc samples.
 - Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
   route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
   touching the knob's value.
