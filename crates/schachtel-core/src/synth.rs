@@ -9,10 +9,12 @@ use std::sync::Arc;
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
 use schachtel_dsp::filter::{Channels, FilterExtType, FilterParams, FilterSlope, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
-    ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistFilterPos, DistMode, DistParams, DistShape,
-    EqParams, FilterFxParams, FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, FxSecondParams,
-    HyperDimParams, IrPreset, MultibandParams, PhaserParams, PreparedIr, ReverbParams, ReverbType, SplitMode,
-    SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
+    ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DisperserParams, DistFilterPos, DistMode,
+    DistParams, DistShape, EqParams, FilterFxParams, FilterPhaseMode, FilterTableParams, FilterTablePreset,
+    FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, FxSecondParams, HyperDimParams, IrPreset,
+    MultibandParams, PhaserParams, PreparedIr, ResonatorHarmonic, ResonatorParams, ReverbParams, ReverbType,
+    ShaperEdgeMode, ShaperTableParams, ShaperTablePreset, SplitMode, SplitterParams, TapeStopParams,
+    TransientShaperParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
 use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoDir, LfoExtShape, LfoMode, LfoParams, LfoPathLut, LfoShape};
@@ -50,7 +52,7 @@ use crate::params::{
     GrExt, Pid, SpExt, BUS_FLT_SENDS, BUS_FX2_BASE, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS,
     ENV_EXT_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB,
     FX2_NONE, FX2_RACK_PARAMS, FX_FLT2_EXT_PIDS, FX_FLT_EXT_PIDS, FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS, LFO_PIDS,
-    MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
+    MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -3789,9 +3791,22 @@ const RAMP_WORDS: usize = NUM_PARAMS.div_ceil(64);
 /// One FX rack's on switches: `off` = 0 for the main rack, else a bus's offset into its copy of
 /// the rack parameters ([`BUS_FX_BASE`] minus the start of [`FX_RACK_PARAMS`]); `off2` likewise
 /// for the second instances ([`BUS_FX2_BASE`] minus the start of [`FX2_RACK_PARAMS`]).
+#[inline]
+fn rack_index(off: usize) -> usize {
+    if off == 0 {
+        0
+    } else if off == BUS_FX_BASE[0] - FX_RACK_PARAMS.start() {
+        1
+    } else {
+        2
+    }
+}
+
 fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize, off2: usize) -> [bool; FxModuleId::COUNT] {
     let on = |p: Pid| val(p as usize + off) >= 0.5;
     let on2 = |p: Pid| val(p as usize + off2) >= 0.5;
+    let sig = SIG_FX_PIDS[rack_index(off)];
+    let sig_on = |p: Pid| val(p as usize) >= 0.5;
     [
         on(Pid::FxDistOn),
         on(Pid::FxMbOn),
@@ -3819,6 +3834,12 @@ fn rack_enabled(val: &impl Fn(usize) -> f32, off: usize, off2: usize) -> [bool; 
         on2(Pid::FxFsh2On),
         on2(Pid::FxUtil2On),
         on2(Pid::FxFlt2On),
+        sig_on(sig.disp_on),
+        sig_on(sig.res_on),
+        sig_on(sig.trans_on),
+        sig_on(sig.shaper_on),
+        sig_on(sig.tape_on),
+        sig_on(sig.flttbl_on),
     ]
 }
 
@@ -3884,6 +3905,8 @@ fn rack_params(
     notes: u32,
 ) -> FxRackParams {
     let v = |p: Pid| val(p as usize + off);
+    let sig = SIG_FX_PIDS[rack_index(off)];
+    let s = |p: Pid| val(p as usize);
     FxRackParams {
         enabled: rack_enabled(val, off, off2),
         dist: DistParams {
@@ -4050,13 +4073,7 @@ fn rack_params(
             mix: v(Pid::FxCompMix),
         },
         filter: {
-            let ext_pids = FX_FLT_EXT_PIDS[if off == 0 {
-                0
-            } else if off == BUS_FX_BASE[0] - FX_RACK_PARAMS.start() {
-                1
-            } else {
-                2
-            }];
+            let ext_pids = FX_FLT_EXT_PIDS[rack_index(off)];
             FilterFxParams {
                 kind: FilterType::from_index(v(Pid::FxFltType) as u32).with_pair(v(Pid::FxFltPair) as u32),
                 cutoff_hz: keytracked(v(Pid::FxFltCutoff), v(Pid::FxFltKeytrk), note),
@@ -4070,11 +4087,68 @@ fn rack_params(
                 clean: val(ext_pids.clean as usize) >= 0.5,
             }
         },
+        disperser: DisperserParams {
+            amount: s(sig.disp_amount),
+            freq_hz: s(sig.disp_freq),
+            pinch_q: s(sig.disp_pinch),
+            spread: s(sig.disp_spread),
+            mix: s(sig.disp_mix),
+        },
+        resonator: ResonatorParams {
+            note: s(sig.res_note) + s(sig.res_keytrk) * (note - 60.0),
+            decay: s(sig.res_decay),
+            tone: s(sig.res_tone),
+            harmonic: ResonatorHarmonic::from_index(s(sig.res_harm) as u32),
+            damp_hz: s(sig.res_damp),
+            mix: s(sig.res_mix),
+        },
+        transient_shaper: TransientShaperParams {
+            attack: s(sig.trans_atk),
+            pump: s(sig.trans_pump),
+            sustain: s(sig.trans_sus),
+            speed: s(sig.trans_speed),
+            clip: s(sig.trans_clip) >= 0.5,
+            mix: s(sig.trans_mix),
+        },
+        shaper_table: ShaperTableParams {
+            preset: ShaperTablePreset::from_index(s(sig.shaper_preset) as u32),
+            frame: s(sig.shaper_frame),
+            drive_db: s(sig.shaper_drive),
+            bias: s(sig.shaper_bias),
+            edge: ShaperEdgeMode::from_index(s(sig.shaper_edge) as u32),
+            dc_block: s(sig.shaper_dc) >= 0.5,
+            mix: s(sig.shaper_mix),
+        },
+        tape_stop: TapeStopParams {
+            stop: s(sig.tape_stop) >= 0.5,
+            stop_time_s: s(sig.tape_stop_tm),
+            start_time_s: s(sig.tape_start_tm),
+            curve: s(sig.tape_curve),
+            mix: s(sig.tape_mix),
+        },
+        filter_table: FilterTableParams {
+            preset: FilterTablePreset::from_index(s(sig.flttbl_preset) as u32),
+            frame: s(sig.flttbl_frame),
+            cutoff_hz: s(sig.flttbl_cutoff),
+            q: s(sig.flttbl_q),
+            tilt: s(sig.flttbl_tilt),
+            phase_mode: FilterPhaseMode::from_index(s(sig.flttbl_phase) as u32),
+            mix: s(sig.flttbl_mix),
+        },
         level_db: {
             let mut db = [0.0; FxModuleId::COUNT];
             for (d, pid) in db.iter_mut().zip(FX_LEVEL_PIDS) {
                 *d = v(pid);
             }
+            let sig_levels = [
+                s(sig.disp_level),
+                s(sig.res_level),
+                s(sig.trans_level),
+                s(sig.shaper_level),
+                s(sig.tape_level),
+                s(sig.flttbl_level),
+            ];
+            db[FxModuleId::Disperser as usize..].copy_from_slice(&sig_levels);
             db
         },
         second: FxSecondParams::default(),
@@ -4103,6 +4177,10 @@ fn rack_params(
             });
             let mut lanes = [FxLane::Main; FxModuleId::COUNT];
             lanes[..first.len()].copy_from_slice(&first);
+            let sig_lanes =
+                [sig.disp_lane, sig.res_lane, sig.trans_lane, sig.shaper_lane, sig.tape_lane, sig.flttbl_lane]
+                    .map(|pid| FxLane::from_index(s(pid) as u32));
+            lanes[FxModuleId::Disperser as usize..].copy_from_slice(&sig_lanes);
             lanes
         },
     }

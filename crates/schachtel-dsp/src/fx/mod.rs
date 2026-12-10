@@ -5,15 +5,21 @@ pub mod comp;
 pub mod convolve;
 pub mod cut;
 pub mod delay;
+pub mod disperser;
 pub mod distortion;
 pub mod eq;
 pub mod filter_fx;
+pub mod filter_table;
 pub mod freq_shift;
 pub mod hyper_dim;
 pub mod modulation;
 pub mod multiband;
+pub mod resonator;
 pub mod reverb;
+pub mod shaper_table;
 pub mod splitter;
+pub mod tape_stop;
+pub mod transient_shaper;
 pub mod utility;
 
 use crate::math::db_to_gain;
@@ -24,15 +30,21 @@ use crate::CONTROL_BLOCK;
 pub use comp::{CompParams, Compressor, LIMIT_LOOKAHEAD_S};
 pub use convolve::{Convolve, ConvolveParams, IrPreset, PreparedIr, PART_SIZE as CONVOLVE_LATENCY};
 pub use delay::{Delay, DelayMode, DelayParams};
+pub use disperser::{Disperser, DisperserParams, MAX_DISPERSER_STAGES};
 pub use distortion::{DistFilterPos, DistMode, DistParams, DistShape, Distortion};
 pub use eq::{Eq4, EqParams};
 pub use filter_fx::{FilterFx, FilterFxParams};
+pub use filter_table::{FilterPhaseMode, FilterTable, FilterTableParams, FilterTablePreset};
 pub use freq_shift::{FreqShiftParams, FreqShifter};
 pub use hyper_dim::{HyperDimParams, HyperDimension};
 pub use modulation::{Chorus, ChorusParams, Flanger, FlangerParams, Phaser, PhaserParams};
 pub use multiband::{MultibandComp, MultibandParams};
+pub use resonator::{Resonator, ResonatorHarmonic, ResonatorParams};
 pub use reverb::{Reverb, ReverbParams, ReverbType};
+pub use shaper_table::{ShaperEdgeMode, ShaperTable, ShaperTableParams, ShaperTablePreset};
 pub use splitter::{SplitMode, Splitter, SplitterParams};
+pub use tape_stop::{TapeStop, TapeStopParams};
+pub use transient_shaper::{TransientShaper, TransientShaperParams};
 pub use utility::{Utility, UtilityParams};
 
 /// Number of active serial/parallel slots in the FX rack.
@@ -69,11 +81,18 @@ pub enum FxModuleId {
     FreqShifter2 = 23,
     Utility2 = 24,
     Filter2 = 25,
+    // Signature FX modules
+    Disperser = 26,
+    Resonator = 27,
+    TransientShaper = 28,
+    ShaperTable = 29,
+    TapeStop = 30,
+    FilterTable = 31,
 }
 
 impl FxModuleId {
     /// Total number of distinct module types.
-    pub const COUNT: usize = 26;
+    pub const COUNT: usize = 32;
 
     /// Stable string identifier for patch serialization (`fx_order`).
     pub const fn id(self) -> &'static str {
@@ -104,6 +123,12 @@ impl FxModuleId {
             Self::FreqShifter2 => "freq_shift2",
             Self::Utility2 => "utility2",
             Self::Filter2 => "filter2",
+            Self::Disperser => "disperser",
+            Self::Resonator => "resonator",
+            Self::TransientShaper => "transient_shaper",
+            Self::ShaperTable => "shaper_table",
+            Self::TapeStop => "tape_stop",
+            Self::FilterTable => "filter_table",
         }
     }
 
@@ -145,7 +170,7 @@ impl FxModuleId {
 
     /// `true` for a second instance.
     pub const fn is_second(self) -> bool {
-        self as u8 >= Self::Distortion2 as u8
+        (self as u8) >= Self::Distortion2 as u8 && (self as u8) <= Self::Filter2 as u8
     }
 
     /// Every second instance (#71), in discriminant order.
@@ -192,6 +217,12 @@ impl FxModuleId {
             "freq_shift2" => Some(Self::FreqShifter2),
             "utility2" => Some(Self::Utility2),
             "filter2" => Some(Self::Filter2),
+            "disperser" => Some(Self::Disperser),
+            "resonator" => Some(Self::Resonator),
+            "transient_shaper" => Some(Self::TransientShaper),
+            "shaper_table" => Some(Self::ShaperTable),
+            "tape_stop" => Some(Self::TapeStop),
+            "filter_table" => Some(Self::FilterTable),
             _ => None,
         }
     }
@@ -228,6 +259,12 @@ const ALL_MODULES: [FxModuleId; FxModuleId::COUNT] = [
     FxModuleId::FreqShifter2,
     FxModuleId::Utility2,
     FxModuleId::Filter2,
+    FxModuleId::Disperser,
+    FxModuleId::Resonator,
+    FxModuleId::TransientShaper,
+    FxModuleId::ShaperTable,
+    FxModuleId::TapeStop,
+    FxModuleId::FilterTable,
 ];
 
 /// Default 10-slot rack order.
@@ -294,6 +331,12 @@ pub struct FxRackParams {
     pub hyper_dim: HyperDimParams,
     pub comp: CompParams,
     pub filter: FilterFxParams,
+    pub disperser: DisperserParams,
+    pub resonator: ResonatorParams,
+    pub transient_shaper: TransientShaperParams,
+    pub shaper_table: ShaperTableParams,
+    pub tape_stop: TapeStopParams,
+    pub filter_table: FilterTableParams,
     /// Output level of each module in dB (`-36..12`, `FxModuleId` order; 0 = unity, no cost).
     pub level_db: [f32; FxModuleId::COUNT],
     /// Parameters of the second instances (#71).
@@ -435,6 +478,13 @@ pub struct FxRack {
     freq_shift2: FreqShifter,
     utility2: Utility,
     filter2: FilterFx,
+    // Signature FX modules (boxed where buffers/states are larger)
+    disperser: Box<Disperser>,
+    resonator: Resonator,
+    transient_shaper: TransientShaper,
+    shaper_table: Box<ShaperTable>,
+    tape_stop: Box<TapeStop>,
+    filter_table: Box<FilterTable>,
     /// The Filter module ran in the last processed block (false → it fades in from a reset).
     filter_ran: bool,
     filter2_ran: bool,
@@ -492,6 +542,12 @@ impl FxRack {
             freq_shift2: FreqShifter::new(sr),
             utility2: Utility::new(sr),
             filter2: FilterFx::new(sr),
+            disperser: Box::new(Disperser::new(sr)),
+            resonator: Resonator::new(sr),
+            transient_shaper: TransientShaper::new(sr),
+            shaper_table: Box::new(ShaperTable::new(sr)),
+            tape_stop: Box::new(TapeStop::new(sr)),
+            filter_table: Box::new(FilterTable::new(sr)),
             filter_ran: false,
             filter2_ran: false,
             level_gain: [1.0; FxModuleId::COUNT],
@@ -542,6 +598,12 @@ impl FxRack {
         self.freq_shift2.prepare(self.sr);
         self.utility2.prepare(self.sr);
         self.filter2.prepare(self.sr);
+        self.disperser.prepare(self.sr);
+        self.resonator.prepare(self.sr);
+        self.transient_shaper.prepare(self.sr);
+        self.shaper_table.prepare(self.sr);
+        self.tape_stop.prepare(self.sr);
+        self.filter_table.prepare(self.sr);
         self.reset();
     }
 
@@ -576,6 +638,12 @@ impl FxRack {
         self.freq_shift2.reset();
         self.utility2.reset();
         self.filter2.reset();
+        self.disperser.reset();
+        self.resonator.reset();
+        self.transient_shaper.reset();
+        self.shaper_table.reset();
+        self.tape_stop.reset();
+        self.filter_table.reset();
         // A reorder still fading out takes effect now (otherwise the new order would be lost).
         self.order = self.pending_order;
         self.reorder_state = ReorderState::Idle;
@@ -858,6 +926,12 @@ impl FxRack {
             FxModuleId::FreqShifter2 => self.freq_shift2.reset(),
             FxModuleId::Utility2 => self.utility2.reset(),
             FxModuleId::Filter2 => self.filter2.reset(),
+            FxModuleId::Disperser => self.disperser.reset(),
+            FxModuleId::Resonator => self.resonator.reset(),
+            FxModuleId::TransientShaper => self.transient_shaper.reset(),
+            FxModuleId::ShaperTable => self.shaper_table.reset(),
+            FxModuleId::TapeStop => self.tape_stop.reset(),
+            FxModuleId::FilterTable => self.filter_table.reset(),
         }
     }
 
@@ -929,6 +1003,12 @@ impl FxRack {
             FxModuleId::FreqShifter2 => self.freq_shift2.process(l, r, p.second.freq_shift),
             FxModuleId::Utility2 => self.utility2.process(l, r, p.second.utility),
             FxModuleId::Filter2 => self.filter2.process(l, r, p.second.filter),
+            FxModuleId::Disperser => self.disperser.process(l, r, p.disperser),
+            FxModuleId::Resonator => self.resonator.process(l, r, p.resonator),
+            FxModuleId::TransientShaper => self.transient_shaper.process(l, r, p.transient_shaper),
+            FxModuleId::ShaperTable => self.shaper_table.process(l, r, p.shaper_table),
+            FxModuleId::TapeStop => self.tape_stop.process(l, r, p.tape_stop),
+            FxModuleId::FilterTable => self.filter_table.process(l, r, p.filter_table),
         }
     }
 }

@@ -300,3 +300,112 @@ fn fx_order_with_a_module_twice_is_rejected() {
     assert_eq!(s.fx_order(), &custom);
     assert_eq!(s.bus_fx_order(0), &DEFAULT_FX_ORDER);
 }
+
+#[test]
+fn signature_fx_modules_run_in_main_and_bus_racks() {
+    struct SigCase<'a> {
+        id: FxModuleId,
+        main_on: Pid,
+        bus_on: Pid,
+        main_params: &'a [(Pid, f32)],
+        bus_params: &'a [(Pid, f32)],
+    }
+    let cases = [
+        SigCase {
+            id: FxModuleId::Disperser,
+            main_on: Pid::FxDispOn,
+            bus_on: Pid::Bus1DispOn,
+            main_params: &[(Pid::FxDispAmount, 24.0), (Pid::FxDispFreq, 320.0), (Pid::FxDispPinch, 4.0)],
+            bus_params: &[(Pid::Bus1DispAmount, 24.0), (Pid::Bus1DispFreq, 320.0), (Pid::Bus1DispPinch, 4.0)],
+        },
+        SigCase {
+            id: FxModuleId::Resonator,
+            main_on: Pid::FxResOn,
+            bus_on: Pid::Bus1ResOn,
+            main_params: &[(Pid::FxResDecay, 0.9), (Pid::FxResNote, 64.0), (Pid::FxResTone, 0.4)],
+            bus_params: &[(Pid::Bus1ResDecay, 0.9), (Pid::Bus1ResNote, 64.0), (Pid::Bus1ResTone, 0.4)],
+        },
+        SigCase {
+            id: FxModuleId::TransientShaper,
+            main_on: Pid::FxTransOn,
+            bus_on: Pid::Bus1TransOn,
+            main_params: &[(Pid::FxTransAtk, 0.8), (Pid::FxTransSus, -0.7), (Pid::FxTransClip, 1.0)],
+            bus_params: &[(Pid::Bus1TransAtk, 0.8), (Pid::Bus1TransSus, -0.7), (Pid::Bus1TransClip, 1.0)],
+        },
+        SigCase {
+            id: FxModuleId::ShaperTable,
+            main_on: Pid::FxShaperOn,
+            bus_on: Pid::Bus1ShaperOn,
+            main_params: &[(Pid::FxShaperPreset, 2.0), (Pid::FxShaperFrame, 0.5), (Pid::FxShaperDrive, 18.0)],
+            bus_params: &[(Pid::Bus1ShaperPreset, 2.0), (Pid::Bus1ShaperFrame, 0.5), (Pid::Bus1ShaperDrive, 18.0)],
+        },
+        SigCase {
+            id: FxModuleId::TapeStop,
+            main_on: Pid::FxTapeOn,
+            bus_on: Pid::Bus1TapeOn,
+            main_params: &[(Pid::FxTapeStop, 1.0), (Pid::FxTapeStopTm, 0.05)],
+            bus_params: &[(Pid::Bus1TapeStop, 1.0), (Pid::Bus1TapeStopTm, 0.05)],
+        },
+        SigCase {
+            id: FxModuleId::FilterTable,
+            main_on: Pid::FxFlttblOn,
+            bus_on: Pid::Bus1FlttblOn,
+            main_params: &[(Pid::FxFlttblPreset, 2.0), (Pid::FxFlttblCutoff, 450.0), (Pid::FxFlttblQ, 2.0)],
+            bus_params: &[(Pid::Bus1FlttblPreset, 2.0), (Pid::Bus1FlttblCutoff, 450.0), (Pid::Bus1FlttblQ, 2.0)],
+        },
+    ];
+
+    let render = |setup: &dyn Fn(&mut Synth)| -> Vec<f32> {
+        let mut s = Synth::new();
+        s.prepare(SR, 128);
+        s.set_param(Pid::Osc1Pos, 0.65);
+        setup(&mut s);
+        s.queue_midi(0, [0x90, 48, 110]);
+        let (mut l, mut r) = (vec![0.0f32; 128], vec![0.0f32; 128]);
+        let mut out = Vec::with_capacity(48 * 128);
+        for _ in 0..48 {
+            s.process(&mut l, &mut r);
+            for (&xl, &xr) in l.iter().zip(r.iter()) {
+                assert!(xl.is_finite() && xr.is_finite());
+            }
+            out.extend_from_slice(&l);
+        }
+        out
+    };
+
+    let main_dry = render(&|_| {});
+    for case in &cases {
+        let SigCase { id, main_on, bus_on, main_params, bus_params } = *case;
+        let main_wet = render(&|s| {
+            let mut order = DEFAULT_FX_ORDER;
+            order[0] = id;
+            s.set_fx_order(order);
+            s.set_param(main_on, 1.0);
+            for &(p, v) in main_params {
+                s.set_param(p, v);
+            }
+        });
+        let main_peak = main_wet.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+        let main_diff: f32 = main_wet.iter().zip(main_dry.iter()).map(|(a, b)| (a - b).abs()).sum();
+        assert!(main_peak > 0.01, "main {id:?} silent: peak={main_peak}");
+        assert!(main_diff > 1e-2, "main {id:?} had no audible effect: diff={main_diff}");
+
+        let bus_dry = render(&|s| {
+            s.set_param(Pid::Bus1SendOsc1, 1.0);
+        });
+        let bus_wet = render(&|s| {
+            let mut order = DEFAULT_FX_ORDER;
+            order[0] = id;
+            s.set_param(Pid::Bus1SendOsc1, 1.0);
+            s.set_bus_fx_order(0, order);
+            s.set_param(bus_on, 1.0);
+            for &(p, v) in bus_params {
+                s.set_param(p, v);
+            }
+        });
+        let bus_peak = bus_wet.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+        let bus_diff: f32 = bus_wet.iter().zip(bus_dry.iter()).map(|(a, b)| (a - b).abs()).sum();
+        assert!(bus_peak > 0.01, "bus1 {id:?} silent: peak={bus_peak}");
+        assert!(bus_diff > 1e-2, "bus1 {id:?} had no audible effect: diff={bus_diff}");
+    }
+}
