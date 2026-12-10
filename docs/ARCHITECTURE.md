@@ -9,7 +9,7 @@ Stack, layout, hosts and the DSP design of schachtel. Moved out of CLAUDE.md; th
 - Webview for the editor in plugin/standalone: **`wry` (≥ 0.57.3) in a `baseview` child window, own integration** (decided Nov 2026, see docs/UI_UX.md §10a); macOS + Windows first, Linux plugin shows the host's generic view for now
 - Live edition: Max 8.6+/Max 9 bundled with Live 12 Suite (or Live Standard + M4L)
 - FFT: `realfft` / `rustfft` (plans and buffers created once, never on the audio thread)
-- WAV loading: `hound` (wavetables and sampler samples in plugin/standalone, on the worker thread; AIFF/FLAC via `symphonia` is still open). In the Live edition samples come from Max `buffer~`
+- Audio file loading (wavetables and sampler samples in plugin/standalone, on the worker thread): WAV through our own chunk reader, AIFF/FLAC/MP3/Ogg Vorbis through `symphonia` (`schachtel-core/src/audio.rs`). In the Live edition samples come from Max `buffer~`
 - Lock-free handoff to the audio thread: `rtrb` (ring buffer). Tables/samples travel worker → audio thread through one `rtrb` queue and the replaced `Arc` travels back through a second one, so the audio thread never frees memory (`arc-swap` was not used: its first `load()` on a new thread can allocate a thread-local debt node).
 - Tests/benches: `cargo test`, `criterion`, `approx`, `assert_no_alloc`
 
