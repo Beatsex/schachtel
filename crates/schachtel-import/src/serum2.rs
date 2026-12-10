@@ -195,6 +195,8 @@ pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
         11 => Some(ModSource::Lfo6),
         12 => Some(ModSource::Lfo7),
         13 => Some(ModSource::Lfo8),
+        14 => Some(ModSource::Lfo9),
+        15 => Some(ModSource::Lfo10),
         25 => Some(ModSource::Macro1),
         26 => Some(ModSource::Macro2),
         27 => Some(ModSource::Macro3),
@@ -687,7 +689,7 @@ pub fn import_serum2(
         }
     }
 
-    // --- LFO0..7 (custom MSEG curves + Chaos + sync/smooth/delay/rise; LFO8..9 dropped) ---
+    // --- LFO0..9 (custom MSEG curves + Lorenz/Rössler + sync/smooth/delay/rise) ---
     for (idx, lp) in schachtel_core::params::LFO_PIDS.iter().enumerate() {
         let (p_shp, p_mode, p_sync, p_rate, p_div, p_phase, p_delay, p_rise, p_smooth) =
             (lp.shape, lp.mode, lp.sync, lp.rate, lp.div, lp.phase, lp.delay, lp.rise, lp.smooth);
@@ -696,9 +698,12 @@ pub fn import_serum2(
             let mut is_chaos = false;
             if let Some(pp) = lfo.get("plainParams") {
                 if let Some(ty) = pp.get("kParamType").and_then(CborValue::as_str) {
-                    if matches!(ty, "Lorenz" | "Rossler") {
+                    if ty == "Lorenz" {
                         is_chaos = true;
                         set_p!(&format!("{key}.kParamType"), p_shp, 6.0, MappingStatus::Mapped, "Chaos LFO");
+                    } else if ty == "Rossler" {
+                        is_chaos = true;
+                        set_p!(&format!("{key}.kParamType"), lp.ext_shape, 1.0, MappingStatus::Mapped, "Rössler LFO");
                     }
                 }
                 if let Some(m) = pp.get("kParamMode").and_then(CborValue::as_str) {
@@ -746,14 +751,6 @@ pub fn import_serum2(
                     patch.blobs.lfo_curves[idx] = pts;
                     set_p!(&format!("{key}.curve"), p_shp, 7.0, MappingStatus::Mapped, "Custom MSEG curve",);
                 }
-            }
-        }
-    }
-    for idx in 8..10 {
-        let key = format!("LFO{idx}");
-        if let Some(lfo) = root.get(&key) {
-            if lfo.get("plainParams").and_then(CborValue::as_str) != Some("default") {
-                report.push(key, None::<&str>, MappingStatus::Dropped, "LFO 9..10 exceed the 8-LFO slot count");
             }
         }
     }

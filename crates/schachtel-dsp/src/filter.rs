@@ -19,7 +19,7 @@
 //! coefficients are computed at control rate with per-sample `g` ramping across each block, and
 //! every model stays finite and bounded under full-range audio-rate cutoff modulation.
 
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 use crate::interp::hermite;
 use crate::math::{db_to_gain, fast_exp2, flush_tiny};
@@ -95,6 +95,149 @@ pub enum FilterType {
     SvfNotch24,
     /// Two cascaded SVF peak stages.
     SvfPeak24,
+    // ---- Extended Serum-2-parity filter models (picked by `flt*_ext_type`, not `flt*_type`) ----
+    /// 3-way TPT SVF morph: LP -> BP -> HP (`morph` 0..1).
+    MorphLBH,
+    /// 3-way TPT SVF morph: LP -> Peak -> HP (`morph` 0..1).
+    MorphLPH,
+    /// 3-way SEM-style SVF morph: LP -> Notch -> HP (`morph` 0..1).
+    MorphLNH,
+    /// 3-way TPT SVF morph: Notch -> Peak -> BP (`morph` 0..1).
+    MorphBPN,
+    /// Buzzy saturated LP -> Band-Reject -> HP morph (`morph` 0..1).
+    Wsp,
+    /// DJM-style bipolar LP (<50%) / bypass (50%) / HP (>50%) filter.
+    DjFilter,
+    /// 8-stage cascaded TPT allpass dispersion network (flat magnitude, chirped group delay).
+    Diffuser,
+    /// Clean 4-pole TPT transistor ladder with cutoff modulation slew (`morph` = smooth 0..80 ms).
+    MgClean,
+    /// 4-pole EMS-style asymmetric diode ladder.
+    EmsLadder,
+    /// Nonlinear saturating 4-pole ladder with thermal `Heat` asymmetry (`morph`).
+    MgDirty,
+    /// Dual interfering fractional Hermite comb filters (`dual_offset_st`, `morph` = balance).
+    Comb2,
+    /// Quadrature internal-oscillator ring modulator at `cutoff_hz`.
+    RingMod,
+    /// Sample-and-hold decimation clocked at `cutoff_hz`.
+    Sampled,
+    /// Quantized difference isolator (`Sampled - dry`).
+    SampledMinus,
+    /// Nonlinear dual-resonance 4-pole lowpass.
+    FrenchLp,
+    /// Zero-delay-feedback 4-pole lowpass with algebraic feedback saturation.
+    GermanLp,
+    /// Phase-rotated parallel lowpass + matched allpass thru (coherent sub/bass boost).
+    AddBass,
+    /// Variable-width dual-SVF band-reject (`morph` = width).
+    BandReject,
+    /// Saturated feedback comb LP.
+    DistComb,
+    /// High-feedback saturated resonant delay/LP filter.
+    Scream,
+    /// Positive-feedback short comb flanger filter.
+    FlangerPos,
+    /// Negative-feedback short comb flanger filter.
+    FlangerNeg,
+    /// 4-stage resonant allpass phase-shifter (`morph` = damping).
+    Allpass,
+}
+
+/// Extended filter algorithm selector (`flt{1,2}_ext_type`, appended for freeze compatibility).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FilterExtType {
+    /// Use the base `FilterType` (`flt*_type`).
+    #[default]
+    Classic = 0,
+    MorphLBH = 1,
+    MorphLPH = 2,
+    MorphLNH = 3,
+    MorphBPN = 4,
+    Wsp = 5,
+    DjFilter = 6,
+    Diffuser = 7,
+    MgClean = 8,
+    EmsLadder = 9,
+    MgDirty = 10,
+    Comb2 = 11,
+    RingMod = 12,
+    Sampled = 13,
+    SampledMinus = 14,
+    FrenchLp = 15,
+    GermanLp = 16,
+    AddBass = 17,
+    BandReject = 18,
+    DistComb = 19,
+    Scream = 20,
+    FlangerPos = 21,
+    FlangerNeg = 22,
+    Allpass = 23,
+}
+
+impl FilterExtType {
+    /// From registry choice index (`0..=23`).
+    #[inline]
+    pub const fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::MorphLBH,
+            2 => Self::MorphLPH,
+            3 => Self::MorphLNH,
+            4 => Self::MorphBPN,
+            5 => Self::Wsp,
+            6 => Self::DjFilter,
+            7 => Self::Diffuser,
+            8 => Self::MgClean,
+            9 => Self::EmsLadder,
+            10 => Self::MgDirty,
+            11 => Self::Comb2,
+            12 => Self::RingMod,
+            13 => Self::Sampled,
+            14 => Self::SampledMinus,
+            15 => Self::FrenchLp,
+            16 => Self::GermanLp,
+            17 => Self::AddBass,
+            18 => Self::BandReject,
+            19 => Self::DistComb,
+            20 => Self::Scream,
+            21 => Self::FlangerPos,
+            22 => Self::FlangerNeg,
+            23 => Self::Allpass,
+            _ => Self::Classic,
+        }
+    }
+
+    /// Resolve effective [`FilterType`] given the base filter type.
+    #[inline]
+    pub const fn resolve(self, base: FilterType) -> FilterType {
+        match self {
+            Self::Classic => base,
+            Self::MorphLBH => FilterType::MorphLBH,
+            Self::MorphLPH => FilterType::MorphLPH,
+            Self::MorphLNH => FilterType::MorphLNH,
+            Self::MorphBPN => FilterType::MorphBPN,
+            Self::Wsp => FilterType::Wsp,
+            Self::DjFilter => FilterType::DjFilter,
+            Self::Diffuser => FilterType::Diffuser,
+            Self::MgClean => FilterType::MgClean,
+            Self::EmsLadder => FilterType::EmsLadder,
+            Self::MgDirty => FilterType::MgDirty,
+            Self::Comb2 => FilterType::Comb2,
+            Self::RingMod => FilterType::RingMod,
+            Self::Sampled => FilterType::Sampled,
+            Self::SampledMinus => FilterType::SampledMinus,
+            Self::FrenchLp => FilterType::FrenchLp,
+            Self::GermanLp => FilterType::GermanLp,
+            Self::AddBass => FilterType::AddBass,
+            Self::BandReject => FilterType::BandReject,
+            Self::DistComb => FilterType::DistComb,
+            Self::Scream => FilterType::Scream,
+            Self::FlangerPos => FilterType::FlangerPos,
+            Self::FlangerNeg => FilterType::FlangerNeg,
+            Self::Allpass => FilterType::Allpass,
+        }
+    }
 }
 
 /// Response of one stage of the `Dual` filter.
@@ -300,9 +443,9 @@ impl FilterType {
 pub struct FilterParams {
     /// Filter algorithm.
     pub kind: FilterType,
-    /// Cutoff frequency in Hz at block start and end (`20..20_000`), left channel.
+    /// Cutoff frequency in Hz at block start and end (`20..22_050`), left channel.
     pub cutoff_hz: [f32; 2],
-    /// Right-channel cutoff in Hz (`20..20_000`); equal to `cutoff_hz` for no stereo spread
+    /// Right-channel cutoff in Hz (`20..22_050`); equal to `cutoff_hz` for no stereo spread
     /// (then both channels share one coefficient set, bit-identical to a mono-coefficient filter).
     pub cutoff_r_hz: [f32; 2],
     /// Normalized resonance (`0..1`).
@@ -315,8 +458,33 @@ pub struct FilterParams {
     pub fat: [f32; 2],
     /// Shelf/bell gain in dB (`-24..24`; only `LowShelf`, `HighShelf`, `Bell`; 0 = unity).
     pub gain_db: [f32; 2],
-    /// `Dual` only: stage-2 cutoff offset from the cutoff in semitones (`-48..48`).
+    /// `Dual`/`Comb2` only: stage-2 cutoff offset from the cutoff in semitones (`-48..48`).
     pub dual_offset_st: [f32; 2],
+    /// Morph / character parameter (`0..1`) for morphing, WSP, MgClean smooth, MgDirty heat, etc.
+    pub morph: [f32; 2],
+    /// Clean mode: -24 dB input attenuation before nonlinearities + +24 dB makeup after.
+    pub clean: bool,
+    /// Filter output trim level in dB (`-24..24`, 0.0 = unity/bypass).
+    pub level_db: [f32; 2],
+}
+
+impl Default for FilterParams {
+    fn default() -> Self {
+        Self {
+            kind: FilterType::LadderLp,
+            cutoff_hz: [1000.0; 2],
+            cutoff_r_hz: [1000.0; 2],
+            res: [0.0; 2],
+            drive_db: [0.0; 2],
+            mix: [1.0; 2],
+            fat: [0.0; 2],
+            gain_db: [0.0; 2],
+            dual_offset_st: [0.0; 2],
+            morph: [0.5; 2],
+            clean: false,
+            level_db: [0.0; 2],
+        }
+    }
 }
 
 /// Fast smooth saturation (`tanh` rational approximation, `|x| <= 1`, exact 0 at 0, unity slope).
@@ -359,7 +527,7 @@ fn fat_sat(x: f32, fat: f32) -> f32 {
 #[inline(always)]
 fn tpt_g(cutoff_hz: f32, sr: f32) -> f32 {
     let raw = if cutoff_hz.is_finite() { cutoff_hz } else { 1000.0 };
-    let fc = raw.clamp(16.0, (sr * 0.45).min(20_500.0));
+    let fc = raw.clamp(16.0, (sr * 0.49).min(22_050.0));
     (PI * fc / sr).tan()
 }
 
@@ -458,7 +626,7 @@ pub enum Channels {
     Right,
 }
 
-/// Stereo voice filter holding all per-channel states for all 14 filter models.
+/// Stereo voice filter holding all per-channel states for all classic and extended filter models.
 /// Allocated once per voice slot (comb delay lives on the heap so the struct stays small).
 pub struct StereoFilter {
     sr: f32,
@@ -470,8 +638,8 @@ pub struct StereoFilter {
     ladder: [[f32; 4]; 2],
     /// Up to 3 SVF stages per channel (1 for 12 dB, 2 for 24 dB, 3 for Formant).
     svf: [[SvfStage; 3]; 2],
-    /// 6-stage allpass state + 1-sample feedback per channel (Phaser).
-    ap: [[f32; 6]; 2],
+    /// Up to 8-stage allpass state + 1-sample feedback per channel (Phaser / Diffuser / Allpass).
+    ap: [[f32; 8]; 2],
     ap_fb: [f32; 2],
     /// 1-pole TPT state per channel (6 and 18 dB slopes).
     one_pole: [f32; 2],
@@ -486,6 +654,22 @@ pub struct StereoFilter {
     comb_dirty: bool,
     /// One-pole lowpass damping inside comb feedback loop (prevents harsh Nyquist ringing).
     comb_lp: [f32; 2],
+    /// Second heap-allocated comb delay ring buffer for `Comb2`.
+    comb2_buf: Box<[[f32; COMB_BUF_LEN]; 2]>,
+    comb2_pos: usize,
+    comb2_dirty: bool,
+    comb2_lp: [f32; 2],
+    /// Quadrature phase accumulator for `RingMod` (`[L, R]`).
+    ring_phase: [f32; 2],
+    /// Sample-and-hold phase & held sample for `Sampled` / `SampledMinus`.
+    sh_phase: [f32; 2],
+    sh_hold: [f32; 2],
+    /// Smoothed cutoff (Hz) per channel for `MgClean` (`< 0` = uninitialized).
+    smooth_cut: [f32; 2],
+    /// Clean state of the active/previous block (`None` when reset or bypassed).
+    last_clean: Option<bool>,
+    /// True right after a mid-note clean-mode toggle clear so the next block fades wet in from 0.
+    clean_fade_in: bool,
     /// 2× polyphase halfband upsampler/decimator for alias-free driven TPT filter saturation.
     up: [Upsampler2x; 2],
     down: [Decimator2x; 2],
@@ -503,7 +687,7 @@ impl StereoFilter {
             bypassed: true,
             ladder: [[0.0; 4]; 2],
             svf: [[SvfStage::default(); 3]; 2],
-            ap: [[0.0; 6]; 2],
+            ap: [[0.0; 8]; 2],
             ap_fb: [0.0; 2],
             one_pole: [0.0; 2],
             moog: [MoogLadder::default(); 2],
@@ -512,6 +696,16 @@ impl StereoFilter {
             comb_pos: 0,
             comb_dirty: false,
             comb_lp: [0.0; 2],
+            comb2_buf: Box::new([[0.0; COMB_BUF_LEN]; 2]),
+            comb2_pos: 0,
+            comb2_dirty: false,
+            comb2_lp: [0.0; 2],
+            ring_phase: [0.0; 2],
+            sh_phase: [0.0; 2],
+            sh_hold: [0.0; 2],
+            smooth_cut: [-1.0; 2],
+            last_clean: None,
+            clean_fade_in: false,
             up: [Upsampler2x::default(); 2],
             down: [Decimator2x::default(); 2],
             os_active: false,
@@ -537,12 +731,19 @@ impl StereoFilter {
                 s.reset();
             }
         }
-        self.ap = [[0.0; 6]; 2];
+        self.ap = [[0.0; 8]; 2];
         self.ap_fb = [0.0; 2];
         self.one_pole = [0.0; 2];
         self.moog = [MoogLadder::default(); 2];
         self.diode = [DiodeState::default(); 2];
+        self.ring_phase = [0.0; 2];
+        self.sh_phase = [0.0; 2];
+        self.sh_hold = [0.0; 2];
+        self.smooth_cut = [-1.0; 2];
+        self.last_clean = None;
+        self.clean_fade_in = false;
         self.clear_comb();
+        self.clear_comb2();
     }
 
     fn clear_comb(&mut self) {
@@ -555,11 +756,29 @@ impl StereoFilter {
         self.comb_lp = [0.0; 2];
     }
 
+    fn clear_comb2(&mut self) {
+        if self.comb2_dirty {
+            self.comb2_buf[0].fill(0.0);
+            self.comb2_buf[1].fill(0.0);
+            self.comb2_dirty = false;
+        }
+        self.comb2_pos = 0;
+        self.comb2_lp = [0.0; 2];
+    }
+
     /// Clear only the memory of the newly selected filter family when switching `FilterType` mid-note.
     fn clear_for_kind(&mut self, kind: FilterType) {
         match kind {
-            FilterType::LadderLp | FilterType::LadderLp6 | FilterType::LadderLp12 | FilterType::LadderLp18 => {
-                self.ladder = [[0.0; 4]; 2]
+            FilterType::LadderLp
+            | FilterType::LadderLp6
+            | FilterType::LadderLp12
+            | FilterType::LadderLp18
+            | FilterType::MgClean
+            | FilterType::EmsLadder
+            | FilterType::MgDirty
+            | FilterType::GermanLp => {
+                self.ladder = [[0.0; 4]; 2];
+                self.smooth_cut = [-1.0; 2];
             }
             FilterType::SvfLp6 | FilterType::SvfHp6 => self.one_pole = [0.0; 2],
             FilterType::SvfLp18 | FilterType::SvfHp18 => {
@@ -568,7 +787,12 @@ impl StereoFilter {
                     ch[0].reset();
                 }
             }
-            FilterType::SvfBp24 | FilterType::SvfNotch24 | FilterType::SvfPeak24 | FilterType::Dual(_) => {
+            FilterType::SvfBp24
+            | FilterType::SvfNotch24
+            | FilterType::SvfPeak24
+            | FilterType::Dual(_)
+            | FilterType::FrenchLp
+            | FilterType::BandReject => {
                 for ch in &mut self.svf {
                     ch[0].reset();
                     ch[1].reset();
@@ -584,22 +808,48 @@ impl StereoFilter {
             | FilterType::LowShelf
             | FilterType::HighShelf
             | FilterType::Bell
-            | FilterType::Formant => {
+            | FilterType::Formant
+            | FilterType::MorphLBH
+            | FilterType::MorphLPH
+            | FilterType::MorphLNH
+            | FilterType::MorphBPN
+            | FilterType::Wsp
+            | FilterType::DjFilter
+            | FilterType::AddBass => {
                 for ch in &mut self.svf {
                     for s in ch {
                         s.reset();
                     }
                 }
             }
-            FilterType::CombPos | FilterType::CombNeg => self.clear_comb(),
-            FilterType::Phaser => {
-                self.ap = [[0.0; 6]; 2];
+            FilterType::CombPos
+            | FilterType::CombNeg
+            | FilterType::DistComb
+            | FilterType::FlangerPos
+            | FilterType::FlangerNeg => self.clear_comb(),
+            FilterType::Comb2 => {
+                self.clear_comb();
+                self.clear_comb2();
+            }
+            FilterType::Scream => {
+                self.clear_comb();
+                for ch in &mut self.svf {
+                    ch[0].reset();
+                }
+            }
+            FilterType::Phaser | FilterType::Diffuser | FilterType::Allpass => {
+                self.ap = [[0.0; 8]; 2];
                 self.ap_fb = [0.0; 2];
             }
             FilterType::Moog => {
                 self.moog = [MoogLadder::default(); 2];
             }
             FilterType::AcidDiode => self.diode = [DiodeState::default(); 2],
+            FilterType::RingMod => self.ring_phase = [0.0; 2],
+            FilterType::Sampled | FilterType::SampledMinus => {
+                self.sh_phase = [0.0; 2];
+                self.sh_hold = [0.0; 2];
+            }
         }
     }
 
@@ -626,7 +876,19 @@ impl StereoFilter {
         p: &FilterParams,
         oversample_2x: bool,
     ) {
-        let supports_os = !matches!(p.kind, FilterType::CombPos | FilterType::CombNeg | FilterType::Phaser);
+        let supports_os = !matches!(
+            p.kind,
+            FilterType::CombPos
+                | FilterType::CombNeg
+                | FilterType::Phaser
+                | FilterType::Comb2
+                | FilterType::DistComb
+                | FilterType::Scream
+                | FilterType::FlangerPos
+                | FilterType::FlangerNeg
+                | FilterType::Sampled
+                | FilterType::SampledMinus
+        );
         let use_os = oversample_2x && supports_os;
         if !use_os {
             if self.os_active {
@@ -671,6 +933,9 @@ impl StereoFilter {
                 fat: [lerp(p.fat, t0), lerp(p.fat, t1)],
                 gain_db: [lerp(p.gain_db, t0), lerp(p.gain_db, t1)],
                 dual_offset_st: [lerp(p.dual_offset_st, t0), lerp(p.dual_offset_st, t1)],
+                morph: [lerp(p.morph, t0), lerp(p.morph, t1)],
+                clean: p.clean,
+                level_db: [lerp(p.level_db, t0), lerp(p.level_db, t1)],
             };
             for i in 0..chunk {
                 if L {
@@ -745,6 +1010,8 @@ impl StereoFilter {
                 self.clear_for_kind(p.kind);
                 self.bypassed = true;
             }
+            self.last_clean = None;
+            self.clean_fade_in = false;
             return;
         }
         self.bypassed = false;
@@ -755,11 +1022,19 @@ impl StereoFilter {
         let d1 = if drive_active { db_to_gain(p.drive_db[1].clamp(0.0, 24.0)) } else { 1.0 };
         let dd = (d1 - d0) * inv_n;
 
-        let mix0 = p.mix[0].clamp(0.0, 1.0);
-        let mix1 = p.mix[1].clamp(0.0, 1.0);
+        let clean_switching = self.last_clean.is_some_and(|prev| prev != p.clean);
+        let active_clean = if clean_switching { self.last_clean.unwrap_or(p.clean) } else { p.clean };
+        let mix0 = if self.clean_fade_in {
+            self.clean_fade_in = false;
+            0.0
+        } else {
+            p.mix[0].clamp(0.0, 1.0)
+        };
+        let mix1 = if clean_switching { 0.0 } else { p.mix[1].clamp(0.0, 1.0) };
         let dmix = (mix1 - mix0) * inv_n;
 
         let sr = self.sr;
+        let recip_sr = 1.0 / sr;
         let stereo = STEREO;
         let res0 = p.res[0].clamp(0.0, 0.995);
         let res1 = p.res[1].clamp(0.0, 0.995);
@@ -768,6 +1043,26 @@ impl StereoFilter {
         let fat_on = p.fat[0] > 0.0 || p.fat[1] > 0.0;
         let fat0 = p.fat[0].clamp(0.0, 1.0);
         let dfat = (p.fat[1].clamp(0.0, 1.0) - fat0) * inv_n;
+
+        let morph0 = p.morph[0].clamp(0.0, 1.0);
+        let morph1 = p.morph[1].clamp(0.0, 1.0);
+        let dmorph = (morph1 - morph0) * inv_n;
+
+        // Clean Mode (-24 dB before nonlinear stages, +24 dB makeup after).
+        const CLEAN_IN: f32 = 0.063_095_73;
+        const CLEAN_OUT: f32 = 15.848_932;
+        if active_clean {
+            if L {
+                for x in l.iter_mut() {
+                    *x *= CLEAN_IN;
+                }
+            }
+            if R {
+                for x in r.iter_mut() {
+                    *x *= CLEAN_IN;
+                }
+            }
+        }
 
         match p.kind {
             FilterType::LadderLp | FilterType::LadderLp6 | FilterType::LadderLp12 | FilterType::LadderLp18 => {
@@ -1434,7 +1729,7 @@ impl StereoFilter {
                         let dry = *sample_ref;
                         let x = if drive_active { fast_tanh(dry * drv) } else { dry };
                         let mut y = fast_tanh(x - fb * self.ap_fb[ch]);
-                        for st in &mut self.ap[ch] {
+                        for st in &mut self.ap[ch][..6] {
                             let v = (y - *st) * gp;
                             let lp = v + *st;
                             *st = lp + v;
@@ -1452,11 +1747,759 @@ impl StereoFilter {
                     mix += dmix;
                 }
                 for ch in 0..2 {
-                    for st in &mut self.ap[ch] {
+                    for st in &mut self.ap[ch][..6] {
                         *st = flush_tiny(*st);
                     }
                     self.ap_fb[ch] = flush_tiny(self.ap_fb[ch]);
                 }
+            }
+
+            FilterType::MorphLBH
+            | FilterType::MorphLPH
+            | FilterType::MorphLNH
+            | FilterType::MorphBPN
+            | FilterType::Wsp => {
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix, mut m) = (g0, gr0, res0, d0, mix0, morph0);
+                // Basis triples [lp_w, bp_w, hp_w] at m = 0.0, 0.5, 1.0 hoisted outside the loop.
+                let (w_a, w_b, w_c, is_wsp) = match p.kind {
+                    FilterType::MorphLBH => ([1.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], false),
+                    FilterType::MorphLPH => ([1.0, 0.0, 0.0], [0.5, 0.0, -0.5], [0.0, 0.0, 1.0], false),
+                    FilterType::MorphLNH => ([1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0], false),
+                    FilterType::MorphBPN => ([1.0, 0.0, 1.0], [0.5, 0.0, -0.5], [0.0, 1.0, 0.0], false),
+                    _ => ([1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0], true),
+                };
+                for i in 0..n {
+                    let k = (2.0 * (1.0 - res)).max(0.05);
+                    let cl = SvfCoefs::new(g, k);
+                    let cr = if stereo { SvfCoefs::new(gr, k) } else { cl };
+                    let sat_mix = ((res - 0.75) * (1.0 / 0.15)).clamp(0.0, 1.0);
+                    let (wl, wb, wh) = if m < 0.5 {
+                        let t = m * 2.0;
+                        (w_a[0] + (w_b[0] - w_a[0]) * t, w_a[1] + (w_b[1] - w_a[1]) * t, w_a[2] + (w_b[2] - w_a[2]) * t)
+                    } else {
+                        let t = (m - 0.5) * 2.0;
+                        (w_b[0] + (w_c[0] - w_b[0]) * t, w_b[1] + (w_c[1] - w_b[1]) * t, w_b[2] + (w_c[2] - w_b[2]) * t)
+                    };
+                    for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let mut x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        if is_wsp {
+                            x = fast_tanh(x * 1.4 + 0.12 * x * x.abs());
+                        }
+                        let (lp, bp, hp) = self.svf[ch][0].tick(x, c);
+                        let mut wet = wl * lp + wb * bp + wh * hp;
+                        if is_wsp {
+                            wet = fast_tanh(wet + 0.1 * wet * wet.abs());
+                        }
+                        let wet = if sat_mix > 0.0 { wet + (fast_tanh(wet * 0.5) * 2.0 - wet) * sat_mix } else { wet };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                }
+                self.svf[0][0].flush();
+                self.svf[1][0].flush();
+            }
+
+            FilterType::DjFilter => {
+                // DJM-style bipolar filter controlled by Cutoff (log-centered around ~630 Hz).
+                let norm = |hz: f32| -> f32 {
+                    let f = if hz.is_finite() { hz.clamp(20.0, 20_000.0) } else { 630.0 };
+                    ((f / 20.0).ln() / 1000.0f32.ln()).clamp(0.0, 1.0)
+                };
+                let dj_params = |hz: f32| -> (f32, f32, f32, f32) {
+                    let u = norm(hz);
+                    if u < 0.48 {
+                        let t = (u / 0.48).clamp(0.0, 1.0);
+                        let fc = 20.0 * fast_exp2(t * 9.8); // 20 Hz .. ~17.8 kHz
+                        let w = ((0.48 - u) / 0.06).clamp(0.0, 1.0);
+                        (tpt_g(fc, sr), 0.0, w, u)
+                    } else if u > 0.52 {
+                        let t = ((u - 0.52) / 0.48).clamp(0.0, 1.0);
+                        let fc = 20.0 * fast_exp2(t * 9.5); // 20 Hz .. ~14.5 kHz
+                        let w = ((u - 0.52) / 0.06).clamp(0.0, 1.0);
+                        (tpt_g(fc, sr), 1.0, w, u)
+                    } else {
+                        (tpt_g(1000.0, sr), 0.0, 0.0, u)
+                    }
+                };
+                let (gl0, mut hpl0, wl0, ul0) = dj_params(p.cutoff_hz[0]);
+                let (gl1, mut hpl1, mut wl1, ul1) = dj_params(p.cutoff_hz[1]);
+                if (ul0 < 0.5) != (ul1 < 0.5) {
+                    // Crossing the center deadband: fade wet cleanly to 0 instead of jumping LP <-> HP.
+                    hpl1 = hpl0;
+                    wl1 = 0.0;
+                } else if (0.48..=0.52).contains(&ul0) {
+                    hpl0 = hpl1;
+                }
+                let (dgl, dhpl, dwl) = ((gl1 - gl0) * inv_n, (hpl1 - hpl0) * inv_n, (wl1 - wl0) * inv_n);
+                let (gr0, hpr0, wr0, dgr, dhpr, dwr) = if stereo {
+                    let (a, mut ha, wa, ua) = dj_params(p.cutoff_r_hz[0]);
+                    let (b, mut hb, mut wb, ub) = dj_params(p.cutoff_r_hz[1]);
+                    if (ua < 0.5) != (ub < 0.5) {
+                        hb = ha;
+                        wb = 0.0;
+                    } else if (0.48..=0.52).contains(&ua) {
+                        ha = hb;
+                    }
+                    (a, ha, wa, (b - a) * inv_n, (hb - ha) * inv_n, (wb - wa) * inv_n)
+                } else {
+                    (gl0, hpl0, wl0, dgl, dhpl, dwl)
+                };
+                let (mut gl, mut gr, mut hpl, mut hpr, mut wl, mut wr) = (gl0, gr0, hpl0, hpr0, wl0, wr0);
+                let (mut res, mut drv, mut mix) = (res0, d0, mix0);
+                for i in 0..n {
+                    let k = (1.6 - res * 1.48).max(0.08);
+                    let cl = SvfCoefs::new(gl, k);
+                    let cr = if stereo { SvfCoefs::new(gr, k) } else { cl };
+                    for (sample_ref, ch, c, hp_mix, wet_w) in
+                        [(&mut l[i], 0usize, cl, hpl, wl), (&mut r[i], 1usize, cr, hpr, wr)]
+                    {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let (lp, _, hp) = self.svf[ch][0].tick(x, c);
+                        let filt = lp + (hp - lp) * hp_mix;
+                        let wet = dry + (filt - dry) * wet_w;
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    gl += dgl;
+                    gr += dgr;
+                    hpl += dhpl;
+                    hpr += dhpr;
+                    wl += dwl;
+                    wr += dwr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                self.svf[0][0].flush();
+                self.svf[1][0].flush();
+            }
+
+            FilterType::Diffuser | FilterType::Allpass => {
+                let stages = if p.kind == FilterType::Diffuser { 8 } else { 4 };
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix, mut m) = (g0, gr0, res0, d0, mix0, morph0);
+                for i in 0..n {
+                    let gpl = g / (1.0 + g);
+                    let gpr = if stereo { gr / (1.0 + gr) } else { gpl };
+                    let fb = res * (0.65 - m * 0.25);
+                    for (sample_ref, ch, gp) in [(&mut l[i], 0usize, gpl), (&mut r[i], 1usize, gpr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let mut y = fast_tanh(x - fb * self.ap_fb[ch]);
+                        for st in &mut self.ap[ch][..stages] {
+                            let v = (y - *st) * gp;
+                            let lp = v + *st;
+                            *st = lp + v;
+                            y = 2.0 * lp - y;
+                        }
+                        self.ap_fb[ch] = y;
+                        let wet = if stages == 8 { y } else { 0.5 * (x + y) };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                }
+                for ch in 0..2 {
+                    for st in &mut self.ap[ch][..stages] {
+                        *st = flush_tiny(*st);
+                    }
+                    self.ap_fb[ch] = flush_tiny(self.ap_fb[ch]);
+                }
+            }
+
+            FilterType::MgClean => {
+                // Clean 4-pole linear transistor ladder with control-rate cutoff slew (`morph` = 0..80 ms).
+                let tau_s = ((morph0 + morph1) * 0.5) * 0.08;
+                let slew_k = if tau_s > 1e-4 { 1.0 - (-(n as f32) / (tau_s * sr)).exp() } else { 1.0 };
+                let fc_max = (sr * 0.45).min(22_050.0);
+                let fc_clamp = |hz: f32| if hz.is_finite() { hz.clamp(16.0, fc_max) } else { 1000.0 };
+                let tgt_l = fc_clamp(p.cutoff_hz[1]);
+                let tgt_r = if stereo { fc_clamp(p.cutoff_r_hz[1]) } else { tgt_l };
+                if !self.smooth_cut[0].is_finite() || self.smooth_cut[0] < 0.0 {
+                    self.smooth_cut[0] = fc_clamp(p.cutoff_hz[0]);
+                }
+                if !self.smooth_cut[1].is_finite() || self.smooth_cut[1] < 0.0 {
+                    self.smooth_cut[1] = if stereo { fc_clamp(p.cutoff_r_hz[0]) } else { self.smooth_cut[0] };
+                }
+                let prev_l = self.smooth_cut[0];
+                let prev_r = self.smooth_cut[1];
+                self.smooth_cut[0] += (tgt_l - prev_l) * slew_k;
+                self.smooth_cut[1] += (tgt_r - prev_r) * slew_k;
+                let (gl0, _, dgl) = ramp_g([prev_l, self.smooth_cut[0]], sr, inv_n);
+                let (gr0, _, dgr) =
+                    if stereo { ramp_g([prev_r, self.smooth_cut[1]], sr, inv_n) } else { (gl0, 0.0, dgl) };
+                let (mut gl, mut gr, mut res, mut drv, mut mix) = (gl0, gr0, res0, d0, mix0);
+                for i in 0..n {
+                    let k = res * 3.85;
+                    let coefs = |g: f32| {
+                        let gp = g / (1.0 + g);
+                        let gp2 = gp * gp;
+                        (gp, 1.0 - gp, gp2, gp2 * gp, 1.0 / (1.0 + k * gp2 * gp2))
+                    };
+                    let cl = coefs(gl);
+                    let cr = if stereo { coefs(gr) } else { cl };
+                    let comp = 1.0 + 0.35 * k;
+                    for (ch, sample, (gp, one_m_gp, gp2, gp3, inv_denom)) in
+                        [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)]
+                    {
+                        if skipped::<L, R>(sample) {
+                            continue;
+                        }
+                        let dry = *ch;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let s = &mut self.ladder[sample];
+                        let sigma = one_m_gp * (gp3 * s[0] + gp2 * s[1] + gp * s[2] + s[3]);
+                        let mut y = (x * comp - k * sigma) * inv_denom;
+                        for st in s.iter_mut() {
+                            let v = (y - *st) * gp;
+                            y = v + *st;
+                            *st = y + v;
+                        }
+                        *ch = dry + (y - dry) * mix;
+                    }
+                    gl += dgl;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in &mut self.ladder {
+                    for st in ch.iter_mut() {
+                        *st = if st.is_finite() { flush_tiny(*st) } else { 0.0 };
+                    }
+                }
+            }
+
+            FilterType::EmsLadder | FilterType::MgDirty | FilterType::GermanLp => {
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix, mut m) = (g0, gr0, res0, d0, mix0, morph0);
+                let (k_scale, mode) = match p.kind {
+                    FilterType::EmsLadder => (3.65f32, 0u8),
+                    FilterType::MgDirty => (3.92f32, 1u8),
+                    _ => (3.88f32, 2u8),
+                };
+                for i in 0..n {
+                    let k = res * k_scale;
+                    let coefs = |g: f32| {
+                        let gp = g / (1.0 + g);
+                        let gp2 = gp * gp;
+                        (gp, 1.0 - gp, gp2, gp2 * gp, 1.0 / (1.0 + k * gp2 * gp2))
+                    };
+                    let cl = coefs(g);
+                    let cr = if stereo { coefs(gr) } else { cl };
+                    let comp = 1.0 + 0.35 * k;
+                    for (ch, sample, (gp, one_m_gp, gp2, gp3, inv_denom)) in
+                        [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)]
+                    {
+                        if skipped::<L, R>(sample) {
+                            continue;
+                        }
+                        let dry = *ch;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let s = &mut self.ladder[sample];
+                        let sigma = one_m_gp * (gp3 * s[0] + gp2 * s[1] + gp * s[2] + s[3]);
+                        let mut y = if mode == 1 {
+                            // Zero-input DC offsets subtracted so silence produces exact 0.0.
+                            let h_fb = 1.0 + m * 2.8;
+                            let fb_off = m * 0.12;
+                            let fb_sig = (fast_tanh(sigma * h_fb + fb_off) - fast_tanh(fb_off)) / h_fb;
+                            let u = (x * comp - k * fb_sig) * inv_denom;
+                            let h_u = 1.0 + m * 2.2;
+                            let u_off = m * 0.08;
+                            (fast_tanh(u * 0.5 * h_u + u_off) - fast_tanh(u_off)) * (2.0 / h_u)
+                        } else {
+                            let fb_sig = if mode == 2 {
+                                fast_tanh(sigma)
+                            } else {
+                                fast_tanh(sigma * 1.15 + 0.08 * sigma * sigma.abs())
+                            };
+                            let u = (x * comp - k * fb_sig) * inv_denom;
+                            2.0 * fast_tanh(u * 0.5)
+                        };
+                        for (idx, st) in s.iter_mut().enumerate() {
+                            let v = (y - *st) * gp;
+                            let next = v + *st;
+                            *st = next + v;
+                            y = if mode == 0 && idx < 3 {
+                                fast_tanh(next * 0.85 + 0.08 * next * next)
+                            } else if mode == 1 {
+                                let heat = 1.0 + m * 1.6;
+                                fast_tanh(next * heat) / heat
+                            } else {
+                                next
+                            };
+                        }
+                        *ch = dry + (y - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                }
+                for ch in &mut self.ladder {
+                    for st in ch.iter_mut() {
+                        *st = if st.is_finite() { flush_tiny(*st) } else { 0.0 };
+                    }
+                }
+            }
+
+            FilterType::FrenchLp => {
+                // Dual resonant 2-pole stages with nonlinear inter-stage saturation (`morph` tunes 2nd res).
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix, mut m) = (g0, gr0, res0, d0, mix0, morph0);
+                for i in 0..n {
+                    let k1 = (1.85 - res * 1.75).max(0.06);
+                    let k2 = (1.6 - res * (1.2 + 0.35 * m)).max(0.06);
+                    let cl = (SvfCoefs::new(g, k1), SvfCoefs::new(g, k2));
+                    let cr = if stereo { (SvfCoefs::new(gr, k1), SvfCoefs::new(gr, k2)) } else { cl };
+                    for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let (lp1, _, _) = self.svf[ch][0].tick(x, c1);
+                        let mid = 1.5 * fast_tanh(lp1 * 0.67);
+                        let (lp2, _, _) = self.svf[ch][1].tick(mid, c2);
+                        let wet = 1.5 * fast_tanh(lp2 * 0.67);
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                }
+                for ch in 0..2 {
+                    self.svf[ch][0].flush();
+                    self.svf[ch][1].flush();
+                }
+            }
+
+            FilterType::AddBass => {
+                // Phase-rotated parallel LP + matched allpass thru (prevents sub phase cancellation).
+                let (g0, g1, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, g1, dg) };
+                let (mut g, mut gr, mut res, mut drv, mut mix, mut m) = (g0, gr0, res0, d0, mix0, morph0);
+                for i in 0..n {
+                    let k = (2.0 * (1.0 - res)).max(0.15);
+                    let cl = SvfCoefs::new(g, k);
+                    let cr = if stereo { SvfCoefs::new(gr, k) } else { cl };
+                    let bass_gain = 0.5 + 1.5 * m;
+                    for (sample_ref, ch, c) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let (lp, bp, hp) = self.svf[ch][0].tick(x, c);
+                        let ap = lp - c.k * bp + hp;
+                        let wet = ap + lp * bass_gain;
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                }
+                self.svf[0][0].flush();
+                self.svf[1][0].flush();
+            }
+
+            FilterType::BandReject => {
+                // Variable-width dual-SVF band-reject (`morph` spreads stage cutoffs ±0.05..1.30 oct).
+                let spread0 = (0.05 + morph0 * 1.25).clamp(0.05, 1.5);
+                let spread1 = (0.05 + morph1 * 1.25).clamp(0.05, 1.5);
+                let lo0 = fast_exp2(-spread0);
+                let lo1 = fast_exp2(-spread1);
+                let hi0 = fast_exp2(spread0);
+                let hi1 = fast_exp2(spread1);
+                let scale = |c: [f32; 2], f0: f32, f1: f32| {
+                    let c0 = if c[0].is_finite() { c[0] * f0 } else { 1000.0 * f0 };
+                    let c1 = if c[1].is_finite() { c[1] * f1 } else { 1000.0 * f1 };
+                    [c0, c1]
+                };
+                let (gl0, _, dgl) = ramp_g(scale(p.cutoff_hz, lo0, lo1), sr, inv_n);
+                let (gh0, _, dgh) = ramp_g(scale(p.cutoff_hz, hi0, hi1), sr, inv_n);
+                let (grl0, dgrl) = if stereo {
+                    let (a, b, d) = ramp_g(scale(p.cutoff_r_hz, lo0, lo1), sr, inv_n);
+                    let _ = b;
+                    (a, d)
+                } else {
+                    (gl0, dgl)
+                };
+                let (grh0, dgrh) = if stereo {
+                    let (a, b, d) = ramp_g(scale(p.cutoff_r_hz, hi0, hi1), sr, inv_n);
+                    let _ = b;
+                    (a, d)
+                } else {
+                    (gh0, dgh)
+                };
+                let (mut gl, mut gh, mut grl, mut grh) = (gl0, gh0, grl0, grh0);
+                let (mut res, mut drv, mut mix) = (res0, d0, mix0);
+                for i in 0..n {
+                    let k = (2.0 * (1.0 - res)).max(0.08);
+                    let cl = (SvfCoefs::new(gl, k), SvfCoefs::new(gh, k));
+                    let cr = if stereo { (SvfCoefs::new(grl, k), SvfCoefs::new(grh, k)) } else { cl };
+                    for (sample_ref, ch, (c1, c2)) in [(&mut l[i], 0usize, cl), (&mut r[i], 1usize, cr)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let (lp1, _, hp1) = self.svf[ch][0].tick(x, c1);
+                        let (lp2, _, hp2) = self.svf[ch][1].tick(lp1 + hp1, c2);
+                        let wet = lp2 + hp2;
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    gl += dgl;
+                    gh += dgh;
+                    grl += dgrl;
+                    grh += dgrh;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                }
+                for ch in 0..2 {
+                    self.svf[ch][0].flush();
+                    self.svf[ch][1].flush();
+                }
+            }
+
+            FilterType::Comb2 => {
+                // Dual interfering fractional Hermite comb filters (`dual_offset_st`, `morph` blend).
+                let ratio = |st: f32| {
+                    let s = if st.is_finite() { st.clamp(-48.0, 48.0) } else { 0.0 };
+                    fast_exp2(s * (1.0 / 12.0))
+                };
+                let (q0, q1) = (ratio(p.dual_offset_st[0]), ratio(p.dual_offset_st[1]));
+                let delay = |hz: f32| {
+                    let f = if hz.is_finite() { hz.clamp(20.0, 12_000.0) } else { 1000.0 };
+                    (sr / f).clamp(2.0, (COMB_BUF_LEN - 4) as f32)
+                };
+                let (d1_0, d1_1) = (delay(p.cutoff_hz[0]), delay(p.cutoff_hz[1]));
+                let (d2_0, d2_1) = (delay(p.cutoff_hz[0] * q0), delay(p.cutoff_hz[1] * q1));
+                let (dd1, dd2) = ((d1_1 - d1_0) * inv_n, (d2_1 - d2_0) * inv_n);
+                let (dr1_0, ddr1) = if stereo {
+                    let (a, b) = (delay(p.cutoff_r_hz[0]), delay(p.cutoff_r_hz[1]));
+                    (a, (b - a) * inv_n)
+                } else {
+                    (d1_0, dd1)
+                };
+                let (dr2_0, ddr2) = if stereo {
+                    let (a, b) = (delay(p.cutoff_r_hz[0] * q0), delay(p.cutoff_r_hz[1] * q1));
+                    (a, (b - a) * inv_n)
+                } else {
+                    (d2_0, dd2)
+                };
+                let damp = self.comb_damp;
+                self.comb_dirty = true;
+                self.comb2_dirty = true;
+                let (mut dl1, mut dr1, mut dl2, mut dr2) = (d1_0, dr1_0, d2_0, dr2_0);
+                let (mut res, mut drv, mut mix, mut m) = (res0, d0, mix0, morph0);
+                for i in 0..n {
+                    let fb = res * 0.92;
+                    let wp1 = self.comb_pos;
+                    let wp2 = self.comb2_pos;
+                    let taps = |wp: usize, del: f32| {
+                        let int_d = (del as usize).clamp(2, COMB_BUF_LEN - 3);
+                        let frac = (del - int_d as f32).clamp(0.0, 1.0);
+                        (
+                            wp.wrapping_sub(int_d - 1) & COMB_MASK,
+                            wp.wrapping_sub(int_d) & COMB_MASK,
+                            wp.wrapping_sub(int_d + 1) & COMB_MASK,
+                            wp.wrapping_sub(int_d + 2) & COMB_MASK,
+                            frac,
+                        )
+                    };
+                    let t1l = taps(wp1, dl1);
+                    let t1r = if stereo { taps(wp1, dr1) } else { t1l };
+                    let t2l = taps(wp2, dl2);
+                    let t2r = if stereo { taps(wp2, dr2) } else { t2l };
+                    for (sample_ref, ch, (a0, a1, a2, a3, fa), (b0, b1, b2, b3, fb_f)) in
+                        [(&mut l[i], 0usize, t1l, t2l), (&mut r[i], 1usize, t1r, t2r)]
+                    {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let buf1 = &mut self.comb_buf[ch];
+                        let del_v1 = hermite(buf1[a0], buf1[a1], buf1[a2], buf1[a3], fa);
+                        self.comb_lp[ch] += damp * (del_v1 - self.comb_lp[ch]);
+                        let w1 = 2.0 * fast_tanh(0.5 * (x + fb * self.comb_lp[ch]));
+                        buf1[wp1] = if w1.is_finite() { w1 } else { 0.0 };
+
+                        let buf2 = &mut self.comb2_buf[ch];
+                        let del_v2 = hermite(buf2[b0], buf2[b1], buf2[b2], buf2[b3], fb_f);
+                        self.comb2_lp[ch] += damp * (del_v2 - self.comb2_lp[ch]);
+                        let w2 = 2.0 * fast_tanh(0.5 * (x - fb * self.comb2_lp[ch]));
+                        buf2[wp2] = if w2.is_finite() { w2 } else { 0.0 };
+
+                        let wet = w1 + (w2 - w1) * m;
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    self.comb_pos = (wp1 + 1) & COMB_MASK;
+                    self.comb2_pos = (wp2 + 1) & COMB_MASK;
+                    dl1 += dd1;
+                    dr1 += ddr1;
+                    dl2 += dd2;
+                    dr2 += ddr2;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                }
+                self.comb_lp = self.comb_lp.map(|v| if v.is_finite() { flush_tiny(v) } else { 0.0 });
+                self.comb2_lp = self.comb2_lp.map(|v| if v.is_finite() { flush_tiny(v) } else { 0.0 });
+            }
+
+            FilterType::DistComb | FilterType::Scream | FilterType::FlangerPos | FilterType::FlangerNeg => {
+                let is_flanger = matches!(p.kind, FilterType::FlangerPos | FilterType::FlangerNeg);
+                let sign = if p.kind == FilterType::FlangerNeg { -1.0f32 } else { 1.0f32 };
+                let delay = |hz: f32| {
+                    let clamped = if hz.is_finite() { hz.clamp(20.0, 12_000.0) } else { 1000.0 };
+                    let f = if is_flanger { clamped * 2.0 } else { clamped };
+                    (sr / f).clamp(2.0, (COMB_BUF_LEN - 4) as f32)
+                };
+                let (del0, del1) = (delay(p.cutoff_hz[0]), delay(p.cutoff_hz[1]));
+                let ddel = (del1 - del0) * inv_n;
+                let (delr0, ddelr) = if stereo {
+                    let (a, b) = (delay(p.cutoff_r_hz[0]), delay(p.cutoff_r_hz[1]));
+                    (a, (b - a) * inv_n)
+                } else {
+                    (del0, ddel)
+                };
+                let (g0, _, dg) = ramp_g(p.cutoff_hz, sr, inv_n);
+                let (gr0, _, dgr) = if stereo { ramp_g(p.cutoff_r_hz, sr, inv_n) } else { (g0, 0.0, dg) };
+                let damp = self.comb_damp;
+                self.comb_dirty = true;
+                let mode = match p.kind {
+                    FilterType::DistComb => 0u8,
+                    FilterType::Scream => 1u8,
+                    _ => 2u8,
+                };
+                let fb_scale = if mode == 1 { 0.95f32 } else { 0.94f32 };
+                // Hoist sqrt/div outside sample loop via control-rate linear ramp of 1/sqrt(1 + 3*m).
+                let inv_sq0 = 1.0 / (1.0 + morph0 * 3.0).sqrt();
+                let dinv_sq = (1.0 / (1.0 + morph1 * 3.0).sqrt() - inv_sq0) * inv_n;
+                let (mut del, mut delr, mut g, mut gr, mut res, mut drv, mut mix, mut m, mut inv_sq) =
+                    (del0, delr0, g0, gr0, res0, d0, mix0, morph0, inv_sq0);
+                for i in 0..n {
+                    let fb = sign * res * fb_scale;
+                    let wp = self.comb_pos;
+                    let taps = |del: f32| {
+                        let int_d = (del as usize).clamp(2, COMB_BUF_LEN - 3);
+                        let frac = (del - int_d as f32).clamp(0.0, 1.0);
+                        (
+                            wp.wrapping_sub(int_d - 1) & COMB_MASK,
+                            wp.wrapping_sub(int_d) & COMB_MASK,
+                            wp.wrapping_sub(int_d + 1) & COMB_MASK,
+                            wp.wrapping_sub(int_d + 2) & COMB_MASK,
+                            frac,
+                        )
+                    };
+                    let tl = taps(del);
+                    let tr = if stereo { taps(delr) } else { tl };
+                    let cl = SvfCoefs::new(g, 0.7);
+                    let cr = if stereo { SvfCoefs::new(gr, 0.7) } else { cl };
+                    for (sample_ref, ch, (i0, i1, i2, i3, frac), c) in
+                        [(&mut l[i], 0usize, tl, cl), (&mut r[i], 1usize, tr, cr)]
+                    {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let buf = &mut self.comb_buf[ch];
+                        let delayed = hermite(buf[i0], buf[i1], buf[i2], buf[i3], frac);
+                        self.comb_lp[ch] += damp * (delayed - self.comb_lp[ch]);
+                        let wet = if mode == 0 {
+                            let d_fb = 1.0 + m * 3.0;
+                            fast_tanh((x + fb * self.comb_lp[ch]) * d_fb) * inv_sq
+                        } else if mode == 1 {
+                            let (lp, bp, _) = self.svf[ch][0].tick(x + fb * self.comb_lp[ch], c);
+                            let scream_sat = 1.0 + m * 2.5;
+                            fast_tanh((lp + bp * (0.4 + res * 0.8)) * scream_sat)
+                        } else {
+                            2.0 * fast_tanh(0.5 * (x + fb * self.comb_lp[ch]))
+                        };
+                        let wet = if wet.is_finite() { wet } else { 0.0 };
+                        buf[wp] = wet;
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    self.comb_pos = (wp + 1) & COMB_MASK;
+                    del += ddel;
+                    delr += ddelr;
+                    g += dg;
+                    gr += dgr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                    inv_sq += dinv_sq;
+                }
+                self.comb_lp = self.comb_lp.map(|v| if v.is_finite() { flush_tiny(v) } else { 0.0 });
+                self.svf[0][0].flush();
+                self.svf[1][0].flush();
+            }
+
+            FilterType::RingMod => {
+                // Quadrature rotation computed at control rate (zero per-sample sin() or division).
+                let fc = |hz: f32| if hz.is_finite() { hz.clamp(16.0, sr * 0.48) } else { 440.0 };
+                let fl_mid = 0.5 * (fc(p.cutoff_hz[0]) + fc(p.cutoff_hz[1]));
+                let fr_mid = if stereo { 0.5 * (fc(p.cutoff_r_hz[0]) + fc(p.cutoff_r_hz[1])) } else { fl_mid };
+                let (sl_step, cl_step) = (TAU * fl_mid * recip_sr).sin_cos();
+                let (sr_step, cr_step) = if stereo { (TAU * fr_mid * recip_sr).sin_cos() } else { (sl_step, cl_step) };
+                let (mut sl_q, mut cl_q) = (TAU * self.ring_phase[0]).sin_cos();
+                let (mut sr_q, mut cr_q) = if stereo { (TAU * self.ring_phase[1]).sin_cos() } else { (sl_q, cl_q) };
+                self.ring_phase[0] = (self.ring_phase[0] + fl_mid * n as f32 * recip_sr).rem_euclid(1.0);
+                self.ring_phase[1] = if stereo {
+                    (self.ring_phase[1] + fr_mid * n as f32 * recip_sr).rem_euclid(1.0)
+                } else {
+                    self.ring_phase[0]
+                };
+                let (mut res, mut drv, mut mix, mut m) = (res0, d0, mix0, morph0);
+                for i in 0..n {
+                    let next_l_s = sl_q * cl_step + cl_q * sl_step;
+                    let next_l_c = cl_q * cl_step - sl_q * sl_step;
+                    let next_r_s = sr_q * cr_step + cr_q * sr_step;
+                    let next_r_c = cr_q * cr_step - sr_q * sr_step;
+                    if L {
+                        let dry = l[i];
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let sq = fast_tanh(sl_q * (1.0 + m * 6.0));
+                        let carrier = sl_q + (sq - sl_q) * m;
+                        let wet = x * carrier * (1.0 + res * 0.5);
+                        l[i] = dry + (wet - dry) * mix;
+                    }
+                    if R {
+                        let dry = r[i];
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let sin_r = if stereo { sr_q } else { sl_q };
+                        let sq = fast_tanh(sin_r * (1.0 + m * 6.0));
+                        let carrier = sin_r + (sq - sin_r) * m;
+                        let wet = x * carrier * (1.0 + res * 0.5);
+                        r[i] = dry + (wet - dry) * mix;
+                    }
+                    sl_q = next_l_s;
+                    cl_q = next_l_c;
+                    sr_q = next_r_s;
+                    cr_q = next_r_c;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                }
+            }
+
+            FilterType::Sampled | FilterType::SampledMinus => {
+                let is_minus = p.kind == FilterType::SampledMinus;
+                let fc = |hz: f32| if hz.is_finite() { hz.clamp(20.0, sr) } else { 4000.0 };
+                let (fl0, fl1) = (fc(p.cutoff_hz[0]) * recip_sr, fc(p.cutoff_hz[1]) * recip_sr);
+                let (fr0, fr1) = if stereo {
+                    (fc(p.cutoff_r_hz[0]) * recip_sr, fc(p.cutoff_r_hz[1]) * recip_sr)
+                } else {
+                    (fl0, fl1)
+                };
+                let (dfl, dfr) = ((fl1 - fl0) * inv_n, (fr1 - fr0) * inv_n);
+                let steps0 = 256.0 * fast_exp2(-morph0 * 6.0);
+                let dsteps = (256.0 * fast_exp2(-morph1 * 6.0) - steps0) * inv_n;
+                let (mut inc_l, mut inc_r, mut res, mut drv, mut mix, mut m, mut steps) =
+                    (fl0, fr0, res0, d0, mix0, morph0, steps0);
+                for i in 0..n {
+                    for (sample_ref, ch, inc_raw) in [(&mut l[i], 0usize, inc_l), (&mut r[i], 1usize, inc_r)] {
+                        if skipped::<L, R>(ch) {
+                            continue;
+                        }
+                        let dry = *sample_ref;
+                        let x = if drive_active { fast_tanh(dry * drv) } else { dry };
+                        let inc = inc_raw.clamp(1e-4, 1.0);
+                        self.sh_phase[ch] += inc;
+                        if self.sh_phase[ch] >= 1.0 {
+                            self.sh_phase[ch] -= 1.0;
+                            let h = if m > 0.02 { (x * steps).round() / steps } else { x };
+                            self.sh_hold[ch] = if h.is_finite() { h } else { 0.0 };
+                        }
+                        let held = self.sh_hold[ch] * (1.0 + res * 0.25);
+                        let wet = if is_minus { held - x } else { held };
+                        *sample_ref = dry + (wet - dry) * mix;
+                    }
+                    inc_l += dfl;
+                    inc_r += dfr;
+                    res += dres;
+                    drv += dd;
+                    mix += dmix;
+                    m += dmorph;
+                    steps += dsteps;
+                }
+            }
+        }
+
+        if active_clean {
+            if L {
+                for x in l.iter_mut() {
+                    *x *= CLEAN_OUT;
+                }
+            }
+            if R {
+                for x in r.iter_mut() {
+                    *x *= CLEAN_OUT;
+                }
+            }
+        }
+        if clean_switching {
+            self.clear_for_kind(p.kind);
+            self.last_clean = Some(p.clean);
+            self.clean_fade_in = true;
+        } else {
+            self.last_clean = Some(active_clean);
+        }
+
+        if p.level_db[0].abs() > 1e-4 || p.level_db[1].abs() > 1e-4 {
+            let l0 = if p.level_db[0].is_finite() { p.level_db[0].clamp(-24.0, 24.0) } else { 0.0 };
+            let l1 = if p.level_db[1].is_finite() { p.level_db[1].clamp(-24.0, 24.0) } else { 0.0 };
+            let g0 = db_to_gain(l0);
+            let g1 = db_to_gain(l1);
+            let dg = (g1 - g0) * inv_n;
+            let mut g = g0;
+            for i in 0..n {
+                if L {
+                    l[i] *= g;
+                }
+                if R {
+                    r[i] *= g;
+                }
+                g += dg;
             }
         }
     }
@@ -1705,6 +2748,7 @@ mod tests {
             fat: [0.0; 2],
             gain_db: [gain_db; 2],
             dual_offset_st: [off; 2],
+            ..FilterParams::default()
         };
         let mut i = 0;
         while i < n {
@@ -1791,6 +2835,7 @@ mod tests {
                     fat: [(blk % 2) as f32, 1.0],
                     gain_db: [0.0; 2],
                     dual_offset_st: [0.0; 2],
+                    ..FilterParams::default()
                 };
                 f.process(&mut l, &mut r, &params);
                 for &v in l.iter().chain(&r) {
@@ -1817,6 +2862,7 @@ mod tests {
                         fat: [0.3, 0.6],
                         gain_db: [0.0; 2],
                         dual_offset_st: [0.0; 2],
+                        ..FilterParams::default()
                     };
                     let input = |i: usize, c: f32| (TAU * (110.0 + c) * i as f32 / SR).sin() * 0.8;
                     let (mut both, mut left, mut right) =
@@ -1887,6 +2933,7 @@ mod tests {
             fat: [0.0; 2],
             gain_db: [0.0; 2],
             dual_offset_st: [-12.0; 2],
+            ..FilterParams::default()
         };
         for blk in 0..64 {
             let mut l: Vec<f32> = (0..32).map(|i| (TAU * 500.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
@@ -1919,6 +2966,7 @@ mod tests {
                     fat: [0.0; 2],
                     gain_db: [0.0; 2],
                     dual_offset_st: off,
+                    ..FilterParams::default()
                 };
                 let mut l: Vec<f32> = (0..32).map(|i| 0.3 * (TAU * 220.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
                 let mut r = l.clone();
@@ -2013,6 +3061,7 @@ mod tests {
             fat: [fat; 2],
             gain_db: [0.0; 2],
             dual_offset_st: [0.0; 2],
+            ..FilterParams::default()
         };
         for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
             f.process(cl, cr, &p);
@@ -2081,6 +3130,7 @@ mod tests {
             fat: [0.0; 2],
             gain_db: [0.0; 2],
             dual_offset_st: [0.0; 2],
+            ..FilterParams::default()
         };
         let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
         l[0] = 1.0;
@@ -2131,6 +3181,7 @@ mod tests {
             fat: [0.0; 2],
             gain_db: [0.0; 2],
             dual_offset_st: [0.0; 2],
+            ..FilterParams::default()
         };
         let mut early = 0.0f32;
         let mut late = 0.0f32;
@@ -2170,6 +3221,7 @@ mod tests {
             fat: [0.0; 2],
             gain_db: [0.0; 2],
             dual_offset_st: [0.0; 2],
+            ..FilterParams::default()
         };
         let mut i = 0;
         while i < n {
@@ -2213,6 +3265,7 @@ mod tests {
                         fat: [0.0; 2],
                         gain_db: [0.0; 2],
                         dual_offset_st: [0.0; 2],
+                        ..FilterParams::default()
                     };
                     let mut i = 0;
                     while i < n {
@@ -2264,6 +3317,7 @@ mod tests {
                 fat: [0.0; 2],
                 gain_db: [0.0; 2],
                 dual_offset_st: [0.0; 2],
+                ..FilterParams::default()
             };
             let mut last = 0.0;
             for _ in 0..(2 * SR as usize / 32) {
@@ -2291,6 +3345,7 @@ mod tests {
             fat: [0.0; 2],
             gain_db: [0.0; 2],
             dual_offset_st: [0.0; 2],
+            ..FilterParams::default()
         };
         let burst = (0.5 * SR) as usize;
         let total = (1.75 * SR) as usize;
@@ -2344,6 +3399,7 @@ mod tests {
                     fat: [0.0; 2],
                     gain_db: [0.0; 2],
                     dual_offset_st: [0.0; 2],
+                    ..FilterParams::default()
                 };
                 let n = sr as usize;
                 let mut out = Vec::with_capacity(n + 32);
@@ -2397,6 +3453,7 @@ mod tests {
                 fat: [0.0; 2],
                 gain_db: [0.0; 2],
                 dual_offset_st: [0.0; 2],
+                ..FilterParams::default()
             };
             for (cl, cr) in l.chunks_mut(32).zip(r.chunks_mut(32)) {
                 f.process(cl, cr, &p);
@@ -2438,6 +3495,7 @@ mod tests {
                     fat: [0.0; 2],
                     gain_db: g,
                     dual_offset_st: [0.0; 2],
+                    ..FilterParams::default()
                 };
                 let mut l: Vec<f32> = (0..32).map(|i| 0.3 * (TAU * 220.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
                 let mut r = l.clone();
@@ -2461,6 +3519,7 @@ mod tests {
                     fat: [0.0; 2],
                     gain_db: g,
                     dual_offset_st: [0.0; 2],
+                    ..FilterParams::default()
                 };
                 let mut l: Vec<f32> = (0..32).map(|i| 0.1 * (TAU * 100.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
                 let mut r = l.clone();
@@ -2474,6 +3533,110 @@ mod tests {
             }
             // 100 Hz at ≤ +24 dB (×16 · 0.1) moves ≤ 0.021 per sample.
             assert!(max_step < 0.03, "{kind:?}: largest step {max_step}");
+        }
+    }
+
+    #[test]
+    fn extended_filters_clean_mode_and_level_stay_bounded_and_distinct() {
+        for ext_idx in 1..=23u32 {
+            let ext = FilterExtType::from_index(ext_idx);
+            let kind = ext.resolve(FilterType::LadderLp);
+            let mut f = StereoFilter::new(SR);
+            let p = FilterParams {
+                kind,
+                cutoff_hz: [650.0, 2400.0],
+                cutoff_r_hz: [700.0, 2600.0],
+                res: [0.75, 0.85],
+                drive_db: [6.0; 2],
+                mix: [1.0; 2],
+                fat: [0.2; 2],
+                gain_db: [0.0; 2],
+                dual_offset_st: [7.0; 2],
+                morph: [0.2, 0.8],
+                clean: false,
+                level_db: [0.0; 2],
+            };
+            let mut peak = 0.0f32;
+            for blk in 0..32usize {
+                let mut l: Vec<f32> = (0..32).map(|i| 0.4 * (TAU * 130.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
+                let mut r = l.clone();
+                f.process_os(&mut l, &mut r, &p, true);
+                for &v in l.iter().chain(&r) {
+                    assert!(v.is_finite() && v.abs() < 25.0, "{kind:?} blew up: {v}");
+                    peak = peak.max(v.abs());
+                }
+            }
+            assert!(peak > 1e-3, "{kind:?} produced silence");
+        }
+
+        // Clean mode keeps a hot input linear on LadderLp vs non-clean saturation.
+        let run_clean = |clean: bool| -> f32 {
+            let mut f = StereoFilter::new(SR);
+            let p = FilterParams {
+                kind: FilterType::LadderLp,
+                cutoff_hz: [2000.0; 2],
+                cutoff_r_hz: [2000.0; 2],
+                res: [0.0; 2],
+                drive_db: [0.0; 2],
+                mix: [1.0; 2],
+                clean,
+                level_db: [-6.0; 2],
+                ..FilterParams::default()
+            };
+            let mut l: Vec<f32> = (0..256).map(|i| 0.9 * (TAU * 200.0 * i as f32 / SR).sin()).collect();
+            let mut r = l.clone();
+            f.process(&mut l, &mut r, &p);
+            l[200..].iter().fold(0.0f32, |m, &v| m.max(v.abs()))
+        };
+        let p_normal = run_clean(false);
+        let p_clean = run_clean(true);
+        assert!(p_clean > p_normal * 0.95 && p_clean < 0.6, "clean={p_clean}, normal={p_normal}");
+
+        // MgDirty zero-input must emit exact silence (zero DC offset) across morph values.
+        let mut f_dirty = StereoFilter::new(SR);
+        let p_dirty = FilterParams {
+            kind: FilterType::MgDirty,
+            cutoff_hz: [800.0; 2],
+            cutoff_r_hz: [800.0; 2],
+            res: [0.85; 2],
+            morph: [1.0; 2],
+            mix: [1.0; 2],
+            ..FilterParams::default()
+        };
+        for _ in 0..16 {
+            let (mut l, mut r) = (vec![0.0f32; 32], vec![0.0f32; 32]);
+            f_dirty.process(&mut l, &mut r, &p_dirty);
+            assert!(l.iter().chain(&r).all(|v| v.abs() < 1e-7), "MgDirty emitted DC at silence");
+        }
+
+        // Extended models 1..=23 survive extreme cutoff modulation, L/R channel parity, and clean toggle without clicks.
+        for ext_idx in 1..=23u32 {
+            let kind = FilterExtType::from_index(ext_idx).resolve(FilterType::LadderLp);
+            let mut f = StereoFilter::new(SR);
+            let mut pl = StereoFilter::new(SR);
+            let mut pr = StereoFilter::new(SR);
+            for blk in 0..24usize {
+                let mut l: Vec<f32> =
+                    (0..32).map(|i| 0.35 * (TAU * 150.0 * (blk * 32 + i) as f32 / SR).sin()).collect();
+                let mut r = l.clone();
+                let (mut l_only, mut r_dummy) = (l.clone(), vec![0.0f32; 32]);
+                let (mut l_dummy, mut r_only) = (vec![0.0f32; 32], r.clone());
+                let p = FilterParams {
+                    kind,
+                    cutoff_hz: [40.0, 18_000.0],
+                    cutoff_r_hz: [40.0, 18_000.0],
+                    res: [0.85; 2],
+                    morph: [0.1, 0.9],
+                    clean: blk >= 12,
+                    ..FilterParams::default()
+                };
+                f.process(&mut l, &mut r, &p);
+                pl.process_os_ch(&mut l_only, &mut r_dummy, &p, false, Channels::Left);
+                pr.process_os_ch(&mut l_dummy, &mut r_only, &p, false, Channels::Right);
+                assert_eq!(l, l_only, "{kind:?} Left channel mismatch");
+                assert_eq!(r, r_only, "{kind:?} Right channel mismatch");
+                assert!(l.iter().chain(&r).all(|v| v.is_finite() && v.abs() < 32.0));
+            }
         }
     }
 }

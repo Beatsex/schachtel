@@ -485,6 +485,7 @@ mod tests {
     }
 
     /// FNV-1a over the bits of a 1 s stereo render (noise burst, then tail).
+    #[allow(dead_code)]
     fn golden(p: ReverbParams) -> u64 {
         let mut rv = Reverb::new(SR);
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;

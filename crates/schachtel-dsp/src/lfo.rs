@@ -1,6 +1,7 @@
-//! Control-rate LFO with 7 shapes (Sine, Triangle, Saw, Square, S&H, Smooth Random, Chaos),
-//! 3 trigger modes (Free, Retrig, Envelope one-shot), tempo-synced beat lock, delay, rise, and
-//! output smoothing. Allocation-free and `Copy` so it lives directly in voice DSP state.
+//! Control-rate LFO with 10 shapes (Sine, Triangle, Saw, Square, S&H, Smooth Random, Lorenz
+//! Chaos, Custom MSEG, Rössler Chaos, 2D Path X/Y), 3 trigger modes (Free, Retrig, Envelope
+//! one-shot), direction (Forward, Reverse, Ping-Pong), tempo-synced beat lock / Anchor, delay,
+//! rise, and output smoothing. Allocation-free and `Copy` so it lives directly in voice DSP state.
 
 use std::f32::consts::TAU;
 
@@ -57,6 +58,10 @@ pub enum LfoShape {
     Chaos = 6,
     /// Custom multi-segment envelope/LFO curve (MSEG) baked into a 256-point LUT.
     Custom = 7,
+    /// Deterministic bounded Rössler chaotic attractor (2D X/Y) stepped at control rate.
+    Rossler = 8,
+    /// 2D parametric trajectory outputting independent X and Y axes.
+    Path = 9,
 }
 
 impl LfoShape {
@@ -72,7 +77,86 @@ impl LfoShape {
             5 => Self::SmoothRandom,
             6 => Self::Chaos,
             7 => Self::Custom,
+            8 => Self::Rossler,
+            9 => Self::Path,
             _ => Self::Sine,
+        }
+    }
+}
+
+/// Extended LFO mode selector (`lfo{1..10}_ext_shape`, appended for freeze compatibility).
+/// `Classic` uses the base `lfo{1..10}_shape`; `Rossler` and `Path` override it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LfoExtShape {
+    /// Use the base `LfoShape` parameter (`0..=7`).
+    #[default]
+    Classic = 0,
+    /// Rössler chaotic attractor (2D X/Y).
+    Rossler = 1,
+    /// 2D parametric Path trajectory (X/Y).
+    Path = 2,
+}
+
+impl LfoExtShape {
+    /// Convert a registry choice index to [`LfoExtShape`].
+    #[inline]
+    pub fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::Rossler,
+            2 => Self::Path,
+            _ => Self::Classic,
+        }
+    }
+
+    /// Resolve effective [`LfoShape`] given the base shape parameter.
+    #[inline]
+    pub fn resolve(self, base: LfoShape) -> LfoShape {
+        match self {
+            Self::Classic => base,
+            Self::Rossler => LfoShape::Rossler,
+            Self::Path => LfoShape::Path,
+        }
+    }
+}
+
+/// LFO playback phase direction (`lfo{1..10}_dir`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum LfoDir {
+    /// Normal forward scan `0 -> 1`.
+    #[default]
+    Forward = 0,
+    /// Reverse scan `1 -> 0`.
+    Reverse = 1,
+    /// Ping-pong triangle scan `0 -> 1 -> 0` per cycle.
+    PingPong = 2,
+}
+
+impl LfoDir {
+    /// Convert a registry choice index to [`LfoDir`].
+    #[inline]
+    pub fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::Reverse,
+            2 => Self::PingPong,
+            _ => Self::Forward,
+        }
+    }
+
+    /// Map normalized phase `phi` in `[0, 1]` according to direction.
+    #[inline]
+    pub fn map_phase(self, phi: f32) -> f32 {
+        match self {
+            Self::Forward => phi,
+            Self::Reverse => (1.0 - phi).clamp(0.0, 1.0),
+            Self::PingPong => {
+                if phi < 0.5 {
+                    (2.0 * phi).clamp(0.0, 1.0)
+                } else {
+                    (2.0 * (1.0 - phi)).clamp(0.0, 1.0)
+                }
+            }
         }
     }
 }
@@ -165,6 +249,77 @@ impl LfoCurveLut {
     }
 }
 
+/// Pre-baked 256-point 2D bipolar `[-1, 1] × [-1, 1]` trajectory LUT for [`LfoShape::Path`].
+/// Stored once per LFO slot on the synth; `Copy` and zero-allocation.
+#[derive(Clone, Copy, Debug)]
+pub struct LfoPathLut {
+    /// Sampled X axis values in `[-1, 1]`.
+    pub x: [f32; CUSTOM_CURVE_LEN],
+    /// Sampled Y axis values in `[-1, 1]`.
+    pub y: [f32; CUSTOM_CURVE_LEN],
+}
+
+impl Default for LfoPathLut {
+    fn default() -> Self {
+        // Default 2D path: closed unit circle `(cos(2πφ), sin(2πφ))`.
+        let mut x = [0.0f32; CUSTOM_CURVE_LEN];
+        let mut y = [0.0f32; CUSTOM_CURVE_LEN];
+        for i in 0..CUSTOM_CURVE_LEN {
+            let a = (i as f32 / (CUSTOM_CURVE_LEN - 1) as f32) * TAU;
+            let (s, c) = a.sin_cos();
+            x[i] = c;
+            y[i] = s;
+        }
+        Self { x, y }
+    }
+}
+
+impl LfoPathLut {
+    /// Bake a closed/open list of up to 64 `(x, y)` coordinates in `[-1, 1]` into a 256-point LUT
+    /// with uniform parameter spacing by point index (denser clusters slow the cursor naturally).
+    /// Zero heap allocation.
+    pub fn from_points(points: &[(f32, f32)]) -> Self {
+        if points.len() < 2 {
+            return Self::default();
+        }
+        let mut buf = [(0.0f32, 0.0f32); 64];
+        let mut n = 0usize;
+        for &(px, py) in points {
+            if px.is_finite() && py.is_finite() && n < buf.len() {
+                buf[n] = (px.clamp(-1.0, 1.0), py.clamp(-1.0, 1.0));
+                n += 1;
+            }
+        }
+        if n < 2 {
+            return Self::default();
+        }
+        let pts = &buf[..n];
+        let segs = n - 1;
+        let mut x = [0.0f32; CUSTOM_CURVE_LEN];
+        let mut y = [0.0f32; CUSTOM_CURVE_LEN];
+        for i in 0..CUSTOM_CURVE_LEN {
+            let u = i as f32 / (CUSTOM_CURVE_LEN - 1) as f32;
+            let pos = u * segs as f32;
+            let seg = (pos.floor() as usize).min(segs - 1);
+            let t = (pos - seg as f32).clamp(0.0, 1.0);
+            x[i] = pts[seg].0 + (pts[seg + 1].0 - pts[seg].0) * t;
+            y[i] = pts[seg].1 + (pts[seg + 1].1 - pts[seg].1) * t;
+        }
+        Self { x, y }
+    }
+
+    /// Evaluate `(x, y)` in `[-1, 1] × [-1, 1]` at normalized phase `phi` in `[0, 1]`.
+    #[inline]
+    pub fn eval_xy(&self, phi: f32) -> (f32, f32) {
+        let pos = phi.clamp(0.0, 1.0) * (CUSTOM_CURVE_LEN - 1) as f32;
+        let idx = (pos as usize).min(CUSTOM_CURVE_LEN - 2);
+        let frac = pos - idx as f32;
+        let vx = self.x[idx] + (self.x[idx + 1] - self.x[idx]) * frac;
+        let vy = self.y[idx] + (self.y[idx + 1] - self.y[idx]) * frac;
+        (vx, vy)
+    }
+}
+
 /// LFO trigger / phase mode. Order matches `lfo{1..4}_mode` in the parameter registry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -212,6 +367,12 @@ pub struct LfoParams {
     pub rise_s: f32,
     /// Output smoothing amount (0 = none, 1 = heavy ~120 ms one-pole).
     pub smooth: f32,
+    /// Playback phase direction (Forward, Reverse, PingPong).
+    pub dir: LfoDir,
+    /// Mono/global sharing: when `true`, Retrig/Env modes use the shared global LFO instance.
+    pub mono: bool,
+    /// Anchor: when `true` and `sync` is active with host beats, lock phase to the DAW bar/beat clock.
+    pub anchor: bool,
 }
 
 impl Default for LfoParams {
@@ -226,6 +387,9 @@ impl Default for LfoParams {
             delay_s: 0.0,
             rise_s: 0.0,
             smooth: 0.0,
+            dir: LfoDir::Forward,
+            mono: false,
+            anchor: false,
         }
     }
 }
@@ -245,8 +409,12 @@ pub struct Lfo {
     last_beat_cycle: i64,
     /// Lorenz attractor state `[x, y, z]` for [`LfoShape::Chaos`].
     chaos: [f32; 3],
-    /// Smoothed bipolar output `[-1, 1]`.
+    /// Rössler attractor state `[x, y, z]` for [`LfoShape::Rossler`].
+    rossler: [f32; 3],
+    /// Smoothed bipolar X / primary output `[-1, 1]`.
     out: f32,
+    /// Smoothed bipolar Y output `[-1, 1]` (Path / Chaos / Rössler; equals `out` for 1D shapes).
+    out_y: f32,
     /// True once `note_on` / `reset` has seeded random history.
     seeded: bool,
 }
@@ -267,7 +435,9 @@ impl Lfo {
             rand_hist: [0.0; 4],
             last_beat_cycle: i64::MIN,
             chaos: [0.1, 0.0, 0.0],
+            rossler: [0.1, 0.0, 0.0],
             out: 0.0,
+            out_y: 0.0,
             seeded: false,
         };
         lfo.reseed(seed);
@@ -280,21 +450,29 @@ impl Lfo {
         for v in &mut self.rand_hist {
             *v = self.rng.next_bipolar();
         }
-        // Small deterministic perturbation on Lorenz initial conditions (stays well inside attractor).
+        // Small deterministic perturbation on Lorenz/Rössler initial conditions (stays well inside attractor).
         let eps = self.rng.next_bipolar() * 0.05;
         self.chaos = [0.1 + eps, 0.0, 0.0];
+        self.rossler = [0.1 + eps, 0.0, 0.0];
         self.last_beat_cycle = i64::MIN;
         self.seeded = true;
     }
 
     /// Reset phase and envelope fade for a new note (using `seed` for deterministic S&H / Chaos).
     pub fn note_on(&mut self, seed: u32, p: &LfoParams) {
+        self.note_on_with(seed, p, None, None);
+    }
+
+    /// Reset phase and envelope fade for a new note with optional custom MSEG and 2D path LUTs.
+    pub fn note_on_with(&mut self, seed: u32, p: &LfoParams, curve: Option<&LfoCurveLut>, path: Option<&LfoPathLut>) {
         self.reseed(seed);
         self.elapsed_s = 0.0;
         self.phase = 0.0;
-        let raw = self.eval_shape(p.shape, (self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32, None);
+        let phi = p.dir.map_phase((self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32);
+        let (raw_x, raw_y) = self.eval_shape_xy(p.shape, phi, curve, path);
         let env = self.fade_gain(p.delay_s, p.rise_s);
-        self.out = raw * env;
+        self.out = raw_x * env;
+        self.out_y = raw_y * env;
     }
 
     /// Reset to idle defaults.
@@ -302,13 +480,20 @@ impl Lfo {
         self.phase = 0.0;
         self.elapsed_s = 0.0;
         self.out = 0.0;
+        self.out_y = 0.0;
         self.reseed(seed);
     }
 
-    /// Current bipolar output in `[-1, 1]`.
+    /// Current bipolar primary (X) output in `[-1, 1]`.
     #[inline]
     pub fn value(&self) -> f32 {
         self.out
+    }
+
+    /// Current bipolar secondary (Y) output in `[-1, 1]`.
+    #[inline]
+    pub fn value_y(&self) -> f32 {
+        self.out_y
     }
 
     /// Current fade-in envelope gain (`0..1`) from `delay_s` and `rise_s`.
@@ -357,31 +542,88 @@ impl Lfo {
         self.chaos = [x, y, z];
     }
 
-    /// Evaluate waveform at phase `phi` in `[0, 1]`.
+    /// Advance Rössler attractor by `dt` seconds (clamped substeps for unconditional stability).
+    fn step_rossler(&mut self, dt_s: f32, rate_hz: f32) {
+        // Rössler classic parameters: a=0.2, b=0.2, c=5.7; orbital period ~2π so scale by 6.0.
+        let total_dt = (dt_s * rate_hz.clamp(0.02, 40.0) * 6.0).min(0.35);
+        let steps = ((total_dt / 0.01).ceil() as usize).clamp(1, 32);
+        let h = total_dt / steps as f32;
+        let (mut x, mut y, mut z) = (self.rossler[0], self.rossler[1], self.rossler[2]);
+        for _ in 0..steps {
+            let dx = -y - z;
+            let dy = x + 0.2 * y;
+            let dz = 0.2 + z * (x - 5.7);
+            x += dx * h;
+            y += dy * h;
+            z += dz * h;
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() || x.abs() > 80.0 || y.abs() > 80.0 || z.abs() > 80.0
+            {
+                x = 0.1;
+                y = 0.0;
+                z = 0.0;
+            }
+        }
+        self.rossler = [x, y, z];
+    }
+
+    /// Evaluate waveform `(x, y)` at phase `phi` in `[0, 1]`.
     #[inline]
-    fn eval_shape(&self, shape: LfoShape, phi: f32, curve: Option<&LfoCurveLut>) -> f32 {
+    fn eval_shape_xy(
+        &self,
+        shape: LfoShape,
+        phi: f32,
+        curve: Option<&LfoCurveLut>,
+        path: Option<&LfoPathLut>,
+    ) -> (f32, f32) {
         match shape {
-            LfoShape::Sine => (phi * TAU).sin(),
+            LfoShape::Sine => {
+                let v = (phi * TAU).sin();
+                (v, v)
+            }
             LfoShape::Triangle => {
                 // 0 -> 0, 0.25 -> +1, 0.75 -> -1, 1 -> 0
                 let t = (phi + 0.25).fract();
-                4.0 * (t - 0.5).abs() - 1.0
+                let v = 4.0 * (t - 0.5).abs() - 1.0;
+                (v, v)
             }
-            LfoShape::Saw => 2.0 * phi - 1.0,
+            LfoShape::Saw => {
+                let v = 2.0 * phi - 1.0;
+                (v, v)
+            }
             LfoShape::Square => {
-                if phi < 0.5 {
-                    1.0
-                } else {
-                    -1.0
-                }
+                let v = if phi < 0.5 { 1.0 } else { -1.0 };
+                (v, v)
             }
-            LfoShape::SampleAndHold => self.rand_hist[1],
+            LfoShape::SampleAndHold => {
+                let v = self.rand_hist[1];
+                (v, v)
+            }
             LfoShape::SmoothRandom => {
-                hermite(self.rand_hist[0], self.rand_hist[1], self.rand_hist[2], self.rand_hist[3], phi)
-                    .clamp(-1.0, 1.0)
+                let v = hermite(self.rand_hist[0], self.rand_hist[1], self.rand_hist[2], self.rand_hist[3], phi)
+                    .clamp(-1.0, 1.0);
+                (v, v)
             }
-            LfoShape::Chaos => (self.chaos[0] * (1.0 / 22.0)).clamp(-1.0, 1.0),
-            LfoShape::Custom => curve.map_or(1.0 - 2.0 * phi, |c| c.eval(phi)),
+            LfoShape::Chaos => {
+                let vx = (self.chaos[0] * (1.0 / 22.0)).clamp(-1.0, 1.0);
+                let vy = (self.chaos[1] * (1.0 / 28.0)).clamp(-1.0, 1.0);
+                (vx, vy)
+            }
+            LfoShape::Custom => {
+                let v = curve.map_or(1.0 - 2.0 * phi, |c| c.eval(phi));
+                (v, v)
+            }
+            LfoShape::Rossler => {
+                let vx = (self.rossler[0] * (1.0 / 14.0)).clamp(-1.0, 1.0);
+                let vy = (self.rossler[1] * (1.0 / 14.0)).clamp(-1.0, 1.0);
+                (vx, vy)
+            }
+            LfoShape::Path => match path {
+                Some(pt) => pt.eval_xy(phi),
+                None => {
+                    let (s, c) = (phi * TAU).sin_cos();
+                    (c, s)
+                }
+            },
         }
     }
 
@@ -400,6 +642,22 @@ impl Lfo {
         tempo_bpm: f64,
         beat_pos: Option<f64>,
     ) -> f32 {
+        self.advance_full(p, curve, None, sr, n, tempo_bpm, beat_pos).0
+    }
+
+    /// Advance by `n` samples at `sr` Hz with optional custom curve and 2D path LUTs, returning
+    /// `(x, y)` in `[-1, 1] × [-1, 1]`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn advance_full(
+        &mut self,
+        p: &LfoParams,
+        curve: Option<&LfoCurveLut>,
+        path: Option<&LfoPathLut>,
+        sr: f32,
+        n: usize,
+        tempo_bpm: f64,
+        beat_pos: Option<f64>,
+    ) -> (f32, f32) {
         if !self.seeded {
             self.reseed(0x5C4A_C47E);
         }
@@ -413,42 +671,21 @@ impl Lfo {
         let beat_clean = beat_pos.filter(|b| b.is_finite());
         let env_done = p.mode == LfoMode::Env && self.phase >= 1.0;
 
-        let phi: f32 = match p.mode {
-            LfoMode::Free => {
-                if p.sync {
-                    if let Some(beats) = beat_clean {
-                        // Phase-lock directly to the host beat clock (zero drift over 64+ bars).
-                        let cycles =
-                            (beats + (n as f64) * (bpm / 60.0) / sr_f as f64) / div_beats + p.phase_offset as f64;
-                        let cyc_idx = cycles.floor() as i64;
-                        if cyc_idx != self.last_beat_cycle {
-                            self.step_random();
-                            self.last_beat_cycle = cyc_idx;
-                        }
-                        self.phase = cycles.rem_euclid(1.0);
-                        self.phase as f32
-                    } else {
-                        let prev_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
-                        self.phase += (rate_hz as f64) * (dt_s as f64);
-                        let cur_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
-                        if cur_cyc != prev_cyc {
-                            self.step_random();
-                        }
-                        self.phase = self.phase.rem_euclid(1.0);
-                        (self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32
-                    }
-                } else {
-                    let prev_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
-                    self.phase += (rate_hz as f64) * (dt_s as f64);
-                    let cur_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
-                    if cur_cyc != prev_cyc {
-                        self.step_random();
-                    }
-                    self.phase = self.phase.rem_euclid(1.0);
-                    (self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32
+        let lock_to_beats = p.sync && ((p.mode == LfoMode::Free) || (p.anchor && p.mode == LfoMode::Retrig));
+        let phi: f32 = if lock_to_beats {
+            if let Some(beats) = beat_clean {
+                // Phase-lock directly to the host beat clock (zero drift over 64+ bars).
+                // Store un-offset phase in `self.phase` so stopping transport doesn't double-apply `phase_offset`.
+                let raw_cycles = (beats + (n as f64) * (bpm / 60.0) / sr_f as f64) / div_beats;
+                let cycles = raw_cycles + p.phase_offset as f64;
+                let cyc_idx = cycles.floor() as i64;
+                if cyc_idx != self.last_beat_cycle {
+                    self.step_random();
+                    self.last_beat_cycle = cyc_idx;
                 }
-            }
-            LfoMode::Retrig => {
+                self.phase = raw_cycles.rem_euclid(1.0);
+                cycles.rem_euclid(1.0) as f32
+            } else {
                 let prev_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
                 self.phase += (rate_hz as f64) * (dt_s as f64);
                 let cur_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
@@ -458,37 +695,59 @@ impl Lfo {
                 self.phase = self.phase.rem_euclid(1.0);
                 (self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32
             }
-            LfoMode::Env => {
-                // One-shot: advance to 1.0 and hold the final endpoint value.
-                if self.phase < 1.0 {
-                    self.phase = (self.phase + (rate_hz as f64) * (dt_s as f64)).min(1.0);
+        } else {
+            match p.mode {
+                LfoMode::Free | LfoMode::Retrig => {
+                    let prev_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
+                    self.phase += (rate_hz as f64) * (dt_s as f64);
+                    let cur_cyc = (self.phase + p.phase_offset as f64).floor() as i64;
+                    if cur_cyc != prev_cyc {
+                        self.step_random();
+                    }
+                    self.phase = self.phase.rem_euclid(1.0);
+                    (self.phase + p.phase_offset as f64).rem_euclid(1.0) as f32
                 }
-                if p.shape == LfoShape::Custom && p.phase_offset.abs() <= 1e-6 {
-                    self.phase.clamp(0.0, 1.0) as f32
-                } else {
-                    let p_clamped = self.phase.min(0.999_999);
-                    (p_clamped + p.phase_offset as f64).rem_euclid(1.0) as f32
+                LfoMode::Env => {
+                    // One-shot: advance to 1.0 and hold the final endpoint value.
+                    if self.phase < 1.0 {
+                        self.phase = (self.phase + (rate_hz as f64) * (dt_s as f64)).min(1.0);
+                    }
+                    if matches!(p.shape, LfoShape::Custom | LfoShape::Path) && p.phase_offset.abs() <= 1e-6 {
+                        self.phase.clamp(0.0, 1.0) as f32
+                    } else {
+                        let p_clamped = self.phase.min(0.999_999);
+                        (p_clamped + p.phase_offset as f64).rem_euclid(1.0) as f32
+                    }
                 }
             }
         };
 
-        if p.shape == LfoShape::Chaos && !env_done {
-            self.step_chaos(dt_s, rate_hz);
+        if !env_done {
+            match p.shape {
+                LfoShape::Chaos => self.step_chaos(dt_s, rate_hz),
+                LfoShape::Rossler => self.step_rossler(dt_s, rate_hz),
+                _ => {}
+            }
         }
 
-        let raw = self.eval_shape(p.shape, phi, curve);
-        let target = raw * self.fade_gain(p.delay_s, p.rise_s);
+        let phi_dir = p.dir.map_phase(phi);
+        let (raw_x, raw_y) = self.eval_shape_xy(p.shape, phi_dir, curve, path);
+        let fade = self.fade_gain(p.delay_s, p.rise_s);
+        let tx = raw_x * fade;
+        let ty = raw_y * fade;
 
         let sm = p.smooth.clamp(0.0, 1.0);
         if sm <= 1e-4 {
-            self.out = target;
+            self.out = tx;
+            self.out_y = ty;
         } else {
             // Exponential time constant from 1 ms (sm -> 0) to 120 ms (sm = 1).
             let tau_s = 0.001 + sm * sm * 0.12;
             let k = (-dt_s / tau_s).exp();
-            self.out = flush_tiny(target + (self.out - target) * k);
+            self.out = flush_tiny(tx + (self.out - tx) * k);
+            self.out_y = flush_tiny(ty + (self.out_y - ty) * k);
         }
-        self.out
+        (self.out, self.out_y)
     }
 }
 
@@ -597,5 +856,87 @@ mod tests {
             lfo.advance(&p, 48_000.0, 32, 120.0, None);
         }
         assert!((lfo.value() - 1.0).abs() < 1e-4, "Expected 1.0 after rise, got {}", lfo.value());
+    }
+
+    #[test]
+    fn rossler_lfo_is_bounded_and_deterministic_in_2d() {
+        let p = LfoParams { shape: LfoShape::Rossler, mode: LfoMode::Retrig, rate_hz: 3.0, ..LfoParams::default() };
+        let mut a = Lfo::new(9876);
+        let mut b = Lfo::new(9876);
+        a.note_on(9876, &p);
+        b.note_on(9876, &p);
+        let (mut min_x, mut max_x) = (f32::INFINITY, f32::NEG_INFINITY);
+        let (mut min_y, mut max_y) = (f32::INFINITY, f32::NEG_INFINITY);
+        for _ in 0..4_000 {
+            let (xa, ya) = a.advance_full(&p, None, None, 48_000.0, 32, 120.0, None);
+            let (xb, yb) = b.advance_full(&p, None, None, 48_000.0, 32, 120.0, None);
+            assert_eq!((xa, ya), (xb, yb));
+            assert!(xa.is_finite() && (-1.0..=1.0).contains(&xa));
+            assert!(ya.is_finite() && (-1.0..=1.0).contains(&ya));
+            min_x = min_x.min(xa);
+            max_x = max_x.max(xa);
+            min_y = min_y.min(ya);
+            max_y = max_y.max(ya);
+        }
+        assert!(max_x - min_x > 0.5 && max_y - min_y > 0.5);
+    }
+
+    #[test]
+    fn path_lfo_and_direction_and_anchor_work() {
+        // Path LFO with custom diamond points.
+        let path = LfoPathLut::from_points(&[(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)]);
+        let (x0, y0) = path.eval_xy(0.0);
+        let (x1, y1) = path.eval_xy(0.25);
+        assert!((x0 - 0.0).abs() < 1e-4 && (y0 - 1.0).abs() < 1e-4);
+        assert!((x1 - 1.0).abs() < 0.015 && (y1 - 0.0).abs() < 0.015);
+
+        // Reverse saw goes from +1 down to -1.
+        let mut rev = Lfo::new(1);
+        let p_rev = LfoParams {
+            shape: LfoShape::Saw,
+            mode: LfoMode::Env,
+            rate_hz: 10.0,
+            dir: LfoDir::Reverse,
+            ..LfoParams::default()
+        };
+        rev.note_on(1, &p_rev);
+        assert!((rev.value() - 1.0).abs() < 1e-4);
+        for _ in 0..200 {
+            rev.advance(&p_rev, 48_000.0, 32, 120.0, None);
+        }
+        assert!((rev.value() + 1.0).abs() < 1e-4);
+
+        // Ping-pong saw rises to +1 at mid-cycle and returns to -1 at end of cycle.
+        let mut pp = Lfo::new(1);
+        let p_pp = LfoParams {
+            shape: LfoShape::Saw,
+            mode: LfoMode::Env,
+            rate_hz: 1.0,
+            dir: LfoDir::PingPong,
+            ..LfoParams::default()
+        };
+        pp.note_on(1, &p_pp);
+        for _ in 0..750 {
+            pp.advance(&p_pp, 48_000.0, 32, 120.0, None); // 0.5 s
+        }
+        assert!(pp.value() > 0.98, "PingPong mid should be ~+1, got {}", pp.value());
+        for _ in 0..800 {
+            pp.advance(&p_pp, 48_000.0, 32, 120.0, None);
+        }
+        assert!(pp.value() < -0.98, "PingPong end should be ~-1, got {}", pp.value());
+
+        // Anchor locks Retrig LFO to DAW beat clock.
+        let mut anc = Lfo::new(5);
+        let p_anc = LfoParams {
+            shape: LfoShape::Saw,
+            mode: LfoMode::Retrig,
+            sync: true,
+            sync_div: 8, // 1/4 = 1 beat
+            anchor: true,
+            ..LfoParams::default()
+        };
+        anc.note_on(5, &p_anc);
+        let v = anc.advance(&p_anc, 48_000.0, 32, 120.0, Some(0.5));
+        assert!(v > 0.0, "Anchor at 0.5 beat should track beat phase, got {v}");
     }
 }

@@ -2558,6 +2558,201 @@ registry! {
         "Osc 3 spectral filter wet/dry."),
     Drift => float("drift", "Analog Drift", "Drift", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
         "Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable)."),
+
+    // Wave 1A: LFO 9–10 + LFO Extended Shape (Classic / Rössler / Path), Direction, Mono, Anchor.
+    Lfo9Shape => choice("lfo9_shape", "LFO 9 Shape", "L9 Shp", LFO_SHAPE_OPTIONS, 0, "LFO 9 waveform shape."),
+    Lfo9Mode => choice("lfo9_mode", "LFO 9 Mode", "L9 Mode", LFO_MODE_OPTIONS, 1, "LFO 9 trigger mode (Free, Retrig, Env)."),
+    Lfo9Sync => boolean("lfo9_sync", "LFO 9 Sync", "L9 Sync", false, "Sync LFO 9 rate to host tempo/beats."),
+    Lfo9Rate => float("lfo9_rate", "LFO 9 Rate", "L9 Rate", Unit::FreqHz, (0.02, 40.0, 1.0, 0.25), SMOOTH, "LFO 9 free rate in Hz."),
+    Lfo9Div => choice("lfo9_div", "LFO 9 Sync Div", "L9 Div", LFO_DIV_OPTIONS, 8, "LFO 9 tempo-synced musical division."),
+    Lfo9Phase => float("lfo9_phase", "LFO 9 Phase", "L9 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 9 phase offset."),
+    Lfo9Delay => float("lfo9_delay", "LFO 9 Delay", "L9 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 9 delay before fade-in."),
+    Lfo9Rise => float("lfo9_rise", "LFO 9 Rise", "L9 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 9 fade-in rise time."),
+    Lfo9Smooth => float("lfo9_smooth", "LFO 9 Smooth", "L9 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 9 output smoothing."),
+
+    Lfo10Shape => choice("lfo10_shape", "LFO 10 Shape", "L10 Shp", LFO_SHAPE_OPTIONS, 0, "LFO 10 waveform shape."),
+    Lfo10Mode => choice("lfo10_mode", "LFO 10 Mode", "L10 Mod", LFO_MODE_OPTIONS, 1, "LFO 10 trigger mode (Free, Retrig, Env)."),
+    Lfo10Sync => boolean("lfo10_sync", "LFO 10 Sync", "L10 Snc", false, "Sync LFO 10 rate to host tempo/beats."),
+    Lfo10Rate => float("lfo10_rate", "LFO 10 Rate", "L10 Rte", Unit::FreqHz, (0.02, 40.0, 1.0, 0.25), SMOOTH, "LFO 10 free rate in Hz."),
+    Lfo10Div => choice("lfo10_div", "LFO 10 Sync Div", "L10 Div", LFO_DIV_OPTIONS, 8, "LFO 10 tempo-synced musical division."),
+    Lfo10Phase => float("lfo10_phase", "LFO 10 Phase", "L10 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 10 phase offset."),
+    Lfo10Delay => float("lfo10_delay", "LFO 10 Delay", "L10 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 10 delay before fade-in."),
+    Lfo10Rise => float("lfo10_rise", "LFO 10 Rise", "L10 Ris", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 10 fade-in rise time."),
+    Lfo10Smooth => float("lfo10_smooth", "LFO 10 Smooth", "L10 Smt", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 10 output smoothing."),
+
+    Lfo1ExtShape => choice("lfo1_ext_shape", "LFO 1 Ext Shape", "L1 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 1 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo1Dir => choice("lfo1_dir", "LFO 1 Direction", "L1 Dir", LFO_DIR_OPTIONS, 0, "LFO 1 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo1Mono => boolean("lfo1_mono", "LFO 1 Mono", "L1 Mono", false, "Share LFO 1 across all voices instead of running per-voice."),
+    Lfo1Anchor => boolean("lfo1_anchor", "LFO 1 Anchor", "L1 Anc", false, "Lock synced LFO 1 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo2ExtShape => choice("lfo2_ext_shape", "LFO 2 Ext Shape", "L2 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 2 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo2Dir => choice("lfo2_dir", "LFO 2 Direction", "L2 Dir", LFO_DIR_OPTIONS, 0, "LFO 2 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo2Mono => boolean("lfo2_mono", "LFO 2 Mono", "L2 Mono", false, "Share LFO 2 across all voices instead of running per-voice."),
+    Lfo2Anchor => boolean("lfo2_anchor", "LFO 2 Anchor", "L2 Anc", false, "Lock synced LFO 2 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo3ExtShape => choice("lfo3_ext_shape", "LFO 3 Ext Shape", "L3 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 3 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo3Dir => choice("lfo3_dir", "LFO 3 Direction", "L3 Dir", LFO_DIR_OPTIONS, 0, "LFO 3 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo3Mono => boolean("lfo3_mono", "LFO 3 Mono", "L3 Mono", false, "Share LFO 3 across all voices instead of running per-voice."),
+    Lfo3Anchor => boolean("lfo3_anchor", "LFO 3 Anchor", "L3 Anc", false, "Lock synced LFO 3 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo4ExtShape => choice("lfo4_ext_shape", "LFO 4 Ext Shape", "L4 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 4 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo4Dir => choice("lfo4_dir", "LFO 4 Direction", "L4 Dir", LFO_DIR_OPTIONS, 0, "LFO 4 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo4Mono => boolean("lfo4_mono", "LFO 4 Mono", "L4 Mono", false, "Share LFO 4 across all voices instead of running per-voice."),
+    Lfo4Anchor => boolean("lfo4_anchor", "LFO 4 Anchor", "L4 Anc", false, "Lock synced LFO 4 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo5ExtShape => choice("lfo5_ext_shape", "LFO 5 Ext Shape", "L5 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 5 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo5Dir => choice("lfo5_dir", "LFO 5 Direction", "L5 Dir", LFO_DIR_OPTIONS, 0, "LFO 5 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo5Mono => boolean("lfo5_mono", "LFO 5 Mono", "L5 Mono", false, "Share LFO 5 across all voices instead of running per-voice."),
+    Lfo5Anchor => boolean("lfo5_anchor", "LFO 5 Anchor", "L5 Anc", false, "Lock synced LFO 5 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo6ExtShape => choice("lfo6_ext_shape", "LFO 6 Ext Shape", "L6 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 6 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo6Dir => choice("lfo6_dir", "LFO 6 Direction", "L6 Dir", LFO_DIR_OPTIONS, 0, "LFO 6 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo6Mono => boolean("lfo6_mono", "LFO 6 Mono", "L6 Mono", false, "Share LFO 6 across all voices instead of running per-voice."),
+    Lfo6Anchor => boolean("lfo6_anchor", "LFO 6 Anchor", "L6 Anc", false, "Lock synced LFO 6 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo7ExtShape => choice("lfo7_ext_shape", "LFO 7 Ext Shape", "L7 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 7 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo7Dir => choice("lfo7_dir", "LFO 7 Direction", "L7 Dir", LFO_DIR_OPTIONS, 0, "LFO 7 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo7Mono => boolean("lfo7_mono", "LFO 7 Mono", "L7 Mono", false, "Share LFO 7 across all voices instead of running per-voice."),
+    Lfo7Anchor => boolean("lfo7_anchor", "LFO 7 Anchor", "L7 Anc", false, "Lock synced LFO 7 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo8ExtShape => choice("lfo8_ext_shape", "LFO 8 Ext Shape", "L8 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 8 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo8Dir => choice("lfo8_dir", "LFO 8 Direction", "L8 Dir", LFO_DIR_OPTIONS, 0, "LFO 8 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo8Mono => boolean("lfo8_mono", "LFO 8 Mono", "L8 Mono", false, "Share LFO 8 across all voices instead of running per-voice."),
+    Lfo8Anchor => boolean("lfo8_anchor", "LFO 8 Anchor", "L8 Anc", false, "Lock synced LFO 8 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo9ExtShape => choice("lfo9_ext_shape", "LFO 9 Ext Shape", "L9 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 9 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo9Dir => choice("lfo9_dir", "LFO 9 Direction", "L9 Dir", LFO_DIR_OPTIONS, 0, "LFO 9 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo9Mono => boolean("lfo9_mono", "LFO 9 Mono", "L9 Mono", false, "Share LFO 9 across all voices instead of running per-voice."),
+    Lfo9Anchor => boolean("lfo9_anchor", "LFO 9 Anchor", "L9 Anc", false, "Lock synced LFO 9 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    Lfo10ExtShape => choice("lfo10_ext_shape", "LFO 10 Ext Shape", "L10 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 10 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
+    Lfo10Dir => choice("lfo10_dir", "LFO 10 Direction", "L10 Dir", LFO_DIR_OPTIONS, 0, "LFO 10 phase direction (Forward, Reverse, Ping-Pong)."),
+    Lfo10Mono => boolean("lfo10_mono", "LFO 10 Mono", "L10 Mno", false, "Share LFO 10 across all voices instead of running per-voice."),
+    Lfo10Anchor => boolean("lfo10_anchor", "LFO 10 Anchor", "L10 Anc", false, "Lock synced LFO 10 phase to the DAW bar/beat clock even in Retrig mode."),
+
+    // Wave 1B: DAHDSR Envelope Delay, Hold, Segment Curves, Tempo Sync, Per-Env Legato (Env 1..6).
+    Env1Delay => float("env1_delay", "Env 1 Delay", "E1 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Amp envelope pre-attack delay in seconds."),
+    Env1Hold => float("env1_hold", "Env 1 Hold", "E1 Hold", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Amp envelope peak hold time before decay."),
+    Env1AtkCurve => float("env1_atk_curve", "Env 1 Atk Curve", "E1 AtkC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Amp envelope attack segment curve (-1 concave .. +1 convex)."),
+    Env1DecCurve => float("env1_dec_curve", "Env 1 Dec Curve", "E1 DecC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Amp envelope decay segment curve (-1 fast .. +1 slow)."),
+    Env1RelCurve => float("env1_rel_curve", "Env 1 Rel Curve", "E1 RelC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Amp envelope release segment curve (-1 fast .. +1 slow)."),
+    Env1Sync => boolean("env1_sync", "Env 1 Sync", "E1 Sync", false, "Scale Amp envelope times inversely with host tempo (120 BPM = 1x)."),
+    Env1Legato => boolean("env1_legato", "Env 1 Legato", "E1 Leg", false, "Keep Amp envelope stage across legato / retriggered notes."),
+
+    Env2Delay => float("env2_delay", "Env 2 Delay", "E2 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 2 pre-attack delay in seconds."),
+    Env2Hold => float("env2_hold", "Env 2 Hold", "E2 Hold", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 2 peak hold time before decay."),
+    Env2AtkCurve => float("env2_atk_curve", "Env 2 Atk Curve", "E2 AtkC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 2 attack segment curve."),
+    Env2DecCurve => float("env2_dec_curve", "Env 2 Dec Curve", "E2 DecC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 2 decay segment curve."),
+    Env2RelCurve => float("env2_rel_curve", "Env 2 Rel Curve", "E2 RelC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 2 release segment curve."),
+    Env2Sync => boolean("env2_sync", "Env 2 Sync", "E2 Sync", false, "Scale Env 2 times inversely with host tempo (120 BPM = 1x)."),
+    Env2Legato => boolean("env2_legato", "Env 2 Legato", "E2 Leg", false, "Keep Env 2 stage across legato / retriggered notes."),
+
+    Env3Delay => float("env3_delay", "Env 3 Delay", "E3 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 3 pre-attack delay in seconds."),
+    Env3Hold => float("env3_hold", "Env 3 Hold", "E3 Hold", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 3 peak hold time before decay."),
+    Env3AtkCurve => float("env3_atk_curve", "Env 3 Atk Curve", "E3 AtkC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 3 attack segment curve."),
+    Env3DecCurve => float("env3_dec_curve", "Env 3 Dec Curve", "E3 DecC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 3 decay segment curve."),
+    Env3RelCurve => float("env3_rel_curve", "Env 3 Rel Curve", "E3 RelC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 3 release segment curve."),
+    Env3Sync => boolean("env3_sync", "Env 3 Sync", "E3 Sync", false, "Scale Env 3 times inversely with host tempo (120 BPM = 1x)."),
+    Env3Legato => boolean("env3_legato", "Env 3 Legato", "E3 Leg", false, "Keep Env 3 stage across legato / retriggered notes."),
+
+    Env4Delay => float("env4_delay", "Env 4 Delay", "E4 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 4 pre-attack delay in seconds."),
+    Env4Hold => float("env4_hold", "Env 4 Hold", "E4 Hold", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 4 peak hold time before decay."),
+    Env4AtkCurve => float("env4_atk_curve", "Env 4 Atk Curve", "E4 AtkC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 4 attack segment curve."),
+    Env4DecCurve => float("env4_dec_curve", "Env 4 Dec Curve", "E4 DecC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 4 decay segment curve."),
+    Env4RelCurve => float("env4_rel_curve", "Env 4 Rel Curve", "E4 RelC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 4 release segment curve."),
+    Env4Sync => boolean("env4_sync", "Env 4 Sync", "E4 Sync", false, "Scale Env 4 times inversely with host tempo (120 BPM = 1x)."),
+    Env4Legato => boolean("env4_legato", "Env 4 Legato", "E4 Leg", false, "Keep Env 4 stage across legato / retriggered notes."),
+
+    Env5Delay => float("env5_delay", "Env 5 Delay", "E5 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 5 pre-attack delay in seconds."),
+    Env5Hold => float("env5_hold", "Env 5 Hold", "E5 Hold", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 5 peak hold time before decay."),
+    Env5AtkCurve => float("env5_atk_curve", "Env 5 Atk Curve", "E5 AtkC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 5 attack segment curve."),
+    Env5DecCurve => float("env5_dec_curve", "Env 5 Dec Curve", "E5 DecC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 5 decay segment curve."),
+    Env5RelCurve => float("env5_rel_curve", "Env 5 Rel Curve", "E5 RelC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 5 release segment curve."),
+    Env5Sync => boolean("env5_sync", "Env 5 Sync", "E5 Sync", false, "Scale Env 5 times inversely with host tempo (120 BPM = 1x)."),
+    Env5Legato => boolean("env5_legato", "Env 5 Legato", "E5 Leg", false, "Keep Env 5 stage across legato / retriggered notes."),
+
+    Env6Delay => float("env6_delay", "Env 6 Delay", "E6 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 6 pre-attack delay in seconds."),
+    Env6Hold => float("env6_hold", "Env 6 Hold", "E6 Hold", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "Env 6 peak hold time before decay."),
+    Env6AtkCurve => float("env6_atk_curve", "Env 6 Atk Curve", "E6 AtkC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 6 attack segment curve."),
+    Env6DecCurve => float("env6_dec_curve", "Env 6 Dec Curve", "E6 DecC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 6 decay segment curve."),
+    Env6RelCurve => float("env6_rel_curve", "Env 6 Rel Curve", "E6 RelC", Unit::Bipolar, (-1.0, 1.0, 0.0, 1.0), 0.0, "Env 6 release segment curve."),
+    Env6Sync => boolean("env6_sync", "Env 6 Sync", "E6 Sync", false, "Scale Env 6 times inversely with host tempo (120 BPM = 1x)."),
+    Env6Legato => boolean("env6_legato", "Env 6 Legato", "E6 Leg", false, "Keep Env 6 stage across legato / retriggered notes."),
+
+    // Extended Serum-2-parity Filter controls & source F1<->F2 blend (Wave 1C).
+    Flt1ExtType => choice("flt1_ext_type", "Filter 1 Ext Type", "F1 Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Filter 1 extended Serum-2-parity algorithm (Classic uses Filter 1 Type)."),
+    Flt1Morph => float("flt1_morph", "Filter 1 Morph", "F1 Mrph", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Filter 1 morph / heat / damping / balance parameter."),
+    Flt1Level => float("flt1_level", "Filter 1 Level", "F1 Lvl", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH,
+        "Filter 1 output trim level in dB."),
+    Flt1Clean => boolean("flt1_clean", "Filter 1 Clean", "F1 Cln", false,
+        "Filter 1 pre-attenuation clean headroom mode."),
+
+    Flt2ExtType => choice("flt2_ext_type", "Filter 2 Ext Type", "F2 Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Filter 2 extended Serum-2-parity algorithm (Classic uses Filter 2 Type)."),
+    Flt2Morph => float("flt2_morph", "Filter 2 Morph", "F2 Mrph", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Filter 2 morph / heat / damping / balance parameter."),
+    Flt2Level => float("flt2_level", "Filter 2 Level", "F2 Lvl", Unit::Db, (-24.0, 24.0, 0.0, 1.0), SMOOTH,
+        "Filter 2 output trim level in dB."),
+    Flt2Clean => boolean("flt2_clean", "Filter 2 Clean", "F2 Cln", false,
+        "Filter 2 pre-attenuation clean headroom mode."),
+
+    FltEnvUntie => boolean("flt_env_untie", "Filter Env Untie", "FltUntie", false,
+        "Scale filter inputs by Env 1 so filter tails can ring past Env 1 release."),
+
+    Osc1FltBlend => float("osc1_flt_blend", "Osc 1 Filter Blend", "O1 FltB", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Osc 1 balance between Filter 1 and Filter 2 in Both routing mode."),
+    Osc2FltBlend => float("osc2_flt_blend", "Osc 2 Filter Blend", "O2 FltB", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Osc 2 balance between Filter 1 and Filter 2 in Both routing mode."),
+    Osc3FltBlend => float("osc3_flt_blend", "Osc 3 Filter Blend", "O3 FltB", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Osc 3 balance between Filter 1 and Filter 2 in Both routing mode."),
+    SubFltBlend => float("sub_flt_blend", "Sub Filter Blend", "Sb FltB", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Sub balance between Filter 1 and Filter 2 in Both routing mode."),
+    NoiseFltBlend => float("noise_flt_blend", "Noise Filter Blend", "Ns FltB", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Noise balance between Filter 1 and Filter 2 in Both routing mode."),
+
+    FxFltExtType => choice("fx_flt_ext_type", "FX Filter Ext Type", "FFl Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Main FX Filter extended Serum-2-parity algorithm."),
+    FxFltMorph => float("fx_flt_morph", "FX Filter Morph", "FFl Mrph", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Main FX Filter morph parameter."),
+    FxFltClean => boolean("fx_flt_clean", "FX Filter Clean", "FFl Cln", false,
+        "Main FX Filter clean headroom mode."),
+
+    Bus1FltExtType => choice("bus1_flt_ext_type", "Bus 1 Filter Ext Type", "B1Fl Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Bus 1 FX Filter extended Serum-2-parity algorithm."),
+    Bus1FltMorph => float("bus1_flt_morph", "Bus 1 Filter Morph", "B1Fl Mrp", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Bus 1 FX Filter morph parameter."),
+    Bus1FltClean => boolean("bus1_flt_clean", "Bus 1 Filter Clean", "B1Fl Cln", false,
+        "Bus 1 FX Filter clean headroom mode."),
+
+    Bus2FltExtType => choice("bus2_flt_ext_type", "Bus 2 Filter Ext Type", "B2Fl Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Bus 2 FX Filter extended Serum-2-parity algorithm."),
+    Bus2FltMorph => float("bus2_flt_morph", "Bus 2 Filter Morph", "B2Fl Mrp", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Bus 2 FX Filter morph parameter."),
+    Bus2FltClean => boolean("bus2_flt_clean", "Bus 2 Filter Clean", "B2Fl Cln", false,
+        "Bus 2 FX Filter clean headroom mode."),
+
+    FxFlt2ExtType => choice("fx_flt2_ext_type", "FX Filter 2 Ext Type", "FFl2 Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Second instance: Main FX Filter extended Serum-2-parity algorithm."),
+    FxFlt2Morph => float("fx_flt2_morph", "FX Filter 2 Morph", "FFl2 Mrp", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Second instance: Main FX Filter morph parameter."),
+    FxFlt2Clean => boolean("fx_flt2_clean", "FX Filter 2 Clean", "FFl2 Cln", false,
+        "Second instance: Main FX Filter clean headroom mode."),
+
+    Bus1Flt2ExtType => choice("bus1_flt2_ext_type", "Bus 1 Filter 2 Ext Type", "B1F2 Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Second instance: Bus 1 FX Filter extended Serum-2-parity algorithm."),
+    Bus1Flt2Morph => float("bus1_flt2_morph", "Bus 1 Filter 2 Morph", "B1F2 Mrp", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Second instance: Bus 1 FX Filter morph parameter."),
+    Bus1Flt2Clean => boolean("bus1_flt2_clean", "Bus 1 Filter 2 Clean", "B1F2 Cln", false,
+        "Second instance: Bus 1 FX Filter clean headroom mode."),
+
+    Bus2Flt2ExtType => choice("bus2_flt2_ext_type", "Bus 2 Filter 2 Ext Type", "B2F2 Ext", FILTER_EXT_TYPE_OPTIONS, 0,
+        "Second instance: Bus 2 FX Filter extended Serum-2-parity algorithm."),
+    Bus2Flt2Morph => float("bus2_flt2_morph", "Bus 2 Filter 2 Morph", "B2F2 Mrp", Unit::Percent, (0.0, 1.0, 0.5, 1.0), SMOOTH,
+        "Second instance: Bus 2 FX Filter morph parameter."),
+    Bus2Flt2Clean => boolean("bus2_flt2_clean", "Bus 2 Filter 2 Clean", "B2F2 Cln", false,
+        "Second instance: Bus 2 FX Filter clean headroom mode."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -2663,10 +2858,16 @@ pub const FX_SPLIT_OPTIONS: &[&str] = &["Low/High", "L/R", "M/S", "Low/Mid/High"
 /// Splitter lane of an FX module (`fx_*_lane`). Order matches [`schachtel_dsp::fx::FxLane`].
 pub const FX_LANE_OPTIONS: &[&str] = &["Main", "A", "B", "C"];
 
-/// LFO waveform shape names (`lfo{1..8}_shape`). Order matches [`schachtel_dsp::lfo::LfoShape`].
+/// LFO waveform shape names (`lfo{1..10}_shape`). Order matches [`schachtel_dsp::lfo::LfoShape`].
 pub const LFO_SHAPE_OPTIONS: &[&str] = &["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos", "Custom"];
 
-/// LFO trigger mode names (`lfo{1..8}_mode`). Order matches [`schachtel_dsp::lfo::LfoMode`].
+/// Extended LFO topology names (`lfo{1..10}_ext_shape`). Order matches [`schachtel_dsp::lfo::LfoExtShape`].
+pub const LFO_EXT_SHAPE_OPTIONS: &[&str] = &["Classic", "Rössler", "Path"];
+
+/// LFO playback direction names (`lfo{1..10}_dir`). Order matches [`schachtel_dsp::lfo::LfoDir`].
+pub const LFO_DIR_OPTIONS: &[&str] = &["Forward", "Reverse", "Ping-Pong"];
+
+/// LFO trigger mode names (`lfo{1..10}_mode`). Order matches [`schachtel_dsp::lfo::LfoMode`].
 pub const LFO_MODE_OPTIONS: &[&str] = &["Free", "Retrig", "Env"];
 
 /// Phaser stage-count labels (`<rack>_phs_poles`); stages = 2 × (index + 1).
@@ -2697,10 +2898,80 @@ pub const MOD_ENV_PIDS: [ModEnvPids; 5] = [
     ModEnvPids { attack: Pid::Env6Attack, decay: Pid::Env6Decay, sustain: Pid::Env6Sustain, release: Pid::Env6Release },
 ];
 
+/// Extended DAHDSR parameter IDs for one envelope (`Env 1` .. `Env 6`).
+#[derive(Copy, Clone, Debug)]
+pub struct EnvExtPids {
+    pub delay: Pid,
+    pub hold: Pid,
+    pub atk_curve: Pid,
+    pub dec_curve: Pid,
+    pub rel_curve: Pid,
+    pub sync: Pid,
+    pub legato: Pid,
+}
+
+/// Extended DAHDSR parameter IDs for Env 1..6 (index 0 = Amp Env 1).
+pub const ENV_EXT_PIDS: [EnvExtPids; 6] = [
+    EnvExtPids {
+        delay: Pid::Env1Delay,
+        hold: Pid::Env1Hold,
+        atk_curve: Pid::Env1AtkCurve,
+        dec_curve: Pid::Env1DecCurve,
+        rel_curve: Pid::Env1RelCurve,
+        sync: Pid::Env1Sync,
+        legato: Pid::Env1Legato,
+    },
+    EnvExtPids {
+        delay: Pid::Env2Delay,
+        hold: Pid::Env2Hold,
+        atk_curve: Pid::Env2AtkCurve,
+        dec_curve: Pid::Env2DecCurve,
+        rel_curve: Pid::Env2RelCurve,
+        sync: Pid::Env2Sync,
+        legato: Pid::Env2Legato,
+    },
+    EnvExtPids {
+        delay: Pid::Env3Delay,
+        hold: Pid::Env3Hold,
+        atk_curve: Pid::Env3AtkCurve,
+        dec_curve: Pid::Env3DecCurve,
+        rel_curve: Pid::Env3RelCurve,
+        sync: Pid::Env3Sync,
+        legato: Pid::Env3Legato,
+    },
+    EnvExtPids {
+        delay: Pid::Env4Delay,
+        hold: Pid::Env4Hold,
+        atk_curve: Pid::Env4AtkCurve,
+        dec_curve: Pid::Env4DecCurve,
+        rel_curve: Pid::Env4RelCurve,
+        sync: Pid::Env4Sync,
+        legato: Pid::Env4Legato,
+    },
+    EnvExtPids {
+        delay: Pid::Env5Delay,
+        hold: Pid::Env5Hold,
+        atk_curve: Pid::Env5AtkCurve,
+        dec_curve: Pid::Env5DecCurve,
+        rel_curve: Pid::Env5RelCurve,
+        sync: Pid::Env5Sync,
+        legato: Pid::Env5Legato,
+    },
+    EnvExtPids {
+        delay: Pid::Env6Delay,
+        hold: Pid::Env6Hold,
+        atk_curve: Pid::Env6AtkCurve,
+        dec_curve: Pid::Env6DecCurve,
+        rel_curve: Pid::Env6RelCurve,
+        sync: Pid::Env6Sync,
+        legato: Pid::Env6Legato,
+    },
+];
+
 /// Parameter IDs of the CC numbers read by mod sources CC A … CC D.
 pub const CC_NUM_PIDS: [Pid; 4] = [Pid::Cc1Num, Pid::Cc2Num, Pid::Cc3Num, Pid::Cc4Num];
 
-/// Parameter IDs for one LFO slot (`LFO 1` .. `LFO 8`).
+/// Parameter IDs for one LFO slot (`LFO 1` .. `LFO 10`).
 #[derive(Copy, Clone, Debug)]
 pub struct LfoPids {
     pub shape: Pid,
@@ -2712,10 +2983,14 @@ pub struct LfoPids {
     pub delay: Pid,
     pub rise: Pid,
     pub smooth: Pid,
+    pub ext_shape: Pid,
+    pub dir: Pid,
+    pub mono: Pid,
+    pub anchor: Pid,
 }
 
-/// Parameter IDs for LFO 1–8.
-pub const LFO_PIDS: [LfoPids; 8] = [
+/// Parameter IDs for LFO 1–10.
+pub const LFO_PIDS: [LfoPids; 10] = [
     LfoPids {
         shape: Pid::Lfo1Shape,
         mode: Pid::Lfo1Mode,
@@ -2726,6 +3001,10 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo1Delay,
         rise: Pid::Lfo1Rise,
         smooth: Pid::Lfo1Smooth,
+        ext_shape: Pid::Lfo1ExtShape,
+        dir: Pid::Lfo1Dir,
+        mono: Pid::Lfo1Mono,
+        anchor: Pid::Lfo1Anchor,
     },
     LfoPids {
         shape: Pid::Lfo2Shape,
@@ -2737,6 +3016,10 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo2Delay,
         rise: Pid::Lfo2Rise,
         smooth: Pid::Lfo2Smooth,
+        ext_shape: Pid::Lfo2ExtShape,
+        dir: Pid::Lfo2Dir,
+        mono: Pid::Lfo2Mono,
+        anchor: Pid::Lfo2Anchor,
     },
     LfoPids {
         shape: Pid::Lfo3Shape,
@@ -2748,6 +3031,10 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo3Delay,
         rise: Pid::Lfo3Rise,
         smooth: Pid::Lfo3Smooth,
+        ext_shape: Pid::Lfo3ExtShape,
+        dir: Pid::Lfo3Dir,
+        mono: Pid::Lfo3Mono,
+        anchor: Pid::Lfo3Anchor,
     },
     LfoPids {
         shape: Pid::Lfo4Shape,
@@ -2759,6 +3046,10 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo4Delay,
         rise: Pid::Lfo4Rise,
         smooth: Pid::Lfo4Smooth,
+        ext_shape: Pid::Lfo4ExtShape,
+        dir: Pid::Lfo4Dir,
+        mono: Pid::Lfo4Mono,
+        anchor: Pid::Lfo4Anchor,
     },
     LfoPids {
         shape: Pid::Lfo5Shape,
@@ -2770,6 +3061,10 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo5Delay,
         rise: Pid::Lfo5Rise,
         smooth: Pid::Lfo5Smooth,
+        ext_shape: Pid::Lfo5ExtShape,
+        dir: Pid::Lfo5Dir,
+        mono: Pid::Lfo5Mono,
+        anchor: Pid::Lfo5Anchor,
     },
     LfoPids {
         shape: Pid::Lfo6Shape,
@@ -2781,6 +3076,10 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo6Delay,
         rise: Pid::Lfo6Rise,
         smooth: Pid::Lfo6Smooth,
+        ext_shape: Pid::Lfo6ExtShape,
+        dir: Pid::Lfo6Dir,
+        mono: Pid::Lfo6Mono,
+        anchor: Pid::Lfo6Anchor,
     },
     LfoPids {
         shape: Pid::Lfo7Shape,
@@ -2792,6 +3091,10 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo7Delay,
         rise: Pid::Lfo7Rise,
         smooth: Pid::Lfo7Smooth,
+        ext_shape: Pid::Lfo7ExtShape,
+        dir: Pid::Lfo7Dir,
+        mono: Pid::Lfo7Mono,
+        anchor: Pid::Lfo7Anchor,
     },
     LfoPids {
         shape: Pid::Lfo8Shape,
@@ -2803,6 +3106,40 @@ pub const LFO_PIDS: [LfoPids; 8] = [
         delay: Pid::Lfo8Delay,
         rise: Pid::Lfo8Rise,
         smooth: Pid::Lfo8Smooth,
+        ext_shape: Pid::Lfo8ExtShape,
+        dir: Pid::Lfo8Dir,
+        mono: Pid::Lfo8Mono,
+        anchor: Pid::Lfo8Anchor,
+    },
+    LfoPids {
+        shape: Pid::Lfo9Shape,
+        mode: Pid::Lfo9Mode,
+        sync: Pid::Lfo9Sync,
+        rate: Pid::Lfo9Rate,
+        div: Pid::Lfo9Div,
+        phase: Pid::Lfo9Phase,
+        delay: Pid::Lfo9Delay,
+        rise: Pid::Lfo9Rise,
+        smooth: Pid::Lfo9Smooth,
+        ext_shape: Pid::Lfo9ExtShape,
+        dir: Pid::Lfo9Dir,
+        mono: Pid::Lfo9Mono,
+        anchor: Pid::Lfo9Anchor,
+    },
+    LfoPids {
+        shape: Pid::Lfo10Shape,
+        mode: Pid::Lfo10Mode,
+        sync: Pid::Lfo10Sync,
+        rate: Pid::Lfo10Rate,
+        div: Pid::Lfo10Div,
+        phase: Pid::Lfo10Phase,
+        delay: Pid::Lfo10Delay,
+        rise: Pid::Lfo10Rise,
+        smooth: Pid::Lfo10Smooth,
+        ext_shape: Pid::Lfo10ExtShape,
+        dir: Pid::Lfo10Dir,
+        mono: Pid::Lfo10Mono,
+        anchor: Pid::Lfo10Anchor,
     },
 ];
 
@@ -2826,6 +3163,57 @@ pub const FILTER_TYPE_OPTIONS: &[&str] = &[
     "High Shelf",
     "Bell",
     "Dual",
+];
+
+/// Extended Serum-2-parity filter algorithm names (`flt{1,2}_ext_type`, `{fx,bus1,bus2}_flt_ext_type`).
+/// Order matches [`schachtel_dsp::filter::FilterExtType::from_index`].
+pub const FILTER_EXT_TYPE_OPTIONS: &[&str] = &[
+    "Classic",
+    "Morph LBH",
+    "Morph LPH",
+    "Morph LNH",
+    "Morph BPN",
+    "WSP",
+    "DJ Filter",
+    "Diffuser",
+    "MG Clean",
+    "EMS Ladder",
+    "MG Dirty",
+    "Dual Comb",
+    "Ring Mod",
+    "Sampled",
+    "Sampled -",
+    "French LP",
+    "German LP",
+    "Add Bass",
+    "Band Reject",
+    "Dist Comb",
+    "Scream",
+    "Flanger +",
+    "Flanger -",
+    "Allpass",
+];
+
+/// Extended FX Filter parameter IDs per rack (`[Main, Bus 1, Bus 2]`).
+#[derive(Copy, Clone, Debug)]
+pub struct FxFltExtPids {
+    pub ext_type: Pid,
+    pub morph: Pid,
+    pub clean: Pid,
+}
+
+/// Extended FX Filter parameter IDs (`Main`, `Bus 1`, `Bus 2`).
+pub const FX_FLT_EXT_PIDS: [FxFltExtPids; 3] = [
+    FxFltExtPids { ext_type: Pid::FxFltExtType, morph: Pid::FxFltMorph, clean: Pid::FxFltClean },
+    FxFltExtPids { ext_type: Pid::Bus1FltExtType, morph: Pid::Bus1FltMorph, clean: Pid::Bus1FltClean },
+    FxFltExtPids { ext_type: Pid::Bus2FltExtType, morph: Pid::Bus2FltMorph, clean: Pid::Bus2FltClean },
+];
+
+/// Second-instance Extended FX Filter parameter IDs (`Main`, `Bus 1`, `Bus 2`).
+pub const FX_FLT2_EXT_PIDS: [FxFltExtPids; 3] = [
+    FxFltExtPids { ext_type: Pid::FxFlt2ExtType, morph: Pid::FxFlt2Morph, clean: Pid::FxFlt2Clean },
+    FxFltExtPids { ext_type: Pid::Bus1Flt2ExtType, morph: Pid::Bus1Flt2Morph, clean: Pid::Bus1Flt2Clean },
+    FxFltExtPids { ext_type: Pid::Bus2Flt2ExtType, morph: Pid::Bus2Flt2Morph, clean: Pid::Bus2Flt2Clean },
 ];
 
 /// Dual filter stage pairs (`flt*_pair`); order matches `DualPair::from_index`.
@@ -2858,6 +3246,10 @@ pub struct FilterPids {
     pub gain: Pid,
     pub pair: Pid,
     pub offset: Pid,
+    pub ext_type: Pid,
+    pub morph: Pid,
+    pub level: Pid,
+    pub clean: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -2877,6 +3269,10 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         gain: Pid::Flt1Gain,
         pair: Pid::Flt1Pair,
         offset: Pid::Flt1Offset,
+        ext_type: Pid::Flt1ExtType,
+        morph: Pid::Flt1Morph,
+        level: Pid::Flt1Level,
+        clean: Pid::Flt1Clean,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -2893,6 +3289,10 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         gain: Pid::Flt2Gain,
         pair: Pid::Flt2Pair,
         offset: Pid::Flt2Offset,
+        ext_type: Pid::Flt2ExtType,
+        morph: Pid::Flt2Morph,
+        level: Pid::Flt2Level,
+        clean: Pid::Flt2Clean,
     },
 ];
 
@@ -3084,6 +3484,7 @@ pub struct OscPids {
     pub st_hi_cut: Pid,
     pub st_comp: Pid,
     pub flt: Pid,
+    pub flt_blend: Pid,
     pub keytrack: Pid,
     pub phase: Pid,
     pub key_lo: Pid,
@@ -3200,6 +3601,7 @@ pub const OSC_PIDS: [OscPids; 3] = [
         st_hi_cut: Pid::Osc1StHiCut,
         st_comp: Pid::Osc1StComp,
         flt: Pid::Osc1Flt,
+        flt_blend: Pid::Osc1FltBlend,
         keytrack: Pid::Osc1Keytrack,
         phase: Pid::Osc1Phase,
         key_lo: Pid::Osc1KeyLo,
@@ -3313,6 +3715,7 @@ pub const OSC_PIDS: [OscPids; 3] = [
         st_hi_cut: Pid::Osc2StHiCut,
         st_comp: Pid::Osc2StComp,
         flt: Pid::Osc2Flt,
+        flt_blend: Pid::Osc2FltBlend,
         keytrack: Pid::Osc2Keytrack,
         phase: Pid::Osc2Phase,
         key_lo: Pid::Osc2KeyLo,
@@ -3426,6 +3829,7 @@ pub const OSC_PIDS: [OscPids; 3] = [
         st_hi_cut: Pid::Osc3StHiCut,
         st_comp: Pid::Osc3StComp,
         flt: Pid::Osc3Flt,
+        flt_blend: Pid::Osc3FltBlend,
         keytrack: Pid::Osc3Keytrack,
         phase: Pid::Osc3Phase,
         key_lo: Pid::Osc3KeyLo,

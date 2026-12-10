@@ -226,12 +226,21 @@ pub struct PatchBlobs {
     /// Custom 32-step sequencer pattern (M5e). Omitted from files using the default pattern.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seq_steps: Vec<SeqStepSpec>,
-    /// Custom MSEG LFO breakpoint curves for LFO 1..8 (`LfoShape::Custom`). Omitted when empty.
-    #[serde(default, skip_serializing_if = "no_lfo_curves")]
-    pub lfo_curves: [Vec<LfoPointSpec>; 8],
+    /// Custom MSEG LFO breakpoint curves for LFO 1..10 (`LfoShape::Custom`). Omitted when empty.
+    #[serde(default, skip_serializing_if = "no_lfo_curves", deserialize_with = "deserialize_lfo_curves")]
+    pub lfo_curves: [Vec<LfoPointSpec>; 10],
+    /// Custom 2D Path LFO coordinates (`[-1, 1] × [-1, 1]`) for LFO 1..10 (`LfoExtShape::Path`).
+    #[serde(default, skip_serializing_if = "no_lfo_paths", deserialize_with = "deserialize_lfo_paths")]
+    pub lfo_paths: [Vec<[f32; 2]>; 10],
     /// Custom slot order of FX bus 1 and 2 (M5f), like `fx_order`. Omitted when both are default.
     #[serde(default, skip_serializing_if = "no_bus_orders")]
     pub bus_fx_order: [Vec<String>; 2],
+    /// Global velocity response curve (Wave 1B). Omitted when empty (identity).
+    #[serde(default, skip_serializing_if = "crate::mod_matrix::RouteCurvePoints::is_empty")]
+    pub vel_curve: crate::mod_matrix::RouteCurvePoints,
+    /// Global note/keytrack response curve (Wave 1B). Omitted when empty (identity).
+    #[serde(default, skip_serializing_if = "crate::mod_matrix::RouteCurvePoints::is_empty")]
+    pub note_curve: crate::mod_matrix::RouteCurvePoints,
 }
 
 fn no_bus_orders(o: &[Vec<String>; 2]) -> bool {
@@ -242,8 +251,36 @@ fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {
     s.iter().all(Option::is_none)
 }
 
-fn no_lfo_curves(c: &[Vec<LfoPointSpec>; 8]) -> bool {
+fn no_lfo_curves(c: &[Vec<LfoPointSpec>; 10]) -> bool {
     c.iter().all(Vec::is_empty)
+}
+
+fn no_lfo_paths(p: &[Vec<[f32; 2]>; 10]) -> bool {
+    p.iter().all(Vec::is_empty)
+}
+
+fn deserialize_lfo_curves<'de, D>(d: D) -> Result<[Vec<LfoPointSpec>; 10], D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let list = Vec::<Vec<LfoPointSpec>>::deserialize(d)?;
+    let mut out: [Vec<LfoPointSpec>; 10] = Default::default();
+    for (dst, src) in out.iter_mut().zip(list) {
+        *dst = src;
+    }
+    Ok(out)
+}
+
+fn deserialize_lfo_paths<'de, D>(d: D) -> Result<[Vec<[f32; 2]>; 10], D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let list = Vec::<Vec<[f32; 2]>>::deserialize(d)?;
+    let mut out: [Vec<[f32; 2]>; 10] = Default::default();
+    for (dst, src) in out.iter_mut().zip(list) {
+        *dst = src;
+    }
+    Ok(out)
 }
 
 /// Descriptive metadata.

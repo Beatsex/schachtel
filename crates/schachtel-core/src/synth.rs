@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use schachtel_dsp::env::{release_coef, Adsr, AdsrCoefs, Stage};
-use schachtel_dsp::filter::{Channels, FilterParams, FilterSlope, FilterType, StereoFilter};
+use schachtel_dsp::filter::{Channels, FilterExtType, FilterParams, FilterSlope, FilterType, StereoFilter};
 use schachtel_dsp::fx::{
     ChorusParams, CompParams, ConvolveParams, DelayMode, DelayParams, DistFilterPos, DistMode, DistParams, DistShape,
     EqParams, FilterFxParams, FlangerParams, FreqShiftParams, FxLane, FxModuleId, FxRack, FxRackParams, FxSecondParams,
@@ -15,7 +15,7 @@ use schachtel_dsp::fx::{
     SplitterParams, UtilityParams, DEFAULT_FX_ORDER, FX_SLOTS,
 };
 use schachtel_dsp::interp::InterpMode;
-use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoMode, LfoParams, LfoShape};
+use schachtel_dsp::lfo::{Lfo, LfoCurveLut, LfoDir, LfoExtShape, LfoMode, LfoParams, LfoPathLut, LfoShape};
 use schachtel_dsp::math::{fast_exp2, flush_tiny, note_to_hz};
 use schachtel_dsp::noise::{NoiseColor, NoiseGen, Tilt};
 use schachtel_dsp::output::OutputLimiter;
@@ -42,12 +42,15 @@ use schachtel_engines::{
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
-use crate::mod_matrix::{ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, MOD_ENV_SOURCES};
+use crate::mod_matrix::{
+    ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, ENV_TIME_TARGETS, LFO_SOURCES,
+    LFO_Y_SOURCES, MAX_MOD_ROUTES, MOD_ENV_SOURCES, NUM_LFOS,
+};
 use crate::params::{
     GrExt, Pid, SpExt, BUS_FLT_SENDS, BUS_FX2_BASE, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS,
-    FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB, FX2_NONE,
-    FX2_RACK_PARAMS, FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS,
-    OSC_PIDS, PARAMS,
+    ENV_EXT_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB,
+    FX2_NONE, FX2_RACK_PARAMS, FX_FLT2_EXT_PIDS, FX_FLT_EXT_PIDS, FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS, LFO_PIDS,
+    MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -107,6 +110,9 @@ struct FltCfg {
     fat: [f32; 2],
     gain: [f32; 2],
     offset: [f32; 2],
+    morph: [f32; 2],
+    level: [f32; 2],
+    clean: bool,
 }
 
 /// Write one block of a filter's output into its FM history ring at `wp`: `a` alone (split mode,
@@ -263,10 +269,16 @@ struct VoiceDsp {
     key_gain: [f32; 3],
     /// Secondary modulation envelopes (Env 2–6).
     mod_envs: [Adsr; MOD_ENVS],
-    /// Per-voice LFOs (used in Retrig and Env modes).
-    lfos: [Lfo; 8],
+    /// Per-voice LFOs (used in Retrig and Env modes when `mono == false`).
+    lfos: [Lfo; NUM_LFOS],
     /// Per-note deterministic random modulation source (`0..1`).
     note_rand: f32,
+    /// Second per-note deterministic random modulation source (`0..1`).
+    note_rand2: f32,
+    /// Alternating `0.0` / `1.0` per note-on for `Alt1` / `Alt2`.
+    note_alt: f32,
+    /// Deterministic per-voice seed for `DiscreteRandom` routes.
+    voice_seed: u32,
     /// Modulation matrix offsets at the end of the previous block (for smooth ramping).
     prev_mod: ModOffsets,
     /// Current portamento / glide pitch in MIDI note numbers.
@@ -277,6 +289,8 @@ struct VoiceDsp {
     glide_step: f32,
     /// Analog Drift state (only advanced while the drift amount is non-zero).
     drift: VoiceDrift,
+    /// Remaining samples a filter tail may keep the voice alive when `flt_env_untie` is enabled.
+    flt_tail: u32,
 }
 
 impl Default for VoiceDsp {
@@ -317,11 +331,15 @@ impl Default for VoiceDsp {
             mod_envs: [Adsr::default(); MOD_ENVS],
             lfos: std::array::from_fn(|i| Lfo::new(i as u32 + 1)),
             note_rand: 0.5,
+            note_rand2: 0.5,
+            note_alt: 0.0,
+            voice_seed: 0,
             prev_mod: ModOffsets::default(),
             glide_note: 60.0,
             glide_target: 60.0,
             glide_step: 0.0,
             drift: VoiceDrift::default(),
+            flt_tail: 0,
         }
     }
 }
@@ -343,13 +361,15 @@ struct SlotBlock {
     offset_semis: [f32; 2],
     /// Per-source filter destination (`0` = F1, `1` = F2, `2` = Both, `3` = Direct).
     flt_dest: u32,
+    /// Balance between Filter 1 and Filter 2 in `Both` routing (`0.5` = 1:1).
+    flt_blend: f32,
 }
 
 /// Number of modulation envelopes (Env 2 … Env 6; Env 1 is the amp envelope).
 const MOD_ENVS: usize = MOD_ENV_PIDS.len();
 
-/// Rate modulation targets of LFO 1..8.
-const LFO_RATE_TARGETS: [ModTarget; 8] = [
+/// Rate modulation targets of LFO 1..10.
+const LFO_RATE_TARGETS: [ModTarget; NUM_LFOS] = [
     ModTarget::Lfo1Rate,
     ModTarget::Lfo2Rate,
     ModTarget::Lfo3Rate,
@@ -358,6 +378,8 @@ const LFO_RATE_TARGETS: [ModTarget; 8] = [
     ModTarget::Lfo6Rate,
     ModTarget::Lfo7Rate,
     ModTarget::Lfo8Rate,
+    ModTarget::Lfo9Rate,
+    ModTarget::Lfo10Rate,
 ];
 
 /// The synthesizer core shared by every front end.
@@ -377,12 +399,28 @@ pub struct Synth {
     /// Secondary modulation envelope coefficients (Env 2–6).
     mod_adsr: [AdsrCoefs; MOD_ENVS],
     mod_adsr_dirty: [bool; MOD_ENVS],
-    /// Global free-running LFOs (used when `LfoMode::Free`).
-    global_lfos: [Lfo; 8],
-    /// Pre-baked custom MSEG LFO curves for LFO 1..8 (`LfoShape::Custom`).
-    lfo_curves: [LfoCurveLut; 8],
+    /// Global LFOs (used when `LfoMode::Free` or `mono == true`).
+    global_lfos: [Lfo; NUM_LFOS],
+    /// Pre-baked custom MSEG LFO curves for LFO 1..10 (`LfoShape::Custom`).
+    lfo_curves: Box<[LfoCurveLut; NUM_LFOS]>,
+    /// Pre-baked 2D Path LFO trajectories for LFO 1..10 (`LfoExtShape::Path`).
+    lfo_paths: Box<[LfoPathLut; NUM_LFOS]>,
     /// 64-slot modulation matrix (zero-cost when empty).
     mod_matrix: Box<ModMatrix>,
+    /// Per-voice, per-route slew filter state (`Box` keeps `Synth` stack tiny).
+    mod_slew: Box<[[f32; MAX_MOD_ROUTES]; MAX_VOICES]>,
+    /// Global per-route slew filter state (for FX matrix evaluation).
+    global_mod_slew: [f32; MAX_MOD_ROUTES],
+    /// Separate per-route slew filter state for global/mono LFO rate modulation.
+    lfo_mod_slew: [f32; MAX_MOD_ROUTES],
+    /// Global velocity response LUT (`None` = linear identity, 0 CPU).
+    vel_curve: Option<LfoCurveLut>,
+    /// Global note/keytrack response LUT (`None` = default linear ±4 oct, 0 CPU).
+    note_curve: Option<LfoCurveLut>,
+    /// Alternates on each voice start (`Alt1`/`Alt2`).
+    alt_flag: bool,
+    /// Last BPM used when computing tempo-synced envelopes.
+    last_env_bpm: f64,
     /// Osc slots, voice state and filters live on the heap (built in place by [`boxed_array`]):
     /// inline they made `Synth` ~180 KB, and the copies made while a host creates the plugin
     /// overflowed the 1 MB main-thread stack on Windows.
@@ -424,6 +462,10 @@ pub struct Synth {
     flt_split: bool,
     /// Gain of the filtered signal while Split switches: down to 0, switch, back up (click-free).
     split_dip: LinearSmoother,
+    /// Untied filter envelope in effect (`FltEnvUntie`). Follows param changes through `untie_dip`.
+    flt_untie_state: bool,
+    /// Gain of the filtered signal while `FltEnvUntie` toggles mid-note.
+    untie_dip: LinearSmoother,
     /// FM mode in use per carrier (Osc 1–3). Follows `oscN_fm_mode` through `mode_dip`.
     fm_mode: [FmMode; 3],
     /// Scale of the routes into each carrier while its FM mode switches: down to 0, switch,
@@ -509,8 +551,16 @@ impl Synth {
             mod_adsr: [AdsrCoefs::new(0.01, 0.4, 0.0, 0.3, 48_000.0); MOD_ENVS],
             mod_adsr_dirty: [true; MOD_ENVS],
             global_lfos: std::array::from_fn(|i| Lfo::new(101 + i as u32)),
-            lfo_curves: [LfoCurveLut::default(); 8],
+            lfo_curves: boxed_array(|_| LfoCurveLut::default()),
+            lfo_paths: boxed_array(|_| LfoPathLut::default()),
             mod_matrix: Box::default(),
+            mod_slew: boxed_array(|_| [0.0; MAX_MOD_ROUTES]),
+            global_mod_slew: [0.0; MAX_MOD_ROUTES],
+            lfo_mod_slew: [0.0; MAX_MOD_ROUTES],
+            vel_curve: None,
+            note_curve: None,
+            alt_flag: false,
+            last_env_bpm: 120.0,
             slots: boxed_array(|_| OscEngine::new(basic.clone(), silent.clone())),
             sub_tables: Arc::new(SubTables::new()),
             sub_last_voice: None,
@@ -536,6 +586,8 @@ impl Synth {
             flt_on: [LinearSmoother::new(0.0); 2],
             flt_split: false,
             split_dip: LinearSmoother::new(1.0),
+            flt_untie_state: false,
+            untie_dip: LinearSmoother::new(1.0),
             fm_mode: [FmMode::Pm; 3],
             mode_dip: [LinearSmoother::new(1.0); 3],
             direct_on: false,
@@ -758,6 +810,12 @@ impl Synth {
         for d in self.dsp.iter_mut() {
             *d = VoiceDsp::default();
         }
+        for s in self.mod_slew.iter_mut() {
+            *s = [0.0; MAX_MOD_ROUTES];
+        }
+        self.global_mod_slew = [0.0; MAX_MOD_ROUTES];
+        self.lfo_mod_slew = [0.0; MAX_MOD_ROUTES];
+        self.alt_flag = false;
         for (i, lfo) in self.global_lfos.iter_mut().enumerate() {
             lfo.reset(101 + i as u32);
         }
@@ -792,6 +850,8 @@ impl Synth {
         }
         self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
         self.split_dip.reset(1.0);
+        self.flt_untie_state = self.values[Pid::FltEnvUntie as usize] >= 0.5;
+        self.untie_dip.reset(1.0);
         self.reset_fm_modes();
         self.out_limiter.reset();
         self.was_idle = true;
@@ -952,11 +1012,38 @@ impl Synth {
         } else {
             self.smooth[index].reset(v);
         }
-        if matches!(Pid::ALL[index], Pid::AmpAttack | Pid::AmpDecay | Pid::AmpSustain | Pid::AmpRelease) {
+        if matches!(
+            Pid::ALL[index],
+            Pid::AmpAttack
+                | Pid::AmpDecay
+                | Pid::AmpSustain
+                | Pid::AmpRelease
+                | Pid::Env1Delay
+                | Pid::Env1Hold
+                | Pid::Env1AtkCurve
+                | Pid::Env1DecCurve
+                | Pid::Env1RelCurve
+                | Pid::Env1Sync
+        ) {
             self.adsr_dirty = true;
         }
-        for (dirty, e) in self.mod_adsr_dirty.iter_mut().zip(MOD_ENV_PIDS) {
-            if [e.attack, e.decay, e.sustain, e.release].contains(&Pid::ALL[index]) {
+        for (i, (dirty, e)) in self.mod_adsr_dirty.iter_mut().zip(MOD_ENV_PIDS).enumerate() {
+            let ext = ENV_EXT_PIDS[i + 1];
+            let pid = Pid::ALL[index];
+            if [
+                e.attack,
+                e.decay,
+                e.sustain,
+                e.release,
+                ext.delay,
+                ext.hold,
+                ext.atk_curve,
+                ext.dec_curve,
+                ext.rel_curve,
+                ext.sync,
+            ]
+            .contains(&pid)
+            {
                 *dirty = true;
             }
         }
@@ -1056,12 +1143,14 @@ impl Synth {
         self.mod_matrix.routes()
     }
 
-    /// Build [`LfoParams`] for LFO slot `idx` (0..8) from current parameter values.
+    /// Build [`LfoParams`] for LFO slot `idx` (0..10) from current parameter values.
     fn lfo_params(&self, idx: usize) -> LfoParams {
         let p = LFO_PIDS[idx];
         let v = |pid: Pid| self.values[pid as usize];
+        let base_shape = LfoShape::from_index(v(p.shape) as u32);
+        let shape = LfoExtShape::from_index(v(p.ext_shape) as u32).resolve(base_shape);
         LfoParams {
-            shape: LfoShape::from_index(v(p.shape) as u32),
+            shape,
             mode: LfoMode::from_index(v(p.mode) as u32),
             sync: v(p.sync) >= 0.5,
             rate_hz: v(p.rate),
@@ -1070,6 +1159,9 @@ impl Synth {
             delay_s: v(p.delay),
             rise_s: v(p.rise),
             smooth: v(p.smooth),
+            dir: LfoDir::from_index(v(p.dir) as u32),
+            mono: v(p.mono) >= 0.5,
+            anchor: v(p.anchor) >= 0.5,
         }
     }
 
@@ -1127,11 +1219,28 @@ impl Synth {
         }
     }
 
-    /// Bake a custom MSEG breakpoint curve for LFO `slot` (`0..8`, zero heap allocation).
+    /// Bake a custom MSEG breakpoint curve for LFO `slot` (`0..10`, zero heap allocation).
     pub fn set_lfo_curve(&mut self, slot: usize, points: &[(f32, f32, f32)]) {
-        if slot < 8 {
+        if slot < NUM_LFOS {
             self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(points);
         }
+    }
+
+    /// Bake a custom 2D Path trajectory for LFO `slot` (`0..10`, zero heap allocation).
+    pub fn set_lfo_path(&mut self, slot: usize, points: &[(f32, f32)]) {
+        if slot < NUM_LFOS {
+            self.lfo_paths[slot] = LfoPathLut::from_points(points);
+        }
+    }
+
+    /// Bake a custom global Velocity response curve (`points.len() < 2` clears back to linear; zero heap allocation).
+    pub fn set_vel_curve(&mut self, points: &[(f32, f32, f32)]) {
+        self.vel_curve = if points.len() >= 2 { Some(LfoCurveLut::from_breakpoints(points)) } else { None };
+    }
+
+    /// Bake a custom global Keytrack/Note response curve (`points.len() < 2` clears back to linear; zero heap allocation).
+    pub fn set_note_curve(&mut self, points: &[(f32, f32, f32)]) {
+        self.note_curve = if points.len() >= 2 { Some(LfoCurveLut::from_breakpoints(points)) } else { None };
     }
 
     /// Apply non-numeric patch blobs (mod routes, FX order, sequencer steps, custom LFO curves).
@@ -1155,7 +1264,7 @@ impl Synth {
             }
             self.arp.set_steps(&steps);
         }
-        for (slot, pts) in blobs.lfo_curves.iter().enumerate().take(8) {
+        for (slot, pts) in blobs.lfo_curves.iter().enumerate().take(NUM_LFOS) {
             if pts.len() >= 2 {
                 let mut raw = [(0.0f32, 0.0f32, 0.0f32); 64];
                 let n = pts.len().min(raw.len());
@@ -1167,6 +1276,20 @@ impl Synth {
                 self.lfo_curves[slot] = LfoCurveLut::default();
             }
         }
+        for (slot, pts) in blobs.lfo_paths.iter().enumerate().take(NUM_LFOS) {
+            if pts.len() >= 2 {
+                let mut raw = [(0.0f32, 0.0f32); 64];
+                let n = pts.len().min(raw.len());
+                for (dst, p) in raw[..n].iter_mut().zip(pts.iter()) {
+                    *dst = (p[0], p[1]);
+                }
+                self.lfo_paths[slot] = LfoPathLut::from_points(&raw[..n]);
+            } else {
+                self.lfo_paths[slot] = LfoPathLut::default();
+            }
+        }
+        self.vel_curve = if blobs.vel_curve.is_empty() { None } else { Some(blobs.vel_curve.bake()) };
+        self.note_curve = if blobs.note_curve.is_empty() { None } else { Some(blobs.note_curve.bake()) };
     }
 
     /// Apply every parameter, modulation route, custom FX order, sequencer steps, and custom LFO
@@ -1213,16 +1336,38 @@ impl Synth {
         out_r[..n].fill(0.0);
         self.install_pending_tables();
         self.advance_sample_swaps(0);
+        let bpm =
+            if self.transport.tempo_bpm.is_finite() { self.transport.tempo_bpm.clamp(20.0, 400.0) } else { 120.0 };
+        if (bpm - self.last_env_bpm).abs() > 1e-4 {
+            self.last_env_bpm = bpm;
+            if self.values[ENV_EXT_PIDS[0].sync as usize] >= 0.5 {
+                self.adsr_dirty = true;
+            }
+            for (dirty, ext) in self.mod_adsr_dirty.iter_mut().zip(&ENV_EXT_PIDS[1..]) {
+                if self.values[ext.sync as usize] >= 0.5 {
+                    *dirty = true;
+                }
+            }
+        }
         if self.adsr_dirty {
             self.update_adsr();
         }
-        for ((dirty, adsr), p) in self.mod_adsr_dirty.iter_mut().zip(self.mod_adsr.iter_mut()).zip(MOD_ENV_PIDS) {
+        for (i, ((dirty, adsr), p)) in
+            self.mod_adsr_dirty.iter_mut().zip(self.mod_adsr.iter_mut()).zip(MOD_ENV_PIDS).enumerate()
+        {
             if *dirty {
-                *adsr = AdsrCoefs::new(
-                    self.values[p.attack as usize],
-                    self.values[p.decay as usize],
+                let ext = ENV_EXT_PIDS[i + 1];
+                let scale = if self.values[ext.sync as usize] >= 0.5 { (120.0 / bpm) as f32 } else { 1.0 };
+                *adsr = AdsrCoefs::new_dahdsr(
+                    self.values[ext.delay as usize] * scale,
+                    self.values[p.attack as usize] * scale,
+                    self.values[ext.hold as usize] * scale,
+                    self.values[p.decay as usize] * scale,
                     self.values[p.sustain as usize],
-                    self.values[p.release as usize],
+                    self.values[p.release as usize] * scale,
+                    self.values[ext.atk_curve as usize],
+                    self.values[ext.dec_curve as usize],
+                    self.values[ext.rel_curve as usize],
                     self.sample_rate,
                 );
                 *dirty = false;
@@ -1245,6 +1390,8 @@ impl Synth {
             }
             self.flt_split = self.values[Pid::FltSplit as usize] >= 0.5;
             self.split_dip.reset(1.0);
+            self.flt_untie_state = self.values[Pid::FltEnvUntie as usize] >= 0.5;
+            self.untie_dip.reset(1.0);
             self.reset_fm_modes();
             self.out_limiter.reset();
             self.was_idle = true;
@@ -1382,11 +1529,24 @@ impl Synth {
     }
 
     fn update_adsr(&mut self) {
-        self.adsr = AdsrCoefs::new(
-            self.values[Pid::AmpAttack as usize],
-            self.values[Pid::AmpDecay as usize],
+        let ext = ENV_EXT_PIDS[0];
+        let scale = if self.values[ext.sync as usize] >= 0.5 {
+            let bpm =
+                if self.transport.tempo_bpm.is_finite() { self.transport.tempo_bpm.clamp(20.0, 400.0) } else { 120.0 };
+            (120.0 / bpm) as f32
+        } else {
+            1.0
+        };
+        self.adsr = AdsrCoefs::new_dahdsr(
+            self.values[ext.delay as usize] * scale,
+            self.values[Pid::AmpAttack as usize] * scale,
+            self.values[ext.hold as usize] * scale,
+            self.values[Pid::AmpDecay as usize] * scale,
             self.values[Pid::AmpSustain as usize],
-            self.values[Pid::AmpRelease as usize],
+            self.values[Pid::AmpRelease as usize] * scale,
+            self.values[ext.atk_curve as usize],
+            self.values[ext.dec_curve as usize],
+            self.values[ext.rel_curve as usize],
             self.sample_rate,
         );
         self.adsr_dirty = false;
@@ -1450,16 +1610,16 @@ impl Synth {
             NoteOnResult::Retrigger(v) => {
                 self.note_counter = self.note_counter.wrapping_add(1);
                 let seed = hash_seed(self.note_counter, note as u32);
-                let lfo_cfgs: [LfoParams; 8] = std::array::from_fn(|i| self.lfo_params(i));
+                self.trigger_note_lfos(v, seed, true);
+                self.reseed_voice_randoms(v, seed);
                 let d = &mut self.dsp[v];
                 d.velocity.set_target(vel, (SOURCE_FADE_S * self.sample_rate) as u32);
-                d.env.note_on();
-                for env in &mut d.mod_envs {
-                    env.note_on();
+                if self.values[ENV_EXT_PIDS[0].legato as usize] < 0.5 {
+                    d.env.note_on_with(&self.adsr);
                 }
-                for (i, lfo) in d.lfos.iter_mut().enumerate() {
-                    if lfo_cfgs[i].mode != LfoMode::Free {
-                        lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
+                for (i, env) in d.mod_envs.iter_mut().enumerate() {
+                    if self.values[ENV_EXT_PIDS[i + 1].legato as usize] < 0.5 {
+                        env.note_on_with(&self.mod_adsr[i]);
                     }
                 }
                 d.gate_left = self.min_gate;
@@ -1503,16 +1663,16 @@ impl Synth {
                 if retrigger {
                     self.note_counter = self.note_counter.wrapping_add(1);
                     let seed = hash_seed(self.note_counter, prev_note as u32);
-                    let lfo_cfgs: [LfoParams; 8] = std::array::from_fn(|i| self.lfo_params(i));
+                    self.trigger_note_lfos(v, seed, true);
+                    self.reseed_voice_randoms(v, seed);
                     let d = &mut self.dsp[v];
                     d.velocity.set_target(prev_vel, (SOURCE_FADE_S * self.sample_rate) as u32);
-                    d.env.note_on();
-                    for env in &mut d.mod_envs {
-                        env.note_on();
+                    if self.values[ENV_EXT_PIDS[0].legato as usize] < 0.5 {
+                        d.env.note_on_with(&self.adsr);
                     }
-                    for (i, lfo) in d.lfos.iter_mut().enumerate() {
-                        if lfo_cfgs[i].mode != LfoMode::Free {
-                            lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
+                    for (i, env) in d.mod_envs.iter_mut().enumerate() {
+                        if self.values[ENV_EXT_PIDS[i + 1].legato as usize] < 0.5 {
+                            env.note_on_with(&self.mod_adsr[i]);
                         }
                     }
                     d.gate_left = self.min_gate;
@@ -1547,6 +1707,37 @@ impl Synth {
         self.sustain = on;
     }
 
+    fn reseed_voice_randoms(&mut self, v: usize, seed: u32) {
+        self.alt_flag = !self.alt_flag;
+        let d = &mut self.dsp[v];
+        d.note_alt = if self.alt_flag { 1.0 } else { 0.0 };
+        d.note_rand = XorShift32::new(hash_seed(seed, 0x2A4D)).next_unipolar();
+        d.note_rand2 = XorShift32::new(hash_seed(seed, 0x7B31)).next_unipolar();
+        d.voice_seed = seed;
+    }
+
+    fn trigger_note_lfos(&mut self, v: usize, seed: u32, only_retrig: bool) {
+        let lfo_cfgs: [LfoParams; NUM_LFOS] = std::array::from_fn(|i| self.lfo_params(i));
+        for (i, cfg) in lfo_cfgs.iter().enumerate() {
+            if cfg.mono && cfg.mode != LfoMode::Free {
+                self.global_lfos[i].note_on_with(
+                    hash_seed(seed, 0x1F00 + i as u32),
+                    cfg,
+                    Some(&self.lfo_curves[i]),
+                    Some(&self.lfo_paths[i]),
+                );
+            }
+        }
+        let d = &mut self.dsp[v];
+        let curves = &self.lfo_curves;
+        let paths = &self.lfo_paths;
+        for (i, lfo) in d.lfos.iter_mut().enumerate() {
+            if !only_retrig || (!lfo_cfgs[i].mono && lfo_cfgs[i].mode != LfoMode::Free) {
+                lfo.note_on_with(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i], Some(&curves[i]), Some(&paths[i]));
+            }
+        }
+    }
+
     fn start_voice(&mut self, v: usize, note: u8, velocity: f32) {
         self.note_counter = self.note_counter.wrapping_add(1);
         let seed = hash_seed(self.note_counter, note as u32);
@@ -1556,9 +1747,10 @@ impl Synth {
             _ => self.values[Pid::SubPhase as usize] as f64,
         };
         self.sub_last_voice = Some(v);
-        let lfo_cfgs: [LfoParams; 8] = std::array::from_fn(|i| self.lfo_params(i));
         let channel = self.voices.voice(v).channel;
         let ex = self.expr.voice(channel, note);
+        self.trigger_note_lfos(v, seed, false);
+        self.reseed_voice_randoms(v, seed);
         let d = &mut self.dsp[v];
         // Expression that arrived before the note-on applies from the first sample.
         d.pitch = ex.pitch;
@@ -1568,15 +1760,11 @@ impl Synth {
         d.pressure = ex.pressure;
         d.lift = LIFT_NEUTRAL;
         d.env.reset();
-        d.env.note_on();
-        for env in &mut d.mod_envs {
+        d.env.note_on_with(&self.adsr);
+        for (i, env) in d.mod_envs.iter_mut().enumerate() {
             env.reset();
-            env.note_on();
+            env.note_on_with(&self.mod_adsr[i]);
         }
-        for (i, lfo) in d.lfos.iter_mut().enumerate() {
-            lfo.note_on(hash_seed(seed, 0x1F00 + i as u32), &lfo_cfgs[i]);
-        }
-        d.note_rand = XorShift32::new(hash_seed(seed, 0x2A4D)).next_unipolar();
         d.drift.note_on(seed, &self.drift_rates);
         d.prev_mod = ModOffsets::default();
         d.fade = 1.0;
@@ -1603,6 +1791,7 @@ impl Synth {
         d.flt_wp = 0;
         d.gate_left = self.min_gate;
         d.release_deferred = false;
+        d.flt_tail = 0;
         self.filters[v][0].reset();
         self.filters[v][1].reset();
         for (i, s) in self.slots.iter_mut().enumerate() {
@@ -1715,6 +1904,7 @@ impl Synth {
             let base_semi = val(ids.oct) * 12.0 + val(ids.semi) + val(ids.fine) * 0.01;
             sb.offset_semis = [base_semi, base_semi];
             sb.flt_dest = val(ids.flt) as u32;
+            sb.flt_blend = val(ids.flt_blend);
             let wt_warp_mode = SpectralWarpMode::from_index(val(ids.wt_warp) as u32);
             let wt_warp_ramp = ramp(ids.wt_warp_amt);
             self.slots[i].wavetable_mut().set_warp(wt_warp_mode, wt_warp_ramp);
@@ -1761,6 +1951,7 @@ impl Synth {
         let sub_track_osc1 = val(Pid::SubTrack) < 0.5;
         let (sub_gl, sub_gr) = pan_gains(val(Pid::SubPan));
         let sub_flt = val(Pid::SubFlt) as u32;
+        let sub_flt_blend = val(Pid::SubFltBlend);
         let raw_noise_level = ramp(Pid::NoiseLevel);
         let noise_level = gated(raw_noise_level, on[SRC_NOISE]);
         let noise_on = noise_level[0] > 0.0 || noise_level[1] > 0.0;
@@ -1769,6 +1960,7 @@ impl Synth {
         let noise_stereo = val(Pid::NoiseStereo) >= 0.5;
         let (noise_gl, noise_gr) = pan_gains(val(Pid::NoisePan));
         let noise_flt = val(Pid::NoiseFlt) as u32;
+        let noise_flt_blend = val(Pid::NoiseFltBlend);
         let gain = ramp(Pid::Gain);
         let drift_amt = ramp(Pid::Drift);
 
@@ -1861,10 +2053,12 @@ impl Synth {
             if flt_split { (Channels::Left, Channels::Right) } else { (Channels::Both, Channels::Both) };
         let flt_cfg = [0, 1].map(|f| {
             let p = FLT_PIDS[f];
+            let base_kind = FilterType::from_index(val(p.kind) as u32)
+                .with_slope(FilterSlope::from_index(val(p.slope) as u32))
+                .with_pair(val(p.pair) as u32);
+            let kind = FilterExtType::from_index(val(p.ext_type) as u32).resolve(base_kind);
             FltCfg {
-                kind: FilterType::from_index(val(p.kind) as u32)
-                    .with_slope(FilterSlope::from_index(val(p.slope) as u32))
-                    .with_pair(val(p.pair) as u32),
+                kind,
                 cutoff: ramp(p.cutoff),
                 res: ramp(p.res),
                 drive: ramp(p.drive),
@@ -1875,8 +2069,21 @@ impl Synth {
                 fat: ramp(p.fat),
                 gain: ramp(p.gain),
                 offset: ramp(p.offset),
+                morph: ramp(p.morph),
+                level: ramp(p.level),
+                clean: val(p.clean) >= 0.5,
             }
         });
+        let untie_dip = dip_switch(
+            &mut self.flt_untie_state,
+            flt_any && val(Pid::FltEnvUntie) >= 0.5,
+            &mut self.untie_dip,
+            flt_fade / 2,
+            self.was_idle || !flt_any,
+            len,
+        );
+        let untie_flt = self.flt_untie_state && flt_any;
+        let untie_dip = (untie_dip != [1.0, 1.0] && flt_any).then_some(untie_dip);
         // Direct Out: sources routed to Direct skip the FX rack, so the voice must separate them
         // even while no filter runs.
         let any_direct = (0..3).any(|i| slot[i].on && slot[i].flt_dest == 3)
@@ -1899,8 +2106,15 @@ impl Synth {
                 ch[..len].fill(0.0);
             }
         }
-        let oscs_split_flt =
-            route_any && (slot[0].flt_dest != slot[1].flt_dest || slot[0].flt_dest != slot[2].flt_dest);
+        const OSC_BLEND_TGTS: [ModTarget; 3] =
+            [ModTarget::Osc1FltBlend, ModTarget::Osc2FltBlend, ModTarget::Osc3FltBlend];
+        let oscs_split_flt = route_any
+            && (slot[0].flt_dest != slot[1].flt_dest
+                || slot[0].flt_dest != slot[2].flt_dest
+                || (0..3).any(|i| {
+                    slot[i].flt_dest == 2
+                        && ((slot[i].flt_blend - 0.5).abs() > 1e-6 || self.mod_matrix.targets(OSC_BLEND_TGTS[i]))
+                }));
 
         // FM / PM / AM routes: amount ramps per [modulator][carrier]; which modulators are used.
         let mut fm = FmBlock::default();
@@ -1938,10 +2152,12 @@ impl Synth {
         // Modulation system (M5a): zero cost when no active routes exist.
         let mod_active = self.mod_matrix.active_count() > 0;
         let lfo_cfgs = if mod_active {
-            std::array::from_fn::<LfoParams, 8, _>(|i| {
+            std::array::from_fn::<LfoParams, NUM_LFOS, _>(|i| {
                 let p = LFO_PIDS[i];
+                let base_shape = LfoShape::from_index(val(p.shape) as u32);
+                let shape = LfoExtShape::from_index(val(p.ext_shape) as u32).resolve(base_shape);
                 LfoParams {
-                    shape: LfoShape::from_index(val(p.shape) as u32),
+                    shape,
                     mode: LfoMode::from_index(val(p.mode) as u32),
                     sync: val(p.sync) >= 0.5,
                     rate_hz: val(p.rate),
@@ -1950,10 +2166,13 @@ impl Synth {
                     delay_s: val(p.delay),
                     rise_s: val(p.rise),
                     smooth: val(p.smooth),
+                    dir: LfoDir::from_index(val(p.dir) as u32),
+                    mono: val(p.mono) >= 0.5,
+                    anchor: val(p.anchor) >= 0.5,
                 }
             })
         } else {
-            [LfoParams::default(); 8]
+            [LfoParams::default(); NUM_LFOS]
         };
         let bpm =
             if self.transport.tempo_bpm.is_finite() { self.transport.tempo_bpm.clamp(20.0, 400.0) } else { 120.0 };
@@ -1964,8 +2183,10 @@ impl Synth {
         } else {
             None
         };
-        let mut global_lfo_start = [0.0f32; 8];
-        let mut global_lfo_val = [0.0f32; 8];
+        let mut global_lfo_start = [0.0f32; NUM_LFOS];
+        let mut global_lfo_val = [0.0f32; NUM_LFOS];
+        let mut global_lfo_start_y = [0.0f32; NUM_LFOS];
+        let mut global_lfo_val_y = [0.0f32; NUM_LFOS];
         let mut macro_val = [0.0f32; 8];
         let cc_coef = 1.0 - (-(len as f32) / (CC_SMOOTH_S * sr)).exp();
         let primed = self.cc_primed;
@@ -1981,34 +2202,43 @@ impl Synth {
         let global_bend = self.expr.global_bend();
         let bend_norm_inv =
             1.0 / if self.expr.mpe() { val(Pid::MpeBendRange).max(1.0) } else { val(Pid::BendRange).max(1.0) };
+        let voice_limit = (val(Pid::VoiceLimit) as usize).clamp(1, MAX_VOICES);
+        let active_voice_ratio = (self.active_voices() as f32 / voice_limit as f32).clamp(0.0, 1.0);
         if mod_active {
             for (m, pid) in macro_val.iter_mut().zip(MACRO_PIDS) {
                 *m = val(pid);
             }
-            // Evaluate global-source rate modulation (Macros, ModWheel, PitchBend) for Free LFOs.
+            // Evaluate global-source rate modulation (Macros, ModWheel, PitchBend) for Free / Mono LFOs.
             let mut gsrc = ModSourceValues::default();
             gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
             gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
             gsrc.v[ModSource::PitchBend as usize] = global_bend;
+            gsrc.v[ModSource::ActiveVoices as usize] = active_voice_ratio;
+            gsrc.v[ModSource::Fixed as usize] = 1.0;
             gsrc.set_ccs(cc_val);
-            let gmod = self.mod_matrix.evaluate(&gsrc);
+            let slew_opt = if self.mod_matrix.any_slew() { Some(&mut self.lfo_mod_slew) } else { None };
+            let gmod = self.mod_matrix.evaluate_with_slew(&gsrc, 0x670B_A101, slew_opt, len as f32 / sr);
             let rate_targets = LFO_RATE_TARGETS;
-            for i in 0..8 {
-                if self.mod_matrix.lfo_used(i) && lfo_cfgs[i].mode == LfoMode::Free {
+            for i in 0..NUM_LFOS {
+                if self.mod_matrix.lfo_used(i) && (lfo_cfgs[i].mode == LfoMode::Free || lfo_cfgs[i].mono) {
                     global_lfo_start[i] = self.global_lfos[i].value();
+                    global_lfo_start_y[i] = self.global_lfos[i].value_y();
                     let mut cfg = lfo_cfgs[i];
                     let rmod = gmod.get(rate_targets[i]);
                     if rmod != 0.0 {
                         cfg.rate_hz = (cfg.rate_hz * fast_exp2(rmod * 3.0)).clamp(0.02, 40.0);
                     }
-                    global_lfo_val[i] = self.global_lfos[i].advance_with_curve(
+                    let (vx, vy) = self.global_lfos[i].advance_full(
                         &cfg,
                         Some(&self.lfo_curves[i]),
+                        Some(&self.lfo_paths[i]),
                         sr,
                         len,
                         bpm,
                         block_beats,
                     );
+                    global_lfo_val[i] = vx;
+                    global_lfo_val_y[i] = vy;
                 }
             }
         }
@@ -2062,8 +2292,6 @@ impl Synth {
                 fm
             };
             let d = &mut self.dsp[v];
-            let e0 = d.env.value();
-            let e1 = d.env.advance(&self.adsr, len);
             let (f0, f1) = if stealing {
                 let f0 = d.fade;
                 d.fade = (d.fade - self.fade_step * n as f32).max(0.0);
@@ -2117,13 +2345,29 @@ impl Synth {
             let voice_bend0 = (ep0 * bend_norm_inv).clamp(-1.0, 1.0);
             let voice_bend1 = (ep1 * bend_norm_inv).clamp(-1.0, 1.0);
 
-            // Evaluate M5a modulation matrix for this voice (skipped completely when empty).
-            let (m0, m1) = if mod_active {
-                let keytrk_val = ((info.note as f32 - 60.0) * (1.0 / 48.0)).clamp(-1.0, 1.0);
-                // On the first block of a note, seed m0 from initial t=0 source values so static
-                // or pre-existing sources (Macros, Keytrack, Velocity, Random, Free/Retrig LFOs)
-                // apply cleanly from sample 0 without a 32-sample transient pop.
-                let prev = if !d.rendered {
+            let voice_vel0 = match &self.vel_curve {
+                Some(lut) => 0.5 * (lut.eval(vel0.clamp(0.0, 1.0)) + 1.0),
+                None => vel0,
+            };
+            let voice_vel1 = match &self.vel_curve {
+                Some(lut) => 0.5 * (lut.eval(vel1.clamp(0.0, 1.0)) + 1.0),
+                None => vel1,
+            };
+            let voice_idx_norm =
+                if voice_limit > 1 { (v as f32 / (voice_limit - 1) as f32).clamp(0.0, 1.0) } else { 0.0 };
+
+            let e0 = d.env.value();
+            // Seed block-0 `prev` before advancing Env1 so Env1 timing modulation works from sample 0.
+            let keytrk_val = if mod_active {
+                match &self.note_curve {
+                    Some(lut) => lut.eval((info.note as f32 / 127.0).clamp(0.0, 1.0)),
+                    None => ((info.note as f32 - 60.0) * (1.0 / 48.0)).clamp(-1.0, 1.0),
+                }
+            } else {
+                0.0
+            };
+            let prev = if mod_active {
+                if !d.rendered {
                     let mut init_src = ModSourceValues::default();
                     init_src.v[ModSource::Env1 as usize] = e0;
                     for (i, src) in MOD_ENV_SOURCES.iter().enumerate() {
@@ -2132,16 +2376,27 @@ impl Synth {
                         }
                     }
                     init_src.set_ccs(cc_val);
-                    for i in 0..8 {
+                    for i in 0..NUM_LFOS {
                         if self.mod_matrix.lfo_used(i) {
-                            init_src.v[ModSource::Lfo1 as usize + i] =
-                                if lfo_cfgs[i].mode == LfoMode::Free { global_lfo_start[i] } else { d.lfos[i].value() };
+                            let (vx, vy) = if lfo_cfgs[i].mode == LfoMode::Free || lfo_cfgs[i].mono {
+                                (global_lfo_start[i], global_lfo_start_y[i])
+                            } else {
+                                (d.lfos[i].value(), d.lfos[i].value_y())
+                            };
+                            init_src.v[LFO_SOURCES[i] as usize] = vx;
+                            init_src.v[LFO_Y_SOURCES[i] as usize] = vy;
                         }
                     }
                     init_src.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
-                    init_src.v[ModSource::Velocity as usize] = vel0;
+                    init_src.v[ModSource::Velocity as usize] = voice_vel0;
                     init_src.v[ModSource::Keytrack as usize] = keytrk_val;
                     init_src.v[ModSource::Random as usize] = d.note_rand;
+                    init_src.v[ModSource::Random2 as usize] = d.note_rand2;
+                    init_src.v[ModSource::Alt1 as usize] = d.note_alt;
+                    init_src.v[ModSource::Alt2 as usize] = 1.0 - d.note_alt;
+                    init_src.v[ModSource::ActiveVoices as usize] = active_voice_ratio;
+                    init_src.v[ModSource::VoiceIndex as usize] = voice_idx_norm;
+                    init_src.v[ModSource::Fixed as usize] = 1.0;
                     init_src.v[ModSource::ModWheel as usize] = mod_wheel;
                     init_src.v[ModSource::PitchBend as usize] = voice_bend0;
                     init_src.v[ModSource::Aftertouch as usize] = q0;
@@ -2150,39 +2405,83 @@ impl Synth {
                     let seq_m = self.arp.mod_lanes();
                     init_src.v[ModSource::SeqMod1 as usize] = seq_m[0];
                     init_src.v[ModSource::SeqMod2 as usize] = seq_m[1];
-                    self.mod_matrix.evaluate(&init_src)
+                    self.mod_matrix.init_slew_state(&init_src, d.voice_seed, &mut self.mod_slew[v]);
+                    self.mod_matrix.evaluate_with_slew(&init_src, d.voice_seed, None, 0.0)
                 } else {
                     d.prev_mod
-                };
+                }
+            } else {
+                ModOffsets::default()
+            };
+            let e1 = if mod_active && self.mod_matrix.env_time_modulated(0) {
+                let [ta, td, tr] = ENV_TIME_TARGETS[0];
+                let c = self.adsr.scaled(
+                    fast_exp2((prev.get(ta) * 2.0).clamp(-4.0, 4.0)),
+                    fast_exp2((prev.get(td) * 2.0).clamp(-4.0, 4.0)),
+                    fast_exp2((prev.get(tr) * 2.0).clamp(-4.0, 4.0)),
+                    sr,
+                );
+                d.env.advance(&c, len)
+            } else {
+                d.env.advance(&self.adsr, len)
+            };
 
+            // Evaluate M5a/Wave1B modulation matrix for this voice (skipped completely when empty).
+            let (m0, m1) = if mod_active {
                 let mut src = ModSourceValues::default();
                 src.v[ModSource::Env1 as usize] = e1;
                 for (i, s) in MOD_ENV_SOURCES.iter().enumerate() {
                     if self.mod_matrix.env_used(i) {
-                        src.v[*s as usize] = d.mod_envs[i].advance(&self.mod_adsr[i], len);
+                        src.v[*s as usize] = if self.mod_matrix.env_time_modulated(i + 1) {
+                            let [ta, td, tr] = ENV_TIME_TARGETS[i + 1];
+                            let c = self.mod_adsr[i].scaled(
+                                fast_exp2((prev.get(ta) * 2.0).clamp(-4.0, 4.0)),
+                                fast_exp2((prev.get(td) * 2.0).clamp(-4.0, 4.0)),
+                                fast_exp2((prev.get(tr) * 2.0).clamp(-4.0, 4.0)),
+                                sr,
+                            );
+                            d.mod_envs[i].advance(&c, len)
+                        } else {
+                            d.mod_envs[i].advance(&self.mod_adsr[i], len)
+                        };
                     }
                 }
                 src.set_ccs(cc_val);
                 let rate_targets = LFO_RATE_TARGETS;
-                for i in 0..8 {
+                for i in 0..NUM_LFOS {
                     if self.mod_matrix.lfo_used(i) {
-                        let lv = if lfo_cfgs[i].mode == LfoMode::Free {
-                            global_lfo_val[i]
+                        let (vx, vy) = if lfo_cfgs[i].mode == LfoMode::Free || lfo_cfgs[i].mono {
+                            (global_lfo_val[i], global_lfo_val_y[i])
                         } else {
                             let mut cfg = lfo_cfgs[i];
                             let rmod = prev.get(rate_targets[i]);
                             if rmod != 0.0 {
                                 cfg.rate_hz = (cfg.rate_hz * fast_exp2(rmod * 3.0)).clamp(0.02, 40.0);
                             }
-                            d.lfos[i].advance_with_curve(&cfg, Some(&self.lfo_curves[i]), sr, len, bpm, block_beats)
+                            d.lfos[i].advance_full(
+                                &cfg,
+                                Some(&self.lfo_curves[i]),
+                                Some(&self.lfo_paths[i]),
+                                sr,
+                                len,
+                                bpm,
+                                block_beats,
+                            )
                         };
-                        src.v[ModSource::Lfo1 as usize + i] = lv;
+                        src.v[LFO_SOURCES[i] as usize] = vx;
+                        src.v[LFO_Y_SOURCES[i] as usize] = vy;
                     }
                 }
                 src.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
-                src.v[ModSource::Velocity as usize] = vel1;
+                src.v[ModSource::Velocity as usize] = voice_vel1;
                 src.v[ModSource::Keytrack as usize] = keytrk_val;
                 src.v[ModSource::Random as usize] = d.note_rand;
+                src.v[ModSource::Random2 as usize] = d.note_rand2;
+                src.v[ModSource::Alt1 as usize] = d.note_alt;
+                src.v[ModSource::Alt2 as usize] = 1.0 - d.note_alt;
+                src.v[ModSource::ActiveVoices as usize] = active_voice_ratio;
+                src.v[ModSource::VoiceIndex as usize] = voice_idx_norm;
+                src.v[ModSource::Fixed as usize] = 1.0;
                 src.v[ModSource::ModWheel as usize] = mod_wheel;
                 src.v[ModSource::PitchBend as usize] = voice_bend1;
                 src.v[ModSource::Aftertouch as usize] = q1;
@@ -2192,7 +2491,8 @@ impl Synth {
                 src.v[ModSource::SeqMod1 as usize] = seq_m[0];
                 src.v[ModSource::SeqMod2 as usize] = seq_m[1];
 
-                let cur = self.mod_matrix.evaluate(&src);
+                let slew_opt = if self.mod_matrix.any_slew() { Some(&mut self.mod_slew[v]) } else { None };
+                let cur = self.mod_matrix.evaluate_with_slew(&src, d.voice_seed, slew_opt, len as f32 / sr);
                 d.prev_mod = cur;
                 (prev, cur)
             } else {
@@ -2204,673 +2504,749 @@ impl Synth {
             let press1 = 1.0 + pressure_amt[1] * curve(pressure_curve, q1);
             let amp_mod0 = if mod_active { (1.0 + m0.get(ModTarget::AmpLevel)).clamp(0.0, 2.0) } else { 1.0 };
             let amp_mod1 = if mod_active { (1.0 + m1.get(ModTarget::AmpLevel)).clamp(0.0, 2.0) } else { 1.0 };
-            let a0 = e0 * f0 * vel_gain(vel0) * press0 * amp_mod0;
-            let a1 = e1 * f1 * vel_gain(vel1) * press1 * amp_mod1;
+            let pre_vca0 = e0 * vel_gain(voice_vel0) * press0 * amp_mod0;
+            let pre_vca1 = e1 * vel_gain(voice_vel1) * press1 * amp_mod1;
+            let a0 = pre_vca0 * f0;
+            let a1 = pre_vca1 * f1;
             // Slide → wavetable position offset (bipolar around 0.5).
             let pos_off = [slide_amt[0] * (s0 - 0.5) * 2.0, slide_amt[1] * (s1 - 0.5) * 2.0];
             d.gate_left = d.gate_left.saturating_sub(n);
             let deferred_release = d.gate_left == 0 && d.release_deferred;
 
-            if a0 != 0.0 || a1 != 0.0 {
+            let env_active = a0 != 0.0 || a1 != 0.0;
+            let tail_run = untie_flt && d.flt_tail > 0;
+            if env_active || tail_run {
                 let (vl, vr) = (&mut vl[..len], &mut vr[..len]);
                 vl.fill(0.0);
                 vr.fill(0.0);
                 let note = info.note as f32;
+                let (mut f1_l, mut f1_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                let (mut f2_l, mut f2_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                let (mut dir_l, mut dir_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
 
-                // Apply per-voice modulation offsets to oscillator slots, sub, noise, and FM when active.
-                // Levels are modulated before multiplying by the 5 ms `on` fade so 0-level sources
-                // can be opened by modulation and switching a source off never clicks.
-                let mut slot_v = slot;
-                let mut sub_level_v = sub_level;
-                let mut sub_on_v = sub_on;
-                let mut sub_gl_v = sub_gl;
-                let mut sub_gr_v = sub_gr;
-                let mut noise_level_v = noise_level;
-                let mut noise_on_v = noise_on;
-                let mut noise_tone_v = noise_tone;
-                let mut noise_gl_v = noise_gl;
-                let mut noise_gr_v = noise_gr;
-                // Per-osc keytrack (off = pitch fixed at C4 + offsets) and key range (outside = muted
-                // in the mix like level 0; the osc still runs if it modulates another one). The range
-                // applies at once on a voice's first block, and fades over 5 ms when it changes later
-                // (range edited, or a legato note crossing its edge).
-                let key_step = len as f32 / (SOURCE_FADE_S * sr).round().max(1.0);
-                let mut key_g = [(1.0f32, 1.0f32); 3];
-                for (s, sb) in slot_v.iter_mut().enumerate() {
-                    if !osc_key[s].track {
-                        // Cancel the key and the glide offset; bend (MPE pitch) still applies.
-                        sb.offset_semis[0] += 60.0 - note - glide_off[0];
-                        sb.offset_semis[1] += 60.0 - note - glide_off[1];
-                    }
-                    let target = if osc_key[s].contains(info.note) { 1.0 } else { 0.0 };
-                    let g0 = if d.rendered { d.key_gain[s] } else { target };
-                    let g1 = if g0 < target { (g0 + key_step).min(target) } else { (g0 - key_step).max(target) };
-                    d.key_gain[s] = g1;
-                    key_g[s] = (g0, g1);
-                    if g0 != 1.0 || g1 != 1.0 {
-                        sb.level = [sb.level[0] * g0, sb.level[1] * g1];
-                        sb.on = sb.level[0] > 0.0 || sb.level[1] > 0.0;
-                    }
-                }
-                if mod_active {
-                    const OSC_MOD_TGTS: [(ModTarget, ModTarget, ModTarget, ModTarget, ModTarget, ModTarget); 3] = [
-                        (
-                            ModTarget::Osc1Pos,
-                            ModTarget::Osc1Level,
-                            ModTarget::Osc1Pan,
-                            ModTarget::Osc1Pitch,
-                            ModTarget::Osc1Detune,
-                            ModTarget::Osc1GrPos,
-                        ),
-                        (
-                            ModTarget::Osc2Pos,
-                            ModTarget::Osc2Level,
-                            ModTarget::Osc2Pan,
-                            ModTarget::Osc2Pitch,
-                            ModTarget::Osc2Detune,
-                            ModTarget::Osc2GrPos,
-                        ),
-                        (
-                            ModTarget::Osc3Pos,
-                            ModTarget::Osc3Level,
-                            ModTarget::Osc3Pan,
-                            ModTarget::Osc3Pitch,
-                            ModTarget::Osc3Detune,
-                            ModTarget::Osc3GrPos,
-                        ),
-                    ];
-                    for (s, &(t_pos, t_lvl, t_pan, t_pit, t_det, t_gpos)) in OSC_MOD_TGTS.iter().enumerate() {
-                        let sb = &mut slot_v[s];
-                        sb.pos[0] = (sb.pos[0] + m0.get(t_pos)).clamp(0.0, 1.0);
-                        sb.pos[1] = (sb.pos[1] + m1.get(t_pos)).clamp(0.0, 1.0);
-                        sb.gr_pos[0] = (sb.gr_pos[0] + m0.get(t_gpos)).clamp(0.0, 1.0);
-                        sb.gr_pos[1] = (sb.gr_pos[1] + m1.get(t_gpos)).clamp(0.0, 1.0);
-                        let l0 = (raw_osc_level[s][0] + m0.get(t_lvl)).clamp(0.0, 1.0) * on[s].0;
-                        let l1 = (raw_osc_level[s][1] + m1.get(t_lvl)).clamp(0.0, 1.0) * on[s].1;
-                        let (l0, l1) = (l0 * key_g[s].0, l1 * key_g[s].1);
-                        sb.level = [l0, l1];
-                        sb.on = l0 > 0.0 || l1 > 0.0;
-                        sb.pan = (sb.pan + m1.get(t_pan)).clamp(-1.0, 1.0);
-                        sb.offset_semis[0] += m0.get(t_pit) * 24.0;
-                        sb.offset_semis[1] += m1.get(t_pit) * 24.0;
-                        sb.detune = (sb.detune + m1.get(t_det) * 50.0).clamp(0.0, 100.0);
-                    }
-                    let sl0 = (raw_sub_level[0] + m0.get(ModTarget::SubLevel)).clamp(0.0, 1.0) * on[SRC_SUB].0;
-                    let sl1 = (raw_sub_level[1] + m1.get(ModTarget::SubLevel)).clamp(0.0, 1.0) * on[SRC_SUB].1;
-                    sub_level_v = [sl0, sl1];
-                    sub_on_v = sl0 > 0.0 || sl1 > 0.0;
-                    if sub_on_v {
-                        let sp = m1.get(ModTarget::SubPan);
-                        if sp != 0.0 {
-                            (sub_gl_v, sub_gr_v) = pan_gains((val(Pid::SubPan) + sp).clamp(-1.0, 1.0));
-                        }
-                    }
-                    let nl0 = (raw_noise_level[0] + m0.get(ModTarget::NoiseLevel)).clamp(0.0, 1.0) * on[SRC_NOISE].0;
-                    let nl1 = (raw_noise_level[1] + m1.get(ModTarget::NoiseLevel)).clamp(0.0, 1.0) * on[SRC_NOISE].1;
-                    noise_level_v = [nl0, nl1];
-                    noise_on_v = nl0 > 0.0 || nl1 > 0.0;
-                    if noise_on_v {
-                        noise_tone_v[0] = (noise_tone_v[0] + m0.get(ModTarget::NoiseTone)).clamp(-1.0, 1.0);
-                        noise_tone_v[1] = (noise_tone_v[1] + m1.get(ModTarget::NoiseTone)).clamp(-1.0, 1.0);
-                        let np = m1.get(ModTarget::NoisePan);
-                        if np != 0.0 {
-                            (noise_gl_v, noise_gr_v) = pan_gains((val(Pid::NoisePan) + np).clamp(-1.0, 1.0));
-                        }
-                    }
-                    // FM matrix modulation targets.
-                    let mut fm_modded = false;
-                    for &(tgt, src_i, dst_i) in &FM_MOD_TARGETS {
-                        let d0 = m0.get(tgt);
-                        let d1 = m1.get(tgt);
-                        if d0 != 0.0 || d1 != 0.0 {
-                            // The base amount already carries the mode-switch dip; scale the
-                            // offset and the range by it too (= clamp(base + offset) · dip).
-                            let [p0, p1] = fm.dip[dst_i];
-                            let a = &mut fm.amt[src_i][dst_i];
-                            a[0] = (a[0] + d0 * p0).clamp(0.0, p0);
-                            a[1] = (a[1] + d1 * p1).clamp(0.0, p1);
-                            if fm.amt[src_i][dst_i][0] != 0.0 || fm.amt[src_i][dst_i][1] != 0.0 {
-                                fm.used[src_i] = true;
-                                fm.any = true;
-                                fm_modded = true;
-                                if src_i < 3 && src_i <= dst_i {
-                                    fm.interleave = true;
-                                }
-                            }
-                        }
-                    }
-                    if fm_modded && no_phase.iter().any(|x| *x) {
-                        fm = fm.for_voice(no_phase, [slot_v[0].on, slot_v[1].on, slot_v[2].on]);
-                    }
-                    // M4d: Wavetable Spectral Warp, Spectral Engine, and Stretch Engine mod-matrix targets.
-                    #[allow(clippy::type_complexity)]
-                    const SPEC_MOD_TGTS: [(
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                        ModTarget,
-                    ); 3] = [
-                        (
-                            ModTarget::Osc1WtWarpAmt,
-                            ModTarget::Osc1SpPos,
-                            ModTarget::Osc1SpSpeed,
-                            ModTarget::Osc1SpBlur,
-                            ModTarget::Osc1SpShift,
-                            ModTarget::Osc1SpTilt,
-                            ModTarget::Osc1SpLoCut,
-                            ModTarget::Osc1SpHiCut,
-                            ModTarget::Osc1SpPhase,
-                            ModTarget::Osc1SpModAmt,
-                            ModTarget::Osc1SpMotion,
-                            ModTarget::Osc1StPos,
-                            ModTarget::Osc1StHarm,
-                            ModTarget::Osc1StOctSub,
-                            ModTarget::Osc1StOctHi,
-                            ModTarget::Osc1StSpread,
-                            ModTarget::Osc1StTonal,
-                            ModTarget::Osc1StLoCut,
-                            ModTarget::Osc1StHiCut,
-                            ModTarget::Osc1StComp,
-                        ),
-                        (
-                            ModTarget::Osc2WtWarpAmt,
-                            ModTarget::Osc2SpPos,
-                            ModTarget::Osc2SpSpeed,
-                            ModTarget::Osc2SpBlur,
-                            ModTarget::Osc2SpShift,
-                            ModTarget::Osc2SpTilt,
-                            ModTarget::Osc2SpLoCut,
-                            ModTarget::Osc2SpHiCut,
-                            ModTarget::Osc2SpPhase,
-                            ModTarget::Osc2SpModAmt,
-                            ModTarget::Osc2SpMotion,
-                            ModTarget::Osc2StPos,
-                            ModTarget::Osc2StHarm,
-                            ModTarget::Osc2StOctSub,
-                            ModTarget::Osc2StOctHi,
-                            ModTarget::Osc2StSpread,
-                            ModTarget::Osc2StTonal,
-                            ModTarget::Osc2StLoCut,
-                            ModTarget::Osc2StHiCut,
-                            ModTarget::Osc2StComp,
-                        ),
-                        (
-                            ModTarget::Osc3WtWarpAmt,
-                            ModTarget::Osc3SpPos,
-                            ModTarget::Osc3SpSpeed,
-                            ModTarget::Osc3SpBlur,
-                            ModTarget::Osc3SpShift,
-                            ModTarget::Osc3SpTilt,
-                            ModTarget::Osc3SpLoCut,
-                            ModTarget::Osc3SpHiCut,
-                            ModTarget::Osc3SpPhase,
-                            ModTarget::Osc3SpModAmt,
-                            ModTarget::Osc3SpMotion,
-                            ModTarget::Osc3StPos,
-                            ModTarget::Osc3StHarm,
-                            ModTarget::Osc3StOctSub,
-                            ModTarget::Osc3StOctHi,
-                            ModTarget::Osc3StSpread,
-                            ModTarget::Osc3StTonal,
-                            ModTarget::Osc3StLoCut,
-                            ModTarget::Osc3StHiCut,
-                            ModTarget::Osc3StComp,
-                        ),
-                    ];
-                    for (s, t) in SPEC_MOD_TGTS.iter().enumerate() {
-                        self.slots[s].wavetable_mut().set_voice_warp_mod(v, [m0.get(t.0), m1.get(t.0)]);
-                        slot_v[s].sp_pos[0] = (slot_v[s].sp_pos[0] + m0.get(t.1)).clamp(0.0, 1.0);
-                        slot_v[s].sp_pos[1] = (slot_v[s].sp_pos[1] + m1.get(t.1)).clamp(0.0, 1.0);
-                        self.slots[s].spectral_mut().set_voice_mod(
-                            v,
-                            SpectralVoiceMod {
-                                speed: m1.get(t.2) * 2.0,
-                                blur: m1.get(t.3),
-                                bin_shift_hz: m1.get(t.4) * 500.0,
-                                tilt_db: m1.get(t.5) * 12.0,
-                                lo_cut_oct: m1.get(t.6) * 4.0,
-                                hi_cut_oct: m1.get(t.7) * 4.0,
-                                phase_rand: m1.get(t.8),
-                                mod_amt: m1.get(t.9),
-                                motion_depth: m1.get(t.10),
-                            },
-                        );
-                        slot_v[s].st_pos[0] = (slot_v[s].st_pos[0] + m0.get(t.11)).clamp(0.0, 1.0);
-                        slot_v[s].st_pos[1] = (slot_v[s].st_pos[1] + m1.get(t.11)).clamp(0.0, 1.0);
-                        self.slots[s].stretch_mut().set_voice_mod(
-                            v,
-                            StretchVoiceMod {
-                                harmonics: m1.get(t.12),
-                                oct_sub: m1.get(t.13),
-                                oct_hi: m1.get(t.14),
-                                spread: m1.get(t.15),
-                                tonal: m1.get(t.16),
-                                lo_cut_oct: m1.get(t.17) * 4.0,
-                                hi_cut_oct: m1.get(t.18) * 4.0,
-                                comp: m1.get(t.19),
-                            },
-                        );
-                    }
-                    const PW_MOD_TGTS: [(ModTarget, ModTarget); 3] = [
-                        (ModTarget::Osc1Warp1Amt, ModTarget::Osc1Warp2Amt),
-                        (ModTarget::Osc2Warp1Amt, ModTarget::Osc2Warp2Amt),
-                        (ModTarget::Osc3Warp1Amt, ModTarget::Osc3Warp2Amt),
-                    ];
-                    for (s, &(w1, w2)) in PW_MOD_TGTS.iter().enumerate() {
-                        self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [m1.get(w1), m1.get(w2)]);
-                    }
-                } else {
-                    for s in 0..3 {
-                        self.slots[s].wavetable_mut().set_voice_warp_mod(v, [0.0; 2]);
-                        self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [0.0; 2]);
-                        self.slots[s].spectral_mut().set_voice_mod(v, SpectralVoiceMod::default());
-                        self.slots[s].stretch_mut().set_voice_mod(v, StretchVoiceMod::default());
-                    }
-                }
-
-                // Cross-osc spectral modulation routing (Spectral engine slots reading another source).
-                let mut sp_mod_bus = [None; 3];
-                let mut sp_mod_needed = [false; 5];
-                for s in 0..3 {
-                    if self.slots[s].voice_kind(v) == OscKind::Spectral && slot_v[s].on {
-                        if let Some(bus) = self.slots[s].spectral_ref().settings().mod_src.bus_index() {
-                            if bus != s {
-                                sp_mod_bus[s] = Some(bus);
-                                sp_mod_needed[bus] = true;
-                            }
-                        }
-                    }
-                }
-
-                // Analog Drift: control-rate wander of each osc's pitch (cents) and wavetable position.
-                // One branch per block; nothing runs (RNG, lowpass) while the amount is 0. Unison
-                // lanes share their osc's drift. The sub follows Osc 1's offset, so it inherits it.
-                let drift_a = if mod_active {
-                    [
-                        (drift_amt[0] + m0.get(ModTarget::Drift)).clamp(0.0, 1.0),
-                        (drift_amt[1] + m1.get(ModTarget::Drift)).clamp(0.0, 1.0),
-                    ]
-                } else {
-                    drift_amt
-                };
-                if drift_a[0] > 0.0 || drift_a[1] > 0.0 {
-                    // The block-end value serves both edges: pitch and position stay constant within
-                    // the block (the wavetable keeps its constant-frequency kernel; the step is tiny).
-                    let (_, w) = d.drift.advance(n, &self.drift_rates);
-                    let stat = d.drift.stat();
+                if env_active {
+                    // Apply per-voice modulation offsets to oscillator slots, sub, noise, and FM when active.
+                    // Levels are modulated before multiplying by the 5 ms `on` fade so 0-level sources
+                    // can be opened by modulation and switching a source off never clicks.
+                    let mut slot_v = slot;
+                    let mut sub_level_v = sub_level;
+                    let mut sub_on_v = sub_on;
+                    let mut sub_gl_v = sub_gl;
+                    let mut sub_gr_v = sub_gr;
+                    let mut noise_level_v = noise_level;
+                    let mut noise_on_v = noise_on;
+                    let mut noise_tone_v = noise_tone;
+                    let mut noise_gl_v = noise_gl;
+                    let mut noise_gr_v = noise_gr;
+                    // Per-osc keytrack (off = pitch fixed at C4 + offsets) and key range (outside = muted
+                    // in the mix like level 0; the osc still runs if it modulates another one). The range
+                    // applies at once on a voice's first block, and fades over 5 ms when it changes later
+                    // (range edited, or a legato note crossing its edge).
+                    let key_step = len as f32 / (SOURCE_FADE_S * sr).round().max(1.0);
+                    let mut key_g = [(1.0f32, 1.0f32); 3];
                     for (s, sb) in slot_v.iter_mut().enumerate() {
-                        let st = stat[s] * DRIFT_STATIC_CENTS;
-                        for (o, &a) in sb.offset_semis.iter_mut().zip(&drift_a) {
-                            *o += a * (w[s] * DRIFT_PITCH_CENTS + st) * 0.01;
+                        if !osc_key[s].track {
+                            // Cancel the key and the glide offset; bend (MPE pitch) still applies.
+                            sb.offset_semis[0] += 60.0 - note - glide_off[0];
+                            sb.offset_semis[1] += 60.0 - note - glide_off[1];
                         }
-                        if self.slots[s].voice_kind(v) == OscKind::Wavetable {
-                            let frames = self.slots[s].wavetable_ref().table().num_frames();
-                            for (p, &a) in sb.pos.iter_mut().zip(&drift_a) {
-                                *p = drift_pos(*p, a, w[3 + s], frames);
-                            }
-                        }
-                    }
-                }
-
-                // Sub pitch: semitones from its source, and Osc 1 / sub frequency ratio (FM band limit).
-                // Coarse + SubPitch go through exp2 only when non-zero, so the octave-only default
-                // stays exact (bit-identical to the former -1/-2 oct sub).
-                let mut sub_crs = sub_coarse;
-                if mod_active {
-                    sub_crs[0] += m0.get(ModTarget::SubPitch) * 24.0;
-                    sub_crs[1] += m1.get(ModTarget::SubPitch) * 24.0;
-                }
-                let semis_div = |st: f32| if st == 0.0 { 1.0 } else { (-st * (1.0 / 12.0)).exp2() };
-                let sub_k_div = [sub_oct_div * semis_div(sub_crs[0]), sub_oct_div * semis_div(sub_crs[1])];
-                let o1 = slot_v[0].offset_semis;
-                let sub_base = if sub_track_osc1 { o1 } else { [0.0; 2] };
-                // Osc 1 / sub frequency (FM band limit, oversampling): may overestimate the sub.
-                let sub_div = sub_oct_div
-                    * semis_div(sub_crs[0].max(sub_crs[1]))
-                    * semis_div(sub_base[0].max(sub_base[1]) - o1[0].max(o1[1]));
-
-                // Mono signals of osc 1–3 (before level/pan), sub and noise: FM & spectral modulators.
-                let mut mods = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
-
-                // Filter outputs as modulators, delayed by exactly CONTROL_BLOCK samples: a fixed delay,
-                // so blocks shortened by host buffers or MIDI events don't shift the modulator in time.
-                let flt_fm = flt_any && (fm.used[SRC_FLT[0]] || fm.used[SRC_FLT[1]]);
-                if flt_fm {
-                    for (f, src) in SRC_FLT.into_iter().enumerate() {
-                        if fm.used[src] {
-                            let start = d.flt_wp.wrapping_sub(CONTROL_BLOCK);
-                            for (i, m) in mods[src][..len].iter_mut().enumerate() {
-                                *m = d.flt_hist[f][start.wrapping_add(i) & (FLT_HIST - 1)];
-                            }
+                        let target = if osc_key[s].contains(info.note) { 1.0 } else { 0.0 };
+                        let g0 = if d.rendered { d.key_gain[s] } else { target };
+                        let g1 = if g0 < target { (g0 + key_step).min(target) } else { (g0 - key_step).max(target) };
+                        d.key_gain[s] = g1;
+                        key_g[s] = (g0, g1);
+                        if g0 != 1.0 || g1 != 1.0 {
+                            sb.level = [sb.level[0] * g0, sb.level[1] * g1];
+                            sb.on = sb.level[0] > 0.0 || sb.level[1] > 0.0;
                         }
                     }
-                }
-
-                // Sub and noise first: they can modulate the oscillators. Mixed after them.
-                if sub_on_v || fm.used[SRC_SUB] || sp_mod_needed[SRC_SUB] {
-                    let inc = |k: usize, p: f32| {
-                        let to_inc = 1.0 / (sub_k_div[k] * sr) as f64;
-                        (note_to_hz(note + p + sub_base[k]) as f64 * to_inc).min(0.45)
-                    };
-                    let (inc0, inc1) = (inc(0, p0), inc(1, p1));
-                    let t = &mut mods[SRC_SUB][..len];
-                    d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, &self.sub_tables, t);
-                }
-                if noise_on_v || fm.used[SRC_NOISE] || sp_mod_needed[SRC_NOISE] {
-                    let t = &mut mods[SRC_NOISE][..len];
-                    d.noise[0].fill(noise_color, t);
-                    d.tilt[0].process(t, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                }
-
-                // Oscillators: direct, or 2× oversampled when FM would alias (Quality).
-                let c = OscCtx {
-                    fm: &fm,
-                    slot: &slot_v,
-                    sp_mod_bus,
-                    sp_mod_needed,
-                    note,
-                    pitch: [p0, p1],
-                    pos_off,
-                    interp,
-                    sr,
-                    sub_div,
-                    fb_coef: self.fb_coef,
-                    fb_coef_2x: self.fb_coef_2x,
-                    freq_scale: 1.0,
-                    force_step: false,
-                };
-                // Entering 2× mid-note needs a crossfade long enough to hide the decimator's
-                // delay: in a short block (split by a MIDI event) wait for the next one.
-                let warp_os = quality >= 1
-                    && (quality >= 2 || note + p0.max(p1) > 72.0)
-                    && (0..3).any(|s| {
-                        let ids = &OSC_PIDS[s];
-                        slot_v[s].on
-                            && self.slots[s].kind() == OscKind::Wavetable
-                            && ((self.values[ids.warp1_mode as usize] >= 0.5
-                                && self.values[ids.warp1_amt as usize] > 1e-4)
-                                || (self.values[ids.warp2_mode as usize] >= 0.5
-                                    && self.values[ids.warp2_amt as usize] > 1e-4))
-                    });
-                let want = d.os || warp_os || needs_oversampling(&fm, &slot_v, note, p0.max(p1), sub_div, sr, quality);
-                let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
-                let mut osc_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
-                // Metering needs each osc on its own bus; the voice sums them below as usual. At 2× the
-                // decimator layout follows `oscs_split_flt` alone (so opening the Mix page can't click);
-                // there the summed path hands per-osc copies out for the meters instead.
-                // Sends need each osc on its own bus too. At 2× that layout is latched per voice
-                // when it enters 2× (`os_send_split`): a 2× voice that started without sends feeds
-                // the buses from its next note on.
-                let send_split = if os && d.os { d.os_send_split } else { osc_send_any };
-                let osc_split = oscs_split_flt || send_split || (meter_on && !os);
-                let meter_2x = meter_on && !oscs_split_flt && !send_split && os;
-                if os && !d.os && d.rendered {
-                    // Entering 2× mid-note: render this block both ways from the same state and
-                    // crossfade, so the decimator's delay doesn't click.
-                    let (saved, eng) = (*d, self.slots.each_mut().map(|e| e.save_voice_state(v)));
-                    let mut m = mods;
-                    if osc_split {
-                        let mut a_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
-                        let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                        render_oscs(
-                            &c,
-                            &mut self.slots,
-                            v,
-                            d,
-                            &mut m,
-                            len,
-                            &mut al[..len],
-                            &mut ar[..len],
-                            Some(&mut a_bus),
-                        );
-                        *d = saved;
-                        for (e, st) in self.slots.iter_mut().zip(eng) {
-                            e.restore_voice_state(v, st);
+                    if mod_active {
+                        const OSC_MOD_TGTS: [(ModTarget, ModTarget, ModTarget, ModTarget, ModTarget, ModTarget); 3] = [
+                            (
+                                ModTarget::Osc1Pos,
+                                ModTarget::Osc1Level,
+                                ModTarget::Osc1Pan,
+                                ModTarget::Osc1Pitch,
+                                ModTarget::Osc1Detune,
+                                ModTarget::Osc1GrPos,
+                            ),
+                            (
+                                ModTarget::Osc2Pos,
+                                ModTarget::Osc2Level,
+                                ModTarget::Osc2Pan,
+                                ModTarget::Osc2Pitch,
+                                ModTarget::Osc2Detune,
+                                ModTarget::Osc2GrPos,
+                            ),
+                            (
+                                ModTarget::Osc3Pos,
+                                ModTarget::Osc3Level,
+                                ModTarget::Osc3Pan,
+                                ModTarget::Osc3Pitch,
+                                ModTarget::Osc3Detune,
+                                ModTarget::Osc3GrPos,
+                            ),
+                        ];
+                        for (s, &(t_pos, t_lvl, t_pan, t_pit, t_det, t_gpos)) in OSC_MOD_TGTS.iter().enumerate() {
+                            let sb = &mut slot_v[s];
+                            sb.pos[0] = (sb.pos[0] + m0.get(t_pos)).clamp(0.0, 1.0);
+                            sb.pos[1] = (sb.pos[1] + m1.get(t_pos)).clamp(0.0, 1.0);
+                            sb.gr_pos[0] = (sb.gr_pos[0] + m0.get(t_gpos)).clamp(0.0, 1.0);
+                            sb.gr_pos[1] = (sb.gr_pos[1] + m1.get(t_gpos)).clamp(0.0, 1.0);
+                            let l0 = (raw_osc_level[s][0] + m0.get(t_lvl)).clamp(0.0, 1.0) * on[s].0;
+                            let l1 = (raw_osc_level[s][1] + m1.get(t_lvl)).clamp(0.0, 1.0) * on[s].1;
+                            let (l0, l1) = (l0 * key_g[s].0, l1 * key_g[s].1);
+                            sb.level = [l0, l1];
+                            sb.on = l0 > 0.0 || l1 > 0.0;
+                            sb.pan = (sb.pan + m1.get(t_pan)).clamp(-1.0, 1.0);
+                            sb.offset_semis[0] += m0.get(t_pit) * 24.0;
+                            sb.offset_semis[1] += m1.get(t_pit) * 24.0;
+                            sb.detune = (sb.detune + m1.get(t_det) * 50.0).clamp(0.0, 100.0);
+                            sb.flt_blend = (sb.flt_blend + m1.get(OSC_BLEND_TGTS[s])).clamp(0.0, 1.0);
                         }
-                        let mut b_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
-                        let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                        render_oscs_2x(
-                            &c,
-                            &mut self.slots,
-                            v,
-                            d,
-                            &mods,
-                            len,
-                            &mut bl[..len],
-                            &mut br[..len],
-                            true,
-                            Some(&mut b_bus),
-                            None,
-                        );
-                        let step = 1.0 / len as f32;
+                        let sl0 = (raw_sub_level[0] + m0.get(ModTarget::SubLevel)).clamp(0.0, 1.0) * on[SRC_SUB].0;
+                        let sl1 = (raw_sub_level[1] + m1.get(ModTarget::SubLevel)).clamp(0.0, 1.0) * on[SRC_SUB].1;
+                        sub_level_v = [sl0, sl1];
+                        sub_on_v = sl0 > 0.0 || sl1 > 0.0;
+                        if sub_on_v {
+                            let sp = m1.get(ModTarget::SubPan);
+                            if sp != 0.0 {
+                                (sub_gl_v, sub_gr_v) = pan_gains((val(Pid::SubPan) + sp).clamp(-1.0, 1.0));
+                            }
+                        }
+                        let nl0 =
+                            (raw_noise_level[0] + m0.get(ModTarget::NoiseLevel)).clamp(0.0, 1.0) * on[SRC_NOISE].0;
+                        let nl1 =
+                            (raw_noise_level[1] + m1.get(ModTarget::NoiseLevel)).clamp(0.0, 1.0) * on[SRC_NOISE].1;
+                        noise_level_v = [nl0, nl1];
+                        noise_on_v = nl0 > 0.0 || nl1 > 0.0;
+                        if noise_on_v {
+                            noise_tone_v[0] = (noise_tone_v[0] + m0.get(ModTarget::NoiseTone)).clamp(-1.0, 1.0);
+                            noise_tone_v[1] = (noise_tone_v[1] + m1.get(ModTarget::NoiseTone)).clamp(-1.0, 1.0);
+                            let np = m1.get(ModTarget::NoisePan);
+                            if np != 0.0 {
+                                (noise_gl_v, noise_gr_v) = pan_gains((val(Pid::NoisePan) + np).clamp(-1.0, 1.0));
+                            }
+                        }
+                        // FM matrix modulation targets.
+                        let mut fm_modded = false;
+                        for &(tgt, src_i, dst_i) in &FM_MOD_TARGETS {
+                            let d0 = m0.get(tgt);
+                            let d1 = m1.get(tgt);
+                            if d0 != 0.0 || d1 != 0.0 {
+                                // The base amount already carries the mode-switch dip; scale the
+                                // offset and the range by it too (= clamp(base + offset) · dip).
+                                let [p0, p1] = fm.dip[dst_i];
+                                let a = &mut fm.amt[src_i][dst_i];
+                                a[0] = (a[0] + d0 * p0).clamp(0.0, p0);
+                                a[1] = (a[1] + d1 * p1).clamp(0.0, p1);
+                                if fm.amt[src_i][dst_i][0] != 0.0 || fm.amt[src_i][dst_i][1] != 0.0 {
+                                    fm.used[src_i] = true;
+                                    fm.any = true;
+                                    fm_modded = true;
+                                    if src_i < 3 && src_i <= dst_i {
+                                        fm.interleave = true;
+                                    }
+                                }
+                            }
+                        }
+                        if fm_modded && no_phase.iter().any(|x| *x) {
+                            fm = fm.for_voice(no_phase, [slot_v[0].on, slot_v[1].on, slot_v[2].on]);
+                        }
+                        // M4d: Wavetable Spectral Warp, Spectral Engine, and Stretch Engine mod-matrix targets.
+                        #[allow(clippy::type_complexity)]
+                        const SPEC_MOD_TGTS: [(
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                            ModTarget,
+                        ); 3] = [
+                            (
+                                ModTarget::Osc1WtWarpAmt,
+                                ModTarget::Osc1SpPos,
+                                ModTarget::Osc1SpSpeed,
+                                ModTarget::Osc1SpBlur,
+                                ModTarget::Osc1SpShift,
+                                ModTarget::Osc1SpTilt,
+                                ModTarget::Osc1SpLoCut,
+                                ModTarget::Osc1SpHiCut,
+                                ModTarget::Osc1SpPhase,
+                                ModTarget::Osc1SpModAmt,
+                                ModTarget::Osc1SpMotion,
+                                ModTarget::Osc1StPos,
+                                ModTarget::Osc1StHarm,
+                                ModTarget::Osc1StOctSub,
+                                ModTarget::Osc1StOctHi,
+                                ModTarget::Osc1StSpread,
+                                ModTarget::Osc1StTonal,
+                                ModTarget::Osc1StLoCut,
+                                ModTarget::Osc1StHiCut,
+                                ModTarget::Osc1StComp,
+                            ),
+                            (
+                                ModTarget::Osc2WtWarpAmt,
+                                ModTarget::Osc2SpPos,
+                                ModTarget::Osc2SpSpeed,
+                                ModTarget::Osc2SpBlur,
+                                ModTarget::Osc2SpShift,
+                                ModTarget::Osc2SpTilt,
+                                ModTarget::Osc2SpLoCut,
+                                ModTarget::Osc2SpHiCut,
+                                ModTarget::Osc2SpPhase,
+                                ModTarget::Osc2SpModAmt,
+                                ModTarget::Osc2SpMotion,
+                                ModTarget::Osc2StPos,
+                                ModTarget::Osc2StHarm,
+                                ModTarget::Osc2StOctSub,
+                                ModTarget::Osc2StOctHi,
+                                ModTarget::Osc2StSpread,
+                                ModTarget::Osc2StTonal,
+                                ModTarget::Osc2StLoCut,
+                                ModTarget::Osc2StHiCut,
+                                ModTarget::Osc2StComp,
+                            ),
+                            (
+                                ModTarget::Osc3WtWarpAmt,
+                                ModTarget::Osc3SpPos,
+                                ModTarget::Osc3SpSpeed,
+                                ModTarget::Osc3SpBlur,
+                                ModTarget::Osc3SpShift,
+                                ModTarget::Osc3SpTilt,
+                                ModTarget::Osc3SpLoCut,
+                                ModTarget::Osc3SpHiCut,
+                                ModTarget::Osc3SpPhase,
+                                ModTarget::Osc3SpModAmt,
+                                ModTarget::Osc3SpMotion,
+                                ModTarget::Osc3StPos,
+                                ModTarget::Osc3StHarm,
+                                ModTarget::Osc3StOctSub,
+                                ModTarget::Osc3StOctHi,
+                                ModTarget::Osc3StSpread,
+                                ModTarget::Osc3StTonal,
+                                ModTarget::Osc3StLoCut,
+                                ModTarget::Osc3StHiCut,
+                                ModTarget::Osc3StComp,
+                            ),
+                        ];
+                        for (s, t) in SPEC_MOD_TGTS.iter().enumerate() {
+                            self.slots[s].wavetable_mut().set_voice_warp_mod(v, [m0.get(t.0), m1.get(t.0)]);
+                            slot_v[s].sp_pos[0] = (slot_v[s].sp_pos[0] + m0.get(t.1)).clamp(0.0, 1.0);
+                            slot_v[s].sp_pos[1] = (slot_v[s].sp_pos[1] + m1.get(t.1)).clamp(0.0, 1.0);
+                            self.slots[s].spectral_mut().set_voice_mod(
+                                v,
+                                SpectralVoiceMod {
+                                    speed: m1.get(t.2) * 2.0,
+                                    blur: m1.get(t.3),
+                                    bin_shift_hz: m1.get(t.4) * 500.0,
+                                    tilt_db: m1.get(t.5) * 12.0,
+                                    lo_cut_oct: m1.get(t.6) * 4.0,
+                                    hi_cut_oct: m1.get(t.7) * 4.0,
+                                    phase_rand: m1.get(t.8),
+                                    mod_amt: m1.get(t.9),
+                                    motion_depth: m1.get(t.10),
+                                },
+                            );
+                            slot_v[s].st_pos[0] = (slot_v[s].st_pos[0] + m0.get(t.11)).clamp(0.0, 1.0);
+                            slot_v[s].st_pos[1] = (slot_v[s].st_pos[1] + m1.get(t.11)).clamp(0.0, 1.0);
+                            self.slots[s].stretch_mut().set_voice_mod(
+                                v,
+                                StretchVoiceMod {
+                                    harmonics: m1.get(t.12),
+                                    oct_sub: m1.get(t.13),
+                                    oct_hi: m1.get(t.14),
+                                    spread: m1.get(t.15),
+                                    tonal: m1.get(t.16),
+                                    lo_cut_oct: m1.get(t.17) * 4.0,
+                                    hi_cut_oct: m1.get(t.18) * 4.0,
+                                    comp: m1.get(t.19),
+                                },
+                            );
+                        }
+                        const PW_MOD_TGTS: [(ModTarget, ModTarget); 3] = [
+                            (ModTarget::Osc1Warp1Amt, ModTarget::Osc1Warp2Amt),
+                            (ModTarget::Osc2Warp1Amt, ModTarget::Osc2Warp2Amt),
+                            (ModTarget::Osc3Warp1Amt, ModTarget::Osc3Warp2Amt),
+                        ];
+                        for (s, &(w1, w2)) in PW_MOD_TGTS.iter().enumerate() {
+                            self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [m1.get(w1), m1.get(w2)]);
+                        }
+                    } else {
                         for s in 0..3 {
-                            for i in 0..len {
+                            self.slots[s].wavetable_mut().set_voice_warp_mod(v, [0.0; 2]);
+                            self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [0.0; 2]);
+                            self.slots[s].spectral_mut().set_voice_mod(v, SpectralVoiceMod::default());
+                            self.slots[s].stretch_mut().set_voice_mod(v, StretchVoiceMod::default());
+                        }
+                    }
+
+                    // Cross-osc spectral modulation routing (Spectral engine slots reading another source).
+                    let mut sp_mod_bus = [None; 3];
+                    let mut sp_mod_needed = [false; 5];
+                    for s in 0..3 {
+                        if self.slots[s].voice_kind(v) == OscKind::Spectral && slot_v[s].on {
+                            if let Some(bus) = self.slots[s].spectral_ref().settings().mod_src.bus_index() {
+                                if bus != s {
+                                    sp_mod_bus[s] = Some(bus);
+                                    sp_mod_needed[bus] = true;
+                                }
+                            }
+                        }
+                    }
+
+                    // Analog Drift: control-rate wander of each osc's pitch (cents) and wavetable position.
+                    // One branch per block; nothing runs (RNG, lowpass) while the amount is 0. Unison
+                    // lanes share their osc's drift. The sub follows Osc 1's offset, so it inherits it.
+                    let drift_a = if mod_active {
+                        [
+                            (drift_amt[0] + m0.get(ModTarget::Drift)).clamp(0.0, 1.0),
+                            (drift_amt[1] + m1.get(ModTarget::Drift)).clamp(0.0, 1.0),
+                        ]
+                    } else {
+                        drift_amt
+                    };
+                    if drift_a[0] > 0.0 || drift_a[1] > 0.0 {
+                        // The block-end value serves both edges: pitch and position stay constant within
+                        // the block (the wavetable keeps its constant-frequency kernel; the step is tiny).
+                        let (_, w) = d.drift.advance(n, &self.drift_rates);
+                        let stat = d.drift.stat();
+                        for (s, sb) in slot_v.iter_mut().enumerate() {
+                            let st = stat[s] * DRIFT_STATIC_CENTS;
+                            for (o, &a) in sb.offset_semis.iter_mut().zip(&drift_a) {
+                                *o += a * (w[s] * DRIFT_PITCH_CENTS + st) * 0.01;
+                            }
+                            if self.slots[s].voice_kind(v) == OscKind::Wavetable {
+                                let frames = self.slots[s].wavetable_ref().table().num_frames();
+                                for (p, &a) in sb.pos.iter_mut().zip(&drift_a) {
+                                    *p = drift_pos(*p, a, w[3 + s], frames);
+                                }
+                            }
+                        }
+                    }
+
+                    // Sub pitch: semitones from its source, and Osc 1 / sub frequency ratio (FM band limit).
+                    // Coarse + SubPitch go through exp2 only when non-zero, so the octave-only default
+                    // stays exact (bit-identical to the former -1/-2 oct sub).
+                    let mut sub_crs = sub_coarse;
+                    if mod_active {
+                        sub_crs[0] += m0.get(ModTarget::SubPitch) * 24.0;
+                        sub_crs[1] += m1.get(ModTarget::SubPitch) * 24.0;
+                    }
+                    let semis_div = |st: f32| if st == 0.0 { 1.0 } else { (-st * (1.0 / 12.0)).exp2() };
+                    let sub_k_div = [sub_oct_div * semis_div(sub_crs[0]), sub_oct_div * semis_div(sub_crs[1])];
+                    let o1 = slot_v[0].offset_semis;
+                    let sub_base = if sub_track_osc1 { o1 } else { [0.0; 2] };
+                    // Osc 1 / sub frequency (FM band limit, oversampling): may overestimate the sub.
+                    let sub_div = sub_oct_div
+                        * semis_div(sub_crs[0].max(sub_crs[1]))
+                        * semis_div(sub_base[0].max(sub_base[1]) - o1[0].max(o1[1]));
+
+                    // Mono signals of osc 1–3 (before level/pan), sub and noise: FM & spectral modulators.
+                    let mut mods = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
+
+                    // Filter outputs as modulators, delayed by exactly CONTROL_BLOCK samples: a fixed delay,
+                    // so blocks shortened by host buffers or MIDI events don't shift the modulator in time.
+                    let flt_fm = flt_any && (fm.used[SRC_FLT[0]] || fm.used[SRC_FLT[1]]);
+                    if flt_fm {
+                        for (f, src) in SRC_FLT.into_iter().enumerate() {
+                            if fm.used[src] {
+                                let start = d.flt_wp.wrapping_sub(CONTROL_BLOCK);
+                                for (i, m) in mods[src][..len].iter_mut().enumerate() {
+                                    *m = d.flt_hist[f][start.wrapping_add(i) & (FLT_HIST - 1)];
+                                }
+                            }
+                        }
+                    }
+
+                    // Sub and noise first: they can modulate the oscillators. Mixed after them.
+                    if sub_on_v || fm.used[SRC_SUB] || sp_mod_needed[SRC_SUB] {
+                        let inc = |k: usize, p: f32| {
+                            let to_inc = 1.0 / (sub_k_div[k] * sr) as f64;
+                            (note_to_hz(note + p + sub_base[k]) as f64 * to_inc).min(0.45)
+                        };
+                        let (inc0, inc1) = (inc(0, p0), inc(1, p1));
+                        let t = &mut mods[SRC_SUB][..len];
+                        d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, &self.sub_tables, t);
+                    }
+                    if noise_on_v || fm.used[SRC_NOISE] || sp_mod_needed[SRC_NOISE] {
+                        let t = &mut mods[SRC_NOISE][..len];
+                        d.noise[0].fill(noise_color, t);
+                        d.tilt[0].process(t, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
+                    }
+
+                    // Oscillators: direct, or 2× oversampled when FM would alias (Quality).
+                    let c = OscCtx {
+                        fm: &fm,
+                        slot: &slot_v,
+                        sp_mod_bus,
+                        sp_mod_needed,
+                        note,
+                        pitch: [p0, p1],
+                        pos_off,
+                        interp,
+                        sr,
+                        sub_div,
+                        fb_coef: self.fb_coef,
+                        fb_coef_2x: self.fb_coef_2x,
+                        freq_scale: 1.0,
+                        force_step: false,
+                    };
+                    // Entering 2× mid-note needs a crossfade long enough to hide the decimator's
+                    // delay: in a short block (split by a MIDI event) wait for the next one.
+                    let warp_os = quality >= 1
+                        && (quality >= 2 || note + p0.max(p1) > 72.0)
+                        && (0..3).any(|s| {
+                            let ids = &OSC_PIDS[s];
+                            slot_v[s].on
+                                && self.slots[s].kind() == OscKind::Wavetable
+                                && ((self.values[ids.warp1_mode as usize] >= 0.5
+                                    && self.values[ids.warp1_amt as usize] > 1e-4)
+                                    || (self.values[ids.warp2_mode as usize] >= 0.5
+                                        && self.values[ids.warp2_amt as usize] > 1e-4))
+                        });
+                    let want =
+                        d.os || warp_os || needs_oversampling(&fm, &slot_v, note, p0.max(p1), sub_div, sr, quality);
+                    let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
+                    let mut osc_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+                    // Metering needs each osc on its own bus; the voice sums them below as usual. At 2× the
+                    // decimator layout follows `oscs_split_flt` alone (so opening the Mix page can't click);
+                    // there the summed path hands per-osc copies out for the meters instead.
+                    // Sends need each osc on its own bus too. At 2× that layout is latched per voice
+                    // when it enters 2× (`os_send_split`): a 2× voice that started without sends feeds
+                    // the buses from its next note on.
+                    let send_split = if os && d.os { d.os_send_split } else { osc_send_any };
+                    let osc_split = oscs_split_flt || send_split || (meter_on && !os);
+                    let meter_2x = meter_on && !oscs_split_flt && !send_split && os;
+                    if os && !d.os && d.rendered {
+                        // Entering 2× mid-note: render this block both ways from the same state and
+                        // crossfade, so the decimator's delay doesn't click.
+                        let (saved, eng) = (*d, self.slots.each_mut().map(|e| e.save_voice_state(v)));
+                        let mut m = mods;
+                        if osc_split {
+                            let mut a_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+                            let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                            render_oscs(
+                                &c,
+                                &mut self.slots,
+                                v,
+                                d,
+                                &mut m,
+                                len,
+                                &mut al[..len],
+                                &mut ar[..len],
+                                Some(&mut a_bus),
+                            );
+                            *d = saved;
+                            for (e, st) in self.slots.iter_mut().zip(eng) {
+                                e.restore_voice_state(v, st);
+                            }
+                            let mut b_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
+                            let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                            render_oscs_2x(
+                                &c,
+                                &mut self.slots,
+                                v,
+                                d,
+                                &mods,
+                                len,
+                                &mut bl[..len],
+                                &mut br[..len],
+                                true,
+                                Some(&mut b_bus),
+                                None,
+                            );
+                            let step = 1.0 / len as f32;
+                            for s in 0..3 {
+                                for i in 0..len {
+                                    let x = (i + 1) as f32 * step;
+                                    osc_bus[s][0][i] = a_bus[s][0][i] + (b_bus[s][0][i] - a_bus[s][0][i]) * x;
+                                    osc_bus[s][1][i] = a_bus[s][1][i] + (b_bus[s][1][i] - a_bus[s][1][i]) * x;
+                                }
+                            }
+                        } else {
+                            let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                            render_oscs(&c, &mut self.slots, v, d, &mut m, len, &mut al[..len], &mut ar[..len], None);
+                            *d = saved;
+                            for (e, st) in self.slots.iter_mut().zip(eng) {
+                                e.restore_voice_state(v, st);
+                            }
+                            let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                            render_oscs_2x(
+                                &c,
+                                &mut self.slots,
+                                v,
+                                d,
+                                &mods,
+                                len,
+                                &mut bl[..len],
+                                &mut br[..len],
+                                true,
+                                None,
+                                meter_2x.then_some(&mut osc_bus),
+                            );
+                            let step = 1.0 / len as f32;
+                            for (i, (l, r)) in vl.iter_mut().zip(vr.iter_mut()).enumerate() {
                                 let x = (i + 1) as f32 * step;
-                                osc_bus[s][0][i] = a_bus[s][0][i] + (b_bus[s][0][i] - a_bus[s][0][i]) * x;
-                                osc_bus[s][1][i] = a_bus[s][1][i] + (b_bus[s][1][i] - a_bus[s][1][i]) * x;
+                                *l += al[i] + (bl[i] - al[i]) * x;
+                                *r += ar[i] + (br[i] - ar[i]) * x;
                             }
                         }
-                    } else {
-                        let (mut al, mut ar) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                        render_oscs(&c, &mut self.slots, v, d, &mut m, len, &mut al[..len], &mut ar[..len], None);
-                        *d = saved;
-                        for (e, st) in self.slots.iter_mut().zip(eng) {
-                            e.restore_voice_state(v, st);
-                        }
-                        let (mut bl, mut br) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                        render_oscs_2x(
-                            &c,
-                            &mut self.slots,
-                            v,
-                            d,
-                            &mods,
-                            len,
-                            &mut bl[..len],
-                            &mut br[..len],
-                            true,
-                            None,
-                            meter_2x.then_some(&mut osc_bus),
-                        );
-                        let step = 1.0 / len as f32;
-                        for (i, (l, r)) in vl.iter_mut().zip(vr.iter_mut()).enumerate() {
-                            let x = (i + 1) as f32 * step;
-                            *l += al[i] + (bl[i] - al[i]) * x;
-                            *r += ar[i] + (br[i] - ar[i]) * x;
-                        }
-                    }
-                } else if os {
-                    if osc_split {
-                        render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false, Some(&mut osc_bus), None);
-                    } else {
-                        let meter = meter_2x.then_some(&mut osc_bus);
-                        render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false, None, meter);
-                    }
-                } else {
-                    let split = osc_split.then_some(&mut osc_bus);
-                    render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr, split);
-                    // Sub / noise history for upsampling them should the voice enter 2×.
-                    d.os_ext = SRC_EXT.map(|src| mods[src][len - 1]);
-                }
-                d.os_send_split = os && send_split;
-                d.os = os;
-                d.rendered = true;
-                if meter_on || send_split {
-                    // Without its own decimators (a 2× voice latched without sends) the per-osc
-                    // copies are picked samples for the meters: never send those.
-                    let osc_send = if send_split { &send } else { &NO_SEND };
-                    for (s, [bl, br]) in osc_bus.iter().enumerate() {
-                        let acc = &mut self.meter_acc[s];
-                        tap(meter_on, acc, &mut self.bus_acc, osc_send, s, &bl[..len], &br[..len], a0, a1);
-                    }
-                    if osc_split && !oscs_split_flt {
-                        for [bl, br] in osc_bus.iter() {
-                            for i in 0..len {
-                                vl[i] += bl[i];
-                                vr[i] += br[i];
-                            }
-                        }
-                    }
-                }
-
-                if !route_any && (meter_on || sn_send[0] || sn_send[1]) {
-                    // Same mix as below, through a temporary so each source can be metered.
-                    let (mut tl, mut tr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                    if sub_on_v {
-                        add_panned(
-                            &mods[SRC_SUB][..len],
-                            &mut tl[..len],
-                            &mut tr[..len],
-                            sub_level_v,
-                            sub_gl_v,
-                            sub_gr_v,
-                        );
-                        let acc = &mut self.meter_acc[SRC_SUB];
-                        tap(meter_on, acc, &mut self.bus_acc, &send, SRC_SUB, &tl[..len], &tr[..len], a0, a1);
-                        add_into(vl, vr, &tl[..len], &tr[..len]);
-                    }
-                    if noise_on_v {
-                        tl[..len].fill(0.0);
-                        tr[..len].fill(0.0);
-                        let t = &mods[SRC_NOISE][..len];
-                        if noise_stereo {
-                            let t2 = &mut tmp2[..len];
-                            d.noise[1].fill(noise_color, t2);
-                            d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                            add_stereo(t, t2, &mut tl[..len], &mut tr[..len], noise_level_v, noise_gl_v, noise_gr_v);
+                    } else if os {
+                        if osc_split {
+                            render_oscs_2x(
+                                &c,
+                                &mut self.slots,
+                                v,
+                                d,
+                                &mods,
+                                len,
+                                vl,
+                                vr,
+                                false,
+                                Some(&mut osc_bus),
+                                None,
+                            );
                         } else {
-                            add_panned(t, &mut tl[..len], &mut tr[..len], noise_level_v, noise_gl_v, noise_gr_v);
-                        }
-                        let acc = &mut self.meter_acc[SRC_NOISE];
-                        tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &tl[..len], &tr[..len], a0, a1);
-                        add_into(vl, vr, &tl[..len], &tr[..len]);
-                    }
-                } else if !route_any {
-                    if sub_on_v {
-                        add_panned(&mods[SRC_SUB][..len], vl, vr, sub_level_v, sub_gl_v, sub_gr_v);
-                    }
-
-                    if noise_on_v {
-                        let t = &mods[SRC_NOISE][..len];
-                        if noise_stereo {
-                            let t2 = &mut tmp2[..len];
-                            d.noise[1].fill(noise_color, t2);
-                            d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                            add_stereo(t, t2, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
-                        } else {
-                            add_panned(t, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
-                        }
-                    }
-                } else {
-                    // Per-source filter routing: 0 = F1, 1 = F2, 2 = Both, 3 = Direct.
-                    let (mut f1_l, mut f1_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                    let (mut f2_l, mut f2_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                    let (mut dir_l, mut dir_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                    let mut route_buf = |dest: u32, sl: &[f32], sr_in: &[f32]| {
-                        match dest {
-                            1 => {
-                                for i in 0..len {
-                                    f2_l[i] += sl[i];
-                                    f2_r[i] += sr_in[i];
-                                }
-                            }
-                            2 => {
-                                // In Parallel mode only feed active filter(s) so turning one off
-                                // never leaks an extra +6 dB dry copy.
-                                let feed_f1 = !flt_parallel || flt_active[0] || !flt_any;
-                                let feed_f2 = flt_parallel && flt_active[1];
-                                for i in 0..len {
-                                    if feed_f1 {
-                                        f1_l[i] += sl[i];
-                                        f1_r[i] += sr_in[i];
-                                    }
-                                    if feed_f2 {
-                                        f2_l[i] += sl[i];
-                                        f2_r[i] += sr_in[i];
-                                    }
-                                }
-                            }
-                            3 => {
-                                for i in 0..len {
-                                    dir_l[i] += sl[i];
-                                    dir_r[i] += sr_in[i];
-                                }
-                            }
-                            _ => {
-                                for i in 0..len {
-                                    f1_l[i] += sl[i];
-                                    f1_r[i] += sr_in[i];
-                                }
-                            }
-                        }
-                    };
-
-                    if oscs_split_flt {
-                        for s in 0..3 {
-                            if slot_v[s].on {
-                                route_buf(slot_v[s].flt_dest, &osc_bus[s][0][..len], &osc_bus[s][1][..len]);
-                            }
+                            let meter = meter_2x.then_some(&mut osc_bus);
+                            render_oscs_2x(&c, &mut self.slots, v, d, &mods, len, vl, vr, false, None, meter);
                         }
                     } else {
-                        route_buf(slot_v[0].flt_dest, vl, vr);
+                        let split = osc_split.then_some(&mut osc_bus);
+                        render_oscs(&c, &mut self.slots, v, d, &mut mods, len, vl, vr, split);
+                        // Sub / noise history for upsampling them should the voice enter 2×.
+                        d.os_ext = SRC_EXT.map(|src| mods[src][len - 1]);
+                    }
+                    d.os_send_split = os && send_split;
+                    d.os = os;
+                    d.rendered = true;
+                    if meter_on || send_split {
+                        // Without its own decimators (a 2× voice latched without sends) the per-osc
+                        // copies are picked samples for the meters: never send those.
+                        let osc_send = if send_split { &send } else { &NO_SEND };
+                        for (s, [bl, br]) in osc_bus.iter().enumerate() {
+                            let acc = &mut self.meter_acc[s];
+                            tap(meter_on, acc, &mut self.bus_acc, osc_send, s, &bl[..len], &br[..len], a0, a1);
+                        }
+                        if osc_split && !oscs_split_flt {
+                            for [bl, br] in osc_bus.iter() {
+                                for i in 0..len {
+                                    vl[i] += bl[i];
+                                    vr[i] += br[i];
+                                }
+                            }
+                        }
                     }
 
-                    if sub_on_v {
-                        let (mut sl, mut sr_b) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                        add_panned(
-                            &mods[SRC_SUB][..len],
-                            &mut sl[..len],
-                            &mut sr_b[..len],
-                            sub_level_v,
-                            sub_gl_v,
-                            sub_gr_v,
-                        );
-                        if meter_on || sn_send[0] {
+                    if !route_any && (meter_on || sn_send[0] || sn_send[1]) {
+                        // Same mix as below, through a temporary so each source can be metered.
+                        let (mut tl, mut tr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                        if sub_on_v {
+                            add_panned(
+                                &mods[SRC_SUB][..len],
+                                &mut tl[..len],
+                                &mut tr[..len],
+                                sub_level_v,
+                                sub_gl_v,
+                                sub_gr_v,
+                            );
                             let acc = &mut self.meter_acc[SRC_SUB];
-                            tap(meter_on, acc, &mut self.bus_acc, &send, SRC_SUB, &sl[..len], &sr_b[..len], a0, a1);
+                            tap(meter_on, acc, &mut self.bus_acc, &send, SRC_SUB, &tl[..len], &tr[..len], a0, a1);
+                            add_into(vl, vr, &tl[..len], &tr[..len]);
                         }
-                        route_buf(sub_flt, &sl[..len], &sr_b[..len]);
-                    }
-                    if noise_on_v {
-                        let (mut nl, mut nr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
-                        let t = &mods[SRC_NOISE][..len];
-                        if noise_stereo {
-                            let t2 = &mut tmp2[..len];
-                            d.noise[1].fill(noise_color, t2);
-                            d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                            add_stereo(t, t2, &mut nl[..len], &mut nr[..len], noise_level_v, noise_gl_v, noise_gr_v);
-                        } else {
-                            add_panned(t, &mut nl[..len], &mut nr[..len], noise_level_v, noise_gl_v, noise_gr_v);
-                        }
-                        if meter_on || sn_send[1] {
+                        if noise_on_v {
+                            tl[..len].fill(0.0);
+                            tr[..len].fill(0.0);
+                            let t = &mods[SRC_NOISE][..len];
+                            if noise_stereo {
+                                let t2 = &mut tmp2[..len];
+                                d.noise[1].fill(noise_color, t2);
+                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
+                                add_stereo(
+                                    t,
+                                    t2,
+                                    &mut tl[..len],
+                                    &mut tr[..len],
+                                    noise_level_v,
+                                    noise_gl_v,
+                                    noise_gr_v,
+                                );
+                            } else {
+                                add_panned(t, &mut tl[..len], &mut tr[..len], noise_level_v, noise_gl_v, noise_gr_v);
+                            }
                             let acc = &mut self.meter_acc[SRC_NOISE];
-                            tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &nl[..len], &nr[..len], a0, a1);
+                            tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &tl[..len], &tr[..len], a0, a1);
+                            add_into(vl, vr, &tl[..len], &tr[..len]);
                         }
-                        route_buf(noise_flt, &nl[..len], &nr[..len]);
-                    }
+                    } else if !route_any {
+                        if sub_on_v {
+                            add_panned(&mods[SRC_SUB][..len], vl, vr, sub_level_v, sub_gl_v, sub_gr_v);
+                        }
 
+                        if noise_on_v {
+                            let t = &mods[SRC_NOISE][..len];
+                            if noise_stereo {
+                                let t2 = &mut tmp2[..len];
+                                d.noise[1].fill(noise_color, t2);
+                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
+                                add_stereo(t, t2, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
+                            } else {
+                                add_panned(t, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
+                            }
+                        }
+                    } else {
+                        // Per-source filter routing: 0 = F1, 1 = F2, 2 = Both, 3 = Direct.
+                        let dpre = (pre_vca1 - pre_vca0) / len as f32;
+                        let mut route_buf = |dest: u32, blend: f32, sl: &[f32], sr_in: &[f32]| {
+                            let add_scaled = |dst_l: &mut [f32], dst_r: &mut [f32], gain: f32| {
+                                if gain <= 0.0 {
+                                    return;
+                                }
+                                if untie_flt {
+                                    let mut pv = pre_vca0;
+                                    for i in 0..len {
+                                        let k = gain * pv;
+                                        dst_l[i] += sl[i] * k;
+                                        dst_r[i] += sr_in[i] * k;
+                                        pv += dpre;
+                                    }
+                                } else if gain == 1.0 {
+                                    for i in 0..len {
+                                        dst_l[i] += sl[i];
+                                        dst_r[i] += sr_in[i];
+                                    }
+                                } else {
+                                    for i in 0..len {
+                                        dst_l[i] += sl[i] * gain;
+                                        dst_r[i] += sr_in[i] * gain;
+                                    }
+                                }
+                            };
+                            match dest {
+                                1 => add_scaled(&mut f2_l[..len], &mut f2_r[..len], 1.0),
+                                2 => {
+                                    // In Parallel mode only feed active filter(s) so turning one off
+                                    // never leaks an extra +6 dB dry copy.
+                                    let (g1, g2) = if flt_parallel {
+                                        let f1 = if flt_active[0] || !flt_any {
+                                            if blend > 0.5 {
+                                                ((1.0 - blend) * 2.0).clamp(0.0, 1.0)
+                                            } else {
+                                                1.0
+                                            }
+                                        } else {
+                                            0.0
+                                        };
+                                        let f2 = if flt_active[1] {
+                                            if blend < 0.5 {
+                                                (blend * 2.0).clamp(0.0, 1.0)
+                                            } else {
+                                                1.0
+                                            }
+                                        } else {
+                                            0.0
+                                        };
+                                        (f1, f2)
+                                    } else if !flt_split && flt_active[1] && blend > 0.5 {
+                                        let t = ((blend - 0.5) * 2.0).clamp(0.0, 1.0);
+                                        (1.0 - t, t)
+                                    } else {
+                                        (1.0, 0.0)
+                                    };
+                                    add_scaled(&mut f1_l[..len], &mut f1_r[..len], g1);
+                                    add_scaled(&mut f2_l[..len], &mut f2_r[..len], g2);
+                                }
+                                3 => {
+                                    for i in 0..len {
+                                        dir_l[i] += sl[i];
+                                        dir_r[i] += sr_in[i];
+                                    }
+                                }
+                                _ => add_scaled(&mut f1_l[..len], &mut f1_r[..len], 1.0),
+                            }
+                        };
+
+                        if oscs_split_flt {
+                            for s in 0..3 {
+                                if slot_v[s].on {
+                                    route_buf(
+                                        slot_v[s].flt_dest,
+                                        slot_v[s].flt_blend,
+                                        &osc_bus[s][0][..len],
+                                        &osc_bus[s][1][..len],
+                                    );
+                                }
+                            }
+                        } else {
+                            route_buf(slot_v[0].flt_dest, slot_v[0].flt_blend, vl, vr);
+                        }
+
+                        if sub_on_v {
+                            let (mut sl, mut sr_b) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                            add_panned(
+                                &mods[SRC_SUB][..len],
+                                &mut sl[..len],
+                                &mut sr_b[..len],
+                                sub_level_v,
+                                sub_gl_v,
+                                sub_gr_v,
+                            );
+                            if meter_on || sn_send[0] {
+                                let acc = &mut self.meter_acc[SRC_SUB];
+                                tap(meter_on, acc, &mut self.bus_acc, &send, SRC_SUB, &sl[..len], &sr_b[..len], a0, a1);
+                            }
+                            route_buf(sub_flt, sub_flt_blend, &sl[..len], &sr_b[..len]);
+                        }
+                        if noise_on_v {
+                            let (mut nl, mut nr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
+                            let t = &mods[SRC_NOISE][..len];
+                            if noise_stereo {
+                                let t2 = &mut tmp2[..len];
+                                d.noise[1].fill(noise_color, t2);
+                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
+                                add_stereo(
+                                    t,
+                                    t2,
+                                    &mut nl[..len],
+                                    &mut nr[..len],
+                                    noise_level_v,
+                                    noise_gl_v,
+                                    noise_gr_v,
+                                );
+                            } else {
+                                add_panned(t, &mut nl[..len], &mut nr[..len], noise_level_v, noise_gl_v, noise_gr_v);
+                            }
+                            if meter_on || sn_send[1] {
+                                let acc = &mut self.meter_acc[SRC_NOISE];
+                                tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &nl[..len], &nr[..len], a0, a1);
+                            }
+                            route_buf(noise_flt, noise_flt_blend, &nl[..len], &nr[..len]);
+                        }
+                    }
+                } // end env_active
+
+                if route_any {
                     // Helper: compute modulated cutoff [start, end] with amp-env (±4 oct), keytrack, & matrix.
                     let mod_cut = |base: [f32; 2], env_amt: [f32; 2], keytrk: [f32; 2], m_oct: [f32; 2]| -> [f32; 2] {
                         let oct0 = e0 * env_amt[0] * 4.0 + (note + p0 - 60.0) * keytrk[0] * (1.0 / 12.0) + m_oct[0];
                         let oct1 = e1 * env_amt[1] * 4.0 + (note + p1 - 60.0) * keytrk[1] * (1.0 / 12.0) + m_oct[1];
                         [
-                            (base[0] * fast_exp2(oct0)).clamp(20.0, 20_000.0),
-                            (base[1] * fast_exp2(oct1)).clamp(20.0, 20_000.0),
+                            (base[0] * fast_exp2(oct0)).clamp(20.0, 22_050.0),
+                            (base[1] * fast_exp2(oct1)).clamp(20.0, 22_050.0),
                         ]
                     };
 
@@ -2883,6 +3259,21 @@ impl Synth {
                         f2_l[..len].copy_from_slice(&f1_l[..len]);
                         f2_r[..len].copy_from_slice(&f1_r[..len]);
                     }
+                    let [sd0, sd1] = split_dip.unwrap_or([1.0, 1.0]);
+                    let [ud0, ud1] = untie_dip.unwrap_or([1.0, 1.0]);
+                    let (dip0, dip1) = (sd0 * ud0, sd1 * ud1);
+                    let hist_dip = (dip0 < 1.0 || dip1 < 1.0).then_some([dip0, dip1]);
+                    let (tail_g0, tail_g1) = if untie_flt && !env_active {
+                        let fade_len = (0.002 * sr).max(1.0);
+                        (
+                            (d.flt_tail as f32 / fade_len).min(1.0),
+                            (d.flt_tail.saturating_sub(n) as f32 / fade_len).min(1.0),
+                        )
+                    } else {
+                        (1.0, 1.0)
+                    };
+                    let (post_g0, post_g1) = (f0 * tail_g0, f1 * tail_g1);
+                    let (fa0, fa1) = if untie_flt { (post_g0, post_g1) } else { (a0, a1) };
                     if flt_active[0] {
                         let FltCfg {
                             kind,
@@ -2896,6 +3287,9 @@ impl Synth {
                             fat,
                             gain,
                             offset,
+                            morph,
+                            level,
+                            clean,
                         } = flt_cfg[0];
                         let m_oct = [m0.get(ModTarget::Flt1Cutoff) * 4.0, m1.get(ModTarget::Flt1Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
@@ -2924,6 +3318,15 @@ impl Synth {
                                 (offset[0] + m0.get(ModTarget::Flt1Offset) * 48.0).clamp(-48.0, 48.0),
                                 (offset[1] + m1.get(ModTarget::Flt1Offset) * 48.0).clamp(-48.0, 48.0),
                             ],
+                            morph: [
+                                (morph[0] + m0.get(ModTarget::Flt1Morph)).clamp(0.0, 1.0),
+                                (morph[1] + m1.get(ModTarget::Flt1Morph)).clamp(0.0, 1.0),
+                            ],
+                            clean,
+                            level_db: [
+                                (level[0] + m0.get(ModTarget::Flt1Level) * 24.0).clamp(-24.0, 24.0),
+                                (level[1] + m1.get(ModTarget::Flt1Level) * 24.0).clamp(-24.0, 24.0),
+                            ],
                         };
                         let flt_os = quality >= 2
                             || (quality == 1
@@ -2934,19 +3337,19 @@ impl Synth {
                         // Post-filter bus send (in Split only F1's left channel is heard).
                         let zero = [0.0f32; CONTROL_BLOCK];
                         let r = if flt_split { &zero[..len] } else { &f1_r[..len] };
-                        let [sd0, sd1] = split_dip.unwrap_or([1.0, 1.0]);
-                        flt_send(&mut self.bus_acc, &send, SEND_FLT[0], &f1_l[..len], r, a0 * sd0, a1 * sd1);
+                        let [sd0, sd1] = hist_dip.unwrap_or([1.0, 1.0]);
+                        flt_send(&mut self.bus_acc, &send, SEND_FLT[0], &f1_l[..len], r, fa0 * sd0, fa1 * sd1);
                         if meter_on {
                             // In Split mode F1 only filters (and is heard on) the left channel.
                             let r = if flt_split { &f1_l[..len] } else { &f1_r[..len] };
-                            meter_add(&mut self.meter_acc[METER_FLT1], &f1_l[..len], r, a0, a1);
+                            meter_add(&mut self.meter_acc[METER_FLT1], &f1_l[..len], r, fa0, fa1);
                         }
                     }
                     // F1's output (its bus when F1 is off) for filter → osc FM next block, the heard
                     // channel in split mode. Kept while any filter runs, so a route that starts
                     // mid-note reads fresh output.
                     write_flt_hist(&mut d.flt_hist[0], d.flt_wp, &f1_l[..len], (!flt_split).then_some(&f1_r[..len]));
-                    if let Some(g) = split_dip {
+                    if let Some(g) = hist_dip {
                         // The filter → osc FM modulator follows the dip, so the switch can't step it.
                         dip_flt_hist(&mut d.flt_hist[0], d.flt_wp, len, g);
                     }
@@ -2970,6 +3373,9 @@ impl Synth {
                             fat,
                             gain,
                             offset,
+                            morph,
+                            level,
+                            clean,
                         } = flt_cfg[1];
                         let m_oct = [m0.get(ModTarget::Flt2Cutoff) * 4.0, m1.get(ModTarget::Flt2Cutoff) * 4.0];
                         let (cut_l, cut_r) = spread_cut(mod_cut(cut, env_a, kt, m_oct), spread);
@@ -2998,6 +3404,15 @@ impl Synth {
                                 (offset[0] + m0.get(ModTarget::Flt2Offset) * 48.0).clamp(-48.0, 48.0),
                                 (offset[1] + m1.get(ModTarget::Flt2Offset) * 48.0).clamp(-48.0, 48.0),
                             ],
+                            morph: [
+                                (morph[0] + m0.get(ModTarget::Flt2Morph)).clamp(0.0, 1.0),
+                                (morph[1] + m1.get(ModTarget::Flt2Morph)).clamp(0.0, 1.0),
+                            ],
+                            clean,
+                            level_db: [
+                                (level[0] + m0.get(ModTarget::Flt2Level) * 24.0).clamp(-24.0, 24.0),
+                                (level[1] + m1.get(ModTarget::Flt2Level) * 24.0).clamp(-24.0, 24.0),
+                            ],
                         };
                         let flt_os = quality >= 2
                             || (quality == 1
@@ -3007,15 +3422,33 @@ impl Synth {
                         self.filters[v][1].process_os_ch(&mut f2_l[..len], &mut f2_r[..len], &fp, flt_os, f2_ch);
                         let zero = [0.0f32; CONTROL_BLOCK];
                         let l = if flt_split { &zero[..len] } else { &f2_l[..len] };
-                        let [sd0, sd1] = split_dip.unwrap_or([1.0, 1.0]);
-                        flt_send(&mut self.bus_acc, &send, SEND_FLT[1], l, &f2_r[..len], a0 * sd0, a1 * sd1);
+                        let [sd0, sd1] = hist_dip.unwrap_or([1.0, 1.0]);
+                        flt_send(&mut self.bus_acc, &send, SEND_FLT[1], l, &f2_r[..len], fa0 * sd0, fa1 * sd1);
                         if meter_on {
                             let l = if flt_split { &f2_r[..len] } else { &f2_l[..len] };
-                            meter_add(&mut self.meter_acc[METER_FLT1 + 1], l, &f2_r[..len], a0, a1);
+                            meter_add(&mut self.meter_acc[METER_FLT1 + 1], l, &f2_r[..len], fa0, fa1);
+                        }
+                    }
+                    if untie_flt {
+                        if env_active {
+                            d.flt_tail = (4.0 * sr) as u32;
+                        } else {
+                            let mut peak = 0.0f32;
+                            if flt_split || flt_parallel || !flt_active[1] {
+                                for i in 0..len {
+                                    peak = peak.max(f1_l[i].abs()).max(f1_r[i].abs());
+                                }
+                            }
+                            if flt_active[1] || !flt_parallel {
+                                for i in 0..len {
+                                    peak = peak.max(f2_l[i].abs()).max(f2_r[i].abs());
+                                }
+                            }
+                            d.flt_tail = if peak <= 1e-5 { 0 } else { d.flt_tail.saturating_sub(n) };
                         }
                     }
                     write_flt_hist(&mut d.flt_hist[1], d.flt_wp, &f2_r[..len], (!flt_split).then_some(&f2_l[..len]));
-                    if let Some(g) = split_dip {
+                    if let Some(g) = hist_dip {
                         dip_flt_hist(&mut d.flt_hist[1], d.flt_wp, len, g);
                     }
                     d.flt_wp = (d.flt_wp + len) & (FLT_HIST - 1);
@@ -3034,8 +3467,22 @@ impl Synth {
                         meter_add(&mut self.direct_acc, &dir_l[..len], &dir_r[..len], a0, a1);
                         dir_l[..len].fill(0.0);
                         dir_r[..len].fill(0.0);
+                    } else if untie_flt {
+                        let da = (a1 - a0) / len as f32;
+                        let mut a = a0;
+                        for i in 0..len {
+                            dir_l[i] *= a;
+                            dir_r[i] *= a;
+                            a += da;
+                        }
                     }
-                    if let Some([g0, g1]) = split_dip {
+                    let flt_mix_dip = if untie_flt {
+                        let (mg0, mg1) = (post_g0 * dip0, post_g1 * dip1);
+                        (mg0 != 1.0 || mg1 != 1.0).then_some([mg0, mg1])
+                    } else {
+                        hist_dip
+                    };
+                    if let Some([g0, g1]) = flt_mix_dip {
                         // Split is switching: scale the filtered signal by the dip ramp.
                         let dg = (g1 - g0) / len as f32;
                         let (fl, fr) = if flt_split {
@@ -3073,13 +3520,20 @@ impl Synth {
                     }
                 }
 
-                // Voice amplitude ramp into the mix.
-                let da = (a1 - a0) / len as f32;
-                let mut a = a0;
-                for ((ol, or), (l, r)) in out_l.iter_mut().zip(out_r.iter_mut()).zip(vl.iter().zip(vr.iter())) {
-                    *ol += l * a;
-                    *or += r * a;
-                    a += da;
+                // Voice amplitude ramp into the mix (already pre-applied when `untie_flt`).
+                if untie_flt {
+                    for ((ol, or), (l, r)) in out_l.iter_mut().zip(out_r.iter_mut()).zip(vl.iter().zip(vr.iter())) {
+                        *ol += *l;
+                        *or += *r;
+                    }
+                } else {
+                    let da = (a1 - a0) / len as f32;
+                    let mut a = a0;
+                    for ((ol, or), (l, r)) in out_l.iter_mut().zip(out_r.iter_mut()).zip(vl.iter().zip(vr.iter())) {
+                        *ol += l * a;
+                        *or += r * a;
+                        a += da;
+                    }
                 }
             }
 
@@ -3107,7 +3561,7 @@ impl Synth {
                         }
                     }
                 }
-            } else if self.dsp[v].env.stage() == Stage::Idle {
+            } else if self.dsp[v].env.stage() == Stage::Idle && !(untie_flt && self.dsp[v].flt_tail > 0) {
                 self.voices.free(v);
                 for s in self.slots.iter_mut() {
                     s.stop_voice(v);
@@ -3221,13 +3675,20 @@ impl Synth {
             let fx_mod = if mod_active {
                 let mut gsrc = ModSourceValues::default();
                 gsrc.v[ModSource::Macro1 as usize..ModSource::Macro1 as usize + 8].copy_from_slice(&macro_val);
-                gsrc.v[ModSource::Lfo1 as usize..ModSource::Lfo1 as usize + 8].copy_from_slice(&global_lfo_val);
+                for i in 0..NUM_LFOS {
+                    gsrc.v[LFO_SOURCES[i] as usize] = global_lfo_val[i];
+                    gsrc.v[LFO_Y_SOURCES[i] as usize] = global_lfo_val_y[i];
+                }
                 gsrc.v[ModSource::ModWheel as usize] = mod_wheel;
+                gsrc.v[ModSource::PitchBend as usize] = global_bend;
+                gsrc.v[ModSource::ActiveVoices as usize] = active_voice_ratio;
+                gsrc.v[ModSource::Fixed as usize] = 1.0;
                 gsrc.set_ccs(cc_val);
                 let seq_m = self.arp.mod_lanes();
                 gsrc.v[ModSource::SeqMod1 as usize] = seq_m[0];
                 gsrc.v[ModSource::SeqMod2 as usize] = seq_m[1];
-                self.mod_matrix.evaluate(&gsrc)
+                let slew_opt = if self.mod_matrix.any_slew() { Some(&mut self.global_mod_slew) } else { None };
+                self.mod_matrix.evaluate_with_slew(&gsrc, 0xF100_0001, slew_opt, len as f32 / sr)
             } else {
                 ModOffsets::default()
             };
@@ -3368,6 +3829,18 @@ fn second_params(
         _ => 0.0,
     };
     let q = rack_params(&val2, 0, 0, &ModOffsets::default(), bpm, note, notes);
+    let rack = if base2 == *FX2_RACK_PARAMS.start() {
+        0
+    } else if base2 == BUS_FX2_BASE[0] {
+        1
+    } else {
+        2
+    };
+    let ext2 = FX_FLT2_EXT_PIDS[rack];
+    let mut flt2 = q.filter;
+    flt2.ext_type = FilterExtType::from_index(val(ext2.ext_type as usize) as u32);
+    flt2.morph = val(ext2.morph as usize);
+    flt2.clean = val(ext2.clean as usize) >= 0.5;
     p.second = FxSecondParams {
         dist: q.dist,
         mb: q.mb,
@@ -3379,7 +3852,7 @@ fn second_params(
         reverb: q.reverb,
         freq_shift: q.freq_shift,
         utility: q.utility,
-        filter: q.filter,
+        filter: flt2,
     };
     for id in FxModuleId::SECOND {
         let first = id.first_instance() as usize;
@@ -3566,14 +4039,26 @@ fn rack_params(
             gain_db: v(Pid::FxCompGain),
             mix: v(Pid::FxCompMix),
         },
-        filter: FilterFxParams {
-            kind: FilterType::from_index(v(Pid::FxFltType) as u32).with_pair(v(Pid::FxFltPair) as u32),
-            cutoff_hz: keytracked(v(Pid::FxFltCutoff), v(Pid::FxFltKeytrk), note),
-            res: v(Pid::FxFltRes),
-            drive_db: v(Pid::FxFltDrive),
-            mix: v(Pid::FxFltMix),
-            gain_db: v(Pid::FxFltGain),
-            dual_offset_st: v(Pid::FxFltOffset),
+        filter: {
+            let ext_pids = FX_FLT_EXT_PIDS[if off == 0 {
+                0
+            } else if off == BUS_FX_BASE[0] - FX_RACK_PARAMS.start() {
+                1
+            } else {
+                2
+            }];
+            FilterFxParams {
+                kind: FilterType::from_index(v(Pid::FxFltType) as u32).with_pair(v(Pid::FxFltPair) as u32),
+                cutoff_hz: keytracked(v(Pid::FxFltCutoff), v(Pid::FxFltKeytrk), note),
+                res: v(Pid::FxFltRes),
+                drive_db: v(Pid::FxFltDrive),
+                mix: v(Pid::FxFltMix),
+                gain_db: v(Pid::FxFltGain),
+                dual_offset_st: v(Pid::FxFltOffset),
+                ext_type: FilterExtType::from_index(val(ext_pids.ext_type as usize) as u32),
+                morph: val(ext_pids.morph as usize),
+                clean: val(ext_pids.clean as usize) >= 0.5,
+            }
         },
         level_db: {
             let mut db = [0.0; FxModuleId::COUNT];

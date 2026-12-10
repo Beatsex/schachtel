@@ -438,7 +438,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
         "the third Distortion is reported as dropped"
     );
     assert!(matches!(patch.blobs.wavetables[0], schachtel_core::TableRef::File { .. }));
-    assert!(report.dropped >= 1, "LFO9 (index 8) should be reported as dropped");
+    assert_eq!(patch.params.get("lfo9_sync"), Some(&1.0), "LFO9 (index 8) should now map to lfo9_*");
 
     let mut synth = Synth::new();
     synth.apply_patch_params(&patch);

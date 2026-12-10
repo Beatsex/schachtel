@@ -964,3 +964,94 @@ fn analog_drift_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
+
+#[test]
+fn wave1_features_allocate_nothing() {
+    use schachtel_core::{ModCurve, ModRoute, ModSource, ModTarget};
+
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Lfo9ExtShape, 1.0); // Rossler
+    s.set_param(Pid::Lfo10ExtShape, 2.0); // Path
+    s.set_param(Pid::Lfo10Dir, 2.0); // PingPong
+    s.set_param(Pid::Lfo10Mono, 1.0);
+    s.set_param(Pid::Lfo1Anchor, 1.0);
+    s.set_param(Pid::Env1Delay, 0.005);
+    s.set_param(Pid::Env1Hold, 0.01);
+    s.set_param(Pid::Env1AtkCurve, 0.4);
+    s.set_param(Pid::Env2Sync, 1.0);
+    s.set_param(Pid::Env2Legato, 1.0);
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Flt1ExtType, 11.0); // Comb2
+    s.set_param(Pid::Flt1Clean, 1.0);
+    s.set_param(Pid::FltEnvUntie, 1.0);
+    s.set_param(Pid::Osc1Flt, 2.0);
+    s.set_param(Pid::Osc1FltBlend, 0.3);
+    s.set_param(Pid::FxFltOn, 1.0);
+    s.set_param(Pid::FxFltExtType, 16.0); // German LP
+    s.set_lfo_path(9, &[(0.0, 0.0), (0.5, 1.0), (1.0, 0.2)]);
+    s.set_vel_curve(&[(0.0, 0.1, 0.0), (1.0, 1.0, 0.0)]);
+    s.set_note_curve(&[(0.0, 0.0, 0.0), (1.0, 1.0, 0.0)]);
+    let mut r1 = ModRoute::new(ModSource::Lfo9, ModTarget::Flt1Morph, 0.5);
+    r1.rise_ms = 10.0;
+    r1.fall_ms = 20.0;
+    r1.aux = ModSource::Alt1;
+    r1.aux_curve = ModCurve::SCurve;
+    let r2 = ModRoute::new(ModSource::Lfo10Y, ModTarget::Osc1FltBlend, 0.25);
+    let r3 = ModRoute::new(ModSource::DiscreteRandom, ModTarget::Flt1Level, 0.2);
+    let r4 = ModRoute::new(ModSource::Velocity, ModTarget::Env1Attack, 0.35);
+    let r5 = ModRoute::new(ModSource::ActiveVoices, ModTarget::Env2Release, -0.25);
+    s.set_mod_routes(&[r1, r2, r3, r4, r5]);
+    s.set_param(Pid::VoiceLimit, 2.0);
+    s.set_param(Pid::AmpRelease, 0.01);
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        s.set_lfo_path(8, &[(0.0, 0.0), (1.0, 1.0)]);
+        s.set_vel_curve(&[(0.0, 0.2, 0.0), (1.0, 1.0, 0.0)]);
+        s.set_note_curve(&[(0.0, 0.2, 0.0), (1.0, 0.8, 0.0)]);
+        for block in 0..160u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 48, 100]),
+                10 => {
+                    s.set_param(Pid::Flt1ExtType, 14.0); // MgClean
+                    s.set_param(Pid::Flt1Clean, 0.0);
+                    s.queue_midi(0, [0x90, 55, 110]);
+                }
+                20 => {
+                    s.set_param(Pid::Flt1ExtType, 15.0); // MgDirty
+                    s.set_param(Pid::FxFltClean, 1.0);
+                    s.queue_midi(0, [0x90, 60, 115]); // steals voice 0 under FltEnvUntie
+                }
+                30 => {
+                    s.set_param(Pid::Flt1ExtType, 18.0); // RingMod
+                    s.queue_midi(0, [0x90, 67, 90]); // steals again
+                }
+                40 => {
+                    s.set_param(Pid::Flt1ExtType, 19.0); // BandReject
+                    s.set_param(Pid::Flt1Clean, 1.0);
+                }
+                50 => {
+                    s.set_param(Pid::Flt1ExtType, 21.0); // Sampled
+                    s.set_param(Pid::FxFltClean, 0.0);
+                    s.set_param(Pid::FltEnvUntie, 1.0);
+                }
+                60 => {
+                    s.queue_midi(0, [0x80, 48, 0]);
+                    s.queue_midi(0, [0x80, 55, 0]);
+                    s.queue_midi(0, [0x80, 60, 0]);
+                    s.queue_midi(0, [0x80, 67, 0]);
+                }
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.001, "expected finite audible output, peak={peak}");
+}

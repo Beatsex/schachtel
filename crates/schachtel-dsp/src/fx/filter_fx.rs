@@ -4,14 +4,14 @@
 //! keytrack jumps (the synth tracks the last note) stay click-free. The filter always runs 2×
 //! oversampled (Comb and Phaser excepted, as in the voices).
 
-use crate::filter::{FilterParams, FilterType, StereoFilter};
+use crate::filter::{FilterExtType, FilterParams, FilterType, StereoFilter};
 
 /// Control parameters for [`FilterFx`].
 #[derive(Clone, Copy, Debug)]
 pub struct FilterFxParams {
     /// Filter model (same list as the voice filters).
     pub kind: FilterType,
-    /// Cutoff in Hz (`20..20_000`), keytrack already applied.
+    /// Cutoff in Hz (`20..22_050`), keytrack already applied.
     pub cutoff_hz: f32,
     /// Resonance (`0..1`).
     pub res: f32,
@@ -21,8 +21,14 @@ pub struct FilterFxParams {
     pub mix: f32,
     /// Shelf / bell gain in dB (`-24..24`); other types ignore it.
     pub gain_db: f32,
-    /// Dual type: stage-2 cutoff offset in semitones (`-48..48`); other types ignore it.
+    /// Dual / Comb2 type: stage-2 cutoff offset in semitones (`-48..48`); other types ignore it.
     pub dual_offset_st: f32,
+    /// Extended filter model (`0` = Classic uses `kind`).
+    pub ext_type: FilterExtType,
+    /// Morph / character (`0..1`).
+    pub morph: f32,
+    /// Clean mode (-24 dB pre / +24 dB post).
+    pub clean: bool,
 }
 
 impl Default for FilterFxParams {
@@ -35,6 +41,9 @@ impl Default for FilterFxParams {
             mix: 1.0,
             gain_db: 0.0,
             dual_offset_st: 0.0,
+            ext_type: FilterExtType::Classic,
+            morph: 0.5,
+            clean: false,
         }
     }
 }
@@ -83,7 +92,9 @@ impl FilterFx {
         if n == 0 {
             return;
         }
-        let target_log2 = p.cutoff_hz.clamp(20.0, 20_000.0).log2();
+        let cut_in = if p.cutoff_hz.is_finite() { p.cutoff_hz.clamp(20.0, 22_050.0) } else { 1000.0 };
+        let target_log2 = cut_in.log2();
+        let resolved_kind = p.ext_type.resolve(p.kind);
         let a = match self.last {
             Some(a) => a,
             None => {
@@ -92,13 +103,15 @@ impl FilterFx {
                 FilterFxParams { mix: 0.0, ..p }
             }
         };
+        let prev_kind = a.ext_type.resolve(a.kind);
         // Keytrack and knob jumps glide in the log domain over a few ms, whatever the block size.
         let coef = 1.0 - (-(n as f32) / (CUTOFF_TAU_S * self.sr)).exp();
         self.cut_log2 += (target_log2 - self.cut_log2) * coef;
         let cut1 = self.cut_log2.exp2();
-        // A type change fades the old type out over this block; the new one fades in next block
-        // from cleared state, so the switch never jumps.
-        let (kind, mix1) = if a.kind != p.kind { (a.kind, 0.0) } else { (p.kind, p.mix) };
+        // A type or clean-mode change fades the old configuration out over this block; the new one
+        // fades in next block from cleared state, so switching never clicks or spikes +24 dB.
+        let switching = prev_kind != resolved_kind || a.clean != p.clean;
+        let (kind, clean, mix1) = if switching { (prev_kind, a.clean, 0.0) } else { (resolved_kind, p.clean, p.mix) };
         let cut = [a.cutoff_hz, cut1];
         let fp = FilterParams {
             kind,
@@ -110,11 +123,14 @@ impl FilterFx {
             fat: [0.0; 2],
             gain_db: [a.gain_db, p.gain_db],
             dual_offset_st: [a.dual_offset_st, p.dual_offset_st],
+            morph: [a.morph, p.morph],
+            clean,
+            level_db: [0.0; 2],
         };
         // Always 2× (one stereo filter on the sum is cheap): switching oversampling on and off with
         // drive would jump, as the halfband filters start from primed state.
         self.filt.process_os(l, r, &fp, true);
-        self.last = Some(FilterFxParams { cutoff_hz: cut1, mix: mix1, ..p });
+        self.last = Some(FilterFxParams { cutoff_hz: cut1, mix: mix1, clean, ..p });
     }
 }
 
@@ -220,5 +236,24 @@ mod tests {
         f.process(&mut l, &mut r, p);
         // Starts dry (DC passes), ends filtered (HP removes DC): no instant switch.
         assert!(l[0] > 0.9, "first sample {}", l[0]);
+    }
+
+    #[test]
+    fn extended_types_morph_and_clean_toggle_stay_smooth() {
+        let base = FilterFxParams {
+            ext_type: FilterExtType::MgClean,
+            cutoff_hz: 500.0,
+            res: 0.7,
+            morph: 0.4,
+            clean: false,
+            ..Default::default()
+        };
+        let p_clean = FilterFxParams { clean: true, ..base };
+        let (before, after) = max_step(300, 32, base, p_clean);
+        assert!(after < before.max(0.02) * 3.5, "clean switch clicked: before={before}, after={after}");
+
+        let p_morph = FilterFxParams { ext_type: FilterExtType::MorphLBH, morph: 0.85, ..base };
+        let (b2, a2) = max_step(300, 32, p_morph, FilterFxParams { morph: 0.15, ..p_morph });
+        assert!(a2 < b2.max(0.02) * 3.5, "morph switch clicked: before={b2}, after={a2}");
     }
 }

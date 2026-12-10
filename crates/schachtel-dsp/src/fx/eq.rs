@@ -314,6 +314,7 @@ mod tests {
 
     const SR: f32 = 48_000.0;
 
+    #[allow(dead_code)]
     fn noise(t: usize) -> f32 {
         let x = (t as u32).wrapping_mul(2_654_435_761).rotate_left(13).wrapping_mul(2_246_822_519);
         (x >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0

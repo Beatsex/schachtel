@@ -336,3 +336,62 @@ fn dual_pair_and_offset_reach_the_filter() {
     assert!(diff(&base, &run(11.0, -12.0)) > 1e-3, "pair has no effect");
     assert!(diff(&base, &run(0.0, -36.0)) > 1e-3, "offset has no effect");
 }
+
+#[test]
+fn wave1c_extended_filters_blend_and_env_untie_work() {
+    // 1. Every extended Serum-2-parity filter type (1..=23) + Clean + Level trim renders finite audio.
+    for ext in 1..=23u32 {
+        let mut s = synth();
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1ExtType, ext as f32);
+        s.set_param(Pid::Flt1Morph, 0.7);
+        s.set_param(Pid::Flt1Clean, 1.0);
+        s.set_param(Pid::Flt1Level, -3.0);
+        s.set_param(Pid::Flt1Cutoff, 900.0);
+        s.set_param(Pid::Flt1Res, 0.65);
+        saw_chord(&mut s);
+        let (l, _) = render(&mut s, 2_048);
+        assert!(rms(&l) > 1e-4, "ext filter {ext} silent");
+    }
+
+    // 2. Osc1 Filter Blend crossfades between F1 (dark) and F2 (bright) in Parallel Both mode.
+    let run_blend = |blend: f32| -> f32 {
+        let mut s = synth();
+        s.set_param(Pid::FltRouting, 1.0); // Parallel
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1Type, 1.0); // SVF LP 12
+        s.set_param(Pid::Flt1Cutoff, 220.0);
+        s.set_param(Pid::Flt2On, 1.0);
+        s.set_param(Pid::Flt2Type, 3.0); // SVF HP 12
+        s.set_param(Pid::Flt2Cutoff, 2_200.0);
+        s.set_param(Pid::Osc1Flt, 2.0); // Both
+        s.set_param(Pid::Osc1FltBlend, blend);
+        saw_chord(&mut s);
+        let (l, _) = render(&mut s, 4_096);
+        hf_ratio(&l[1_024..])
+    };
+    let f1_only = run_blend(0.0);
+    let f2_only = run_blend(1.0);
+    assert!(f2_only > f1_only * 2.0, "F1->F2 blend should shift spectrum: {f1_only} vs {f2_only}");
+
+    // 3. FltEnvUntie lets high-resonance Comb/Ladder tail ring after a fast AmpEnv closes.
+    let run_untie = |untie: bool| -> f32 {
+        let mut s = synth();
+        s.set_param(Pid::Flt1On, 1.0);
+        s.set_param(Pid::Flt1Type, 8.0); // Comb +
+        s.set_param(Pid::Flt1Cutoff, 300.0);
+        s.set_param(Pid::Flt1Res, 0.94);
+        s.set_param(Pid::FltEnvUntie, if untie { 1.0 } else { 0.0 });
+        s.set_param(Pid::AmpAttack, 0.001);
+        s.set_param(Pid::AmpDecay, 0.015);
+        s.set_param(Pid::AmpSustain, 0.0);
+        s.set_param(Pid::AmpRelease, 0.005);
+        s.queue_midi(0, [0x90, 48, 110]);
+        let (l, _) = render(&mut s, 6_000);
+        rms(&l[1_500..4_000]) // after AmpEnv decayed to 0
+    };
+    let gated = run_untie(false);
+    let untied = run_untie(true);
+    assert!(gated < 1e-4, "normal envelope should gate Comb tail: {gated}");
+    assert!(untied > gated * 10.0 + 1e-3, "FltEnvUntie should preserve Comb tail: {untied} vs {gated}");
+}

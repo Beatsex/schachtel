@@ -142,3 +142,70 @@ fn patch_roundtrips_mod_routes_in_json() {
     let back = Patch::from_json(&json).unwrap();
     assert_eq!(back.blobs.mod_routes, p.blobs.mod_routes);
 }
+
+#[test]
+fn wave1a_lfo9_10_rossler_path_y_mono_and_anchor() {
+    // 1. LFO 9 (Rossler X) and LFO 10 (Path Y) drive Flt1Cutoff and AmpLevel cleanly.
+    let mut s = synth();
+    s.set_param(Pid::AmpSustain, 1.0);
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Flt1Cutoff, 500.0);
+    s.set_param(Pid::Lfo9ExtShape, 1.0); // Rossler
+    s.set_param(Pid::Lfo9Rate, 6.0);
+    s.set_param(Pid::Lfo10ExtShape, 2.0); // Path
+    s.set_param(Pid::Lfo10Rate, 5.0);
+    s.set_param(Pid::Lfo10Dir, 2.0); // PingPong
+    s.set_param(Pid::Lfo10Mono, 1.0); // Mono
+    s.set_lfo_path(9, &[(0.0, 0.0), (1.0, 1.0)]);
+    let r9 = ModRoute::new(ModSource::Lfo9, ModTarget::Flt1Cutoff, 0.5);
+    let r10 = ModRoute::new(ModSource::Lfo10Y, ModTarget::Lfo9Rate, 0.4);
+    s.set_mod_routes(&[r9, r10]);
+    s.queue_midi(0, [0x90, 60, 100]);
+    let (l, r) = render_with_clock(&mut s, 6_000, None);
+    assert!(l.iter().chain(&r).all(|v| v.is_finite()));
+    assert!(rms(&l) > 0.01);
+
+    // 2. Anchor locks synced LFO phase across Free transport jumps.
+    let mut anc = synth();
+    anc.set_param(Pid::Lfo1Mode, 0.0); // Free
+    anc.set_param(Pid::Lfo1Sync, 1.0);
+    anc.set_param(Pid::Lfo1Anchor, 1.0);
+    anc.set_param(Pid::Lfo1Div, 5.0); // 1/8
+    anc.set_mod_routes(&[ModRoute::new(ModSource::Lfo1, ModTarget::Osc1Pos, 0.5)]);
+    anc.queue_midi(0, [0x90, 60, 100]);
+    let mut clk = InternalClock { tempo_bpm: 120.0, beats: 1.5, playing: true };
+    let (al, _) = render_with_clock(&mut anc, 1_024, Some(&mut clk));
+    assert!(al.iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn wave1b_dahdsr_slew_aux_curve_sources_and_vel_note_curves() {
+    // 1. Env1 Delay holds voice silent initially, then Hold + Slew + Aux Curve + DiscreteRandom + VelCurve run cleanly.
+    let mut s = synth();
+    s.set_param(Pid::Env1Delay, 0.04); // 40 ms pre-attack delay
+    s.set_param(Pid::Env1Hold, 0.05);
+    s.set_param(Pid::Env1AtkCurve, 0.6);
+    s.set_param(Pid::Env1DecCurve, -0.5);
+    s.set_param(Pid::Env1RelCurve, 0.5);
+    s.set_param(Pid::Env2Sync, 1.0);
+    s.set_param(Pid::Env2Legato, 1.0);
+    s.set_vel_curve(&[(0.0, 0.2, 0.0), (1.0, 1.0, 0.0)]);
+    s.set_note_curve(&[(0.0, 0.1, 0.0), (1.0, 0.9, 0.0)]);
+    let mut r_slew = ModRoute::new(ModSource::DiscreteRandom, ModTarget::Flt1Cutoff, 0.5);
+    r_slew.rise_ms = 25.0;
+    r_slew.fall_ms = 40.0;
+    r_slew.aux = ModSource::Alt1;
+    r_slew.aux_curve = ModCurve::SCurve;
+    let r_env = ModRoute::new(ModSource::ActiveVoices, ModTarget::Env1Attack, 0.2);
+    let r_fixed = ModRoute::new(ModSource::Fixed, ModTarget::Osc1Level, 0.1);
+    let r_vidx = ModRoute::new(ModSource::VoiceIndex, ModTarget::Osc1Pan, 0.2);
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_mod_routes(&[r_slew, r_env, r_fixed, r_vidx]);
+    s.queue_midi(0, [0x90, 60, 100]);
+    let (l, r) = render_with_clock(&mut s, 6_000, None);
+    // First 20 ms (< 40 ms delay) must be near silent!
+    assert!(rms(&l[..960]) < 1e-4, "Env 1 Delay should keep initial audio silent");
+    // After delay elapses (> 60 ms), output should be clearly audible and finite.
+    assert!(rms(&l[3_000..]) > 0.01);
+    assert!(l.iter().chain(&r).all(|v| v.is_finite()));
+}

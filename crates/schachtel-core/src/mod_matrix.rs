@@ -13,8 +13,8 @@ use crate::patch::LfoPointSpec;
 pub const MAX_MOD_ROUTES: usize = 64;
 /// Number of user macro knobs (`macro_1` .. `macro_8`).
 pub const NUM_MACROS: usize = 8;
-/// Number of modulation LFOs (`lfo1` .. `lfo8`).
-pub const NUM_LFOS: usize = 8;
+/// Number of modulation LFOs (`lfo1` .. `lfo10`).
+pub const NUM_LFOS: usize = 10;
 /// Number of envelopes (`env1` = amp, `env2`, `env3`).
 pub const NUM_ENVS: usize = 3;
 
@@ -98,6 +98,44 @@ pub enum ModSource {
     Cc3 = 35,
     /// MIDI CC chosen by `cc4_num`, `0..1`.
     Cc4 = 36,
+    /// LFO 9, `-1..+1`.
+    Lfo9 = 37,
+    /// LFO 10, `-1..+1`.
+    Lfo10 = 38,
+    /// LFO 1 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo1Y = 39,
+    /// LFO 2 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo2Y = 40,
+    /// LFO 3 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo3Y = 41,
+    /// LFO 4 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo4Y = 42,
+    /// LFO 5 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo5Y = 43,
+    /// LFO 6 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo6Y = 44,
+    /// LFO 7 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo7Y = 45,
+    /// LFO 8 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo8Y = 46,
+    /// LFO 9 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo9Y = 47,
+    /// LFO 10 secondary Y axis (Path / 2D Chaos), `-1..+1`.
+    Lfo10Y = 48,
+    /// Active voice count normalized to voice limit (`active / limit`, `0..1`).
+    ActiveVoices = 49,
+    /// Alternating 0/1 per note-on.
+    Alt1 = 50,
+    /// Alternating 1/0 per note-on (inverse of `Alt1`).
+    Alt2 = 51,
+    /// Second independent per-note deterministic random value, `0..1`.
+    Random2 = 52,
+    /// Per-route independent deterministic random value, `0..1`.
+    DiscreteRandom = 53,
+    /// Normalized voice index (`voice / (limit - 1)`, `0..1`).
+    VoiceIndex = 54,
+    /// Constant `1.0` source.
+    Fixed = 55,
 }
 
 /// Sources of the modulation envelopes Env 2 … Env 6, in envelope order.
@@ -107,9 +145,37 @@ pub const MOD_ENV_SOURCES: [ModSource; 5] =
 /// Sources of the four selectable MIDI CC slots.
 pub const CC_SOURCES: [ModSource; 4] = [ModSource::Cc1, ModSource::Cc2, ModSource::Cc3, ModSource::Cc4];
 
+/// Primary (X) sources of LFO 1–10.
+pub const LFO_SOURCES: [ModSource; NUM_LFOS] = [
+    ModSource::Lfo1,
+    ModSource::Lfo2,
+    ModSource::Lfo3,
+    ModSource::Lfo4,
+    ModSource::Lfo5,
+    ModSource::Lfo6,
+    ModSource::Lfo7,
+    ModSource::Lfo8,
+    ModSource::Lfo9,
+    ModSource::Lfo10,
+];
+
+/// Secondary (Y) sources of LFO 1–10.
+pub const LFO_Y_SOURCES: [ModSource; NUM_LFOS] = [
+    ModSource::Lfo1Y,
+    ModSource::Lfo2Y,
+    ModSource::Lfo3Y,
+    ModSource::Lfo4Y,
+    ModSource::Lfo5Y,
+    ModSource::Lfo6Y,
+    ModSource::Lfo7Y,
+    ModSource::Lfo8Y,
+    ModSource::Lfo9Y,
+    ModSource::Lfo10Y,
+];
+
 impl ModSource {
     /// Total number of source variants.
-    pub const COUNT: usize = 37;
+    pub const COUNT: usize = 56;
 
     /// All source variants in UI dropdown order.
     pub const ALL: [ModSource; Self::COUNT] = [
@@ -128,6 +194,18 @@ impl ModSource {
         Self::Lfo6,
         Self::Lfo7,
         Self::Lfo8,
+        Self::Lfo9,
+        Self::Lfo10,
+        Self::Lfo1Y,
+        Self::Lfo2Y,
+        Self::Lfo3Y,
+        Self::Lfo4Y,
+        Self::Lfo5Y,
+        Self::Lfo6Y,
+        Self::Lfo7Y,
+        Self::Lfo8Y,
+        Self::Lfo9Y,
+        Self::Lfo10Y,
         Self::Macro1,
         Self::Macro2,
         Self::Macro3,
@@ -139,6 +217,13 @@ impl ModSource {
         Self::Velocity,
         Self::Keytrack,
         Self::Random,
+        Self::Random2,
+        Self::DiscreteRandom,
+        Self::Alt1,
+        Self::Alt2,
+        Self::ActiveVoices,
+        Self::VoiceIndex,
+        Self::Fixed,
         Self::ModWheel,
         Self::Cc1,
         Self::Cc2,
@@ -174,6 +259,18 @@ impl ModSource {
             Self::Lfo6 => "LFO 6",
             Self::Lfo7 => "LFO 7",
             Self::Lfo8 => "LFO 8",
+            Self::Lfo9 => "LFO 9",
+            Self::Lfo10 => "LFO 10",
+            Self::Lfo1Y => "LFO 1 Y",
+            Self::Lfo2Y => "LFO 2 Y",
+            Self::Lfo3Y => "LFO 3 Y",
+            Self::Lfo4Y => "LFO 4 Y",
+            Self::Lfo5Y => "LFO 5 Y",
+            Self::Lfo6Y => "LFO 6 Y",
+            Self::Lfo7Y => "LFO 7 Y",
+            Self::Lfo8Y => "LFO 8 Y",
+            Self::Lfo9Y => "LFO 9 Y",
+            Self::Lfo10Y => "LFO 10 Y",
             Self::Macro1 => "M1",
             Self::Macro2 => "M2",
             Self::Macro3 => "M3",
@@ -185,6 +282,13 @@ impl ModSource {
             Self::Velocity => "VELO",
             Self::Keytrack => "NOTE",
             Self::Random => "RAND",
+            Self::Random2 => "RAND 2",
+            Self::DiscreteRandom => "DISC RND",
+            Self::Alt1 => "ALT 1",
+            Self::Alt2 => "ALT 2",
+            Self::ActiveVoices => "VOICES",
+            Self::VoiceIndex => "V IDX",
+            Self::Fixed => "FIXED",
             Self::ModWheel => "MOD W",
             Self::PitchBend => "BEND",
             Self::Aftertouch => "PRESS",
@@ -215,6 +319,18 @@ impl ModSource {
                 | Self::Lfo6
                 | Self::Lfo7
                 | Self::Lfo8
+                | Self::Lfo9
+                | Self::Lfo10
+                | Self::Lfo1Y
+                | Self::Lfo2Y
+                | Self::Lfo3Y
+                | Self::Lfo4Y
+                | Self::Lfo5Y
+                | Self::Lfo6Y
+                | Self::Lfo7Y
+                | Self::Lfo8Y
+                | Self::Lfo9Y
+                | Self::Lfo10Y
                 | Self::Keytrack
                 | Self::PitchBend
         )
@@ -582,11 +698,76 @@ pub enum ModTarget {
     FxSplitFreq2 = 138,
     /// Analog Drift amount (`±1` adds to the Drift parameter).
     Drift = 139,
+    /// LFO 9 rate (`±3` octaves).
+    Lfo9Rate = 140,
+    /// LFO 10 rate (`±3` octaves).
+    Lfo10Rate = 141,
+    // Wave 1B: Envelope timing modulation targets (±2 octaves)
+    /// Env 1 attack time (`±2` octaves).
+    Env1Attack = 142,
+    /// Env 1 decay time (`±2` octaves).
+    Env1Decay = 143,
+    /// Env 1 release time (`±2` octaves).
+    Env1Release = 144,
+    /// Env 2 attack time (`±2` octaves).
+    Env2Attack = 145,
+    /// Env 2 decay time (`±2` octaves).
+    Env2Decay = 146,
+    /// Env 2 release time (`±2` octaves).
+    Env2Release = 147,
+    /// Env 3 attack time (`±2` octaves).
+    Env3Attack = 148,
+    /// Env 3 decay time (`±2` octaves).
+    Env3Decay = 149,
+    /// Env 3 release time (`±2` octaves).
+    Env3Release = 150,
+    /// Env 4 attack time (`±2` octaves).
+    Env4Attack = 151,
+    /// Env 4 decay time (`±2` octaves).
+    Env4Decay = 152,
+    /// Env 4 release time (`±2` octaves).
+    Env4Release = 153,
+    /// Env 5 attack time (`±2` octaves).
+    Env5Attack = 154,
+    /// Env 5 decay time (`±2` octaves).
+    Env5Decay = 155,
+    /// Env 5 release time (`±2` octaves).
+    Env5Release = 156,
+    /// Env 6 attack time (`±2` octaves).
+    Env6Attack = 157,
+    /// Env 6 decay time (`±2` octaves).
+    Env6Decay = 158,
+    /// Env 6 release time (`±2` octaves).
+    Env6Release = 159,
+    /// Filter 1 morph parameter (`±1`).
+    Flt1Morph = 160,
+    /// Filter 2 morph parameter (`±1`).
+    Flt2Morph = 161,
+    /// Filter 1 output level (`±24` dB).
+    Flt1Level = 162,
+    /// Filter 2 output level (`±24` dB).
+    Flt2Level = 163,
+    /// Osc 1 F1<->F2 blend (`±1`).
+    Osc1FltBlend = 164,
+    /// Osc 2 F1<->F2 blend (`±1`).
+    Osc2FltBlend = 165,
+    /// Osc 3 F1<->F2 blend (`±1`).
+    Osc3FltBlend = 166,
 }
+
+/// `[Attack, Decay, Release]` modulation targets for Env 1..6.
+pub const ENV_TIME_TARGETS: [[ModTarget; 3]; 6] = [
+    [ModTarget::Env1Attack, ModTarget::Env1Decay, ModTarget::Env1Release],
+    [ModTarget::Env2Attack, ModTarget::Env2Decay, ModTarget::Env2Release],
+    [ModTarget::Env3Attack, ModTarget::Env3Decay, ModTarget::Env3Release],
+    [ModTarget::Env4Attack, ModTarget::Env4Decay, ModTarget::Env4Release],
+    [ModTarget::Env5Attack, ModTarget::Env5Decay, ModTarget::Env5Release],
+    [ModTarget::Env6Attack, ModTarget::Env6Decay, ModTarget::Env6Release],
+];
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 140;
+    pub const COUNT: usize = 167;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -701,6 +882,26 @@ impl ModTarget {
         Self::Lfo6Rate,
         Self::Lfo7Rate,
         Self::Lfo8Rate,
+        Self::Lfo9Rate,
+        Self::Lfo10Rate,
+        Self::Env1Attack,
+        Self::Env1Decay,
+        Self::Env1Release,
+        Self::Env2Attack,
+        Self::Env2Decay,
+        Self::Env2Release,
+        Self::Env3Attack,
+        Self::Env3Decay,
+        Self::Env3Release,
+        Self::Env4Attack,
+        Self::Env4Decay,
+        Self::Env4Release,
+        Self::Env5Attack,
+        Self::Env5Decay,
+        Self::Env5Release,
+        Self::Env6Attack,
+        Self::Env6Decay,
+        Self::Env6Release,
         Self::FxDistDrive,
         Self::FxDistMix,
         Self::FxMbAmt,
@@ -727,6 +928,13 @@ impl ModTarget {
         Self::Flt2Gain,
         Self::Flt1Offset,
         Self::Flt2Offset,
+        Self::Flt1Morph,
+        Self::Flt2Morph,
+        Self::Flt1Level,
+        Self::Flt2Level,
+        Self::Osc1FltBlend,
+        Self::Osc2FltBlend,
+        Self::Osc3FltBlend,
         Self::SubPitch,
         Self::FxSplitFreq2,
         Self::Drift,
@@ -847,6 +1055,26 @@ impl ModTarget {
             Self::Lfo6Rate => "LFO 6 RATE",
             Self::Lfo7Rate => "LFO 7 RATE",
             Self::Lfo8Rate => "LFO 8 RATE",
+            Self::Lfo9Rate => "LFO 9 RATE",
+            Self::Lfo10Rate => "LFO 10 RATE",
+            Self::Env1Attack => "ENV 1 ATK",
+            Self::Env1Decay => "ENV 1 DEC",
+            Self::Env1Release => "ENV 1 REL",
+            Self::Env2Attack => "ENV 2 ATK",
+            Self::Env2Decay => "ENV 2 DEC",
+            Self::Env2Release => "ENV 2 REL",
+            Self::Env3Attack => "ENV 3 ATK",
+            Self::Env3Decay => "ENV 3 DEC",
+            Self::Env3Release => "ENV 3 REL",
+            Self::Env4Attack => "ENV 4 ATK",
+            Self::Env4Decay => "ENV 4 DEC",
+            Self::Env4Release => "ENV 4 REL",
+            Self::Env5Attack => "ENV 5 ATK",
+            Self::Env5Decay => "ENV 5 DEC",
+            Self::Env5Release => "ENV 5 REL",
+            Self::Env6Attack => "ENV 6 ATK",
+            Self::Env6Decay => "ENV 6 DEC",
+            Self::Env6Release => "ENV 6 REL",
             Self::Flt1Gain => "F1 GAIN",
             Self::Flt2Gain => "F2 GAIN",
             Self::Flt1Offset => "F1 OFFS",
@@ -875,6 +1103,13 @@ impl ModTarget {
             Self::FxSplitFreq => "FX SPL FRQ",
             Self::FxSplitFreq2 => "FX SPL FRQ2",
             Self::Drift => "DRIFT",
+            Self::Flt1Morph => "F1 MORPH",
+            Self::Flt2Morph => "F2 MORPH",
+            Self::Flt1Level => "F1 LVL",
+            Self::Flt2Level => "F2 LVL",
+            Self::Osc1FltBlend => "O1 FLT BLD",
+            Self::Osc2FltBlend => "O2 FLT BLD",
+            Self::Osc3FltBlend => "O3 FLT BLD",
         }
     }
 
@@ -1015,12 +1250,39 @@ impl ModTarget {
             Self::Lfo6Rate => Pid::Lfo6Rate,
             Self::Lfo7Rate => Pid::Lfo7Rate,
             Self::Lfo8Rate => Pid::Lfo8Rate,
+            Self::Lfo9Rate => Pid::Lfo9Rate,
+            Self::Lfo10Rate => Pid::Lfo10Rate,
+            Self::Env1Attack => Pid::AmpAttack,
+            Self::Env1Decay => Pid::AmpDecay,
+            Self::Env1Release => Pid::AmpRelease,
+            Self::Env2Attack => Pid::Env2Attack,
+            Self::Env2Decay => Pid::Env2Decay,
+            Self::Env2Release => Pid::Env2Release,
+            Self::Env3Attack => Pid::Env3Attack,
+            Self::Env3Decay => Pid::Env3Decay,
+            Self::Env3Release => Pid::Env3Release,
+            Self::Env4Attack => Pid::Env4Attack,
+            Self::Env4Decay => Pid::Env4Decay,
+            Self::Env4Release => Pid::Env4Release,
+            Self::Env5Attack => Pid::Env5Attack,
+            Self::Env5Decay => Pid::Env5Decay,
+            Self::Env5Release => Pid::Env5Release,
+            Self::Env6Attack => Pid::Env6Attack,
+            Self::Env6Decay => Pid::Env6Decay,
+            Self::Env6Release => Pid::Env6Release,
             Self::Flt1Gain => Pid::Flt1Gain,
             Self::Flt2Gain => Pid::Flt2Gain,
             Self::Flt1Offset => Pid::Flt1Offset,
             Self::Flt2Offset => Pid::Flt2Offset,
             Self::FxSplitFreq2 => Pid::FxSplitFreq2,
             Self::Drift => Pid::Drift,
+            Self::Flt1Morph => Pid::Flt1Morph,
+            Self::Flt2Morph => Pid::Flt2Morph,
+            Self::Flt1Level => Pid::Flt1Level,
+            Self::Flt2Level => Pid::Flt2Level,
+            Self::Osc1FltBlend => Pid::Osc1FltBlend,
+            Self::Osc2FltBlend => Pid::Osc2FltBlend,
+            Self::Osc3FltBlend => Pid::Osc3FltBlend,
         })
     }
 
@@ -1054,7 +1316,8 @@ impl ModTarget {
             | Self::Osc1StTonal
             | Self::Osc1StLoCut
             | Self::Osc1StHiCut
-            | Self::Osc1StComp => "osc1",
+            | Self::Osc1StComp
+            | Self::Osc1FltBlend => "osc1",
             Self::Osc2Pos
             | Self::Osc2Level
             | Self::Osc2Pan
@@ -1082,7 +1345,8 @@ impl ModTarget {
             | Self::Osc2StTonal
             | Self::Osc2StLoCut
             | Self::Osc2StHiCut
-            | Self::Osc2StComp => "osc2",
+            | Self::Osc2StComp
+            | Self::Osc2FltBlend => "osc2",
             Self::Osc3Pos
             | Self::Osc3Level
             | Self::Osc3Pan
@@ -1110,7 +1374,8 @@ impl ModTarget {
             | Self::Osc3StTonal
             | Self::Osc3StLoCut
             | Self::Osc3StHiCut
-            | Self::Osc3StComp => "osc3",
+            | Self::Osc3StComp
+            | Self::Osc3FltBlend => "osc3",
             Self::SubLevel | Self::SubPan | Self::SubPitch | Self::NoiseLevel | Self::NoiseTone | Self::NoisePan => {
                 "sub"
             }
@@ -1125,7 +1390,11 @@ impl ModTarget {
             | Self::Flt1Gain
             | Self::Flt2Gain
             | Self::Flt1Offset
-            | Self::Flt2Offset => "flt",
+            | Self::Flt2Offset
+            | Self::Flt1Morph
+            | Self::Flt2Morph
+            | Self::Flt1Level
+            | Self::Flt2Level => "flt",
             _ => "mod",
         }
     }
@@ -1175,7 +1444,7 @@ impl RouteCurvePoints {
     }
 
     /// Bake into a lookup table: no points give the identity line, one point a flat line at its y.
-    fn bake(&self) -> LfoCurveLut {
+    pub fn bake(&self) -> LfoCurveLut {
         let mut raw = [(0.0f32, 0.0f32, 0.0f32); MAX_ROUTE_CURVE_POINTS];
         for (d, p) in raw.iter_mut().zip(self.points()) {
             *d = (p[0], p[1], p[2]);
@@ -1208,6 +1477,14 @@ fn is_false(b: &bool) -> bool {
 
 fn is_one(x: &f32) -> bool {
     *x == 1.0
+}
+
+fn is_zero(x: &f32) -> bool {
+    *x == 0.0
+}
+
+fn is_linear_curve(c: &ModCurve) -> bool {
+    *c == ModCurve::Linear
 }
 
 fn default_one() -> f32 {
@@ -1244,6 +1521,18 @@ pub struct ModRoute {
     /// Breakpoints of the drawn curve, used when `curve` is [`ModCurve::Custom`].
     #[serde(default, skip_serializing_if = "RouteCurvePoints::is_empty")]
     pub points: RouteCurvePoints,
+    /// Independent rise slew time constant in milliseconds (`0..2000`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rise_ms: f32,
+    /// Independent fall slew time constant in milliseconds (`0..2000`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fall_ms: f32,
+    /// Remap transfer curve applied to the auxiliary source before `aux_invert`.
+    #[serde(default, skip_serializing_if = "is_linear_curve")]
+    pub aux_curve: ModCurve,
+    /// Breakpoints of the drawn auxiliary curve, used when `aux_curve` is [`ModCurve::Custom`].
+    #[serde(default, skip_serializing_if = "RouteCurvePoints::is_empty")]
+    pub aux_points: RouteCurvePoints,
 }
 
 fn default_true() -> bool {
@@ -1263,6 +1552,10 @@ impl Default for ModRoute {
             aux_invert: false,
             output: 1.0,
             points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
+            rise_ms: 0.0,
+            fall_ms: 0.0,
+            aux_curve: ModCurve::Linear,
+            aux_points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
         }
     }
 }
@@ -1281,6 +1574,10 @@ impl ModRoute {
             aux_invert: false,
             output: 1.0,
             points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
+            rise_ms: 0.0,
+            fall_ms: 0.0,
+            aux_curve: ModCurve::Linear,
+            aux_points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
         }
     }
 
@@ -1347,12 +1644,17 @@ struct ActiveRoute {
     dst: ModTarget,
     aux: ModSource,
     curve: ModCurve,
+    aux_curve: ModCurve,
     bipolar: bool,
     aux_invert: bool,
-    /// Index into `ModMatrix::luts` (the stored route's index) for `Custom` curves.
+    /// Index into `ModMatrix::luts` / `aux_luts` / slew state (the stored route's index).
     lut: u8,
     /// `amount * output`.
     gain: f32,
+    /// Rise slew time in seconds (`0` = instant).
+    rise_s: f32,
+    /// Fall slew time in seconds (`0` = instant).
+    fall_s: f32,
 }
 
 const NO_ROUTE: ActiveRoute = ActiveRoute {
@@ -1360,46 +1662,82 @@ const NO_ROUTE: ActiveRoute = ActiveRoute {
     dst: ModTarget::None,
     aux: ModSource::None,
     curve: ModCurve::Linear,
+    aux_curve: ModCurve::Linear,
     bipolar: true,
     aux_invert: false,
     lut: 0,
     gain: 0.0,
+    rise_s: 0.0,
+    fall_s: 0.0,
 };
+
+/// Deterministic per-route random in `[0, 1]` from `(voice_seed, route_slot)`.
+#[inline]
+fn discrete_rand(seed: u32, slot: u8) -> f32 {
+    let mut x = seed ^ ((slot as u32).wrapping_add(1)).wrapping_mul(0x9E37_79B9);
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x85EB_CA6B);
+    x ^= x >> 13;
+    x = x.wrapping_mul(0xC2B2_AE35);
+    x ^= x >> 16;
+    (x >> 8) as f32 * (1.0 / 16_777_216.0)
+}
 
 /// Preallocated, packed 64-slot modulation matrix.
 /// Zero-cost when empty (`active_len == 0`).
 #[derive(Clone, Debug)]
 pub struct ModMatrix {
-    /// Full route list (as edited/saved in patches, up to [`MAX_MOD_ROUTES`]).
-    routes: [ModRoute; MAX_MOD_ROUTES],
+    /// Preserve all existing `ModRoute` entries and `len` while initializing heap arrays directly
+    /// (avoiding placing ~180 KB on the thread stack).
+    routes: Box<[ModRoute; MAX_MOD_ROUTES]>,
     /// Number of stored routes (`<= MAX_MOD_ROUTES`).
     len: usize,
     /// Packed active routes for tight branch-free evaluation on the audio thread.
-    active: [ActiveRoute; MAX_MOD_ROUTES],
+    active: Box<[ActiveRoute; MAX_MOD_ROUTES]>,
     /// Number of packed active routes.
     active_len: usize,
     /// Bitmask of secondary envelopes referenced (`bit 0 = Env2` … `bit 4 = Env6`).
     env_mask: u8,
-    /// Bitmask of LFOs referenced (`bit 0..3 = Lfo1..4`).
-    lfo_mask: u8,
+    /// Bitmask of LFOs referenced (`bit 0..9 = Lfo1..10`, X or Y).
+    lfo_mask: u16,
+    /// Bitmask of envelopes (Env 1..6) whose Attack/Decay/Release timing is targeted.
+    env_time_mod_mask: u8,
+    /// True if any active route uses non-zero rise/fall slew smoothing.
+    any_slew: bool,
     /// Baked drawn curves, by stored route index (only filled for active `Custom` routes), so
     /// deleting or reordering other routes bakes nothing again.
-    luts: [LfoCurveLut; MAX_MOD_ROUTES],
+    luts: Box<[LfoCurveLut; MAX_MOD_ROUTES]>,
     /// Points each entry of `luts` was baked from, so unchanged curves are not baked again.
-    baked: [Option<RouteCurvePoints>; MAX_MOD_ROUTES],
+    baked: Box<[Option<RouteCurvePoints>; MAX_MOD_ROUTES]>,
+    /// Baked drawn auxiliary curves, by stored route index.
+    aux_luts: Box<[LfoCurveLut; MAX_MOD_ROUTES]>,
+    /// Points each entry of `aux_luts` was baked from.
+    baked_aux: Box<[Option<RouteCurvePoints>; MAX_MOD_ROUTES]>,
+}
+
+fn boxed_mod_array<T>(mut f: impl FnMut(usize) -> T) -> Box<[T; MAX_MOD_ROUTES]> {
+    let v: Box<[T]> = (0..MAX_MOD_ROUTES).map(&mut f).collect();
+    match v.try_into() {
+        Ok(a) => a,
+        Err(_) => unreachable!("iterator yields MAX_MOD_ROUTES items"),
+    }
 }
 
 impl Default for ModMatrix {
     fn default() -> Self {
         Self {
-            routes: [ModRoute::default(); MAX_MOD_ROUTES],
+            routes: boxed_mod_array(|_| ModRoute::default()),
             len: 0,
-            active: [NO_ROUTE; MAX_MOD_ROUTES],
+            active: boxed_mod_array(|_| NO_ROUTE),
             active_len: 0,
             env_mask: 0,
             lfo_mask: 0,
-            luts: [LfoCurveLut::default(); MAX_MOD_ROUTES],
-            baked: [None; MAX_MOD_ROUTES],
+            env_time_mod_mask: 0,
+            any_slew: false,
+            luts: boxed_mod_array(|_| LfoCurveLut::default()),
+            baked: boxed_mod_array(|_| None),
+            aux_luts: boxed_mod_array(|_| LfoCurveLut::default()),
+            baked_aux: boxed_mod_array(|_| None),
         }
     }
 }
@@ -1434,10 +1772,22 @@ impl ModMatrix {
         idx < MOD_ENV_SOURCES.len() && (self.env_mask & (1 << idx)) != 0
     }
 
-    /// True if LFO `idx` (`0..4` = LFO 1..4) is used by any active route.
+    /// True if envelope `idx` (`0` = Env 1 … `5` = Env 6) has any active timing modulation target.
+    #[inline]
+    pub fn env_time_modulated(&self, idx: usize) -> bool {
+        idx < 6 && (self.env_time_mod_mask & (1 << idx)) != 0
+    }
+
+    /// True if LFO `idx` (`0..10` = LFO 1..10) is used by any active route.
     #[inline]
     pub fn lfo_used(&self, idx: usize) -> bool {
         idx < NUM_LFOS && (self.lfo_mask & (1 << idx)) != 0
+    }
+
+    /// True if any active route uses rise/fall slew smoothing.
+    #[inline]
+    pub fn any_slew(&self) -> bool {
+        self.any_slew
     }
 
     /// Rebuild packed active route list and usage bitmasks.
@@ -1445,21 +1795,36 @@ impl ModMatrix {
         self.active_len = 0;
         self.env_mask = 0;
         self.lfo_mask = 0;
-        let mark_src = |s: ModSource, env_m: &mut u8, lfo_m: &mut u8| match s {
+        self.env_time_mod_mask = 0;
+        self.any_slew = false;
+        let mark_src = |s: ModSource, env_m: &mut u8, lfo_m: &mut u16| match s {
             ModSource::Env2 => *env_m |= 1 << 0,
             ModSource::Env3 => *env_m |= 1 << 1,
             ModSource::Env4 => *env_m |= 1 << 2,
             ModSource::Env5 => *env_m |= 1 << 3,
             ModSource::Env6 => *env_m |= 1 << 4,
-            ModSource::Lfo1 => *lfo_m |= 1 << 0,
-            ModSource::Lfo2 => *lfo_m |= 1 << 1,
-            ModSource::Lfo3 => *lfo_m |= 1 << 2,
-            ModSource::Lfo4 => *lfo_m |= 1 << 3,
-            ModSource::Lfo5 => *lfo_m |= 1 << 4,
-            ModSource::Lfo6 => *lfo_m |= 1 << 5,
-            ModSource::Lfo7 => *lfo_m |= 1 << 6,
-            ModSource::Lfo8 => *lfo_m |= 1 << 7,
+            ModSource::Lfo1 | ModSource::Lfo1Y => *lfo_m |= 1 << 0,
+            ModSource::Lfo2 | ModSource::Lfo2Y => *lfo_m |= 1 << 1,
+            ModSource::Lfo3 | ModSource::Lfo3Y => *lfo_m |= 1 << 2,
+            ModSource::Lfo4 | ModSource::Lfo4Y => *lfo_m |= 1 << 3,
+            ModSource::Lfo5 | ModSource::Lfo5Y => *lfo_m |= 1 << 4,
+            ModSource::Lfo6 | ModSource::Lfo6Y => *lfo_m |= 1 << 5,
+            ModSource::Lfo7 | ModSource::Lfo7Y => *lfo_m |= 1 << 6,
+            ModSource::Lfo8 | ModSource::Lfo8Y => *lfo_m |= 1 << 7,
+            ModSource::Lfo9 | ModSource::Lfo9Y => *lfo_m |= 1 << 8,
+            ModSource::Lfo10 | ModSource::Lfo10Y => *lfo_m |= 1 << 9,
             _ => {}
+        };
+        let env_bit = |dst: ModTarget| -> u8 {
+            match dst {
+                ModTarget::Env1Attack | ModTarget::Env1Decay | ModTarget::Env1Release => 1 << 0,
+                ModTarget::Env2Attack | ModTarget::Env2Decay | ModTarget::Env2Release => 1 << 1,
+                ModTarget::Env3Attack | ModTarget::Env3Decay | ModTarget::Env3Release => 1 << 2,
+                ModTarget::Env4Attack | ModTarget::Env4Decay | ModTarget::Env4Release => 1 << 3,
+                ModTarget::Env5Attack | ModTarget::Env5Decay | ModTarget::Env5Release => 1 << 4,
+                ModTarget::Env6Attack | ModTarget::Env6Decay | ModTarget::Env6Release => 1 << 5,
+                _ => 0,
+            }
         };
         for (i, r) in self.routes[..self.len].iter().enumerate() {
             if r.is_active() {
@@ -1468,54 +1833,112 @@ impl ModMatrix {
                     self.luts[i] = clean.points.bake();
                     self.baked[i] = Some(clean.points);
                 }
+                if clean.aux_curve == ModCurve::Custom && self.baked_aux[i] != Some(clean.aux_points) {
+                    self.aux_luts[i] = clean.aux_points.bake();
+                    self.baked_aux[i] = Some(clean.aux_points);
+                }
+                let rise_s = if clean.rise_ms.is_finite() { (clean.rise_ms * 0.001).clamp(0.0, 2.0) } else { 0.0 };
+                let fall_s = if clean.fall_ms.is_finite() { (clean.fall_ms * 0.001).clamp(0.0, 2.0) } else { 0.0 };
+                if rise_s > 1e-5 || fall_s > 1e-5 {
+                    self.any_slew = true;
+                }
                 self.active[self.active_len] = ActiveRoute {
                     src: clean.src,
                     dst: clean.dst,
                     aux: clean.aux,
                     curve: clean.curve,
+                    aux_curve: clean.aux_curve,
                     bipolar: clean.bipolar,
                     aux_invert: clean.aux_invert,
                     lut: i as u8,
                     gain: clean.amount.clamp(-1.0, 1.0) * clean.output.min(1.0),
+                    rise_s,
+                    fall_s,
                 };
                 self.active_len += 1;
                 mark_src(clean.src, &mut self.env_mask, &mut self.lfo_mask);
                 if clean.aux != ModSource::None {
                     mark_src(clean.aux, &mut self.env_mask, &mut self.lfo_mask);
                 }
+                self.env_time_mod_mask |= env_bit(clean.dst);
             }
         }
     }
 
-    /// Evaluate all active routes for one voice into `out` (zero-cost if `active_len == 0`).
+    #[inline]
+    fn shape_main(&self, r: &ActiveRoute, src: &ModSourceValues, voice_seed: u32) -> f32 {
+        let mut val =
+            if r.src == ModSource::DiscreteRandom { discrete_rand(voice_seed, r.lut) } else { src.v[r.src as usize] };
+        let bip = r.src.is_bipolar();
+        if !r.bipolar && bip {
+            val = 0.5 * (val + 1.0);
+        }
+        if r.curve == ModCurve::Custom {
+            // The drawn curve maps the source's own range onto itself (x, y in 0..1).
+            let lut = &self.luts[r.lut as usize];
+            if bip && r.bipolar {
+                lut.eval(0.5 * (val + 1.0))
+            } else {
+                0.5 * (lut.eval(val) + 1.0)
+            }
+        } else {
+            r.curve.apply(val)
+        }
+    }
+
+    /// Seed per-voice slew state from initial t=0 source values so notes don't pop from 0.
+    pub fn init_slew_state(&self, src: &ModSourceValues, voice_seed: u32, slew_state: &mut [f32; MAX_MOD_ROUTES]) {
+        if !self.any_slew {
+            return;
+        }
+        for r in &self.active[..self.active_len] {
+            slew_state[r.lut as usize] = self.shape_main(r, src, voice_seed);
+        }
+    }
+
+    /// Evaluate all active routes without slew or per-route random seed (zero-cost if `active_len == 0`).
     #[inline]
     pub fn evaluate(&self, src: &ModSourceValues) -> ModOffsets {
+        self.evaluate_with_slew(src, 0, None, 0.0)
+    }
+
+    /// Evaluate all active routes with per-voice `DiscreteRandom` seed and optional rise/fall slew.
+    #[inline]
+    pub fn evaluate_with_slew(
+        &self,
+        src: &ModSourceValues,
+        voice_seed: u32,
+        mut slew_state: Option<&mut [f32; MAX_MOD_ROUTES]>,
+        dt_s: f32,
+    ) -> ModOffsets {
         let mut out = ModOffsets::default();
         if self.active_len == 0 {
             return out;
         }
         for r in &self.active[..self.active_len] {
-            let mut val = src.v[r.src as usize];
-            let bip = r.src.is_bipolar();
-            if !r.bipolar && bip {
-                val = 0.5 * (val + 1.0);
-            }
-            let shaped = if r.curve == ModCurve::Custom {
-                // The drawn curve maps the source's own range onto itself (x, y in 0..1).
-                let lut = &self.luts[r.lut as usize];
-                if bip && r.bipolar {
-                    lut.eval(0.5 * (val + 1.0))
-                } else {
-                    0.5 * (lut.eval(val) + 1.0)
+            let mut shaped = self.shape_main(r, src, voice_seed);
+            if let Some(ref mut st) = slew_state {
+                let tau = if shaped >= st[r.lut as usize] { r.rise_s } else { r.fall_s };
+                if tau > 1e-5 && dt_s > 0.0 {
+                    let k = (-dt_s / tau).exp();
+                    shaped += (st[r.lut as usize] - shaped) * k;
                 }
-            } else {
-                r.curve.apply(val)
-            };
+                st[r.lut as usize] = shaped;
+            }
             let aux_scale = if r.aux == ModSource::None {
                 1.0
             } else {
-                let av = src.v[r.aux as usize];
-                let a = if r.aux.is_bipolar() { 0.5 * (av + 1.0) } else { av };
+                let av = if r.aux == ModSource::DiscreteRandom {
+                    discrete_rand(voice_seed, r.lut ^ 0x40)
+                } else {
+                    src.v[r.aux as usize]
+                };
+                let a_raw = if r.aux.is_bipolar() { 0.5 * (av + 1.0) } else { av };
+                let a = if r.aux_curve == ModCurve::Custom {
+                    0.5 * (self.aux_luts[r.lut as usize].eval(a_raw) + 1.0)
+                } else {
+                    r.aux_curve.apply(a_raw).clamp(0.0, 1.0)
+                };
                 if r.aux_invert {
                     1.0 - a
                 } else {
@@ -1664,5 +2087,34 @@ mod tests {
         mx.set_routes(&[ModRoute::new(ModSource::Lfo2, ModTarget::Osc1Pos, 0.5)]);
         assert!(!mx.lfo_used(0) && mx.lfo_used(1) && !mx.lfo_used(2));
         assert!(!mx.env_used(0) && !mx.env_used(1));
+    }
+
+    #[test]
+    fn slew_and_aux_curve_and_discrete_random_work() {
+        let mut mx = ModMatrix::default();
+        let mut r = ModRoute::new(ModSource::Macro1, ModTarget::Flt1Cutoff, 1.0);
+        r.rise_ms = 50.0;
+        r.fall_ms = 200.0;
+        r.aux = ModSource::ModWheel;
+        r.aux_curve = ModCurve::Exp;
+        let mut r2 = ModRoute::new(ModSource::DiscreteRandom, ModTarget::Osc1Pan, 1.0);
+        r2.bipolar = false;
+        mx.set_routes(&[r, r2]);
+        assert!(mx.any_slew());
+
+        let mut slew = [0.0f32; MAX_MOD_ROUTES];
+        let mut src = ModSourceValues::default();
+        src.v[ModSource::Macro1 as usize] = 0.0;
+        src.v[ModSource::ModWheel as usize] = 0.5; // Exp(0.5) = 0.25
+        mx.init_slew_state(&src, 42, &mut slew);
+
+        src.v[ModSource::Macro1 as usize] = 1.0;
+        let o1 = mx.evaluate_with_slew(&src, 42, Some(&mut slew), 0.01);
+        let c1 = o1.get(ModTarget::Flt1Cutoff);
+        // Slew shouldn't jump straight to 0.25 on 10 ms step with 50 ms rise.
+        assert!(c1 > 0.01 && c1 < 0.12, "rise slew c1={c1}");
+        let d1 = o1.get(ModTarget::Osc1Pan);
+        let o_other = mx.evaluate_with_slew(&src, 99, Some(&mut slew), 0.01);
+        assert_ne!(d1, o_other.get(ModTarget::Osc1Pan));
     }
 }
