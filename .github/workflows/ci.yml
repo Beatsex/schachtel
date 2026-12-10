@@ -43,6 +43,10 @@ on:
         type: boolean
         default: false
 
+# Least privilege: every job gets a read-only token; `release` alone asks for contents: write.
+permissions:
+  contents: read
+
 # A newer push to the same branch/PR/tag cancels the run still going for the older one.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -52,6 +56,10 @@ env:
   CARGO_TERM_COLOR: always
   # clap-validator is built from this exact commit (0.4.1+).
   CLAP_VALIDATOR_REV: 5bc2ef3727dc67a58271c669867d04e5bd1c5a22
+  # pluginval is a pinned release checked against its SHA-256 (bump all three together).
+  PLUGINVAL_VERSION: v1.0.4
+  PLUGINVAL_LINUX_SHA256: c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352
+  PLUGINVAL_WINDOWS_SHA256: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab
 
 jobs:
   linux:
@@ -59,7 +67,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: System libraries for the standalone (ALSA, JACK, X11, GL)
         # A slow mirror once stretched this step to 21 minutes and the job hit its 30-minute limit
@@ -70,11 +80,11 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y libasound2-dev libjack-jackd2-dev libx11-xcb-dev libxcursor-dev \
             libgl-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxrandr-dev pkg-config zstd
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
@@ -89,7 +99,7 @@ jobs:
       # keep their fast checks fast (run `cargo deny check licenses bans` locally before pushing).
       - name: Licenses (cargo-deny)
         if: github.event_name != 'pull_request'
-        uses: EmbarkStudios/cargo-deny-action@v2
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check licenses bans
 
@@ -119,7 +129,7 @@ jobs:
 
       - name: Upload schachtel-linux-zip
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: schachtel-linux-zip
           retention-days: 7
@@ -145,7 +155,8 @@ jobs:
         run: |
           sudo apt-get install -y xvfb
           # --fail: an error page must not be saved as the zip; retries ride out GitHub download hiccups.
-          curl -sSL --fail --retry 5 --retry-all-errors --retry-delay 10 -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          curl -sSL --fail --retry 5 --retry-all-errors --retry-delay 10 -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_Linux.zip"
+          echo "$PLUGINVAL_LINUX_SHA256  pluginval.zip" | sha256sum -c -
           unzip -o pluginval.zip
           xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate ~/.vst3/schachtel.vst3
 
@@ -159,9 +170,11 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
@@ -221,9 +234,11 @@ jobs:
         shell: pwsh
         run: |
           for ($i = 1; $i -le 5; $i++) {
-            try { Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip; break }
+            try { Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip" -OutFile pluginval.zip; break }
             catch { if ($i -eq 5) { throw }; Start-Sleep -Seconds 10 }
           }
+          $hash = (Get-FileHash -Algorithm SHA256 pluginval.zip).Hash
+          if ($hash -ne $env:PLUGINVAL_WINDOWS_SHA256) { throw "pluginval.zip SHA-256 mismatch: $hash" }
           Expand-Archive -Force pluginval.zip -DestinationPath pluginval
           $vst3 = Join-Path ([Environment]::GetFolderPath("CommonProgramFiles")) "VST3\schachtel.vst3"
           # pluginval.exe is a GUI-subsystem program: called directly, PowerShell does not wait for it and
@@ -235,7 +250,7 @@ jobs:
       # Artifact storage is a small account-wide quota: keep uploads short-lived, and a full quota must
       # not turn a green build red.
       - name: Upload schachtel-windows-x86_64
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: true
         with:
           name: schachtel-windows-x86_64
@@ -250,7 +265,7 @@ jobs:
       # Tags only: the installer alone, for the release job (a failed upload must fail the release).
       - name: Upload schachtel-windows-installer
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: schachtel-windows-installer
           retention-days: 7
@@ -262,9 +277,11 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
@@ -315,7 +332,7 @@ jobs:
       # Artifact storage is a small account-wide quota: keep uploads short-lived, and a full quota must
       # not turn a green build red.
       - name: Upload schachtel-macos-arm64-unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: true
         with:
           name: schachtel-macos-arm64-unsigned
@@ -326,7 +343,7 @@ jobs:
             target/bundled/schachtel.component
 
       - name: Upload schachtel-macos-beta pkg
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: true
         with:
           name: schachtel-macos-pkg
@@ -335,7 +352,7 @@ jobs:
 
       # On tags the release job needs this zip, so a failed upload must fail the build.
       - name: Upload schachtel-macos-beta zip
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         with:
           name: schachtel-macos-beta
@@ -356,10 +373,11 @@ jobs:
       TAG: ${{ github.ref_name }}
     steps:
       # Only the release notes drafts are needed from the repository.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           sparse-checkout: docs/release-notes
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
           pattern: schachtel-{windows-installer,macos-beta,linux-zip}
