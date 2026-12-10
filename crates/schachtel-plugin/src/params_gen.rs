@@ -9934,7 +9934,7 @@ impl Default for ParamGroup25 {
     }
 }
 
-/// Parameters 1664..1699 of the registry.
+/// Parameters 1664..1705 of the registry.
 #[derive(Params)]
 pub struct ParamGroup26 {
     /// Env 6 release segment curve.
@@ -10042,6 +10042,24 @@ pub struct ParamGroup26 {
     /// Second instance: Bus 2 FX Filter clean headroom mode.
     #[id = "bus2_flt2_clean"]
     pub bus2_flt2_clean: BoolParam,
+    /// Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode.
+    #[id = "osc1_warp1_ext"]
+    pub osc1_warp1_ext: IntParam,
+    /// Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode.
+    #[id = "osc1_warp2_ext"]
+    pub osc1_warp2_ext: IntParam,
+    /// Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode.
+    #[id = "osc2_warp1_ext"]
+    pub osc2_warp1_ext: IntParam,
+    /// Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode.
+    #[id = "osc2_warp2_ext"]
+    pub osc2_warp2_ext: IntParam,
+    /// Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode.
+    #[id = "osc3_warp1_ext"]
+    pub osc3_warp1_ext: IntParam,
+    /// Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode.
+    #[id = "osc3_warp2_ext"]
+    pub osc3_warp2_ext: IntParam,
 }
 
 impl Default for ParamGroup26 {
@@ -10130,6 +10148,24 @@ impl Default for ParamGroup26 {
                 .with_value_to_string(v2s(1697))
                 .with_string_to_value(s2v(1697)),
             bus2_flt2_clean: BoolParam::new("Bus 2 Filter 2 Clean", false),
+            osc1_warp1_ext: IntParam::new("Osc 1 Warp 1 Ext", 0, IntRange::Linear { min: 0, max: 33 })
+                .with_value_to_string(v2s_int(1699))
+                .with_string_to_value(s2v_int(1699)),
+            osc1_warp2_ext: IntParam::new("Osc 1 Warp 2 Ext", 0, IntRange::Linear { min: 0, max: 33 })
+                .with_value_to_string(v2s_int(1700))
+                .with_string_to_value(s2v_int(1700)),
+            osc2_warp1_ext: IntParam::new("Osc 2 Warp 1 Ext", 0, IntRange::Linear { min: 0, max: 33 })
+                .with_value_to_string(v2s_int(1701))
+                .with_string_to_value(s2v_int(1701)),
+            osc2_warp2_ext: IntParam::new("Osc 2 Warp 2 Ext", 0, IntRange::Linear { min: 0, max: 33 })
+                .with_value_to_string(v2s_int(1702))
+                .with_string_to_value(s2v_int(1702)),
+            osc3_warp1_ext: IntParam::new("Osc 3 Warp 1 Ext", 0, IntRange::Linear { min: 0, max: 33 })
+                .with_value_to_string(v2s_int(1703))
+                .with_string_to_value(s2v_int(1703)),
+            osc3_warp2_ext: IntParam::new("Osc 3 Warp 2 Ext", 0, IntRange::Linear { min: 0, max: 33 })
+                .with_value_to_string(v2s_int(1704))
+                .with_string_to_value(s2v_int(1704)),
         }
     }
 }
@@ -11836,5 +11872,11 @@ impl SchachtelParams {
         out[1696] = self.g26.bus2_flt2_ext_type.value() as f32;
         out[1697] = self.g26.bus2_flt2_morph.value();
         out[1698] = if self.g26.bus2_flt2_clean.value() { 1.0 } else { 0.0 };
+        out[1699] = self.g26.osc1_warp1_ext.value() as f32;
+        out[1700] = self.g26.osc1_warp2_ext.value() as f32;
+        out[1701] = self.g26.osc2_warp1_ext.value() as f32;
+        out[1702] = self.g26.osc2_warp2_ext.value() as f32;
+        out[1703] = self.g26.osc3_warp1_ext.value() as f32;
+        out[1704] = self.g26.osc3_warp2_ext.value() as f32;
     }
 }

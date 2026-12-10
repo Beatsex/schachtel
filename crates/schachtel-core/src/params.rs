@@ -459,6 +459,45 @@ pub const SP_MOD_MODE_OPTIONS: &[&str] = &["Vocode", "Morph", "Gate"];
 /// Options of `osc*_warp{1,2}_mode`.
 pub const PHASE_WARP_OPTIONS: &[&str] =
     &["Off", "Sync", "Bend +", "Bend -", "Bend +/-", "Mirror", "PWM", "Quantize", "Flip", "Remap"];
+/// Options of `osc*_warp{1,2}_ext`: extended phase-warp modes (index 0 = Classic = use `warp{n}_mode`).
+/// Indices 1-15 are self-contained; 16-33 are driven by another oscillator (implemented in 2A-1b,
+/// identity until then). Frozen with v0.2.0: never reorder or grow.
+pub const PHASE_WARP_EXT_OPTIONS: &[&str] = &[
+    "Classic",
+    "PD (Self)",
+    "Asym +",
+    "Asym -",
+    "Asym +/-",
+    "Hard Clip",
+    "Soft Clip",
+    "Diode",
+    "Tube",
+    "Sine Fold",
+    "Linear Fold",
+    "Rectify",
+    "Zero-Square",
+    "Downsample",
+    "Low Pass",
+    "High Pass",
+    "FM (Sub)",
+    "FM (Noise)",
+    "FM (Osc 1)",
+    "FM (Osc 2)",
+    "FM (Osc 3)",
+    "TZ FM (Osc 1)",
+    "TZ FM (Osc 2)",
+    "TZ FM (Osc 3)",
+    "AM (Sub)",
+    "AM (Noise)",
+    "AM (Osc 1)",
+    "AM (Osc 2)",
+    "AM (Osc 3)",
+    "RM (Sub)",
+    "RM (Noise)",
+    "RM (Osc 1)",
+    "RM (Osc 2)",
+    "RM (Osc 3)",
+];
 /// Options of `osc*_uni_stack`.
 pub const UNI_STACK_OPTIONS: &[&str] = &["Off", "Octave", "Fifth", "Oct +/-", "Power"];
 /// Options of `osc*_uni_curve`.
@@ -2753,6 +2792,20 @@ registry! {
         "Second instance: Bus 2 FX Filter morph parameter."),
     Bus2Flt2Clean => boolean("bus2_flt2_clean", "Bus 2 Filter 2 Clean", "B2F2 Cln", false,
         "Second instance: Bus 2 FX Filter clean headroom mode."),
+
+    // Wave 2 (2A-1a): extended phase-warp modes, append-only.
+    Osc1Warp1Ext => choice("osc1_warp1_ext", "Osc 1 Warp 1 Ext", "O1 W1Ex", PHASE_WARP_EXT_OPTIONS, 0,
+        "Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode."),
+    Osc1Warp2Ext => choice("osc1_warp2_ext", "Osc 1 Warp 2 Ext", "O1 W2Ex", PHASE_WARP_EXT_OPTIONS, 0,
+        "Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode."),
+    Osc2Warp1Ext => choice("osc2_warp1_ext", "Osc 2 Warp 1 Ext", "O2 W1Ex", PHASE_WARP_EXT_OPTIONS, 0,
+        "Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode."),
+    Osc2Warp2Ext => choice("osc2_warp2_ext", "Osc 2 Warp 2 Ext", "O2 W2Ex", PHASE_WARP_EXT_OPTIONS, 0,
+        "Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode."),
+    Osc3Warp1Ext => choice("osc3_warp1_ext", "Osc 3 Warp 1 Ext", "O3 W1Ex", PHASE_WARP_EXT_OPTIONS, 0,
+        "Wavetable: extended warp mode for slot 1; Classic uses Warp 1 Mode."),
+    Osc3Warp2Ext => choice("osc3_warp2_ext", "Osc 3 Warp 2 Ext", "O3 W2Ex", PHASE_WARP_EXT_OPTIONS, 0,
+        "Wavetable: extended warp mode for slot 2; Classic uses Warp 2 Mode."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -3462,6 +3515,8 @@ pub struct OscPids {
     pub warp1_amt: Pid,
     pub warp2_mode: Pid,
     pub warp2_amt: Pid,
+    pub warp1_ext: Pid,
+    pub warp2_ext: Pid,
     pub uni_stack: Pid,
     pub uni_curve: Pid,
     pub uni_blend: Pid,
@@ -3542,6 +3597,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp1_amt: Pid::Osc1Warp1Amt,
         warp2_mode: Pid::Osc1Warp2Mode,
         warp2_amt: Pid::Osc1Warp2Amt,
+        warp1_ext: Pid::Osc1Warp1Ext,
+        warp2_ext: Pid::Osc1Warp2Ext,
         uni_stack: Pid::Osc1UniStack,
         uni_curve: Pid::Osc1UniCurve,
         uni_blend: Pid::Osc1UniBlend,
@@ -3656,6 +3713,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp1_amt: Pid::Osc2Warp1Amt,
         warp2_mode: Pid::Osc2Warp2Mode,
         warp2_amt: Pid::Osc2Warp2Amt,
+        warp1_ext: Pid::Osc2Warp1Ext,
+        warp2_ext: Pid::Osc2Warp2Ext,
         uni_stack: Pid::Osc2UniStack,
         uni_curve: Pid::Osc2UniCurve,
         uni_blend: Pid::Osc2UniBlend,
@@ -3770,6 +3829,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp1_amt: Pid::Osc3Warp1Amt,
         warp2_mode: Pid::Osc3Warp2Mode,
         warp2_amt: Pid::Osc3Warp2Amt,
+        warp1_ext: Pid::Osc3Warp1Ext,
+        warp2_ext: Pid::Osc3Warp2Ext,
         uni_stack: Pid::Osc3UniStack,
         uni_curve: Pid::Osc3UniCurve,
         uni_blend: Pid::Osc3UniBlend,

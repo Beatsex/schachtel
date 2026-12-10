@@ -1092,3 +1092,49 @@ fn wave1_features_allocate_nothing() {
     });
     assert!(peak > 0.001, "expected finite audible output, peak={peak}");
 }
+
+#[test]
+fn warp_ext_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Quality, 2.0); // 2× oversampled stepped path
+    s.set_param(Pid::Osc1Pos, 0.67);
+    s.set_param(Pid::Osc1Unison, 4.0);
+    s.set_param(Pid::Osc1Detune, 22.0);
+    s.set_param(Pid::Osc1Warp1Amt, 0.6);
+    s.set_param(Pid::Osc1Warp2Amt, 0.5);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Pos, 0.67);
+    s.set_param(Pid::Osc2Unison, 2.0);
+    s.set_param(Pid::Osc2Sync, 1.0);
+    s.set_param(Pid::Osc2Warp1Amt, 0.6);
+    s.set_param(Pid::Osc2Warp2Amt, 0.5);
+
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..96u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 48, 110]),
+                10 => s.queue_midi(0, [0x90, 64, 115]),
+                32 => s.set_param(Pid::Osc2Unison, 6.0), // unison increase mid-note
+                60 => s.queue_midi(0, [0x80, 48, 0]),
+                _ => {}
+            }
+            // Walk every self-contained ext mode (including Rectify/Tube/Diode DC + Downsample + LP/HP).
+            let m = 1.0 + (block / 6) as f32 % 15.0;
+            s.set_param(Pid::Osc1Warp1Ext, m);
+            s.set_param(Pid::Osc1Warp2Ext, 5.0 + (block / 9) as f32 % 11.0);
+            s.set_param(Pid::Osc2Warp1Ext, 14.0 + (block / 12) as f32 % 2.0); // Low / High Pass
+            s.set_param(Pid::Osc2Warp2Ext, 13.0); // Downsample
+            s.set_param(Pid::Osc1Warp1Amt, 0.2 + 0.7 * (block as f32 / 96.0));
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output in warp ext no_alloc test, peak={peak}");
+}

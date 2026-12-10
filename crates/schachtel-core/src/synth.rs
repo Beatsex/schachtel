@@ -33,11 +33,11 @@ use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
-    LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpMode, PhaseWarpSlot,
-    SampleMap, SampleSettings, ScanMode, SeqStep, SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource,
-    SpectralSettings, SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource,
-    StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine,
-    SEQ_STEPS,
+    LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt, PhaseWarpMode,
+    PhaseWarpSlot, SampleMap, SampleSettings, ScanMode, SeqStep, SpawnPattern, SpectralFilterMode, SpectralModMode,
+    SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings,
+    StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState,
+    WavetableEngine, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -745,8 +745,16 @@ impl Synth {
         let wt_warp_mode = SpectralWarpMode::from_index(v(ids.wt_warp) as u32);
         let wt_warp_amt = v(ids.wt_warp_amt);
         let phase_warps = [
-            PhaseWarpSlot { mode: PhaseWarpMode::from_index(v(ids.warp1_mode) as u32), amount: v(ids.warp1_amt) },
-            PhaseWarpSlot { mode: PhaseWarpMode::from_index(v(ids.warp2_mode) as u32), amount: v(ids.warp2_amt) },
+            PhaseWarpSlot {
+                mode: PhaseWarpMode::from_index(v(ids.warp1_mode) as u32),
+                amount: v(ids.warp1_amt),
+                ext: PhaseWarpExt::from_index(v(ids.warp1_ext) as u32),
+            },
+            PhaseWarpSlot {
+                mode: PhaseWarpMode::from_index(v(ids.warp2_mode) as u32),
+                amount: v(ids.warp2_amt),
+                ext: PhaseWarpExt::from_index(v(ids.warp2_ext) as u32),
+            },
         ];
         let uni_settings = UnisonSettings {
             stack: UnisonStack::from_index(v(ids.uni_stack) as u32),
@@ -1106,6 +1114,8 @@ impl Synth {
                 o.st_comp,
                 o.warp1_mode,
                 o.warp2_mode,
+                o.warp1_ext,
+                o.warp2_ext,
                 o.uni_stack,
                 o.uni_curve,
                 o.uni_blend,
@@ -1912,10 +1922,12 @@ impl Synth {
                 PhaseWarpSlot {
                     mode: PhaseWarpMode::from_index(val(ids.warp1_mode) as u32),
                     amount: val(ids.warp1_amt),
+                    ext: PhaseWarpExt::from_index(val(ids.warp1_ext) as u32),
                 },
                 PhaseWarpSlot {
                     mode: PhaseWarpMode::from_index(val(ids.warp2_mode) as u32),
                     amount: val(ids.warp2_amt),
+                    ext: PhaseWarpExt::from_index(val(ids.warp2_ext) as u32),
                 },
             ];
             self.slots[i].wavetable_mut().set_phase_warps(phase_warps);
@@ -2914,10 +2926,8 @@ impl Synth {
                             let ids = &OSC_PIDS[s];
                             slot_v[s].on
                                 && self.slots[s].kind() == OscKind::Wavetable
-                                && ((self.values[ids.warp1_mode as usize] >= 0.5
-                                    && self.values[ids.warp1_amt as usize] > 1e-4)
-                                    || (self.values[ids.warp2_mode as usize] >= 0.5
-                                        && self.values[ids.warp2_amt as usize] > 1e-4))
+                                && (warp_needs_os(&self.values[..], ids.warp1_mode, ids.warp1_ext, ids.warp1_amt)
+                                    || warp_needs_os(&self.values[..], ids.warp2_mode, ids.warp2_ext, ids.warp2_amt))
                         });
                     let want =
                         d.os || warp_os || needs_oversampling(&fm, &slot_v, note, p0.max(p1), sub_div, sr, quality);
@@ -4279,6 +4289,15 @@ const DC_HOLD_S: f32 = 0.5;
 /// in the source itself (or a low note's phase shift) never comes back as a step.
 const DC_FADE_S: f32 = 0.02;
 
+/// True when a phase-warp slot raises the oscillator's bandwidth enough to want 2× oversampling: an
+/// active legacy mode, or an extended phase / amp-shaping mode (not Downsample, filters or
+/// the modulator-driven modes).
+fn warp_needs_os(values: &[f32], mode: Pid, ext: Pid, amt: Pid) -> bool {
+    let e = values[ext as usize];
+    let on = if e >= 0.5 { e < 12.5 } else { values[mode as usize] >= 0.5 };
+    on && values[amt as usize] > 1e-4
+}
+
 /// One-pole DC blocker `y = x - x[n-1] + r·y[n-1]` in place; `st` = `(x[n-1], y[n-1])`.
 /// `mix` ramps the output from `y` (0) toward the unblocked `x` (1) across the block.
 #[inline]
@@ -4568,7 +4587,8 @@ fn render_oscs(
     let mut dc_on = [false; 3];
     for (s, h) in d.dc_hold.iter_mut().enumerate() {
         let before = *h;
-        if fm.has_input(s) {
+        let dc_warp = slots[s].voice_kind(v) == OscKind::Wavetable && slots[s].wavetable_mut().has_dc_warp(v);
+        if fm.has_input(s) || dc_warp {
             if *h == 0 {
                 // Starts from silence state, so its first output equals its input (no step).
                 d.dc[s] = [[0.0; 2]; 2];
