@@ -116,6 +116,12 @@ marked **(sound)**.
 
 - **(sound)** Wavetable files whose single cycles are longer than 2048 samples are now resampled
   in the frequency domain, so high harmonics no longer fold back as aliasing.
+- **(sound)** Phase warps (Sync, Bend, Mirror, PWM, Quantize, Flip, Remap) now also apply when the
+  oscillator renders sample by sample: Quality High, high notes at Normal, and at any quality with
+  hard sync, oscillator feedback or upward FM/PM routes. Before, they were skipped there. Presets
+  that use warps sound different in those cases (7 factory presets use warps: Supersaw Glide,
+  Glitter Supersaw, Sugar Formant Pluck, Electroclash Rage Lead, Crushed Hyper Arp, Snappy Clav
+  Keys, Sunlit Chime Arp).
 
 ## [0.2.0] - unreleased
 

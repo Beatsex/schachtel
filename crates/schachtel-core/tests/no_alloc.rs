@@ -306,6 +306,43 @@ fn voicing_warp_process_allocates_nothing() {
 }
 
 #[test]
+fn warp_high_quality_process_allocates_nothing() {
+    // Quality High renders through the oversampled stepped kernel, which applies the phase warps.
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Quality, 2.0);
+    s.set_param(Pid::Osc1Unison, 4.0);
+    s.set_param(Pid::Osc1Warp1Mode, 2.0); // Bend +
+    s.set_param(Pid::Osc1Warp1Amt, 0.5);
+    s.set_param(Pid::Osc1Warp2Mode, 1.0); // Sync
+    s.set_param(Pid::Osc1Warp2Amt, 0.3);
+    // Osc 2 with a warp, hard-synced to Osc 1 (exercises sync_reset with warps).
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Sync, 1.0);
+    s.set_param(Pid::Osc2Warp1Mode, 5.0); // Mirror
+    s.set_param(Pid::Osc2Warp1Amt, 0.6);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..60u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 84, 110]),
+                30 => s.queue_midi(0, [0x90, 60, 110]),
+                _ => {}
+            }
+            s.set_param(Pid::Osc1Warp1Amt, 0.2 + 0.6 * (block as f32 / 60.0));
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+#[test]
 fn fx_rack_process_allocates_nothing() {
     let mut s = Synth::new();
     s.prepare(48_000.0, 128);

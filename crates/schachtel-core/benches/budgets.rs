@@ -256,6 +256,26 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, warp Bend + / Sync, High",
+        budget_pct: 40.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (m1, a1, m2, a2) in [
+                (Pid::Osc1Warp1Mode, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Mode, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Mode, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Mode, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Mode, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Mode, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(m1, 2.0); // Bend +
+                s.set_param(a1, 0.5);
+                s.set_param(m2, 1.0); // Sync
+                s.set_param(a2, 0.3);
+            }
+            s.set_param(Pid::Quality, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same, warp Quantize + Mirror",
         budget_pct: 16.0,
         setup: |s| {
