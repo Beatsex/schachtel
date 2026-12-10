@@ -35,7 +35,7 @@ foreach ($item in $required) {
 # Read workspace version from Cargo.toml.
 $cargoToml = Get-Content -Raw "Cargo.toml"
 $verMatch = [regex]::Match($cargoToml, '(?m)^version\s*=\s*"([^"]+)"')
-$version = if ($verMatch.Success) { $verMatch.Groups[1].Value } else { "0.2.0" }
+$version = if ($verMatch.Success) { $verMatch.Groups[1].Value } else { "0.2.1" }
 
 # Locate Inno Setup 6 compiler (ISCC.exe).
 $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source

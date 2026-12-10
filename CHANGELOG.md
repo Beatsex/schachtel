@@ -7,6 +7,8 @@ marked **(sound)**.
 
 ## [Unreleased]
 
+## [0.2.1] - unreleased
+
 ### Added
 
 - **Wave 3 — Signature FX Suite (Main, Bus 1 & Bus 2):**
