@@ -95,7 +95,7 @@ def diagram(name, c, f):
 
     # Global: FX rack, buses, master.
     wire("M784 225H858"); cap("sum of 16", 790, 216)
-    box(860, 190, 200, 70); title("FX RACK", 874, 214); cap("10 slots · 26 modules", 874, 232)
+    box(860, 190, 200, 70); title("FX RACK", 874, 214); cap("10 slots · 32 modules", 874, 232)
     cap("splitter up to 3 bands", 874, 248)
     box(860, 60, 92, 60); title("BUS 1", 872, 84); cap("own rack", 872, 102)
     box(968, 60, 92, 60); title("BUS 2", 980, 84); cap("own rack", 980, 102)

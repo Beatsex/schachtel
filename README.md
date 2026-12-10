@@ -37,12 +37,12 @@ and editor are the same in every format.
 > [report them](#reporting-problems).
 
 <p align="center">
-  <img src="assets/readme/editor-bone.png" width="100%" alt="The schachtel editor in the Bone theme: header with preset box and readouts, six source panels (Sub/Noise, Osc 1–3, Filter 1–2) with live displays, and the modulation bay with macros, envelopes, LFOs and the matrix.">
+  <img src="assets/readme/editor-slate.png" width="100%" alt="The schachtel editor in the default Slate theme: header with preset box and readouts, the source panels (Sub/Noise, Osc 1–3, Filter 1/2) with live displays, and the modulation bay with macros, envelopes, LFOs and the matrix.">
 </p>
 
 ## FEATURES
 
-One accent per sound source, one red for modulation, everything else ink on paper: the editor reads
+One accent per sound source, one red for modulation, everything else kept calm: the editor reads
 like the front panel of a hardware instrument, and every region shows what it is doing right now.
 
 | SECTION | WHAT IT DOES |
@@ -52,21 +52,21 @@ like the front panel of a hardware instrument, and every region shows what it is
 | **SUB + NOISE** | Sub oscillator with six waveforms, `±4 oct`, its own pitch source and phase modes; a noise source per voice. |
 | **FILTERS** | Two filters (ladder, Moog, acid, SVF, comb, formant, phaser, shelf, bell, dual and more, plus `23` extended models such as morphing LP/BP/HP, DJ, EMS ladder, scream and dual comb) in serial, parallel or split routing, with drive, slope, keytrack, stereo spread, morph, output level and a clean headroom mode. Sources sent to both filters set their own F1/F2 blend, and **Untie** lets filter tails ring past the amp release. |
 | **ANALOG** | The Acid filter follows the TB-303 diode ladder and the Moog filter a saturating transistor ladder. Six analog-named wavetables are rebuilt from the waveforms of the instruments they are named after, and a global **Drift** control adds the slow pitch and position wander of real oscillators (zero cost at 0). |
-| **MODULATION** | `10` LFOs (drawable shapes, Lorenz and Rössler chaos, 2D path, sample-and-hold, tempo sync, reverse and ping-pong, per-voice or mono), `6` DAHDSR envelopes with curves, tempo sync and legato, `8` macros and a `64`-route matrix with aux sources, drawable curves and rise/fall slew. |
+| **MODULATION** | `10` LFOs (drawable shapes, Lorenz and Rössler chaos, 2D path, sample-and-hold, tempo sync, reverse and ping-pong, per-voice or mono), `6` DAHDSR envelopes with curves, tempo sync and legato, `8` macros and a `64`-route matrix with aux sources, drawable curves and rise/fall slew. Drag an Env or LFO tab onto a knob to add a route; a red ring on the knob shows the depth, and Alt+drag changes it. |
 | **MPE** | Per-note pitch, slide, pressure, strike and lift as sources for any target, Lower/Upper zones, and a full fallback for ordinary keyboards ([docs/MPE.md](docs/MPE.md)). |
-| **FX** | A `10`-slot reorderable rack (distortion, multiband and single-band dynamics, EQ, filter, chorus, flanger, phaser, delay, reverb with six models, convolution, frequency shifter, Hyper/Dimension, utility, three-band splitter), second instances of most effects, and two FX buses with sends and flexible output routing. |
+| **FX** | A `10`-slot reorderable rack (distortion, multiband and single-band dynamics, EQ, filter, chorus, flanger, phaser, delay, reverb with six models, convolution, frequency shifter, Hyper/Dimension, utility, three-band splitter), second instances of most effects, and six **signature effects**: Disperser (phase dispersion), Resonator (tuned, key-tracked waveguide), Transient Shaper, Shaper Table (oversampled waveshaper banks), Tape Stop and Filter Table (morphing spectral filter banks). Two FX buses, each with its own rack, add sends and flexible output routing. |
 | **SEQUENCING** | Arpeggiator and a `32`-step sequencer with two modulation lanes. |
 | **WAVETABLE EDITOR** | Draw waves and harmonics, run formulas across frames, morph, sort and export. Edited tables travel inside the preset. Drop a WAV, AIFF, FLAC, MP3 or Ogg file onto an oscillator to turn it into a wavetable or a sample. |
 | **PRESETS** | `47` factory presets as plain-JSON `.schachtel` files that load identically in every host; import from Vital `.vital` and Serum 2 `.SerumPreset`. |
-| **EDITOR** | Four themes: **Bone** and **Obsidian** (ruled, square, motionless) and **Dark** and **Vellum** (glass). Size `75–150 %`. Double-click any value to type it. |
+| **EDITOR** | Six themes: **Slate** (the default) and **Canopy** (layered, sentence case), **Bone** and **Obsidian** (ruled, square, motionless) and **Dark** and **Vellum** (glass). Size `75–150 %`. Double-click any value to type it. |
 
-### FOUR THEMES
+### SIX THEMES
 
 <p align="center">
-  <img src="assets/readme/themes.png" width="100%" alt="The same patch in the four editor themes: Bone and Obsidian (ruled, square, motionless) on top, Dark and Vellum (glass) below.">
+  <img src="assets/readme/themes.png" width="100%" alt="The same patch in the six editor themes: Bone, Obsidian and Dark on top; Vellum, Slate and Canopy below.">
 </p>
 
-<p align="center"><sub>BONE · OBSIDIAN (ruled) &nbsp;/&nbsp; DARK · VELLUM (glass). The theme is saved with the project, not in presets.</sub></p>
+<p align="center"><sub>BONE · OBSIDIAN · DARK &nbsp;/&nbsp; VELLUM · SLATE · CANOPY. Settings → Theme; the theme is saved with the project, not in presets.</sub></p>
 
 ### SIGNAL FLOW
 
@@ -76,7 +76,7 @@ safety limiter.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/signal-flow-obsidian.svg">
-  <img src="assets/readme/signal-flow-bone.svg" width="100%" alt="Signal flow. MIDI/MPE and the arpeggiator/sequencer feed 16 voices. Per voice: Osc 1–3, Sub and Noise go to a mixer (level, pan, route to Filter 1, Filter 2, both or direct); a source routed to both filters sets its own F1/F2 blend; Filter 1 and 2 run serial, parallel or split into the amp (Env 1), or with Filter Env Untie Env 1 acts before the filters so their tails ring on; a direct path skips the filters. The sum of 16 voices goes to the FX rack (10 slots, 26 modules); sends feed Bus 1 and Bus 2, each with its own rack, which return to the output or the main FX. Then master gain, the limiter at −0.3 dBFS and output L/R. An optional Direct Out bypasses the FX rack.">
+  <img src="assets/readme/signal-flow-bone.svg" width="100%" alt="Signal flow. MIDI/MPE and the arpeggiator/sequencer feed 16 voices. Per voice: Osc 1–3, Sub and Noise go to a mixer (level, pan, route to Filter 1, Filter 2, both or direct); a source routed to both filters sets its own F1/F2 blend; Filter 1 and 2 run serial, parallel or split into the amp (Env 1), or with Filter Env Untie Env 1 acts before the filters so their tails ring on; a direct path skips the filters. The sum of 16 voices goes to the FX rack (10 slots, 32 modules); sends feed Bus 1 and Bus 2, each with its own rack, which return to the output or the main FX. Then master gain, the limiter at −0.3 dBFS and output L/R. An optional Direct Out bypasses the FX rack.">
 </picture>
 
 ### FM / PM / AM PER VOICE
