@@ -60,6 +60,34 @@ try {
       const v = await page.evaluate(() => window.schachtel.param('osc1_pos').v);
       check(v > 0.2, `drag moved osc1_pos to ${v.toFixed(2)}`);
 
+      // Mod ring: the mock's LFO 1 → OSC 1 POS route (45 %) shows on the Osc 1 Pos knob; Alt+drag
+      // changes that route's amount, not the knob value.
+      const ring = () => page.evaluate(() => {
+        const k = document.querySelector('[data-param="osc1_pos"]');
+        return { mod: +k.dataset.mod, d: k.querySelector('.k-mod').getAttribute('d'), text: k.getAttribute('aria-valuetext') };
+      });
+      const ring0 = await ring();
+      const plain = await page.evaluate(() => document.querySelector('[data-param="osc2_detune"] .k-mod').getAttribute('d'));
+      check(Math.abs(ring0.mod - 0.45) < 1e-6 && ring0.d && ring0.text.endsWith('modulated') && !plain, `mod ring shows the route amount on its knob (${ring0.mod}, unrouted knob: '${plain}')`);
+      const pos0 = await page.evaluate(() => window.schachtel.param('osc1_pos').v);
+      await page.mouse.move(box.x + 24, box.y + 24);
+      await page.keyboard.down('Alt');
+      await page.mouse.down();
+      await page.mouse.move(box.x + 24, box.y + 4, { steps: 5 });
+      await page.mouse.up();
+      await page.keyboard.up('Alt');
+      await page.waitForTimeout(50);
+      const ring1 = await ring();
+      const ringSet = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.index === 0 && m.amt !== undefined).at(-1));
+      const pos1 = await page.evaluate(() => window.schachtel.param('osc1_pos').v);
+      check(ringSet && ringSet.amt > 0.5 && Math.abs(ring1.mod - ringSet.amt) < 1e-3 && pos1 === pos0, `Alt+drag sets the route amount, not the knob (${ringSet && ringSet.amt}, ring ${ring1.mod}, pos ${pos0} → ${pos1})`);
+
+      await page.locator('[data-param="osc1_pos"]').first().focus();
+      await page.keyboard.press('Alt+ArrowDown');
+      const ring2 = await ring();
+      const pos2 = await page.evaluate(() => window.schachtel.param('osc1_pos').v);
+      check(Math.abs(ring2.mod - (ring1.mod - 0.01)) < 1e-6 && pos2 === pos0, `Alt+arrow steps the route amount by 1 % (${ring1.mod} → ${ring2.mod})`);
+
       // Keyboard: arrow up steps 1 %.
       await page.locator('[data-param="osc2_detune"]').first().focus();
       const before = await page.evaluate(() => window.schachtel.param('osc2_detune').v);

@@ -85,7 +85,7 @@ Engine switch: a type tab per osc; switching crossfades audio (engine side) and 
 
 ### 3.4 Modulation (the core UX)
 - **Drag-and-drop:** drag any source from the dock (envelopes, LFOs, macros, velocity, **MPE Pitch/Slide/Pressure/Strike/Lift**) onto any knob → route created.
-- **Mod ring** around every modulated knob: range arc in the source's color; a moving dot shows the live value (of the most recent voice). Drag the ring to set depth; alt-drag for bipolar.
+- **Mod ring** around every modulated knob: a red arc (`--mod`) from the value, as long as the summed amount of the live routes into that parameter (a share of the knob's travel, not converted to the target's units). Alt+drag (Shift = fine) or Alt+arrows set the amount of the knob's first route; the value stays. Planned: a moving dot for the live value (of the most recent voice).
 - **Mod list** (MOD tab): searchable table — source, target, amount, curve (linear/exp/S), per-voice/global, mute. Multi-select to scale depths.
 - **Envelope/LFO editors:** drawable multi-segment shapes with curve handles, tempo sync, retrigger modes, live playhead per voice.
 - **Macros:** name, color, range per assignment; "Learn" mode — move knobs while a macro is armed to assign.

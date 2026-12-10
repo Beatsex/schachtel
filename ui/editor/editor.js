@@ -32,6 +32,46 @@
     el.dataset.default = p.def;
     el.title = p.info || p.name;
     var dragging = false;
+    // Alt+drag / Alt+arrows on a modulated knob set the amount of its first route instead of the
+    // value. Capture phase on the knob, so the knob's own drag or step never starts. The route is
+    // looked up again on every move: a host echo (preset load, undo) may replace the list mid-drag.
+    /** @type {{y0: number, a0: number}|null} */
+    var modDrag = null;
+    /** @param {number} a @returns {boolean} false when the knob no longer has a route */
+    var setModAmt = function (a) {
+      var idx = knobRoutes(p.id)[0];
+      if (idx === undefined) return false;
+      modRoutes[idx].amt = +Math.max(-1, Math.min(1, a)).toFixed(3);
+      send({ t: 'route', op: 'set', index: idx, amt: modRoutes[idx].amt });
+      renderKnobMods(p.id);
+      return true;
+    };
+    el.addEventListener('pointerdown', function (e) {
+      var idx = e.altKey ? knobRoutes(p.id)[0] : undefined;
+      if (idx === undefined) return;
+      e.stopPropagation(); e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      modDrag = { y0: e.clientY, a0: modRoutes[idx].amt };
+      routeDrag = true;
+    }, true);
+    el.addEventListener('pointermove', function (e) {
+      if (modDrag && !setModAmt(modDrag.a0 + (modDrag.y0 - e.clientY) / (e.shiftKey ? 800 : 160))) stopMod();
+    });
+    el.addEventListener('keydown', function (e) {
+      var step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+      var idx = e.altKey && step ? knobRoutes(p.id)[0] : undefined;
+      if (idx === undefined) return;
+      e.stopPropagation(); e.preventDefault();
+      setModAmt(modRoutes[idx].amt + step * (e.shiftKey ? 0.05 : 0.01));
+    }, true);
+    var stopMod = function () {
+      if (!modDrag) return;
+      modDrag = null; routeDrag = false;
+      if (routesPending) { routesPending = false; renderRoutes(); }
+    };
+    el.addEventListener('pointerup', stopMod);
+    el.addEventListener('pointercancel', stopMod);
+    el.addEventListener('lostpointercapture', stopMod);
     el.addEventListener('pointerdown', function (e) { if (e.target.closest('.val-edit')) return; dragging = true; begin(p.id); });
     var stop = function () { if (dragging) { dragging = false; end(p.id); } };
     el.addEventListener('pointerup', stop);
@@ -1085,6 +1125,8 @@
       r.amt = na;
       setBar(na);
       send({ t: 'route', op: 'set', index: idx, amt: +na.toFixed(3) });
+      var tp = ((modMeta.targets || [])[r.dst] || {}).param;
+      if (tp && controls[tp]) renderKnobMods(tp);
     });
     var stopBar = function () {
       if (!drag) return;
@@ -1101,7 +1143,30 @@
     return bar;
   }
 
-  function renderRoutes() { renderBay(); renderMatrixPage(); renderSourceCounts(); }
+  function renderRoutes() { renderBay(); renderMatrixPage(); renderSourceCounts(); renderKnobMods(); }
+
+  // Mod rings: each knob shows the summed amount of the live routes into its parameter.
+  // ponytail: amount is drawn as a share of the knob's travel, not converted to the target's units.
+  /** @param {string} id @returns {number[]} indices of the live routes into this parameter */
+  function knobRoutes(id) {
+    var out = [];
+    modRoutes.forEach(function (r, i) {
+      var t = (modMeta.targets || [])[r.dst];
+      if (t && t.param === id && r.src && !r.muted) out.push(i);
+    });
+    return out;
+  }
+  /** @param {string} [only] redraw just this parameter's knobs */
+  function renderKnobMods(only) {
+    (only ? [only] : Object.keys(controls)).forEach(function (id) {
+      var sum = knobRoutes(id).reduce(function (s, i) { return s + modRoutes[i].amt; }, 0);
+      controls[id].forEach(function (el) {
+        if (!el.hasAttribute('data-knob')) return;
+        if (sum) el.dataset.mod = String(sum); else el.removeAttribute('data-mod');
+        Schachtel.knob(el);
+      });
+    });
+  }
 
   // How many routes each env / LFO / macro / CC feeds: a small number on its tab or knob.
   function renderSourceCounts() {
@@ -1665,6 +1730,7 @@
     drawEnv();
     drawLfo();
     initModBay();
+    renderKnobMods();
     for (var s = 0; s < 3; s++) { updateSampleVis(s); drawOscViz(s); }
     updateFooter();
   }

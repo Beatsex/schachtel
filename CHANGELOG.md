@@ -9,6 +9,9 @@ marked **(sound)**.
 
 ### Added
 
+- Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
+  route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
+  touching the knob's value.
 - Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
   wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
   moves a little, like an analog oscillator that isn't perfectly stable. Every voice and
