@@ -35,11 +35,11 @@ use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
-    LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt, PhaseWarpMode,
-    PhaseWarpSlot, SampleMap, SampleSettings, ScanMode, SeqStep, SpawnPattern, SpectralFilterMode, SpectralModMode,
-    SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings,
-    StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState,
-    WavetableEngine, SEQ_STEPS,
+    GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt,
+    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpawnPattern,
+    SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
+    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack,
+    VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -210,8 +210,7 @@ struct VoiceDsp {
     /// Steal / kill fade gain 1 → 0.
     fade: f32,
     sub: SubOsc,
-    noise: [NoiseGen; 2],
-    tilt: [Tilt; 2],
+    noise: NoiseVoice,
     /// Velocity gain; a retrigger with a new velocity ramps to it over [`SOURCE_FADE_S`].
     velocity: LinearSmoother,
     /// Samples until a note-off may take effect.
@@ -301,8 +300,11 @@ impl Default for VoiceDsp {
             env: Adsr::default(),
             fade: 1.0,
             sub: SubOsc::default(),
-            noise: [NoiseGen::new(1), NoiseGen::new(2)],
-            tilt: [Tilt::default(); 2],
+            noise: NoiseVoice {
+                ng: [NoiseGen::new(1), NoiseGen::new(2)],
+                tilt: [Tilt::default(); 2],
+                smp_r: [0.0; CONTROL_BLOCK],
+            },
             velocity: LinearSmoother::new(0.0),
             gate_left: 0,
             release_deferred: false,
@@ -427,6 +429,8 @@ pub struct Synth {
     /// inline they made `Synth` ~180 KB, and the copies made while a host creates the plugin
     /// overflowed the 1 MB main-thread stack on Windows.
     slots: Box<[OscEngine; 3]>,
+    /// The noise source's sample player (`noise_smp`; its map comes from `tables::NOISE_SLOT`).
+    noise_smp: Box<SamplerEngine>,
     /// Sub oscillator tables (sine, rounded rect).
     sub_tables: Arc<SubTables>,
     /// Voice of the newest note: where a Contiguous sub takes its phase from.
@@ -564,6 +568,7 @@ impl Synth {
             alt_flag: false,
             last_env_bpm: 120.0,
             slots: boxed_array(|_| OscEngine::new(basic.clone(), silent.clone())),
+            noise_smp: Box::new(SamplerEngine::new(silent.clone())),
             sub_tables: Arc::new(SubTables::new()),
             sub_last_voice: None,
             voices: VoiceAllocator::default(),
@@ -635,14 +640,19 @@ impl Synth {
         let settings = SampleSettings {
             root: v(ids.root),
             start: v(ids.start),
-            loop_mode: match v(ids.looping) as u32 {
-                1 => LoopMode::Forward,
-                2 => LoopMode::PingPong,
+            // Ext 1 = Reverse; Classic (0) and Tailed (2, not built yet) use the legacy menu.
+            loop_mode: match (v(ids.loop_ext) as u32, v(ids.looping) as u32) {
+                (1, _) => LoopMode::Reverse,
+                (_, 1) => LoopMode::Forward,
+                (_, 2) => LoopMode::PingPong,
                 _ => LoopMode::Off,
             },
             loop_start: v(ids.loop_start),
             loop_end: v(ids.loop_end),
             crossfade: v(ids.xfade),
+            end: v(ids.end),
+            link: v(ids.loop_link) >= 0.5,
+            start_rand: 0.0,
         };
         let gx = |e: GrExt| v(ids.gr_ext[e as usize]);
         let sx = |e: SpExt| v(ids.sp_ext[e as usize]);
@@ -792,6 +802,7 @@ impl Synth {
         for s in self.slots.iter_mut() {
             s.prepare(self.sample_rate, max_block);
         }
+        self.noise_smp.prepare(self.sample_rate, max_block);
         for vf in self.filters.iter_mut() {
             vf[0].prepare(self.sample_rate);
             vf[1].prepare(self.sample_rate);
@@ -843,6 +854,7 @@ impl Synth {
         for s in self.slots.iter_mut() {
             s.reset();
         }
+        self.noise_smp.reset();
         for (s, v) in self.smooth.iter_mut().zip(self.values.iter().copied()) {
             s.reset(v);
         }
@@ -995,6 +1007,12 @@ impl Synth {
                         let _ = self.audio_side.garbage.push(Payload::Sample(old_smp));
                     }
                 }
+                // The noise sample: its notes fade out first like an osc slot's.
+                (None, Payload::Sample(smp)) if msg.slot == tables::NOISE_SLOT => {
+                    if let Some(old) = self.noise_smp.begin_swap(smp) {
+                        let _ = self.audio_side.garbage.push(Payload::Sample(old));
+                    }
+                }
                 (None, data) => {
                     let _ = self.audio_side.garbage.push(data);
                 }
@@ -1118,6 +1136,9 @@ impl Synth {
                 o.warp2_mode,
                 o.warp1_ext,
                 o.warp2_ext,
+                o.loop_ext,
+                o.loop_link,
+                o.end,
                 o.uni_stack,
                 o.uni_curve,
                 o.uni_blend,
@@ -1508,6 +1529,12 @@ impl Synth {
                 }
             }
         }
+        if self.noise_smp.swapping() {
+            let room = self.audio_side.garbage.slots() > 0;
+            if let Some(old) = self.noise_smp.advance_swap(n, room) {
+                let _ = self.audio_side.garbage.push(Payload::Sample(old));
+            }
+        }
     }
 
     /// Expression settings from the parameters (cheap no-op when unchanged).
@@ -1781,10 +1808,10 @@ impl Synth {
         d.prev_mod = ModOffsets::default();
         d.fade = 1.0;
         d.sub.set_phase(sub_phase);
-        d.noise[0].reset(seed);
-        d.noise[1].reset(hash_seed(seed, 0x5EED));
-        d.tilt[0].reset();
-        d.tilt[1].reset();
+        d.noise.ng[0].reset(seed);
+        d.noise.ng[1].reset(hash_seed(seed, 0x5EED));
+        d.noise.tilt[0].reset();
+        d.noise.tilt[1].reset();
         d.velocity.reset(velocity);
         d.last_off = [0.0; 3];
         d.last_mode = [None; 3];
@@ -1809,6 +1836,7 @@ impl Synth {
         for (i, s) in self.slots.iter_mut().enumerate() {
             s.note_on(v, note, velocity, hash_seed(seed, i as u32 + 1));
         }
+        self.noise_smp.note_on(v, note, velocity, hash_seed(seed, 0x0153));
     }
 
     /// Configure portamento / glide on voice `v` toward `target_note`.
@@ -1975,6 +2003,22 @@ impl Synth {
         let (noise_gl, noise_gr) = pan_gains(val(Pid::NoisePan));
         let noise_flt = val(Pid::NoiseFlt) as u32;
         let noise_flt_blend = val(Pid::NoiseFltBlend);
+        // Noise sample mode: only with a sample installed (the silent placeholder has 1 frame),
+        // so a load still fading in or a missing file keeps the noise color.
+        let noise_smp = val(Pid::NoiseSmp) >= 0.5 && self.noise_smp.map().zone(0).sample.len() > 1;
+        let noise_smp_kt = val(Pid::NoiseSmpKt) >= 0.5;
+        let noise_smp_st = val(Pid::NoiseSmpPitch) + ramp(Pid::NoiseSmpFine)[1] * 0.01;
+        if noise_smp {
+            let st = SampleSettings {
+                loop_mode: if val(Pid::NoiseSmpOneShot) >= 0.5 { LoopMode::Off } else { LoopMode::Forward },
+                start: val(Pid::NoiseSmpStart),
+                start_rand: val(Pid::NoiseSmpRand),
+                ..SampleSettings::default()
+            };
+            if *self.noise_smp.settings() != st {
+                self.noise_smp.set_settings(st);
+            }
+        }
         let gain = ramp(Pid::Gain);
         let drift_amt = ramp(Pid::Drift);
 
@@ -2800,8 +2844,80 @@ impl Synth {
                         for (s, &(w1, w2)) in PW_MOD_TGTS.iter().enumerate() {
                             self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [m1.get(w1), m1.get(w2)]);
                         }
+                        const LOOP_TGTS: [ModTarget; 3] =
+                            [ModTarget::Osc1LoopStart, ModTarget::Osc2LoopStart, ModTarget::Osc3LoopStart];
+                        for (s, &t) in LOOP_TGTS.iter().enumerate() {
+                            self.slots[s].sampler_mut().set_voice_loop_shift(v, m1.get(t));
+                        }
+                        // Granular: Density, Size, Spray, Reverse, Pitch/Pan Spread, Window
+                        // Amt/Skew, Length/Level/Window Amt/Window Skew Rand, in that order.
+                        const GR_TGTS: [[ModTarget; 12]; 3] = [
+                            [
+                                ModTarget::Osc1GrDensity,
+                                ModTarget::Osc1GrSize,
+                                ModTarget::Osc1GrSpray,
+                                ModTarget::Osc1GrReverse,
+                                ModTarget::Osc1GrPitchSpread,
+                                ModTarget::Osc1GrPanSpread,
+                                ModTarget::Osc1GrWinAmt,
+                                ModTarget::Osc1GrWinSkew,
+                                ModTarget::Osc1GrLenRand,
+                                ModTarget::Osc1GrLevelRand,
+                                ModTarget::Osc1GrWinAmtRand,
+                                ModTarget::Osc1GrWinSkewRand,
+                            ],
+                            [
+                                ModTarget::Osc2GrDensity,
+                                ModTarget::Osc2GrSize,
+                                ModTarget::Osc2GrSpray,
+                                ModTarget::Osc2GrReverse,
+                                ModTarget::Osc2GrPitchSpread,
+                                ModTarget::Osc2GrPanSpread,
+                                ModTarget::Osc2GrWinAmt,
+                                ModTarget::Osc2GrWinSkew,
+                                ModTarget::Osc2GrLenRand,
+                                ModTarget::Osc2GrLevelRand,
+                                ModTarget::Osc2GrWinAmtRand,
+                                ModTarget::Osc2GrWinSkewRand,
+                            ],
+                            [
+                                ModTarget::Osc3GrDensity,
+                                ModTarget::Osc3GrSize,
+                                ModTarget::Osc3GrSpray,
+                                ModTarget::Osc3GrReverse,
+                                ModTarget::Osc3GrPitchSpread,
+                                ModTarget::Osc3GrPanSpread,
+                                ModTarget::Osc3GrWinAmt,
+                                ModTarget::Osc3GrWinSkew,
+                                ModTarget::Osc3GrLenRand,
+                                ModTarget::Osc3GrLevelRand,
+                                ModTarget::Osc3GrWinAmtRand,
+                                ModTarget::Osc3GrWinSkewRand,
+                            ],
+                        ];
+                        for (s, t) in GR_TGTS.iter().enumerate() {
+                            self.slots[s].granular_mut().set_voice_mod(
+                                v,
+                                GranularVoiceMod {
+                                    density_oct: m1.get(t[0]) * 3.0,
+                                    size_oct: m1.get(t[1]) * 2.0,
+                                    spray: m1.get(t[2]),
+                                    reverse: m1.get(t[3]),
+                                    pitch_spread_st: m1.get(t[4]) * 12.0,
+                                    pan_spread: m1.get(t[5]),
+                                    win_amt: m1.get(t[6]),
+                                    win_skew: m1.get(t[7]) * 2.0,
+                                    len_rand: m1.get(t[8]),
+                                    level_rand: m1.get(t[9]),
+                                    win_amt_rand: m1.get(t[10]),
+                                    win_skew_rand: m1.get(t[11]),
+                                },
+                            );
+                        }
                     } else {
                         for s in 0..3 {
+                            self.slots[s].sampler_mut().set_voice_loop_shift(v, 0.0);
+                            self.slots[s].granular_mut().set_voice_mod(v, GranularVoiceMod::default());
                             self.slots[s].wavetable_mut().set_voice_warp_mod(v, [0.0; 2]);
                             self.slots[s].wavetable_mut().set_voice_phase_warp_mod(v, [0.0; 2]);
                             self.slots[s].spectral_mut().set_voice_mod(v, SpectralVoiceMod::default());
@@ -2897,10 +3013,40 @@ impl Synth {
                         let t = &mut mods[SRC_SUB][..len];
                         d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, &self.sub_tables, t);
                     }
+                    let nmix = NoiseMix {
+                        color: noise_color,
+                        stereo: noise_stereo,
+                        coef: self.tilt_coef,
+                        tone: noise_tone_v,
+                        level: noise_level_v,
+                        gl: noise_gl_v,
+                        gr: noise_gr_v,
+                        smp: noise_smp,
+                    };
                     if noise_on_v || fm.used[SRC_NOISE] || sp_mod_needed[SRC_NOISE] {
                         let t = &mut mods[SRC_NOISE][..len];
-                        d.noise[0].fill(noise_color, t);
-                        d.tilt[0].process(t, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
+                        if noise_smp {
+                            // Keytrack on: note + bend/glide; off: the recorded pitch (root 60).
+                            let mut q = [noise_smp_st; 2];
+                            if mod_active {
+                                q[0] += m0.get(ModTarget::NoisePitch) * 24.0;
+                                q[1] += m1.get(ModTarget::NoisePitch) * 24.0;
+                            }
+                            let base = if noise_smp_kt { [note + p0, note + p1] } else { [60.0; 2] };
+                            let mf = ModFrame {
+                                freq_hz: [note_to_hz(base[0] + q[0]), note_to_hz(base[1] + q[1])],
+                                level: [1.0; 2],
+                                pan: 0.0,
+                                position: [0.0; 2],
+                                unison: 1,
+                                detune_cents: 0.0,
+                                width: 0.0,
+                                interp,
+                                fm_hz: 0.0,
+                            };
+                            self.noise_smp.render_dry(v, &mf, t, &mut d.noise.smp_r[..len]);
+                        }
+                        nmix.fill_mono(&mut d.noise, t);
                     }
 
                     // Oscillators: direct, or 2× oversampled when FM would alias (Quality).
@@ -3084,22 +3230,7 @@ impl Synth {
                             tl[..len].fill(0.0);
                             tr[..len].fill(0.0);
                             let t = &mods[SRC_NOISE][..len];
-                            if noise_stereo {
-                                let t2 = &mut tmp2[..len];
-                                d.noise[1].fill(noise_color, t2);
-                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                                add_stereo(
-                                    t,
-                                    t2,
-                                    &mut tl[..len],
-                                    &mut tr[..len],
-                                    noise_level_v,
-                                    noise_gl_v,
-                                    noise_gr_v,
-                                );
-                            } else {
-                                add_panned(t, &mut tl[..len], &mut tr[..len], noise_level_v, noise_gl_v, noise_gr_v);
-                            }
+                            nmix.add(&mut d.noise, t, &mut tmp2[..len], &mut tl[..len], &mut tr[..len]);
                             let acc = &mut self.meter_acc[SRC_NOISE];
                             tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &tl[..len], &tr[..len], a0, a1);
                             add_into(vl, vr, &tl[..len], &tr[..len]);
@@ -3111,14 +3242,7 @@ impl Synth {
 
                         if noise_on_v {
                             let t = &mods[SRC_NOISE][..len];
-                            if noise_stereo {
-                                let t2 = &mut tmp2[..len];
-                                d.noise[1].fill(noise_color, t2);
-                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                                add_stereo(t, t2, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
-                            } else {
-                                add_panned(t, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
-                            }
+                            nmix.add(&mut d.noise, t, &mut tmp2[..len], vl, vr);
                         }
                     } else {
                         // Per-source filter routing: 0 = F1, 1 = F2, 2 = Both, 3 = Direct.
@@ -3226,22 +3350,7 @@ impl Synth {
                         if noise_on_v {
                             let (mut nl, mut nr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                             let t = &mods[SRC_NOISE][..len];
-                            if noise_stereo {
-                                let t2 = &mut tmp2[..len];
-                                d.noise[1].fill(noise_color, t2);
-                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                                add_stereo(
-                                    t,
-                                    t2,
-                                    &mut nl[..len],
-                                    &mut nr[..len],
-                                    noise_level_v,
-                                    noise_gl_v,
-                                    noise_gr_v,
-                                );
-                            } else {
-                                add_panned(t, &mut nl[..len], &mut nr[..len], noise_level_v, noise_gl_v, noise_gr_v);
-                            }
+                            nmix.add(&mut d.noise, t, &mut tmp2[..len], &mut nl[..len], &mut nr[..len]);
                             if meter_on || sn_send[1] {
                                 let acc = &mut self.meter_acc[SRC_NOISE];
                                 tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &nl[..len], &nr[..len], a0, a1);
@@ -4309,6 +4418,65 @@ fn add_into(l: &mut [f32], r: &mut [f32], sl: &[f32], sr: &[f32]) {
     for i in 0..sl.len() {
         l[i] += sl[i];
         r[i] += sr[i];
+    }
+}
+
+/// One voice's noise-source state: the left and right generators and their tilt filters.
+#[derive(Clone, Copy)]
+struct NoiseVoice {
+    ng: [NoiseGen; 2],
+    tilt: [Tilt; 2],
+    /// Right channel of the noise sample this block (sample mode; the left is the mono signal).
+    smp_r: [f32; CONTROL_BLOCK],
+}
+
+/// One voice's noise-source settings for a control block: color, stereo, tilt and mix gains.
+/// Built after the per-voice modulation, so it holds the modulated values.
+#[derive(Clone, Copy)]
+struct NoiseMix {
+    color: NoiseColor,
+    stereo: bool,
+    /// Tilt one-pole coefficient (`Tilt::coef`).
+    coef: f32,
+    /// Tilt amount at block start and end, −1..1.
+    tone: [f32; 2],
+    /// Linear level at block start and end.
+    level: [f32; 2],
+    /// Constant left pan gain.
+    gl: f32,
+    /// Constant right pan gain.
+    gr: f32,
+    /// Sample mode: `t` already holds the sample's left channel and `NoiseVoice::smp_r` its
+    /// right; always mixed in stereo (`stereo` is ignored), the tilt still applies.
+    smp: bool,
+}
+
+impl NoiseMix {
+    /// Render the noise source's mono signal (the left channel in stereo) into `t`; in sample
+    /// mode only tilt the sample already rendered there.
+    #[inline]
+    fn fill_mono(&self, nv: &mut NoiseVoice, t: &mut [f32]) {
+        if !self.smp {
+            nv.ng[0].fill(self.color, t);
+        }
+        nv.tilt[0].process(t, self.coef, self.tone[0], self.tone[1]);
+    }
+
+    /// Mix the noise source into `l`/`r`: mono `t` panned, or in stereo with a decorrelated
+    /// right channel (or the sample's right channel) rendered into `tmp` (`tmp.len() == t.len()`).
+    #[inline]
+    fn add(&self, nv: &mut NoiseVoice, t: &[f32], tmp: &mut [f32], l: &mut [f32], r: &mut [f32]) {
+        if self.smp {
+            tmp.copy_from_slice(&nv.smp_r[..tmp.len()]);
+            nv.tilt[1].process(tmp, self.coef, self.tone[0], self.tone[1]);
+            add_stereo(t, tmp, l, r, self.level, self.gl, self.gr);
+        } else if self.stereo {
+            nv.ng[1].fill(self.color, tmp);
+            nv.tilt[1].process(tmp, self.coef, self.tone[0], self.tone[1]);
+            add_stereo(t, tmp, l, r, self.level, self.gl, self.gr);
+        } else {
+            add_panned(t, l, r, self.level, self.gl, self.gr);
+        }
     }
 }
 

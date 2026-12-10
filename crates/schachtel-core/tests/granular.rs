@@ -324,3 +324,31 @@ fn serum_level_params_and_tempo_reach_the_engine() {
     let mut pts = [0u32; 8];
     assert!(s.granular_cloud(0, &mut pts).0 >= 15, "jump start fills the cloud at note start");
 }
+
+#[test]
+fn granular_mod_targets_reach_the_engine_per_voice() {
+    // Average grains in the cloud: Macro 1 → O1 GR DENS at −1 = three octaves fewer grains.
+    let cloud = |amount: f32| {
+        let mut s = synth();
+        s.set_param(Pid::Osc1Type, 2.0);
+        s.set_param(Pid::Macro1, 1.0);
+        if amount != 0.0 {
+            s.set_mod_routes(&[schachtel_core::ModRoute::new(
+                schachtel_core::ModSource::Macro1,
+                schachtel_core::ModTarget::Osc1GrDensity,
+                amount,
+            )]);
+        }
+        render_stereo(&mut s, 9_600);
+        s.queue_midi(0, [0x90, 60, 100]);
+        let mut pts = [0u32; 8];
+        let mut total = 0;
+        for _ in 0..200 {
+            render_stereo(&mut s, BLOCK);
+            total += s.granular_cloud(0, &mut pts).0;
+        }
+        total as f32 / 200.0
+    };
+    let (plain, fewer) = (cloud(0.0), cloud(-1.0));
+    assert!(plain > 1.0 && fewer < 0.3 * plain, "density mod: {plain} → {fewer} grains");
+}

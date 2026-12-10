@@ -16,7 +16,7 @@ pub use arp::{ArpEngine, ArpEvent, ArpMode, ArpParams, SeqStep, SEQ_STEPS};
 pub use engine::{Engine, ModFrame};
 pub use granular::{
     pack_grain_point, unpack_grain_point, DensityMode, GrainLoop, GranularEngine, GranularSettings, GranularSource,
-    GranularVoice, LengthMode, ScanMode, SpawnPattern, MAX_GRAINS,
+    GranularVoice, GranularVoiceMod, LengthMode, ScanMode, SpawnPattern, MAX_GRAINS,
 };
 pub use osc::{OscEngine, OscKind, OscVoiceState};
 pub use sampler::{LoopMode, SampleMap, SampleSettings, SamplerEngine, SamplerVoice, Zone};

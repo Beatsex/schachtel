@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1870 parameters.
+1886 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1880,3 +1880,19 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Filter Table Mix | `bus2_flttbl_mix` | 0 % to 100 % | 100 % | Bus 2: Filter Table mix. |
 | Bus 2 Filter Table Lane | `bus2_flttbl_lane` | Main, A, B, C | Main | Bus 2: Filter Table lane. |
 | Bus 2 Filter Table Level | `bus2_flttbl_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Filter Table level. |
+| Osc 1 Loop Ext | `osc1_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 1 Loop Link | `osc1_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 1's loop end along, keeping the loop length. |
+| Osc 1 End | `osc1_end` | 0 % to 100 % | 100 % | Sampler: where Osc 1's sample ends; playback stops and loops stay before it. |
+| Osc 2 Loop Ext | `osc2_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 2 Loop Link | `osc2_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 2's loop end along, keeping the loop length. |
+| Osc 2 End | `osc2_end` | 0 % to 100 % | 100 % | Sampler: where Osc 2's sample ends; playback stops and loops stay before it. |
+| Osc 3 Loop Ext | `osc3_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 3 Loop Link | `osc3_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length. |
+| Osc 3 End | `osc3_end` | 0 % to 100 % | 100 % | Sampler: where Osc 3's sample ends; playback stops and loops stay before it. |
+| Noise Sample | `noise_smp` | Off, On | Off | Noise plays its loaded sample instead of a noise color (no sample loaded = the color). |
+| Noise Sample Pitch | `noise_smp_pitch` | -48 st to +48 st | +0 st | Noise sample transpose in semitones. |
+| Noise Sample Fine | `noise_smp_fine` | -100.0 ct to +100.0 ct | +0.0 ct | Noise sample fine tune. |
+| Noise Sample Keytrack | `noise_smp_kt` | Off, On | Off | Noise sample follows the note (off = plays at its recorded pitch for every note). |
+| Noise Sample One Shot | `noise_smp_oneshot` | Off, On | Off | Noise sample plays once (off = loops the whole sample). |
+| Noise Sample Start | `noise_smp_start` | 0 % to 100 % | 0 % | Noise sample start point. |
+| Noise Sample Random Start | `noise_smp_rand` | 0 % to 100 % | 100 % | Noise sample: random offset added to the start per note (100 % = anywhere in the sample). |

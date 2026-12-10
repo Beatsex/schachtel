@@ -116,3 +116,165 @@ fn valid_wavs_load_as_before() {
     let s = load_sample_wav(&p).unwrap();
     assert_eq!(s.len(), 256);
 }
+
+/// MSB-first bit writer for the FLAC encoder below.
+#[derive(Default)]
+struct Bits {
+    out: Vec<u8>,
+    acc: u64,
+    n: u32,
+}
+
+impl Bits {
+    fn put(&mut self, v: u64, bits: u32) {
+        for i in (0..bits).rev() {
+            self.acc = (self.acc << 1) | ((v >> i) & 1);
+            self.n += 1;
+            if self.n == 8 {
+                self.out.push(self.acc as u8);
+                self.acc = 0;
+                self.n = 0;
+            }
+        }
+    }
+    fn align(&mut self) {
+        while self.n != 0 {
+            self.put(0, 1);
+        }
+    }
+}
+
+fn crc8(b: &[u8]) -> u8 {
+    b.iter().fold(0u8, |mut c, &x| {
+        c ^= x;
+        for _ in 0..8 {
+            c = if c & 0x80 != 0 { (c << 1) ^ 0x07 } else { c << 1 };
+        }
+        c
+    })
+}
+
+fn crc16(b: &[u8]) -> u16 {
+    b.iter().fold(0u16, |mut c, &x| {
+        c ^= (x as u16) << 8;
+        for _ in 0..8 {
+            c = if c & 0x8000 != 0 { (c << 1) ^ 0x8005 } else { c << 1 };
+        }
+        c
+    })
+}
+
+/// A minimal FLAC file (fixed block size, verbatim subframes, no MD5) of interleaved integer
+/// `frames` (`ch` channels, `bits` 16 or 24) at 48 kHz. Written here so the test needs no binary
+/// fixture.
+fn flac(frames: &[i32], ch: usize, bits: u32) -> Vec<u8> {
+    const BLOCK: usize = 1024;
+    let total = frames.len() / ch;
+    let mut b = Bits::default();
+    b.out.extend_from_slice(b"fLaC");
+    b.put(1, 1); // last metadata block
+    b.put(0, 7); // STREAMINFO
+    b.put(34, 24);
+    b.put(BLOCK as u64, 16);
+    b.put(BLOCK as u64, 16);
+    b.put(0, 24);
+    b.put(0, 24);
+    b.put(48_000, 20);
+    b.put(ch as u64 - 1, 3);
+    b.put(bits as u64 - 1, 5);
+    b.put(total as u64, 36);
+    b.put(0, 64);
+    b.put(0, 64); // MD5 unknown
+    for (num, start) in (0..total).step_by(BLOCK).enumerate() {
+        let n = BLOCK.min(total - start);
+        let mut f = Bits::default();
+        f.put(0b11_1111_1111_1110, 14);
+        f.put(0, 1);
+        f.put(0, 1); // fixed block size
+        f.put(0b0111, 4); // 16-bit block size at header end
+        f.put(0, 4); // sample rate from STREAMINFO
+        f.put(ch as u64 - 1, 4); // independent channels
+        f.put(if bits == 16 { 0b100 } else { 0b110 }, 3);
+        f.put(0, 1);
+        assert!(num < 128);
+        f.put(num as u64, 8); // frame number, 1-byte UTF-8
+        f.put(n as u64 - 1, 16);
+        let c = crc8(&f.out);
+        f.put(c as u64, 8);
+        for c in 0..ch {
+            f.put(0, 1);
+            f.put(1, 6); // verbatim
+            f.put(0, 1);
+            for i in 0..n {
+                f.put(frames[(start + i) * ch + c] as u32 as u64 & ((1 << bits) - 1), bits);
+            }
+        }
+        f.align();
+        let c = crc16(&f.out);
+        f.put(c as u64, 16);
+        b.out.extend_from_slice(&f.out);
+    }
+    b.out
+}
+
+/// The same integer frames as a PCM WAV.
+fn wav_pcm(frames: &[i32], ch: usize, bits: u32) -> Vec<u8> {
+    let bytes = bits as usize / 8;
+    let data_len = (frames.len() * bytes) as u32;
+    let mut b = Vec::new();
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data_len).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&(ch as u16).to_le_bytes());
+    b.extend_from_slice(&48_000u32.to_le_bytes());
+    b.extend_from_slice(&(48_000 * (ch * bytes) as u32).to_le_bytes());
+    b.extend_from_slice(&((ch * bytes) as u16).to_le_bytes());
+    b.extend_from_slice(&(bits as u16).to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data_len.to_le_bytes());
+    for &s in frames {
+        b.extend_from_slice(&s.to_le_bytes()[..bytes]);
+    }
+    b
+}
+
+#[test]
+fn flac_decodes_like_the_same_wav() {
+    for (ch, bits) in [(1, 16), (2, 16), (1, 24), (2, 24)] {
+        let total = 3000; // three blocks, the last one short
+        let peak = (1i32 << (bits - 1)) - 1;
+        let frames: Vec<i32> = (0..total * ch)
+            .map(|i| {
+                let (t, c) = ((i / ch) as f64, (i % ch) as f64);
+                ((t * 0.013 + c).sin() * 0.9 * peak as f64) as i32
+            })
+            .collect();
+        let name = format!("{ch}ch{bits}");
+        let fp = tmp(&format!("{name}.flac"), &flac(&frames, ch, bits));
+        let wp = tmp(&format!("{name}.wav"), &wav_pcm(&frames, ch, bits));
+        assert_eq!(sniff_audio_format(&std::fs::read(&fp).unwrap()), Some("FLAC"));
+        assert_eq!(probe_wav(&fp).unwrap(), (ch as u16, 48_000, total as u32), "{name}");
+        let f = load_sample_wav(&fp).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let w = load_sample_wav(&wp).unwrap();
+        assert_eq!((f.len(), f.channels(), f.rate()), (w.len(), w.channels(), w.rate()), "{name}");
+        for c in 0..ch {
+            let (a, b) = (f.guarded(c), w.guarded(c));
+            let worst = a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+            // Both decoders scale integers by 2^-(bits-1); allow one f32 rounding step.
+            assert!(worst <= 1e-6, "{name} ch{c}: differs by {worst}");
+        }
+        // Every cut of the file fails or loads what is left, never panics.
+        let bytes = flac(&frames, ch, bits);
+        for cut in [5, 42, 60, bytes.len() / 2, bytes.len() - 1] {
+            let p = tmp(&format!("{name}-cut{cut}.flac"), &bytes[..cut]);
+            let load = load_sample_wav(&p);
+            let _ = probe_wav(&p);
+            if cut <= 42 {
+                // Inside the header: no audio at all.
+                assert!(matches!(load, Err(SampleError::Unreadable { .. })), "{name} cut {cut}: {load:?}");
+            }
+        }
+    }
+}

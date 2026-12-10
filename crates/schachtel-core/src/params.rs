@@ -428,6 +428,9 @@ pub const OSC_TYPE_OPTIONS: &[&str] = &["Wavetable", "Sampler", "Granular", "Spe
 pub const STRETCH_WINDOW_OPTIONS: &[&str] = &["4096", "8192", "16384", "32768", "65536", "131072", "262144"];
 /// Options of `osc*_loop`.
 pub const LOOP_OPTIONS: &[&str] = &["Off", "Forward", "Ping-Pong"];
+/// Options of `osc*_loop_ext`: extended sampler loop modes (index 0 = Classic = use `osc*_loop`).
+/// Frozen with v0.2.0: never reorder or grow.
+pub const LOOP_EXT_OPTIONS: &[&str] = &["Classic", "Reverse", "Tailed"];
 /// Options of `osc*_gr_src`.
 pub const GR_SOURCE_OPTIONS: &[&str] = &["Sample", "Wavetable"];
 /// Options of `osc*_gr_win`.
@@ -2998,6 +3001,41 @@ registry! {
     Bus2FlttblMix => float("bus2_flttbl_mix", "Bus 2 Filter Table Mix", "2Ft Mix", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH, "Bus 2: Filter Table mix."),
     Bus2FlttblLane => choice("bus2_flttbl_lane", "Bus 2 Filter Table Lane", "2Ft Lan", FX_LANE_OPTIONS, 0, "Bus 2: Filter Table lane."),
     Bus2FlttblLevel => float("bus2_flttbl_level", "Bus 2 Filter Table Level", "2Ft Lvl", Unit::Db, (-36.0, 12.0, 0.0, 1.0), SMOOTH, "Bus 2: Filter Table level."),
+    // Osc 1 sampler loop additions (Serum 2 parity Wave 3).
+    Osc1LoopExt => choice("osc1_loop_ext", "Osc 1 Loop Ext", "O1 LpEx", LOOP_EXT_OPTIONS, 0,
+        "Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic)."),
+    Osc1LoopLink => boolean("osc1_loop_link", "Osc 1 Loop Link", "O1 LpLk", false,
+        "Sampler: loop-start modulation moves Osc 1's loop end along, keeping the loop length."),
+    Osc1End => float("osc1_end", "Osc 1 End", "O1 End", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Sampler: where Osc 1's sample ends; playback stops and loops stay before it."),
+    // Osc 2 sampler loop additions (Serum 2 parity Wave 3).
+    Osc2LoopExt => choice("osc2_loop_ext", "Osc 2 Loop Ext", "O2 LpEx", LOOP_EXT_OPTIONS, 0,
+        "Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic)."),
+    Osc2LoopLink => boolean("osc2_loop_link", "Osc 2 Loop Link", "O2 LpLk", false,
+        "Sampler: loop-start modulation moves Osc 2's loop end along, keeping the loop length."),
+    Osc2End => float("osc2_end", "Osc 2 End", "O2 End", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Sampler: where Osc 2's sample ends; playback stops and loops stay before it."),
+    // Osc 3 sampler loop additions (Serum 2 parity Wave 3).
+    Osc3LoopExt => choice("osc3_loop_ext", "Osc 3 Loop Ext", "O3 LpEx", LOOP_EXT_OPTIONS, 0,
+        "Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic)."),
+    Osc3LoopLink => boolean("osc3_loop_link", "Osc 3 Loop Link", "O3 LpLk", false,
+        "Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length."),
+    Osc3End => float("osc3_end", "Osc 3 End", "O3 End", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Sampler: where Osc 3's sample ends; playback stops and loops stay before it."),
+    NoiseSmp => boolean("noise_smp", "Noise Sample", "Nse Smp", false,
+        "Noise plays its loaded sample instead of a noise color (no sample loaded = the color)."),
+    NoiseSmpPitch => int("noise_smp_pitch", "Noise Sample Pitch", "Nse Ptch", Unit::Semitones, (-48, 48, 0),
+        "Noise sample transpose in semitones."),
+    NoiseSmpFine => float("noise_smp_fine", "Noise Sample Fine", "Nse Fine", Unit::Cents, (-100.0, 100.0, 0.0, 1.0), SMOOTH,
+        "Noise sample fine tune."),
+    NoiseSmpKt => boolean("noise_smp_kt", "Noise Sample Keytrack", "Nse KT", false,
+        "Noise sample follows the note (off = plays at its recorded pitch for every note)."),
+    NoiseSmpOneShot => boolean("noise_smp_oneshot", "Noise Sample One Shot", "Nse 1Sh", false,
+        "Noise sample plays once (off = loops the whole sample)."),
+    NoiseSmpStart => float("noise_smp_start", "Noise Sample Start", "Nse Strt", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Noise sample start point."),
+    NoiseSmpRand => float("noise_smp_rand", "Noise Sample Random Start", "Nse Rand", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
+        "Noise sample: random offset added to the start per note (100 % = anywhere in the sample)."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -3953,6 +3991,9 @@ pub struct OscPids {
     pub warp2_amt: Pid,
     pub warp1_ext: Pid,
     pub warp2_ext: Pid,
+    pub loop_ext: Pid,
+    pub loop_link: Pid,
+    pub end: Pid,
     pub uni_stack: Pid,
     pub uni_curve: Pid,
     pub uni_blend: Pid,
@@ -4035,6 +4076,9 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp2_amt: Pid::Osc1Warp2Amt,
         warp1_ext: Pid::Osc1Warp1Ext,
         warp2_ext: Pid::Osc1Warp2Ext,
+        loop_ext: Pid::Osc1LoopExt,
+        loop_link: Pid::Osc1LoopLink,
+        end: Pid::Osc1End,
         uni_stack: Pid::Osc1UniStack,
         uni_curve: Pid::Osc1UniCurve,
         uni_blend: Pid::Osc1UniBlend,
@@ -4151,6 +4195,9 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp2_amt: Pid::Osc2Warp2Amt,
         warp1_ext: Pid::Osc2Warp1Ext,
         warp2_ext: Pid::Osc2Warp2Ext,
+        loop_ext: Pid::Osc2LoopExt,
+        loop_link: Pid::Osc2LoopLink,
+        end: Pid::Osc2End,
         uni_stack: Pid::Osc2UniStack,
         uni_curve: Pid::Osc2UniCurve,
         uni_blend: Pid::Osc2UniBlend,
@@ -4267,6 +4314,9 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp2_amt: Pid::Osc3Warp2Amt,
         warp1_ext: Pid::Osc3Warp1Ext,
         warp2_ext: Pid::Osc3Warp2Ext,
+        loop_ext: Pid::Osc3LoopExt,
+        loop_link: Pid::Osc3LoopLink,
+        end: Pid::Osc3End,
         uni_stack: Pid::Osc3UniStack,
         uni_curve: Pid::Osc3UniCurve,
         uni_blend: Pid::Osc3UniBlend,

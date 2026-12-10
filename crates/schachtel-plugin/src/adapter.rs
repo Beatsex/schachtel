@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use nih_plug::midi::{MidiResult, NoteEvent};
 use nih_plug::wrapper::state::{ParamValue, PluginState};
+use schachtel_core::tables::NOISE_SLOT;
 use schachtel_core::{ParamKind, Patch, PatchBlobs, Synth, Transport, NUM_PARAMS, PARAMS};
 
 /// Key of the persisted non-numeric state in the plugin state.
@@ -53,6 +54,9 @@ impl Core {
                 loader.load_sample_detached(slot, path.clone());
             }
         }
+        if old.map_or(blobs.noise_sample.is_some(), |o| o.noise_sample != blobs.noise_sample) {
+            loader.load_sample_detached(NOISE_SLOT, blobs.noise_sample.clone());
+        }
         self.requested = Some(blobs.clone());
     }
 
@@ -68,7 +72,11 @@ impl Core {
         let samples = blobs.samples.iter().enumerate().filter_map(|(slot, path)| {
             loader.load_sample_blocking(slot, path.clone()).err().map(|e| format!("osc {} sample: {e}", slot + 1))
         });
-        tables.chain(samples).collect()
+        let noise = loader
+            .load_sample_blocking(NOISE_SLOT, blobs.noise_sample.clone())
+            .err()
+            .map(|e| format!("noise sample: {e}"));
+        tables.chain(samples).chain(noise).collect()
     }
 
     /// Apply the host's current values without smoothing and prepare for `sample_rate` / `max_block`.

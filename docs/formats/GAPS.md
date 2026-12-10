@@ -20,7 +20,7 @@ Additional rows from the 13-file analysis:
 | Distortion modes `kDownsample`, `kZeroSquare` (+ Diode 2, Lin Fold, Asym, Rectify, Overdrive, pre/post filter, DC bias) | **HAVE** (#64): `fx_dist_shape` adds the shapes, `fx_dist_flt*` the morph filter, `fx_dist_bias` the bias; Downsample → Crush APPROX. Filter/bias import keys still unknown | M5d |
 | Osc `kParamScanRate` (sample/table scan speed, modulatable) | **PLANNED:** scan rate per osc (auto-advance position) | M5c |
 | Unison `kDetuneRandom`, phase memory per voice, initial phase as mod target | **PLANNED:** detune distribution modes (even/random), phase memory option, initial phase target | M5c |
-| Sampler: loop crossfade, tailed loop mode, linked loop length, FLAC files | HAVE (crossfade) / **PLANNED:** tailed loop mode, linked loop length; FLAC loading | M2 |
+| Sampler: loop crossfade, reverse loop, tailed loop mode, linked loop length, FLAC files | HAVE (crossfade, Reverse via `osc*_loop_ext`, linked loop-start modulation via `osc*_loop_link`, sample end `osc*_end`, FLAC 16/24-bit via symphonia, tested) / **PLANNED:** tailed loop mode (Wave 3A-2, needs a black-box probe) | M2 / Wave 3 |
 | Embedded user wavetables (up to 256 × 2048 float) | HAVE (decode → WAV in Imported folder) | I3 |
 | Per-osc output routing filter/master (`kParamRoutingDest`) | HAVE (F1 / F2 / both / direct) | M5b |
 | Global mod targets: voice amp, master tuning | HAVE (as matrix targets) | M5a |
@@ -34,7 +34,7 @@ Rows from the first sample:
 | Wavetable osc: table pos, warp menu (PWM, Quantize, …), unison + stack | HAVE (warp list grows to cover every Serum/Vital warp name found) | M5c |
 | Warp modes we don't have yet (e.g. `kDLM` — meaning unknown) | PLANNED once identified | M5c |
 | Sample / multisample / granular / spectral osc | HAVE (sampler with zones, granular, spectral) | M2–M4 |
-| **Noise osc plays a sample** (e.g. `AC hum1.wav`), with detune | **PLANNED:** noise source gets a "sample" mode (looped WAV, pitch/detune, keytrack on/off) next to white/pink/brown | M5f |
+| **Noise osc plays a sample** (e.g. `AC hum1.wav`), with detune; Geiger color | **HAVE:** `noise_smp` sample mode (stereo, loop or one shot, `noise_smp_pitch`/`_fine`, keytrack `noise_smp_kt`, `noise_smp_start`/`_rand`, `NoisePitch` mod target; file in `blobs.noise_sample`). **PLANNED:** importing Serum's `relativePathToNoiseSample`/`detuneFactor` (Wave 3F), embedded noise samples, Geiger color | Wave 3 |
 | Sub osc (shape incl. rounded rect/pulse, octave -4..+4, coarse, phase + contiguous, level, pan) | HAVE (importer maps octave/level/on; shape, coarse, phase need diff presets) | M1 / sub-osc parity |
 | Voice filter types (e.g. `N12`) | HAVE / APPROX per type; every type code found gets a row | M5b |
 | **3 FX racks** (main + 2) | **HAVE:** 2 FX buses (`bus{1,2}_*`), each a full 10-slot rack with its own order, sends from Osc 1–3 / Sub / Noise (pre-filter) and a return level. Importer: Serum 2 `FXRack1/2` not mapped yet (send parameter names need diff presets) | M5f |

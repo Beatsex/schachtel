@@ -28,6 +28,9 @@ const MAX_SINGLE_CYCLE: usize = 8192;
 /// drive was not mounted yet), until it loads or the slot gets another source.
 pub const SAMPLE_RETRY_EVERY: Duration = Duration::from_secs(1);
 
+/// Slot number of the noise source's sample in [`TableLoader::load_sample`] (after osc 1–3).
+pub const NOISE_SLOT: usize = 3;
+
 /// Shared data an osc slot plays: a wavetable or a sample.
 pub(crate) enum Payload {
     Table(Arc<Wavetable>),
@@ -129,7 +132,7 @@ impl TableLoader {
         self.load(slot, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
     }
 
-    /// Load the sampler source of osc `slot` (0..3) in the background: a WAV file or key/velocity
+    /// Load the sampler source of osc `slot` (0..3, or [`NOISE_SLOT`] for the noise sample) in the background: a WAV file or key/velocity
     /// zones; `None` clears it. Notes still playing the old source in that slot fade out (~2 ms).
     pub fn load_sample(&self, slot: usize, source: Option<SampleSource>) -> mpsc::Receiver<Result<(), String>> {
         let (done, rx) = mpsc::channel();
@@ -187,8 +190,8 @@ fn worker_loop(
 ) {
     let mut cache = TableCache::new(basic);
     let mut pending: Pending = VecDeque::new();
-    // Per osc slot: a sample source that failed to load, and when it was last tried.
-    let mut retry: [Option<(SampleSource, Instant)>; 3] = Default::default();
+    // Per osc slot and the noise: a sample source that failed to load, and when it was last tried.
+    let mut retry: [Option<(SampleSource, Instant)>; 4] = Default::default();
     let fail = |e: String, done: Done| {
         if let Ok(mut le) = last_error.lock() {
             *le = Some(e.clone());

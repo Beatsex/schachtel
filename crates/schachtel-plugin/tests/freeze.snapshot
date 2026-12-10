@@ -1873,3 +1873,19 @@ param bus2_flttbl_phase = enum options=["Minimum", "Linear"] default=0
 param bus2_flttbl_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param bus2_flttbl_lane = enum options=["Main", "A", "B", "C"] default=0
 param bus2_flttbl_level = float min=-36.0 max=12.0 step=none skew=1.0 default=0.0
+param osc1_loop_ext = enum options=["Classic", "Reverse", "Tailed"] default=0
+param osc1_loop_link = bool default=false
+param osc1_end = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc2_loop_ext = enum options=["Classic", "Reverse", "Tailed"] default=0
+param osc2_loop_link = bool default=false
+param osc2_end = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc3_loop_ext = enum options=["Classic", "Reverse", "Tailed"] default=0
+param osc3_loop_link = bool default=false
+param osc3_end = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param noise_smp = bool default=false
+param noise_smp_pitch = int min=-48 max=48 step=1 default=0
+param noise_smp_fine = float min=-100.0 max=100.0 step=none skew=1.0 default=0.0
+param noise_smp_kt = bool default=false
+param noise_smp_oneshot = bool default=false
+param noise_smp_start = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param noise_smp_rand = float min=0.0 max=1.0 step=none skew=1.0 default=1.0

@@ -284,21 +284,37 @@
               <svg class="viz-svg" id="noise-viz" viewBox="0 0 116 112" preserveAspectRatio="none" role="img" aria-label="Noise color"></svg>
               <span class="viz-tl" id="noise-lbl-color">White</span>
               <span class="viz-bl" id="noise-lbl-st">Stereo</span>
+              <div class="sample viz-sample" data-slot="3" hidden>
+                <span class="sample-name">Drop audio</span>
+                <button class="sample-clear" title="Remove sample" aria-label="Remove the noise sample" hidden>×</button>
+              </div>
             </div>
             <div class="mod-deck aux-deck">
               <div class="deck-bar">
                 <select class="eng-sel aux-sel" data-select data-param="noise_color" aria-label="Noise color"></select>
                 <select class="flt-sel" data-select data-param="noise_flt" aria-label="Noise filter route" title="Noise filter routing"></select>
               </div>
-              <div class="knobs2">
-                <div data-knob tabindex="0" data-param="noise_level" data-label="Level"></div>
-                <div data-knob tabindex="0" data-param="noise_pan" data-label="Pan"></div>
+              <div class="noise-color-only">
+                <div class="knobs2">
+                  <div data-knob tabindex="0" data-param="noise_level" data-label="Level"></div>
+                  <div data-knob tabindex="0" data-param="noise_pan" data-label="Pan"></div>
+                </div>
+                <div class="knobs1">
+                  <div data-knob tabindex="0" data-param="noise_tone" data-label="Tone"></div>
+                </div>
               </div>
-              <div class="knobs1">
-                <div data-knob tabindex="0" data-param="noise_tone" data-label="Tone"></div>
+              <div class="noise-smp" hidden>
+                <div class="knobs2">
+                  <div data-knob tabindex="0" data-param="noise_smp_pitch" data-label="Pitch"></div>
+                  <div data-knob tabindex="0" data-param="noise_smp_fine" data-label="Fine"></div>
+                  <div data-knob tabindex="0" data-param="noise_smp_start" data-label="Start"></div>
+                  <div data-knob tabindex="0" data-param="noise_smp_rand" data-label="Rand"></div>
+                </div>
               </div>
-              <div class="aux-row">
-                <button class="tog aux-tog" data-param="noise_stereo" data-on-text="Stereo" data-off-text="Mono" title="Noise stereo: decorrelated left/right or mono">Stereo</button>
+              <div class="aux-row sub-row">
+                <span class="noise-color-only"><button class="tog aux-tog" data-param="noise_stereo" data-on-text="Stereo" data-off-text="Mono" title="Noise stereo: decorrelated left/right or mono">Stereo</button></span>
+                <button class="tog aux-tog" data-param="noise_smp" data-on-text="Smp" data-off-text="Smp" title="Noise plays the loaded sample instead of the color (Level and Pan are also on the Mix page; Tone still applies)">Smp</button>
+                <span class="noise-smp-only" hidden><button class="tog aux-tog" data-param="noise_smp_kt" data-on-text="KT" data-off-text="KT" title="Keytrack: the sample follows the note (off = recorded pitch)">KT</button><button class="tog aux-tog" data-param="noise_smp_oneshot" data-on-text="1×" data-off-text="Loop" title="Play the sample once (1×) or loop it">Loop</button></span>
               </div>
             </div>
           </div>
@@ -418,12 +434,19 @@
                 </div>
               </div>
               <div data-engine="osc1_type" data-when="1" hidden>
-                <div class="more-seg"><div class="sg-seg is-flat" data-seg data-param="osc1_loop" aria-label="Osc 1 loop"></div></div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc1_loop" aria-label="Osc 1 loop"></div>
+                  <select class="st-win-sel" data-select data-param="osc1_loop_ext" aria-label="Osc 1 extended loop mode"></select>
+                </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
                   <div data-knob tabindex="0" data-param="osc1_oct" data-label="Oct"></div>
                   <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_end" data-label="End"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_loop_link" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Link</span></div>
                 </div>
               </div>
               <div data-engine="osc1_type" data-when="2" hidden>
@@ -679,12 +702,19 @@
                 </div>
               </div>
               <div data-engine="osc2_type" data-when="1" hidden>
-                <div class="more-seg"><div class="sg-seg is-flat" data-seg data-param="osc2_loop" aria-label="Osc 2 loop"></div></div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc2_loop" aria-label="Osc 2 loop"></div>
+                  <select class="st-win-sel" data-select data-param="osc2_loop_ext" aria-label="Osc 2 extended loop mode"></select>
+                </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
                   <div data-knob tabindex="0" data-param="osc2_oct" data-label="Oct"></div>
                   <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_end" data-label="End"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_loop_link" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Link</span></div>
                 </div>
               </div>
               <div data-engine="osc2_type" data-when="2" hidden>
@@ -940,12 +970,19 @@
                 </div>
               </div>
               <div data-engine="osc3_type" data-when="1" hidden>
-                <div class="more-seg"><div class="sg-seg is-flat" data-seg data-param="osc3_loop" aria-label="Osc 3 loop"></div></div>
+                <div class="more-seg more-seg-2">
+                  <div class="sg-seg is-flat" data-seg data-param="osc3_loop" aria-label="Osc 3 loop"></div>
+                  <select class="st-win-sel" data-select data-param="osc3_loop_ext" aria-label="Osc 3 extended loop mode"></select>
+                </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
                   <div data-knob tabindex="0" data-param="osc3_oct" data-label="Oct"></div>
                   <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_end" data-label="End"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_loop_link" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Link</span></div>
                 </div>
               </div>
               <div data-engine="osc3_type" data-when="2" hidden>

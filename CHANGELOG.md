@@ -11,7 +11,7 @@ marked **(sound)**.
 
 ### Added
 
-- **Wave 3 — Signature FX Suite (Main, Bus 1 & Bus 2):**
+- **Signature FX Suite (Main, Bus 1 & Bus 2):**
   - **Disperser:** 32-stage `f64` ZDF TPT-SVF phase dispersion cascade with fractional stage crossfading, Pinch resonance, and stereo frequency spread.
   - **Resonator:** Tuned fractional-delay stereo waveguide resonator with MIDI keytracking, `Even`/`Odd` harmonic polarity, Comb-to-All-Pass `Tone` morphing, and 1-pole loop damping.
   - **Transient Shaper:** Differential fast/slow RMS envelope detector driving attack boost/cut, post-transient recovery pump, sustain shaping, and an optional C¹ rational soft clipper above `-0.9 dBFS`.
@@ -22,6 +22,21 @@ marked **(sound)**.
   - **LFOs 1–10 (Wave 1A):** Expanded LFO count to 10 (`lfo9`/`lfo10` + `Lfo9Rate`/`Lfo10Rate` targets + `L1`–`L10` bay tabs and Serum 2 importer mapping), added 2D Rössler chaos attractor and interactive 2D XY Path trajectory mode (with `Lfo{1..10}Y` secondary modulation sources), `Forward` / `Reverse` / `Ping-Pong` phase direction, `Mono` voice-shared mode, and `Anchor` DAW clock phase locking. Existing patches remain bit-identical.
   - **DAHDSR Envelopes & Mod Matrix (Wave 1B):** Added pre-attack `Delay`, peak `Hold`, Attack/Decay/Release curvature, Tempo Sync (`env*_sync`), and per-envelope `Legato` across Env 1–6; per-route independent `Rise` / `Fall` slew (`0–2000 ms`), auxiliary source `Aux Curve`, `Lock Matrix` UI toggle, global drawable `Velocity` and `Note` response curves, plus `Env{1..6}{Attack,Decay,Release}` targets and `Active Voices`, `Alt 1/2`, `Random 2`, `Discrete Random`, `Voice Index`, and `Fixed` sources.
   - **Extended Filters & Routing (Wave 1C):** Added 23 extended filter models (`Morph LBH/LPH/LNH/BPN`, `WSP`, `DJ Filter`, `Diffuser`, `MG Clean`, `EMS Ladder`, `MG Dirty`, `Dual Comb`, `Ring Mod`, `Sampled`, `Sampled -`, `French LP`, `German LP`, `Add Bass`, `Band Reject`, `Dist Comb`, `Scream`, `Flanger +/-`, `Allpass`) across Filter 1/2 and FX Filter (Main, Bus 1, Bus 2, and 2nd instances), `Clean` headroom mode, Filter output trim (`±24 dB`), `Flt{1,2}Morph`/`Level` & `Osc{1..3}FltBlend` mod targets, per-source `F1 ↔ F2 Blend` in `Both` routing mode, and `Flt Env Untie` so filter tails can ring past Env 1 release.
+- **Serum 2 Parity Wave 3 — sampler loops (3A-1, #93):** `Reverse` loop mode (plays to the loop
+  end, then loops backwards; the loop-start seam crossfades into the audio after the loop end),
+  chosen in the new `Loop Ext` menu on the sampler More page (`Classic` keeps the Loop menu;
+  `Tailed` is reserved and plays as Classic until it is built). New sample `End` marker, `Link`
+  (loop-start modulation moves the loop end along and dragging Loop In moves Loop Out) and
+  `Osc{1..3}LoopStart` mod-matrix targets (±the sample length). Existing presets render the same.
+- **Serum 2 Parity Wave 3 — noise plays a sample (3C, #93):** the Noise panel's `Smp` button
+  switches the noise source from its color to a dropped audio file (stereo kept, Tone still
+  applies): loop or one shot, Pitch (±48 st), Fine, keytrack (off = recorded pitch for every
+  note), Start and a per-note random start (Rand). New `Noise Pitch` mod-matrix target (±24 st).
+  The file is saved with the preset like osc samples.
+- **Serum 2 Parity Wave 3 — granular mod targets (3D, #93):** 12 new mod-matrix targets per osc
+  for the granular engine: Density (±3 octaves), Size (±2 octaves), Spray, Reverse, Pitch Spread
+  (±12 st), Pan Spread, Window Amount, Window Skew, and Length / Level / Window Amount / Window
+  Skew randomness. Each voice gets its own values; they apply to the grains it starts next.
 - Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
   route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
   touching the knob's value.

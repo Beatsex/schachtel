@@ -217,6 +217,10 @@ pub struct PatchBlobs {
     /// without one.
     #[serde(default, skip_serializing_if = "no_samples")]
     pub samples: [Option<SampleSource>; 3],
+    /// Sample the noise source plays in sample mode (`noise_smp`; one file, zones unused).
+    /// Omitted when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noise_sample: Option<SampleSource>,
     /// 64-slot modulation matrix routes (M5a). Omitted from files without any routes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mod_routes: Vec<crate::mod_matrix::ModRoute>,
@@ -415,6 +419,16 @@ mod tests {
         p.meta.name = "Test".into();
         let back = Patch::from_json(&p.to_json()).unwrap();
         assert_eq!(p, back);
+    }
+
+    #[test]
+    fn noise_sample_round_trips_and_is_left_out_when_unset() {
+        let mut p = Patch::default();
+        assert!(!p.to_json().contains("noise_sample"));
+        p.blobs.noise_sample = Some(SampleSource::File("/tmp/vinyl.wav".into()));
+        let json = p.to_json();
+        assert!(json.contains("noise_sample"));
+        assert_eq!(Patch::from_json(&json).unwrap(), p);
     }
 
     #[test]

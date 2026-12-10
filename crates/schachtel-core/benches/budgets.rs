@@ -113,9 +113,8 @@ fn all_sources(s: &mut Synth, unison: f32) {
     s.set_param(Pid::NoiseColor, 1.0);
 }
 
-/// All three oscs as samplers on one stereo 44.1 kHz sample (2 s), short forward loop with a
-/// wide crossfade so the crossfade path runs often.
-fn samplers(s: &mut Synth) {
+/// A stereo 44.1 kHz test sample (2 s, two detuned sines).
+fn pad_wav() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("schachtel-bench-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("pad.wav");
@@ -132,6 +131,13 @@ fn samplers(s: &mut Synth) {
         w.write_sample(0.4 * (std::f32::consts::TAU * 221.0 * t).sin()).unwrap();
     }
     w.finalize().unwrap();
+    path
+}
+
+/// All three oscs as samplers on [`pad_wav`], short forward loop with a wide crossfade so the
+/// crossfade path runs often.
+fn samplers(s: &mut Synth) {
+    let path = pad_wav();
     let loader = s.table_loader();
     for slot in 0..3 {
         loader.load_sample_blocking(slot, Some(path.clone().into())).unwrap();
@@ -398,6 +404,21 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "16v x 3 wt osc, unison 1, sub + noise sample (stereo, KT, rand)",
+        budget_pct: 5.5,
+        setup: |s| {
+            all_sources(s, 1.0);
+            let loader = s.table_loader();
+            loader.load_sample_blocking(schachtel_core::tables::NOISE_SLOT, Some(pad_wav().into())).unwrap();
+            s.install_pending_tables();
+            for (p, v) in [(Pid::NoiseSmp, 1.0), (Pid::NoiseSmpKt, 1.0), (Pid::NoiseSmpRand, 1.0)] {
+                s.set_param(p, v);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 granular osc (Sample, 96 grains)",
         budget_pct: 12.0,
         setup: |s| {
@@ -409,6 +430,27 @@ const ROWS: &[Row] = &[
             s.set_param(Pid::Osc1GrPanSpread, 0.7);
             s.set_param(Pid::Osc1GrPitchSpread, 0.5);
             s.set_param(Pid::Osc1GrReverse, 0.3);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // Baseline for Wave 3 (#93): 3D moves these routes onto the new granular targets.
+        name: "16v x 1 granular osc (Sample, 96 grains) + 8 granular routes",
+        budget_pct: 12.0,
+        setup: |s| {
+            samplers(s);
+            s.set_param(Pid::Osc1Type, 2.0);
+            s.set_param(Pid::Osc1GrSrc, 0.0);
+            s.set_param(Pid::Osc1GrDensity, 90.0);
+            s.set_param(Pid::Osc1GrSize, 0.14);
+            s.set_param(Pid::Osc1GrPanSpread, 0.7);
+            s.set_param(Pid::Osc1GrPitchSpread, 0.5);
+            s.set_param(Pid::Osc1GrReverse, 0.3);
+            let srcs = [ModSource::Lfo1, ModSource::Lfo2, ModSource::Env2, ModSource::Macro1];
+            let routes: Vec<ModRoute> =
+                (0..8).map(|i| ModRoute::new(srcs[i % 4], ModTarget::Osc1GrPos, 0.05)).collect();
+            s.set_mod_routes(&routes);
         },
         notes: 16,
         mpe: false,
