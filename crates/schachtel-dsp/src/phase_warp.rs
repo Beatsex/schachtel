@@ -83,91 +83,120 @@ pub fn default_remap_lut() -> [f32; REMAP_POINTS] {
     lut
 }
 
-/// Apply one phase-warp slot to normalized phase `u` in `[0, 1)`.
-/// Returns `(warped_u in [0, 1), amplitude_sign_mul)`.
-#[inline(always)]
-pub fn apply_slot(u: f32, slot: PhaseWarpSlot, remap_lut: &[f32; REMAP_POINTS]) -> (f32, f32) {
-    let a = slot.amount.clamp(0.0, 1.0);
-    if slot.mode == PhaseWarpMode::Off || a <= 1e-6 {
-        return (u, 1.0);
-    }
-    match slot.mode {
-        PhaseWarpMode::Off => (u, 1.0),
-        PhaseWarpMode::Sync => {
-            let ratio = 1.0 + 7.0 * a;
-            let p = u * ratio;
-            (p - p.floor(), 1.0)
+/// One phase-warp slot with its amount-dependent constants computed once per block, so the
+/// per-sample path does no `powf` or constant math. Identity when the slot is inactive.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PreparedWarp {
+    mode: PhaseWarpMode,
+    /// Clamped amount `[0, 1]`.
+    a: f32,
+    /// Mode constant: Sync ratio, Bend exponent, Mirror multiplier, PWM split, Quantize steps or
+    /// Flip edge.
+    c: f32,
+}
+
+impl PreparedWarp {
+    /// Precompute `slot`'s per-block constants (control rate).
+    #[inline]
+    pub fn new(slot: PhaseWarpSlot) -> Self {
+        let a = slot.amount.clamp(0.0, 1.0);
+        if slot.mode == PhaseWarpMode::Off || a <= 1e-6 {
+            return Self::default();
         }
-        PhaseWarpMode::BendPlus => {
-            let k = 1.0 + 5.0 * a;
-            (u.clamp(0.0, 1.0).powf(k).min(0.999_999), 1.0)
-        }
-        PhaseWarpMode::BendMinus => {
-            let k = 1.0 + 5.0 * a;
-            ((1.0 - (1.0 - u.clamp(0.0, 1.0)).powf(k)).clamp(0.0, 0.999_999), 1.0)
-        }
-        PhaseWarpMode::BendBi => {
-            let k = 1.0 + 5.0 * a;
-            let w = if u < 0.5 { 0.5 * (2.0 * u).powf(k) } else { 1.0 - 0.5 * (2.0 * (1.0 - u)).powf(k) };
-            (w.clamp(0.0, 0.999_999), 1.0)
-        }
-        PhaseWarpMode::Mirror => {
-            let mult = 1.0 + 3.0 * a;
-            let p = u * mult;
-            let seg = p.floor() as i32;
-            let f = p - seg as f32;
-            let w = if seg & 1 == 1 { 1.0 - f } else { f };
-            (w.clamp(0.0, 0.999_999), 1.0)
-        }
-        PhaseWarpMode::Pwm => {
+        let c = match slot.mode {
+            PhaseWarpMode::Off | PhaseWarpMode::Remap => 0.0,
+            PhaseWarpMode::Sync => 1.0 + 7.0 * a,
+            PhaseWarpMode::BendPlus | PhaseWarpMode::BendMinus | PhaseWarpMode::BendBi => 1.0 + 5.0 * a,
+            PhaseWarpMode::Mirror => 1.0 + 3.0 * a,
             // Split point moves from 0.5 down to 0.05 as amount goes 0 -> 1.
-            let d = (0.5 - 0.45 * a).max(0.05);
-            let w = if u < d { 0.5 * (u / d) } else { 0.5 + 0.5 * ((u - d) / (1.0 - d)) };
-            (w.clamp(0.0, 0.999_999), 1.0)
-        }
-        PhaseWarpMode::Quantize => {
+            PhaseWarpMode::Pwm => (0.5 - 0.45 * a).max(0.05),
             // 256 steps down to 2 steps, smoothly blended with unquantized phase.
-            let steps = (256.0 * (2.0f32).powf(-7.0 * a)).max(2.0);
-            let q = (u * steps).floor() / steps;
-            let w = u + (q - u) * a;
-            (w.clamp(0.0, 0.999_999), 1.0)
-        }
-        PhaseWarpMode::Flip => {
-            // Invert polarity over the trailing `a` fraction of the cycle, with a 1% linear crossfade
-            // at the flip boundary to avoid harsh DC/aliasing spikes.
-            let edge = 1.0 - a;
-            let width = 0.01;
-            let sign = if u <= edge {
-                1.0
-            } else if u < edge + width {
-                1.0 - 2.0 * ((u - edge) / width)
-            } else {
-                -1.0
-            };
-            (u, sign)
-        }
-        PhaseWarpMode::Remap => {
-            let pos = (u * (REMAP_POINTS - 1) as f32).clamp(0.0, (REMAP_POINTS - 1) as f32);
-            let i0 = (pos.floor() as usize).min(REMAP_POINTS - 2);
-            let f = pos - i0 as f32;
-            let mapped = remap_lut[i0] + (remap_lut[i0 + 1] - remap_lut[i0]) * f;
-            let w = u + (mapped - u) * a;
-            (w.clamp(0.0, 0.999_999), 1.0)
+            PhaseWarpMode::Quantize => (256.0 * (2.0f32).powf(-7.0 * a)).max(2.0),
+            PhaseWarpMode::Flip => 1.0 - a,
+        };
+        Self { mode: slot.mode, a, c }
+    }
+
+    /// True when this slot changes the phase or sign (same test as [`PhaseWarpSlot::is_active`]).
+    #[inline]
+    pub fn is_active(self) -> bool {
+        self.mode != PhaseWarpMode::Off
+    }
+
+    /// Apply this slot to normalized phase `u` in `[0, 1)`.
+    /// Returns `(warped_u in [0, 1), amplitude_sign_mul)`.
+    #[inline(always)]
+    pub fn apply(self, u: f32, remap_lut: &[f32; REMAP_POINTS]) -> (f32, f32) {
+        let (a, c) = (self.a, self.c);
+        match self.mode {
+            PhaseWarpMode::Off => (u, 1.0),
+            PhaseWarpMode::Sync => {
+                let p = u * c;
+                (p - p.floor(), 1.0)
+            }
+            PhaseWarpMode::BendPlus => (u.clamp(0.0, 1.0).powf(c).min(0.999_999), 1.0),
+            PhaseWarpMode::BendMinus => ((1.0 - (1.0 - u.clamp(0.0, 1.0)).powf(c)).clamp(0.0, 0.999_999), 1.0),
+            PhaseWarpMode::BendBi => {
+                let w = if u < 0.5 { 0.5 * (2.0 * u).powf(c) } else { 1.0 - 0.5 * (2.0 * (1.0 - u)).powf(c) };
+                (w.clamp(0.0, 0.999_999), 1.0)
+            }
+            PhaseWarpMode::Mirror => {
+                let p = u * c;
+                let seg = p.floor() as i32;
+                let f = p - seg as f32;
+                let w = if seg & 1 == 1 { 1.0 - f } else { f };
+                (w.clamp(0.0, 0.999_999), 1.0)
+            }
+            PhaseWarpMode::Pwm => {
+                let d = c;
+                let w = if u < d { 0.5 * (u / d) } else { 0.5 + 0.5 * ((u - d) / (1.0 - d)) };
+                (w.clamp(0.0, 0.999_999), 1.0)
+            }
+            PhaseWarpMode::Quantize => {
+                let q = (u * c).floor() / c;
+                let w = u + (q - u) * a;
+                (w.clamp(0.0, 0.999_999), 1.0)
+            }
+            PhaseWarpMode::Flip => {
+                // Invert polarity over the trailing `a` fraction of the cycle, with a 1% linear
+                // crossfade at the flip boundary to avoid harsh DC/aliasing spikes.
+                let edge = c;
+                let width = 0.01;
+                let sign = if u <= edge {
+                    1.0
+                } else if u < edge + width {
+                    1.0 - 2.0 * ((u - edge) / width)
+                } else {
+                    -1.0
+                };
+                (u, sign)
+            }
+            PhaseWarpMode::Remap => {
+                let pos = (u * (REMAP_POINTS - 1) as f32).clamp(0.0, (REMAP_POINTS - 1) as f32);
+                let i0 = (pos.floor() as usize).min(REMAP_POINTS - 2);
+                let f = pos - i0 as f32;
+                let mapped = remap_lut[i0] + (remap_lut[i0 + 1] - remap_lut[i0]) * f;
+                let w = u + (mapped - u) * a;
+                (w.clamp(0.0, 0.999_999), 1.0)
+            }
         }
     }
 }
 
-/// Apply two chained phase-warp slots (`slot1` → `slot2`) to normalized phase `u` in `[0, 1)`.
+/// Apply one phase-warp slot to normalized phase `u` in `[0, 1)`.
+/// Returns `(warped_u in [0, 1), amplitude_sign_mul)`. Prepares the slot on every call; per-sample
+/// loops use [`PreparedWarp`] instead.
+#[inline(always)]
+pub fn apply_slot(u: f32, slot: PhaseWarpSlot, remap_lut: &[f32; REMAP_POINTS]) -> (f32, f32) {
+    PreparedWarp::new(slot).apply(u, remap_lut)
+}
+
+/// Apply two chained prepared warp slots (`w[0]` → `w[1]`) to normalized phase `u` in `[0, 1)`.
 /// Returns `(warped_u in [0, 1), amplitude_sign_mul)`.
 #[inline(always)]
-pub fn apply_phase_warp(
-    u: f32,
-    slot1: PhaseWarpSlot,
-    slot2: PhaseWarpSlot,
-    remap_lut: &[f32; REMAP_POINTS],
-) -> (f32, f32) {
-    let (u1, s1) = apply_slot(u, slot1, remap_lut);
-    let (u2, s2) = apply_slot(u1, slot2, remap_lut);
+pub fn apply_phase_warp(u: f32, w: [PreparedWarp; 2], remap_lut: &[f32; REMAP_POINTS]) -> (f32, f32) {
+    let (u1, s1) = w[0].apply(u, remap_lut);
+    let (u2, s2) = w[1].apply(u1, remap_lut);
     (u2, s1 * s2)
 }
 
@@ -214,6 +243,27 @@ mod tests {
             for i in 0..16 {
                 let u = i as f32 / 16.0;
                 assert_eq!(apply_slot(u, slot, &lut), (u, 1.0));
+            }
+        }
+    }
+
+    #[test]
+    fn prepared_chain_matches_chained_slots() {
+        let lut = default_remap_lut();
+        for m1 in 0..=9 {
+            for m2 in 0..=9 {
+                for a in [0.0, 1e-7, 0.13, 0.5, 0.87, 1.0] {
+                    let s1 = PhaseWarpSlot { mode: PhaseWarpMode::from_index(m1), amount: a };
+                    let s2 = PhaseWarpSlot { mode: PhaseWarpMode::from_index(m2), amount: 1.0 - a };
+                    let w = [PreparedWarp::new(s1), PreparedWarp::new(s2)];
+                    assert_eq!(w[0].is_active(), s1.is_active());
+                    for i in 0..97 {
+                        let u = i as f32 / 97.0;
+                        let (u1, g1) = apply_slot(u, s1, &lut);
+                        let (u2, g2) = apply_slot(u1, s2, &lut);
+                        assert_eq!(apply_phase_warp(u, w, &lut), (u2, g1 * g2), "{m1} {m2} {a} {u}");
+                    }
+                }
             }
         }
     }

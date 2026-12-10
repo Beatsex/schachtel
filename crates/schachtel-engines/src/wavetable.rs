@@ -8,7 +8,7 @@ use schachtel_dsp::interp::{hermite, InterpMode};
 use schachtel_dsp::math::fast_exp2;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::phase_warp::{
-    apply_phase_warp, default_remap_lut, effective_freq_scale, PhaseWarpSlot, REMAP_POINTS,
+    apply_phase_warp, default_remap_lut, effective_freq_scale, PhaseWarpSlot, PreparedWarp, REMAP_POINTS,
 };
 use schachtel_dsp::rng::XorShift32;
 use schachtel_dsp::wavetable::{max_harmonic, Frame, SpectralWarpMode, Wavetable, FRAME_SIZE};
@@ -564,7 +564,7 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
     gr: f32,
     gm: f32,
     pm: Option<&[f32]>,
-    warps: [PhaseWarpSlot; 2],
+    warps: [PreparedWarp; 2],
     remap_lut: &[f32; REMAP_POINTS],
     tl: &mut [f32],
     tr: &mut [f32],
@@ -584,7 +584,7 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
             p
         };
         let u = (pe as f32 * INV_N).clamp(0.0, 0.999_999);
-        let (wu, sign) = apply_phase_warp(u, warps[0], warps[1], remap_lut);
+        let (wu, sign) = apply_phase_warp(u, warps, remap_lut);
         let wp = wu * FRAME_SIZE as f32;
         let xi = wp as usize;
         let t = wp - xi as f32;
@@ -628,7 +628,8 @@ struct LaneParams<'a> {
     hermite: bool,
     morph: bool,
     pm: Option<&'a [f32]>,
-    warps: [PhaseWarpSlot; 2],
+    /// Phase-warp slots, prepared once per block.
+    warps: [PreparedWarp; 2],
     remap_lut: &'a [f32; REMAP_POINTS],
 }
 
@@ -1115,7 +1116,7 @@ impl Engine for WavetableEngine {
                 hermite: plan.hermite,
                 morph,
                 pm: pm_slice,
-                warps: pw,
+                warps: [PreparedWarp::new(pw[0]), PreparedWarp::new(pw[1])],
                 remap_lut,
             };
             if plan.xfade {
