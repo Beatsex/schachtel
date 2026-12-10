@@ -210,8 +210,7 @@ struct VoiceDsp {
     /// Steal / kill fade gain 1 → 0.
     fade: f32,
     sub: SubOsc,
-    noise: [NoiseGen; 2],
-    tilt: [Tilt; 2],
+    noise: NoiseVoice,
     /// Velocity gain; a retrigger with a new velocity ramps to it over [`SOURCE_FADE_S`].
     velocity: LinearSmoother,
     /// Samples until a note-off may take effect.
@@ -301,8 +300,7 @@ impl Default for VoiceDsp {
             env: Adsr::default(),
             fade: 1.0,
             sub: SubOsc::default(),
-            noise: [NoiseGen::new(1), NoiseGen::new(2)],
-            tilt: [Tilt::default(); 2],
+            noise: NoiseVoice { ng: [NoiseGen::new(1), NoiseGen::new(2)], tilt: [Tilt::default(); 2] },
             velocity: LinearSmoother::new(0.0),
             gate_left: 0,
             release_deferred: false,
@@ -1781,10 +1779,10 @@ impl Synth {
         d.prev_mod = ModOffsets::default();
         d.fade = 1.0;
         d.sub.set_phase(sub_phase);
-        d.noise[0].reset(seed);
-        d.noise[1].reset(hash_seed(seed, 0x5EED));
-        d.tilt[0].reset();
-        d.tilt[1].reset();
+        d.noise.ng[0].reset(seed);
+        d.noise.ng[1].reset(hash_seed(seed, 0x5EED));
+        d.noise.tilt[0].reset();
+        d.noise.tilt[1].reset();
         d.velocity.reset(velocity);
         d.last_off = [0.0; 3];
         d.last_mode = [None; 3];
@@ -2897,10 +2895,17 @@ impl Synth {
                         let t = &mut mods[SRC_SUB][..len];
                         d.sub.render(sub_shape, inc0, (inc1 - inc0) / len as f64, &self.sub_tables, t);
                     }
+                    let nmix = NoiseMix {
+                        color: noise_color,
+                        stereo: noise_stereo,
+                        coef: self.tilt_coef,
+                        tone: noise_tone_v,
+                        level: noise_level_v,
+                        gl: noise_gl_v,
+                        gr: noise_gr_v,
+                    };
                     if noise_on_v || fm.used[SRC_NOISE] || sp_mod_needed[SRC_NOISE] {
-                        let t = &mut mods[SRC_NOISE][..len];
-                        d.noise[0].fill(noise_color, t);
-                        d.tilt[0].process(t, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
+                        nmix.fill_mono(&mut d.noise, &mut mods[SRC_NOISE][..len]);
                     }
 
                     // Oscillators: direct, or 2× oversampled when FM would alias (Quality).
@@ -3084,22 +3089,7 @@ impl Synth {
                             tl[..len].fill(0.0);
                             tr[..len].fill(0.0);
                             let t = &mods[SRC_NOISE][..len];
-                            if noise_stereo {
-                                let t2 = &mut tmp2[..len];
-                                d.noise[1].fill(noise_color, t2);
-                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                                add_stereo(
-                                    t,
-                                    t2,
-                                    &mut tl[..len],
-                                    &mut tr[..len],
-                                    noise_level_v,
-                                    noise_gl_v,
-                                    noise_gr_v,
-                                );
-                            } else {
-                                add_panned(t, &mut tl[..len], &mut tr[..len], noise_level_v, noise_gl_v, noise_gr_v);
-                            }
+                            nmix.add(&mut d.noise, t, &mut tmp2[..len], &mut tl[..len], &mut tr[..len]);
                             let acc = &mut self.meter_acc[SRC_NOISE];
                             tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &tl[..len], &tr[..len], a0, a1);
                             add_into(vl, vr, &tl[..len], &tr[..len]);
@@ -3111,14 +3101,7 @@ impl Synth {
 
                         if noise_on_v {
                             let t = &mods[SRC_NOISE][..len];
-                            if noise_stereo {
-                                let t2 = &mut tmp2[..len];
-                                d.noise[1].fill(noise_color, t2);
-                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                                add_stereo(t, t2, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
-                            } else {
-                                add_panned(t, vl, vr, noise_level_v, noise_gl_v, noise_gr_v);
-                            }
+                            nmix.add(&mut d.noise, t, &mut tmp2[..len], vl, vr);
                         }
                     } else {
                         // Per-source filter routing: 0 = F1, 1 = F2, 2 = Both, 3 = Direct.
@@ -3226,22 +3209,7 @@ impl Synth {
                         if noise_on_v {
                             let (mut nl, mut nr) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                             let t = &mods[SRC_NOISE][..len];
-                            if noise_stereo {
-                                let t2 = &mut tmp2[..len];
-                                d.noise[1].fill(noise_color, t2);
-                                d.tilt[1].process(t2, self.tilt_coef, noise_tone_v[0], noise_tone_v[1]);
-                                add_stereo(
-                                    t,
-                                    t2,
-                                    &mut nl[..len],
-                                    &mut nr[..len],
-                                    noise_level_v,
-                                    noise_gl_v,
-                                    noise_gr_v,
-                                );
-                            } else {
-                                add_panned(t, &mut nl[..len], &mut nr[..len], noise_level_v, noise_gl_v, noise_gr_v);
-                            }
+                            nmix.add(&mut d.noise, t, &mut tmp2[..len], &mut nl[..len], &mut nr[..len]);
                             if meter_on || sn_send[1] {
                                 let acc = &mut self.meter_acc[SRC_NOISE];
                                 tap(meter_on, acc, &mut self.bus_acc, &send, SRC_NOISE, &nl[..len], &nr[..len], a0, a1);
@@ -4309,6 +4277,53 @@ fn add_into(l: &mut [f32], r: &mut [f32], sl: &[f32], sr: &[f32]) {
     for i in 0..sl.len() {
         l[i] += sl[i];
         r[i] += sr[i];
+    }
+}
+
+/// One voice's noise-source state: the left and right generators and their tilt filters.
+#[derive(Clone, Copy)]
+struct NoiseVoice {
+    ng: [NoiseGen; 2],
+    tilt: [Tilt; 2],
+}
+
+/// One voice's noise-source settings for a control block: color, stereo, tilt and mix gains.
+/// Built after the per-voice modulation, so it holds the modulated values.
+#[derive(Clone, Copy)]
+struct NoiseMix {
+    color: NoiseColor,
+    stereo: bool,
+    /// Tilt one-pole coefficient (`Tilt::coef`).
+    coef: f32,
+    /// Tilt amount at block start and end, −1..1.
+    tone: [f32; 2],
+    /// Linear level at block start and end.
+    level: [f32; 2],
+    /// Constant left pan gain.
+    gl: f32,
+    /// Constant right pan gain.
+    gr: f32,
+}
+
+impl NoiseMix {
+    /// Render the noise source's mono signal (the left channel in stereo) into `t`.
+    #[inline]
+    fn fill_mono(&self, nv: &mut NoiseVoice, t: &mut [f32]) {
+        nv.ng[0].fill(self.color, t);
+        nv.tilt[0].process(t, self.coef, self.tone[0], self.tone[1]);
+    }
+
+    /// Mix the noise source into `l`/`r`: mono `t` panned, or in stereo with a decorrelated
+    /// right channel rendered into `tmp` (`tmp.len() == t.len()`).
+    #[inline]
+    fn add(&self, nv: &mut NoiseVoice, t: &[f32], tmp: &mut [f32], l: &mut [f32], r: &mut [f32]) {
+        if self.stereo {
+            nv.ng[1].fill(self.color, tmp);
+            nv.tilt[1].process(tmp, self.coef, self.tone[0], self.tone[1]);
+            add_stereo(t, tmp, l, r, self.level, self.gl, self.gr);
+        } else {
+            add_panned(t, l, r, self.level, self.gl, self.gr);
+        }
     }
 }
 

@@ -414,6 +414,27 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Baseline for Wave 3 (#93): 3D moves these routes onto the new granular targets.
+        name: "16v x 1 granular osc (Sample, 96 grains) + 8 granular routes",
+        budget_pct: 12.0,
+        setup: |s| {
+            samplers(s);
+            s.set_param(Pid::Osc1Type, 2.0);
+            s.set_param(Pid::Osc1GrSrc, 0.0);
+            s.set_param(Pid::Osc1GrDensity, 90.0);
+            s.set_param(Pid::Osc1GrSize, 0.14);
+            s.set_param(Pid::Osc1GrPanSpread, 0.7);
+            s.set_param(Pid::Osc1GrPitchSpread, 0.5);
+            s.set_param(Pid::Osc1GrReverse, 0.3);
+            let srcs = [ModSource::Lfo1, ModSource::Lfo2, ModSource::Env2, ModSource::Macro1];
+            let routes: Vec<ModRoute> =
+                (0..8).map(|i| ModRoute::new(srcs[i % 4], ModTarget::Osc1GrPos, 0.05)).collect();
+            s.set_mod_routes(&routes);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 granular osc (Sample, High, unison 4, 16 grains each)",
         budget_pct: 20.0,
         setup: |s| {
