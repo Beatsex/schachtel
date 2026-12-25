@@ -6,6 +6,7 @@
     "noEmit": true,
     "target": "es2020",
     "lib": ["es2022", "dom", "dom.iterable"],
+    "strictNullChecks": true,
     "skipLibCheck": true
   },
   "files": ["globals.d.ts", "editor.js", "mock.js"]

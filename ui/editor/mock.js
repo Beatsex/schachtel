@@ -9,6 +9,7 @@
   var byId = {};
   list.forEach(function (p) { byId[p.id] = p; });
   var log = (window.SCHACHTEL_MOCK_LOG = []);
+  /** @type {Array<any>} */
   var samples = [null, null, null];
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
@@ -65,7 +66,7 @@
   var mockMeterTimer = 0, mockMeterOn = false;
   window.SCHACHTEL_MOCK_METERS_ON = function () { return mockMeterOn; };
   function mockRelist(meta) {
-    var all = window.SCHACHTEL_MOCK_PRESETS;
+    var all = window.SCHACHTEL_MOCK_PRESETS || [];
     var prev = {};
     (all[0].list || []).forEach(function (e) { prev[e.key] = e; });
     var l = all.map(function (x) {
@@ -103,7 +104,7 @@
           break;
         }
         case 'save': {
-          var all = window.SCHACHTEL_MOCK_PRESETS;
+          var all = window.SCHACHTEL_MOCK_PRESETS || [];
           var key = 'user/' + m.name + '.schachtel';
           var exists = all.some(function (x) { return x.key === key; });
           if (exists && !m.overwrite) { recv({ t: 'saved', ok: false, error: 'exists', text: 'A preset with this name exists.' }); break; }
@@ -121,7 +122,7 @@
         }
         case 'preset-rename':
         case 'preset-delete': {
-          var ps = window.SCHACHTEL_MOCK_PRESETS;
+          var ps = window.SCHACHTEL_MOCK_PRESETS || [];
           var at = ps.findIndex(function (x) { return x.key === m.key; });
           if (at < 0 || m.key.indexOf('user/') !== 0) { recv({ t: 'preset-op', ok: false, op: m.t, error: 'name', text: 'Use letters or digits in the name.' }); break; }
           var reply = { t: 'presets' }, upd = {};

@@ -194,6 +194,7 @@
 
   // ---- samples & zones ------------------------------------------------------------------------
   var dropSlot = null;
+  /** @type {Array<{name: string, info: any, zones: any[]} | null>} */
   var sampleSlots = [null, null, null, null];
   var zonesSlot = null;
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -295,7 +296,7 @@
     }
     zones.forEach(function (z, i) {
       var tr = document.createElement('tr');
-      tr.dataset.idx = i;
+      tr.dataset.idx = String(i);
       tr.addEventListener('pointerenter', function () { highlightZone(i); });
       tr.addEventListener('pointerleave', function () { highlightZone(-1); });
       var nameTd = document.createElement('td');
@@ -1024,6 +1025,7 @@
     drawLfo();
   }
   var modRoutes = [];
+  /** @type {{sources: Array<{i: number, label: string}>, targets: Array<{i: number, label: string, param: string, grp: string, p?: any}>, curves: any[]}} */
   var modMeta = { sources: [], targets: [], curves: [] };
 
   function envPrefix(idx) { return idx === 0 ? 'amp_' : ('env' + (idx + 1) + '_'); }
@@ -1337,7 +1339,7 @@
       selSrc.setAttribute('aria-label', 'Route ' + (idx + 1) + ' source');
       (modMeta.sources || []).forEach(function (o) {
         var opt = document.createElement('option');
-        opt.value = o.i; opt.textContent = o.label;
+        opt.value = String(o.i); opt.textContent = o.label;
         if (o.i === r.src) opt.selected = true;
         selSrc.appendChild(opt);
       });
@@ -1358,7 +1360,7 @@
       selDst.setAttribute('aria-label', 'Route ' + (idx + 1) + ' target');
       (modMeta.targets || []).forEach(function (o) {
         var opt = document.createElement('option');
-        opt.value = o.i; opt.textContent = o.label;
+        opt.value = String(o.i); opt.textContent = o.label;
         if (o.i === r.dst) opt.selected = true;
         selDst.appendChild(opt);
       });
@@ -1610,7 +1612,7 @@
     if (splM) {
       // Freq 2, Lane C and its bypass only exist in the Low/Mid/High mode (lane C runs on B elsewhere).
       var three = Math.round(p.v * p.steps) === 3;
-      var only3 = ['split_freq2', 'split_c', 'split_byp_c'].map(function (s) { return splM[1] + '_' + s; });
+      var only3 = ['split_freq2', 'split_c', 'split_byp_c'].map(function (s) { return (splM ? splM[1] : '') + '_' + s; });
       $$('[data-param]').forEach(function (el) {
         if (only3.indexOf(el.dataset.param) >= 0) el.hidden = !three;
       });
@@ -1673,7 +1675,8 @@
           var dup = modRoutes.some(function (r) { return r.src === src && r.dst === dst; });
           if (src >= 0 && !dup) send({ t: 'route', op: 'add', src: src, dst: dst, amt: 0.5 });
           k.classList.add(dup ? 'is-mod-dup' : 'is-mod-added');
-          setTimeout(function () { k.classList.remove('is-mod-added', 'is-mod-dup'); }, 700);
+          var kn = k;
+          setTimeout(function () { kn.classList.remove('is-mod-added', 'is-mod-dup'); }, 700);
         }
         // The pointerup ends the drag; swallow the click it would also fire on the tab.
         swallowUntil = Date.now() + 80;
@@ -1786,6 +1789,7 @@
   }
 
   // ---- presets --------------------------------------------------------------------------------
+  /** @type {{key: string, name: string, list: Array<{key: string, name: string, group: string, category?: string, author?: string, comment?: string}>, values: Object<string, any>, comment?: string}} */
   var preset = { key: 'init', name: 'Init', list: [], values: {} };
   function presetModified() {
     for (var id in preset.values) {
@@ -1882,6 +1886,7 @@
       category: $('#save-cat').value.trim(), author: author, comment: $('#save-notes').value.trim(),
     });
   }
+  /** @returns {{key?: string, name: string, group?: string, category?: string, author?: string, comment?: string}} */
   function currentEntry() {
     return preset.list.filter(function (e) { return e.key === preset.key; })[0] || { name: preset.name };
   }
@@ -3014,7 +3019,7 @@
     var box = $('#wte-box');
     if (!box) return;
     $$('[data-wte]').forEach(function (b) {
-      b.addEventListener('click', function () { wteOpen(+(/** @type {HTMLElement} */ (b)).dataset.wte); });
+      b.addEventListener('click', function () { wteOpen(+((/** @type {HTMLElement} */ (b)).dataset.wte || 0)); });
     });
     $('#wte-close').addEventListener('click', wteClose);
     $('#wte-apply').addEventListener('click', function () { wteApply(false); });
@@ -3865,6 +3870,7 @@
   }
 
   // ---- Browse page: preset browser ------------------------------------------------------------
+  /** @type {{q: string, bank: string, cat: string | null, sort: string, dir: number}} */
   var br = { q: '', bank: 'all', cat: null, sort: 'name', dir: 1 };
   var BANKS = [['all', 'All'], ['factory', 'Factory'], ['user', 'User']];
 
@@ -3951,7 +3957,8 @@
       emp.textContent = br.q ? 'No preset matches “' + br.q + '”' : 'No presets here yet';
       box.appendChild(emp);
     }
-    if (current && !box.closest('[hidden]')) current.scrollIntoView({ block: 'nearest' });
+    var curRow = /** @type {HTMLElement | null} */ (current);
+    if (curRow && !box.closest('[hidden]')) curRow.scrollIntoView({ block: 'nearest' });
     $('#br-foot').textContent = rows.length + ' of ' + list.length + ' presets';
 
     var cur = currentEntry();
@@ -4002,7 +4009,7 @@
         b.className = 'step-btn';
         b.textContent = d[1];
         b.setAttribute('aria-label', (d[0] < 0 ? 'Previous ' : 'Next ') + label);
-        b.title = b.getAttribute('aria-label');
+        b.title = b.getAttribute('aria-label') || '';
         b.addEventListener('click', function () { stepSelect(sel, d[0]); });
         if (i === 0) wrap.appendChild(b);
         else { wrap.appendChild(sel); wrap.appendChild(b); }

@@ -78,6 +78,10 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
+      # Editor types (@ts-check + JSDoc, strictNullChecks): a few seconds, Node is preinstalled.
+      - name: Editor types (tsc)
+        run: npx -y -p typescript@5 tsc -p ui/editor
+
       - name: Format
         run: cargo fmt --all --check
 
