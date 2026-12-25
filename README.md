@@ -28,11 +28,11 @@ between all of them, and a fixed CPU budget.**
 ---
 
 schachtel is a free and open-source software synthesizer for Windows, macOS and Linux. Each of its
-16 voices combines **three oscillators, a sub oscillator and a noise source**. Every oscillator runs
-one of five engines (**wavetable, sampler, granular, spectral or stretch**), and the oscillators
-modulate one another through **FM, PM and AM**. schachtel is fully **MPE**-capable, imports
-**Vital** and **Serum 2** presets, and ships as a **CLAP, VST3 and Audio Unit** plugin and a
-**standalone application**. All formats are built from a single Rust core, so sound, presets and
+16 voices combines three oscillators, a sub oscillator and a noise source. Every oscillator runs
+one of five engines (wavetable, sampler, granular, spectral or stretch), and the oscillators
+modulate one another through FM, PM and AM. schachtel is fully MPE-capable, imports
+Vital and Serum 2 presets, and ships as a CLAP, VST3 and Audio Unit plugin and a
+standalone application. All formats are built from a single Rust core, so sound, presets and
 editor are identical everywhere.
 
 > [!NOTE]
@@ -70,8 +70,8 @@ editor are identical everywhere.
   to the voices that need it.
 - **Expressive by design:** per-note pitch, slide, pressure, strike and lift from any MPE
   controller, with a complete fallback for standard keyboards.
-- **A professional effects system:** a 10-slot rack with 32 modules, including six signature
-  effects, plus two independent FX buses.
+- **Effects:** a 10-slot rack with 32 modules, including six of its own such as Disperser and
+  Tape Stop, plus two independent FX buses.
 - **Predictable CPU:** every change to the audio code is measured against published budgets.
 - **Free software:** GPL-3.0-or-later, with CC0 factory presets.
 
@@ -86,7 +86,7 @@ editor are identical everywhere.
 | **Analog modelling** | The Acid filter follows the TB-303 diode ladder and the Moog filter a saturating transistor ladder. Six analog-named wavetables are rebuilt from the instruments they are named after. A global **Drift** control adds the slow pitch and position wander of real oscillators at zero cost when off. |
 | **Modulation** | 10 LFOs (drawable shapes, Lorenz and Rössler chaos, 2D path, sample-and-hold, tempo sync, reverse and ping-pong, per-voice or mono), 6 DAHDSR envelopes with curves, tempo sync and legato, 8 macros and a 64-route matrix with aux sources, drawable curves and rise/fall slew. Drag an envelope or LFO onto any knob to create a route; the knob's modulation ring shows the depth. |
 | **MPE** | Per-note pitch, slide, pressure, strike and lift as sources for any target, Lower and Upper zones, and a full fallback for standard keyboards ([docs/MPE.md](docs/MPE.md)). |
-| **Effects** | A reorderable 10-slot rack: distortion, multiband and single-band dynamics, EQ, filter, chorus, flanger, phaser, delay, reverb (six models), convolution, frequency shifter, Hyper/Dimension, utility and a three-band splitter, with second instances of most modules. Six signature effects: **Disperser**, **Resonator**, **Transient Shaper**, **Shaper Table**, **Tape Stop** and **Filter Table**. Two FX buses with their own racks, sends and flexible output routing. |
+| **Effects** | A reorderable 10-slot rack: distortion, multiband and single-band dynamics, EQ, filter, chorus, flanger, phaser, delay, reverb (six models), convolution, frequency shifter, Hyper/Dimension, utility and a three-band splitter, with second instances of most modules. Six more: Disperser, Resonator, Transient Shaper, Shaper Table, Tape Stop and Filter Table. Two FX buses with their own racks, sends and flexible output routing. |
 | **Sequencing** | Arpeggiator and a 32-step sequencer with two modulation lanes. |
 | **Wavetable editor** | Draw waveforms and harmonics, apply formulas across frames, morph, sort and export. Edited tables are stored inside the preset. Drop a WAV, AIFF, FLAC, MP3 or Ogg file onto an oscillator to turn it into a wavetable or a sample. |
 | **Presets** | 47 factory presets as plain-JSON `.schachtel` files that load identically in every host; import from Vital `.vital` and Serum 2 `.SerumPreset`. |
@@ -139,10 +139,6 @@ sub or the noise source as its spectral modulator (vocode, morph, gate).
 | Sources (55) | | Matrix | | Targets |
 |---|:---:|---|:---:|---|
 | **Envelopes** Env 1–6 (Env 1 is the amp envelope)<br>**LFOs** LFO 1–10 and their Y outputs (2D path, Rössler): free, retrig, env, tempo sync<br>**Macros** Macro 1–8<br>**Per note** velocity, keytrack (both through drawable response curves), random, random 2, discrete random, alternate 1/2, voice index, lift<br>**Global** active voices, fixed<br>**MIDI / MPE** mod wheel, CC A–D, pitch bend, aftertouch, slide<br>**Step sequencer** mod lanes 1 and 2 | → | `64` routes; only active routes cost CPU. Per route: amount, aux source with its own curve, curve (5 presets or drawn), rise/fall slew, uni/bipolar, mute. Control rate `32` samples. | → | Osc level, pitch, position, warps<br>FM amounts<br>Granular, spectral, stretch<br>Filter 1 and 2<br>Amp, envelope times, LFO rate<br>FX rack parameters |
-
-Only active routes consume CPU. Each route has an amount, an aux source with its own curve, a
-response curve (five presets or drawn), rise/fall slew, uni- or bipolar mode and mute. Modulation
-runs at a control rate of 32 samples.
 
 > [!NOTE]
 > The **FX rack** responds only to global sources: LFOs, macros, mod wheel, MIDI CC and
