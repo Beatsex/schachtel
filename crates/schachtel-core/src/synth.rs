@@ -52,7 +52,7 @@ use crate::params::{
     GrExt, Pid, SpExt, BUS_FLT_SENDS, BUS_FX2_BASE, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS,
     ENV_EXT_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB,
     FX2_NONE, FX2_RACK_PARAMS, FX_FLT2_EXT_PIDS, FX_FLT_EXT_PIDS, FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS,
-    LFO_HI_FACTOR, LFO_HI_PIDS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
+    LFO_HI_PIDS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -417,6 +417,8 @@ pub struct Synth {
     global_mod_slew: [f32; MAX_MOD_ROUTES],
     /// Separate per-route slew filter state for global/mono LFO rate modulation.
     lfo_mod_slew: [f32; MAX_MOD_ROUTES],
+    /// True while a routed high-rate LFO shortens every control block (not just event splits).
+    fine_grid: bool,
     /// Global velocity response LUT (`None` = linear identity, 0 CPU).
     vel_curve: Option<LfoCurveLut>,
     /// Global note/keytrack response LUT (`None` = default linear ±4 oct, 0 CPU).
@@ -563,6 +565,7 @@ impl Synth {
             mod_slew: boxed_array(|_| [0.0; MAX_MOD_ROUTES]),
             global_mod_slew: [0.0; MAX_MOD_ROUTES],
             lfo_mod_slew: [0.0; MAX_MOD_ROUTES],
+            fine_grid: false,
             vel_curve: None,
             note_curve: None,
             alt_flag: false,
@@ -1185,7 +1188,7 @@ impl Synth {
                 && self.values[LFO_HI_PIDS[i] as usize] >= 0.5
                 && self.values[LFO_PIDS[i].sync as usize] < 0.5
             {
-                len = len.min(if self.values[LFO_PIDS[i].rate as usize] * LFO_HI_FACTOR > 250.0 { 2 } else { 4 });
+                len = len.min(if self.lfo_params(i).free_rate_hz() > 250.0 { 2 } else { 4 });
             }
         }
         len
@@ -1453,6 +1456,7 @@ impl Synth {
 
         self.events.sort();
         let ctl = self.control_block_len();
+        self.fine_grid = ctl < CONTROL_BLOCK;
         let mut ev = 0;
         let mut pos = 0usize;
         let mut arp_evs = [ArpEvent { offset: 0, is_note_on: false, channel: 0, note: 0, velocity: 0 }; 32];
@@ -3097,7 +3101,7 @@ impl Synth {
                         });
                     let want =
                         d.os || warp_os || needs_oversampling(&fm, &slot_v, note, p0.max(p1), sub_div, sr, quality);
-                    let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2);
+                    let os = want && (d.os || !d.rendered || len >= CONTROL_BLOCK / 2 || self.fine_grid);
                     let mut osc_bus = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
                     // Metering needs each osc on its own bus; the voice sums them below as usual. At 2× the
                     // decimator layout follows `oscs_split_flt` alone (so opening the Mix page can't click);
