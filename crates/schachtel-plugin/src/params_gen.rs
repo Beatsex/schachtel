@@ -11057,7 +11057,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1886 of the registry.
+/// Parameters 1856..1896 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Tape Stop curve.
@@ -11150,6 +11150,36 @@ pub struct ParamGroup29 {
     /// Noise sample: random offset added to the start per note (100 % = anywhere in the sample).
     #[id = "noise_smp_rand"]
     pub noise_smp_rand: FloatParam,
+    /// LFO 1 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo1_hi"]
+    pub lfo1_hi: BoolParam,
+    /// LFO 2 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo2_hi"]
+    pub lfo2_hi: BoolParam,
+    /// LFO 3 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo3_hi"]
+    pub lfo3_hi: BoolParam,
+    /// LFO 4 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo4_hi"]
+    pub lfo4_hi: BoolParam,
+    /// LFO 5 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo5_hi"]
+    pub lfo5_hi: BoolParam,
+    /// LFO 6 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo6_hi"]
+    pub lfo6_hi: BoolParam,
+    /// LFO 7 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo7_hi"]
+    pub lfo7_hi: BoolParam,
+    /// LFO 8 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo8_hi"]
+    pub lfo8_hi: BoolParam,
+    /// LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo9_hi"]
+    pub lfo9_hi: BoolParam,
+    /// LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed.
+    #[id = "lfo10_hi"]
+    pub lfo10_hi: BoolParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11231,6 +11261,16 @@ impl Default for ParamGroup29 {
             noise_smp_rand: FloatParam::new("Noise Sample Random Start", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1885))
                 .with_string_to_value(s2v(1885)),
+            lfo1_hi: BoolParam::new("LFO 1 High Rate", false),
+            lfo2_hi: BoolParam::new("LFO 2 High Rate", false),
+            lfo3_hi: BoolParam::new("LFO 3 High Rate", false),
+            lfo4_hi: BoolParam::new("LFO 4 High Rate", false),
+            lfo5_hi: BoolParam::new("LFO 5 High Rate", false),
+            lfo6_hi: BoolParam::new("LFO 6 High Rate", false),
+            lfo7_hi: BoolParam::new("LFO 7 High Rate", false),
+            lfo8_hi: BoolParam::new("LFO 8 High Rate", false),
+            lfo9_hi: BoolParam::new("LFO 9 High Rate", false),
+            lfo10_hi: BoolParam::new("LFO 10 High Rate", false),
         }
     }
 }
@@ -13124,5 +13164,15 @@ impl SchachtelParams {
         out[1883] = if self.g29.noise_smp_oneshot.value() { 1.0 } else { 0.0 };
         out[1884] = self.g29.noise_smp_start.value();
         out[1885] = self.g29.noise_smp_rand.value();
+        out[1886] = if self.g29.lfo1_hi.value() { 1.0 } else { 0.0 };
+        out[1887] = if self.g29.lfo2_hi.value() { 1.0 } else { 0.0 };
+        out[1888] = if self.g29.lfo3_hi.value() { 1.0 } else { 0.0 };
+        out[1889] = if self.g29.lfo4_hi.value() { 1.0 } else { 0.0 };
+        out[1890] = if self.g29.lfo5_hi.value() { 1.0 } else { 0.0 };
+        out[1891] = if self.g29.lfo6_hi.value() { 1.0 } else { 0.0 };
+        out[1892] = if self.g29.lfo7_hi.value() { 1.0 } else { 0.0 };
+        out[1893] = if self.g29.lfo8_hi.value() { 1.0 } else { 0.0 };
+        out[1894] = if self.g29.lfo9_hi.value() { 1.0 } else { 0.0 };
+        out[1895] = if self.g29.lfo10_hi.value() { 1.0 } else { 0.0 };
     }
 }

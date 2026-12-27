@@ -1889,3 +1889,13 @@ param noise_smp_kt = bool default=false
 param noise_smp_oneshot = bool default=false
 param noise_smp_start = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param noise_smp_rand = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param lfo1_hi = bool default=false
+param lfo2_hi = bool default=false
+param lfo3_hi = bool default=false
+param lfo4_hi = bool default=false
+param lfo5_hi = bool default=false
+param lfo6_hi = bool default=false
+param lfo7_hi = bool default=false
+param lfo8_hi = bool default=false
+param lfo9_hi = bool default=false
+param lfo10_hi = bool default=false

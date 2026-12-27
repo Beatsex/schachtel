@@ -1444,3 +1444,44 @@ fn granular_mod_targets_allocate_nothing() {
     });
     assert!(late > 0.01, "grains still spawn after 4 s of density modulation, peak={late}");
 }
+
+#[test]
+fn audio_rate_lfo_process_allocates_nothing() {
+    use schachtel_core::{ModRoute, ModSource, ModTarget};
+
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Lfo1Mode, 1.0); // Retrig: per-voice high-rate LFO
+    s.set_param(Pid::Lfo1Rate, 20.0);
+    s.set_param(Pid::Lfo1Hi, 1.0); // 500 Hz
+    s.set_param(Pid::Lfo2Mode, 0.0); // Free: global high-rate LFO
+    s.set_param(Pid::Lfo2Sync, 0.0);
+    s.set_param(Pid::Lfo2Rate, 40.0);
+    s.set_param(Pid::Lfo2Hi, 1.0); // 1000 Hz, finest raster
+    s.set_mod_routes(&[
+        ModRoute::new(ModSource::Lfo1, ModTarget::Osc1Pitch, 0.2),
+        ModRoute::new(ModSource::Lfo2, ModTarget::Flt1Cutoff, 0.3),
+    ]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..120u32 {
+            if block == 0 {
+                s.queue_midi(0, [0x90, 48, 100]);
+            }
+            if block == 40 {
+                s.set_param(Pid::Lfo1Hi, 0.0); // raster switches back mid-note
+            }
+            if block == 80 {
+                s.set_param(Pid::Lfo1Hi, 1.0);
+                s.queue_midi(0, [0x90, 60, 100]);
+            }
+            s.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|v| v.is_finite()));
+            peak = l.iter().fold(peak, |m, v| m.max(v.abs()));
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}

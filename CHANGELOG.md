@@ -11,6 +11,7 @@ marked **(sound)**.
 
 ### Added
 
+- **Audio-rate LFOs:** new `lfo1_hi` … `lfo10_hi` switch per LFO runs its free rate 25x faster (0.5 to 1000 Hz). While a high-rate LFO is routed, the whole synth modulates at a 4-sample (2 above 250 Hz) control rate instead of 32 samples, so every target gets growl and audio-rate FM/AM/cutoff sidebands. Off by default; unrouted or switched off it costs nothing and sounds bit-identical. Ignored with tempo sync. Costs about 8x control-rate CPU while in use (`docs/PERFORMANCE.md`).
 - **Signature FX Suite (Main, Bus 1 & Bus 2):**
   - **Disperser:** 32-stage `f64` ZDF TPT-SVF phase dispersion cascade with fractional stage crossfading, Pinch resonance, and stereo frequency spread.
   - **Resonator:** Tuned fractional-delay stereo waveguide resonator with MIDI keytracking, `Even`/`Odd` harmonic polarity, Comb-to-All-Pass `Tone` morphing, and 1-pole loop damping.

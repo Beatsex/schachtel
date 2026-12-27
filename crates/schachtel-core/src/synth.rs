@@ -51,8 +51,8 @@ use crate::mod_matrix::{
 use crate::params::{
     GrExt, Pid, SpExt, BUS_FLT_SENDS, BUS_FX2_BASE, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS,
     ENV_EXT_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB,
-    FX2_NONE, FX2_RACK_PARAMS, FX_FLT2_EXT_PIDS, FX_FLT_EXT_PIDS, FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS, LFO_PIDS,
-    MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
+    FX2_NONE, FX2_RACK_PARAMS, FX_FLT2_EXT_PIDS, FX_FLT_EXT_PIDS, FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS,
+    LFO_HI_FACTOR, LFO_HI_PIDS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
 };
 use crate::patch::{default_values, Patch};
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
@@ -1176,6 +1176,21 @@ impl Synth {
         self.mod_matrix.routes()
     }
 
+    /// Control block length in samples: 32, or 4 / 2 while a routed high-rate LFO needs a finer
+    /// modulation rate (4 up to 250 Hz, 2 above). Divides [`CONTROL_BLOCK`] so the grid stays aligned.
+    fn control_block_len(&self) -> usize {
+        let mut len = CONTROL_BLOCK;
+        for i in 0..NUM_LFOS {
+            if self.mod_matrix.lfo_used(i)
+                && self.values[LFO_HI_PIDS[i] as usize] >= 0.5
+                && self.values[LFO_PIDS[i].sync as usize] < 0.5
+            {
+                len = len.min(if self.values[LFO_PIDS[i].rate as usize] * LFO_HI_FACTOR > 250.0 { 2 } else { 4 });
+            }
+        }
+        len
+    }
+
     /// Build [`LfoParams`] for LFO slot `idx` (0..10) from current parameter values.
     fn lfo_params(&self, idx: usize) -> LfoParams {
         let p = LFO_PIDS[idx];
@@ -1195,6 +1210,7 @@ impl Synth {
             dir: LfoDir::from_index(v(p.dir) as u32),
             mono: v(p.mono) >= 0.5,
             anchor: v(p.anchor) >= 0.5,
+            hi: v(LFO_HI_PIDS[idx]) >= 0.5,
         }
     }
 
@@ -1436,6 +1452,7 @@ impl Synth {
         }
 
         self.events.sort();
+        let ctl = self.control_block_len();
         let mut ev = 0;
         let mut pos = 0usize;
         let mut arp_evs = [ArpEvent { offset: 0, is_note_on: false, channel: 0, note: 0, velocity: 0 }; 32];
@@ -1448,7 +1465,7 @@ impl Synth {
             let next_event = if ev < self.events.len { self.events.events[ev].offset as usize } else { n };
             // Control blocks follow a global 32-sample grid (split only by events), so the output
             // does not depend on how the host slices its buffers.
-            let end = (pos + CONTROL_BLOCK - self.grid).min(next_event).min(n).max(pos + 1);
+            let end = (pos + ctl - self.grid % ctl).min(next_event).min(n).max(pos + 1);
             let ap = self.arp_params();
             if ap.on || self.arp.is_active() {
                 let bpm = if self.transport.tempo_bpm.is_finite() && self.transport.tempo_bpm > 0.0 {
@@ -2227,6 +2244,7 @@ impl Synth {
                     dir: LfoDir::from_index(val(p.dir) as u32),
                     mono: val(p.mono) >= 0.5,
                     anchor: val(p.anchor) >= 0.5,
+                    hi: val(LFO_HI_PIDS[i]) >= 0.5,
                 }
             })
         } else {
