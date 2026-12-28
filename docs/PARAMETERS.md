@@ -302,7 +302,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 1 Phase | `lfo1_phase` | 0 % to 100 % | 0 % | LFO 1 phase offset. |
 | LFO 1 Delay | `lfo1_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 1 delay before fade-in. |
 | LFO 1 Rise | `lfo1_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 1 fade-in rise time. |
-| LFO 1 Smooth | `lfo1_smooth` | 0 % to 100 % | 0 % | LFO 1 output smoothing. |
+| LFO 1 Smooth | `lfo1_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 1 output smoothing. |
 | LFO 2 Shape | `lfo2_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Tri | LFO 2 waveform shape. |
 | LFO 2 Mode | `lfo2_mode` | Free, Retrig, Env | Retrig | LFO 2 trigger mode (Free, Retrig, Env). |
 | LFO 2 Sync | `lfo2_sync` | Off, On | On | Sync LFO 2 rate to host tempo/beats. |
@@ -311,7 +311,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 2 Phase | `lfo2_phase` | 0 % to 100 % | 0 % | LFO 2 phase offset. |
 | LFO 2 Delay | `lfo2_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 2 delay before fade-in. |
 | LFO 2 Rise | `lfo2_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 2 fade-in rise time. |
-| LFO 2 Smooth | `lfo2_smooth` | 0 % to 100 % | 0 % | LFO 2 output smoothing. |
+| LFO 2 Smooth | `lfo2_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 2 output smoothing. |
 | LFO 3 Shape | `lfo3_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Rnd | LFO 3 waveform shape. |
 | LFO 3 Mode | `lfo3_mode` | Free, Retrig, Env | Free | LFO 3 trigger mode (Free, Retrig, Env). |
 | LFO 3 Sync | `lfo3_sync` | Off, On | Off | Sync LFO 3 rate to host tempo/beats. |
@@ -320,7 +320,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 3 Phase | `lfo3_phase` | 0 % to 100 % | 0 % | LFO 3 phase offset. |
 | LFO 3 Delay | `lfo3_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 3 delay before fade-in. |
 | LFO 3 Rise | `lfo3_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 3 fade-in rise time. |
-| LFO 3 Smooth | `lfo3_smooth` | 0 % to 100 % | 0 % | LFO 3 output smoothing. |
+| LFO 3 Smooth | `lfo3_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 3 output smoothing. |
 | LFO 4 Shape | `lfo4_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Chaos | LFO 4 waveform shape. |
 | LFO 4 Mode | `lfo4_mode` | Free, Retrig, Env | Free | LFO 4 trigger mode (Free, Retrig, Env). |
 | LFO 4 Sync | `lfo4_sync` | Off, On | Off | Sync LFO 4 rate to host tempo/beats. |
@@ -329,7 +329,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 4 Phase | `lfo4_phase` | 0 % to 100 % | 0 % | LFO 4 phase offset. |
 | LFO 4 Delay | `lfo4_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 4 delay before fade-in. |
 | LFO 4 Rise | `lfo4_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 4 fade-in rise time. |
-| LFO 4 Smooth | `lfo4_smooth` | 0 % to 100 % | 0 % | LFO 4 output smoothing. |
+| LFO 4 Smooth | `lfo4_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 4 output smoothing. |
 | FX Distortion On | `fx_dist_on` | Off, On | Off | Enable FX Distortion. |
 | FX Distortion Mode | `fx_dist_mode` | Tube, Soft, Hard, Diode, Fold, Crush | Tube | Distortion waveshaper algorithm (ADAA). |
 | FX Distortion Drive | `fx_dist_drive` | 0.0 dB to 36.0 dB | 12.0 dB | Distortion input drive in dB. |
@@ -538,7 +538,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 5 Phase | `lfo5_phase` | 0 % to 100 % | 0 % | LFO 5 phase offset. |
 | LFO 5 Delay | `lfo5_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 5 delay before fade-in. |
 | LFO 5 Rise | `lfo5_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 5 fade-in rise time. |
-| LFO 5 Smooth | `lfo5_smooth` | 0 % to 100 % | 0 % | LFO 5 output smoothing. |
+| LFO 5 Smooth | `lfo5_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 5 output smoothing. |
 | LFO 6 Shape | `lfo6_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Tri | LFO 6 waveform shape. |
 | LFO 6 Mode | `lfo6_mode` | Free, Retrig, Env | Retrig | LFO 6 trigger mode (Free, Retrig, Env). |
 | LFO 6 Sync | `lfo6_sync` | Off, On | On | Sync LFO 6 rate to host tempo/beats. |
@@ -547,7 +547,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 6 Phase | `lfo6_phase` | 0 % to 100 % | 0 % | LFO 6 phase offset. |
 | LFO 6 Delay | `lfo6_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 6 delay before fade-in. |
 | LFO 6 Rise | `lfo6_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 6 fade-in rise time. |
-| LFO 6 Smooth | `lfo6_smooth` | 0 % to 100 % | 0 % | LFO 6 output smoothing. |
+| LFO 6 Smooth | `lfo6_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 6 output smoothing. |
 | LFO 7 Shape | `lfo7_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Saw | LFO 7 waveform shape. |
 | LFO 7 Mode | `lfo7_mode` | Free, Retrig, Env | Free | LFO 7 trigger mode (Free, Retrig, Env). |
 | LFO 7 Sync | `lfo7_sync` | Off, On | Off | Sync LFO 7 rate to host tempo/beats. |
@@ -556,7 +556,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 7 Phase | `lfo7_phase` | 0 % to 100 % | 0 % | LFO 7 phase offset. |
 | LFO 7 Delay | `lfo7_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 7 delay before fade-in. |
 | LFO 7 Rise | `lfo7_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 7 fade-in rise time. |
-| LFO 7 Smooth | `lfo7_smooth` | 0 % to 100 % | 0 % | LFO 7 output smoothing. |
+| LFO 7 Smooth | `lfo7_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 7 output smoothing. |
 | LFO 8 Shape | `lfo8_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Custom | LFO 8 waveform shape. |
 | LFO 8 Mode | `lfo8_mode` | Free, Retrig, Env | Env | LFO 8 trigger mode (Free, Retrig, Env). |
 | LFO 8 Sync | `lfo8_sync` | Off, On | On | Sync LFO 8 rate to host tempo/beats. |
@@ -565,7 +565,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 8 Phase | `lfo8_phase` | 0 % to 100 % | 0 % | LFO 8 phase offset. |
 | LFO 8 Delay | `lfo8_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 8 delay before fade-in. |
 | LFO 8 Rise | `lfo8_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 8 fade-in rise time. |
-| LFO 8 Smooth | `lfo8_smooth` | 0 % to 100 % | 0 % | LFO 8 output smoothing. |
+| LFO 8 Smooth | `lfo8_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 8 output smoothing. |
 | Osc 1 Keytrack | `osc1_keytrack` | Off, On | On | Osc 1 follows the played key (off = fixed at C4 plus octave/semi/fine; bend still applies, glide does not). |
 | Osc 1 Phase | `osc1_phase` | 0 % to 100 % | 0 % | Osc 1 wavetable start phase at note-on (unison lanes keep their random spread around it). |
 | Osc 1 Key Low | `osc1_key_lo` | 0 to 127 | 0 | Lowest MIDI note Osc 1 sounds on (notes below are muted for this osc; it still modulates). |
@@ -1585,7 +1585,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 9 Phase | `lfo9_phase` | 0 % to 100 % | 0 % | LFO 9 phase offset. |
 | LFO 9 Delay | `lfo9_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 9 delay before fade-in. |
 | LFO 9 Rise | `lfo9_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 9 fade-in rise time. |
-| LFO 9 Smooth | `lfo9_smooth` | 0 % to 100 % | 0 % | LFO 9 output smoothing. |
+| LFO 9 Smooth | `lfo9_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 9 output smoothing. |
 | LFO 10 Shape | `lfo10_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Sine | LFO 10 waveform shape. |
 | LFO 10 Mode | `lfo10_mode` | Free, Retrig, Env | Retrig | LFO 10 trigger mode (Free, Retrig, Env). |
 | LFO 10 Sync | `lfo10_sync` | Off, On | Off | Sync LFO 10 rate to host tempo/beats. |
@@ -1594,7 +1594,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 10 Phase | `lfo10_phase` | 0 % to 100 % | 0 % | LFO 10 phase offset. |
 | LFO 10 Delay | `lfo10_delay` | 0.0 ms to 4.00 s | 0.0 ms | LFO 10 delay before fade-in. |
 | LFO 10 Rise | `lfo10_rise` | 0.0 ms to 4.00 s | 0.0 ms | LFO 10 fade-in rise time. |
-| LFO 10 Smooth | `lfo10_smooth` | 0 % to 100 % | 0 % | LFO 10 output smoothing. |
+| LFO 10 Smooth | `lfo10_smooth` | 0.0 ms to 121.0 ms | 0.0 ms | LFO 10 output smoothing. |
 | LFO 1 Ext Shape | `lfo1_ext_shape` | Classic, Rössler, Path | Classic | LFO 1 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y). |
 | LFO 1 Direction | `lfo1_dir` | Forward, Reverse, Ping-Pong | Forward | LFO 1 phase direction (Forward, Reverse, Ping-Pong). |
 | LFO 1 Mono | `lfo1_mono` | Off, On | Off | Share LFO 1 across all voices instead of running per-voice. |

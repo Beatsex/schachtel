@@ -13,6 +13,13 @@
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
     if (p.labels) return p.labels[Math.round(p.v * p.steps)];
+    // Mirrors ParamSpec::format for the units the registry marks in the mock list.
+    if (p.unit) {
+      var v = p.range[0] + Math.pow(p.v, 1 / p.range[2]) * (p.range[1] - p.range[0]);
+      if (p.unit === 'Bipolar') return (v >= 0 ? '+' : '') + v.toFixed(2);
+      if (p.unit === 'LfoSmooth') v = v <= 1e-4 ? 0 : 0.001 + v * v * 0.12;
+      return v < 1 ? (v * 1000).toFixed(1) + ' ms' : v.toFixed(2) + ' s';
+    }
     return Math.round(p.v * 100) + ' %';
   }
   var NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];

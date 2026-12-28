@@ -151,6 +151,8 @@ try {
       await envDrag('', 'amp_sustain', 0, -8);
       await envDrag('amp_release', '', 20, 0);
       await envDrag('env1_delay', '', 12, 0);
+      const times = await page.evaluate(() => ['env1_delay', 'amp_attack', 'env1_hold', 'amp_decay', 'amp_release'].map((id) => window.schachtel.param(id).text));
+      check(times.every((t) => / m?s$/.test(t)), `dragged envelope times read in ms or s (${times.join(', ')})`);
       const bend = page.locator('#env-svg .env-handle[data-curve="env1_dec_curve"] .env-node');
       const bb = await bend.boundingBox();
       await page.mouse.move(bb.x + 3, bb.y + 3);

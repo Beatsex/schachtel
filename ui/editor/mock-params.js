@@ -33,9 +33,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope attack time (linear rise).",
     "labels": null,
     "name": "Amp Attack",
+    "range": [
+      0.0005,
+      10.0,
+      0.25
+    ],
     "short": "Attack",
     "steps": null,
     "text": "5.0 ms",
+    "unit": "Seconds",
     "v": 0.145649
   },
   {
@@ -44,9 +50,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope decay time (-60 dB) to the sustain level.",
     "labels": null,
     "name": "Amp Decay",
+    "range": [
+      0.001,
+      20.0,
+      0.25
+    ],
     "short": "Decay",
     "steps": null,
     "text": "300.0 ms",
+    "unit": "Seconds",
     "v": 0.349676
   },
   {
@@ -66,9 +78,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope release time (-60 dB).",
     "labels": null,
     "name": "Amp Release",
+    "range": [
+      0.001,
+      20.0,
+      0.25
+    ],
     "short": "Release",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.315836
   },
   {
@@ -189,9 +207,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Slide (MPE CC74, or mod wheel) → wavetable position of Osc 1–3.",
     "labels": null,
     "name": "Slide Amt",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Slide",
     "steps": null,
     "text": "+0.25",
+    "unit": "Bipolar",
     "v": 0.625
   },
   {
@@ -896,9 +920,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Noise tilt: dark (-) to bright (+).",
     "labels": null,
     "name": "Noise Tone",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Nse Tone",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -1493,9 +1523,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Granular: grain duration (5–500 ms).",
     "labels": null,
     "name": "Osc 1 Grain Size",
+    "range": [
+      0.005,
+      0.5,
+      0.4
+    ],
     "short": "O1 GSiz",
     "steps": null,
     "text": "80.0 ms",
+    "unit": "Seconds",
     "v": 0.470092
   },
   {
@@ -1610,9 +1646,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Granular: grain duration (5–500 ms).",
     "labels": null,
     "name": "Osc 2 Grain Size",
+    "range": [
+      0.005,
+      0.5,
+      0.4
+    ],
     "short": "O2 GSiz",
     "steps": null,
     "text": "80.0 ms",
+    "unit": "Seconds",
     "v": 0.470092
   },
   {
@@ -1727,9 +1769,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Granular: grain duration (5–500 ms).",
     "labels": null,
     "name": "Osc 3 Grain Size",
+    "range": [
+      0.005,
+      0.5,
+      0.4
+    ],
     "short": "O3 GSiz",
     "steps": null,
     "text": "80.0 ms",
+    "unit": "Seconds",
     "v": 0.470092
   },
   {
@@ -2829,9 +2877,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Portamento / pitch glide duration (0–2 s).",
     "labels": null,
     "name": "Glide Time",
+    "range": [
+      0.0,
+      2.0,
+      0.35
+    ],
     "short": "Glide",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -3741,9 +3795,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 2 attack time.",
     "labels": null,
     "name": "Env 2 Attack",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E2 Atk",
     "steps": null,
     "text": "10.0 ms",
+    "unit": "Seconds",
     "v": 0.173209
   },
   {
@@ -3752,9 +3812,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 2 decay time.",
     "labels": null,
     "name": "Env 2 Decay",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E2 Dec",
     "steps": null,
     "text": "400.0 ms",
+    "unit": "Seconds",
     "v": 0.446945
   },
   {
@@ -3774,9 +3840,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 2 release time.",
     "labels": null,
     "name": "Env 2 Release",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E2 Rel",
     "steps": null,
     "text": "300.0 ms",
+    "unit": "Seconds",
     "v": 0.415842
   },
   {
@@ -3785,9 +3857,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 3 attack time.",
     "labels": null,
     "name": "Env 3 Attack",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E3 Atk",
     "steps": null,
     "text": "50.0 ms",
+    "unit": "Seconds",
     "v": 0.264582
   },
   {
@@ -3796,9 +3874,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 3 decay time.",
     "labels": null,
     "name": "Env 3 Decay",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E3 Dec",
     "steps": null,
     "text": "800.0 ms",
+    "unit": "Seconds",
     "v": 0.531677
   },
   {
@@ -3818,9 +3902,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 3 release time.",
     "labels": null,
     "name": "Env 3 Release",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E3 Rel",
     "steps": null,
     "text": "500.0 ms",
+    "unit": "Seconds",
     "v": 0.472646
   },
   {
@@ -3927,9 +4017,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 1 delay before fade-in.",
     "labels": null,
     "name": "LFO 1 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L1 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -3938,9 +4034,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 1 fade-in rise time.",
     "labels": null,
     "name": "LFO 1 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L1 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -3949,9 +4051,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 1 output smoothing.",
     "labels": null,
     "name": "LFO 1 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L1 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -4058,9 +4166,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 2 delay before fade-in.",
     "labels": null,
     "name": "LFO 2 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L2 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -4069,9 +4183,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 2 fade-in rise time.",
     "labels": null,
     "name": "LFO 2 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L2 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -4080,9 +4200,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 2 output smoothing.",
     "labels": null,
     "name": "LFO 2 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L2 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -4189,9 +4315,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 3 delay before fade-in.",
     "labels": null,
     "name": "LFO 3 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L3 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -4200,9 +4332,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 3 fade-in rise time.",
     "labels": null,
     "name": "LFO 3 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L3 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -4211,9 +4349,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 3 output smoothing.",
     "labels": null,
     "name": "LFO 3 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L3 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -4320,9 +4464,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 4 delay before fade-in.",
     "labels": null,
     "name": "LFO 4 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L4 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -4331,9 +4481,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 4 fade-in rise time.",
     "labels": null,
     "name": "LFO 4 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L4 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -4342,9 +4498,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 4 output smoothing.",
     "labels": null,
     "name": "LFO 4 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L4 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -4691,9 +4853,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Chorus base delay time.",
     "labels": null,
     "name": "FX Chorus Delay",
+    "range": [
+      0.002,
+      0.03,
+      1.0
+    ],
     "short": "Chr Dl",
     "steps": null,
     "text": "12.0 ms",
+    "unit": "Seconds",
     "v": 0.357143
   },
   {
@@ -4895,9 +5063,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Free delay time in seconds.",
     "labels": null,
     "name": "FX Delay Time",
+    "range": [
+      0.005,
+      2.0,
+      0.35
+    ],
     "short": "Dly Tm",
     "steps": null,
     "text": "375.0 ms",
+    "unit": "Seconds",
     "v": 0.554486
   },
   {
@@ -4991,9 +5165,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Reverb RT60 decay time in seconds.",
     "labels": null,
     "name": "FX Reverb Decay",
+    "range": [
+      0.2,
+      15.0,
+      0.35
+    ],
     "short": "Rev Dec",
     "steps": null,
     "text": "2.50 s",
+    "unit": "Seconds",
     "v": 0.52121
   },
   {
@@ -5013,9 +5193,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Reverb pre-delay in seconds.",
     "labels": null,
     "name": "FX Reverb Pre-Delay",
+    "range": [
+      0.0,
+      0.1,
+      0.5
+    ],
     "short": "Rev Pre",
     "steps": null,
     "text": "15.0 ms",
+    "unit": "Seconds",
     "v": 0.387298
   },
   {
@@ -5415,9 +5601,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Attack time (Compress mode; the limiter's lookahead is fixed).",
     "labels": null,
     "name": "FX Compressor Attack",
+    "range": [
+      0.0001,
+      0.1,
+      0.35
+    ],
     "short": "Cmp Att",
     "steps": null,
     "text": "5.0 ms",
+    "unit": "Seconds",
     "v": 0.348113
   },
   {
@@ -5426,9 +5618,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Release time.",
     "labels": null,
     "name": "FX Compressor Release",
+    "range": [
+      0.01,
+      1.0,
+      0.35
+    ],
     "short": "Cmp Rel",
     "steps": null,
     "text": "150.0 ms",
+    "unit": "Seconds",
     "v": 0.504281
   },
   {
@@ -6304,9 +6502,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay.",
     "labels": null,
     "name": "FX Chorus Delay 2",
+    "range": [
+      0.0,
+      0.03,
+      1.0
+    ],
     "short": "Chr D2",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -6642,9 +6846,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Frequency shifter delay in the feedback loop (pitched echoes). 0 = off.",
     "labels": null,
     "name": "FX Freq Shift Delay",
+    "range": [
+      0.0,
+      1.0,
+      0.35
+    ],
     "short": "FSh Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -6719,9 +6929,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Convolve pre-delay before the impulse response.",
     "labels": null,
     "name": "FX Convolve Pre-Delay",
+    "range": [
+      0.0,
+      0.25,
+      0.5
+    ],
     "short": "Cnv Pre",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -6730,9 +6946,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Convolve fade-in of the impulse response.",
     "labels": null,
     "name": "FX Convolve Attack",
+    "range": [
+      0.0,
+      1.0,
+      0.5
+    ],
     "short": "Cnv Atk",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7055,9 +7277,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 5 delay before fade-in.",
     "labels": null,
     "name": "LFO 5 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L5 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7066,9 +7294,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 5 fade-in rise time.",
     "labels": null,
     "name": "LFO 5 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L5 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7077,9 +7311,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 5 output smoothing.",
     "labels": null,
     "name": "LFO 5 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L5 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -7186,9 +7426,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 6 delay before fade-in.",
     "labels": null,
     "name": "LFO 6 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L6 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7197,9 +7443,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 6 fade-in rise time.",
     "labels": null,
     "name": "LFO 6 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L6 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7208,9 +7460,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 6 output smoothing.",
     "labels": null,
     "name": "LFO 6 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L6 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -7317,9 +7575,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 7 delay before fade-in.",
     "labels": null,
     "name": "LFO 7 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L7 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7328,9 +7592,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 7 fade-in rise time.",
     "labels": null,
     "name": "LFO 7 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L7 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7339,9 +7609,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 7 output smoothing.",
     "labels": null,
     "name": "LFO 7 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L7 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -7448,9 +7724,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 8 delay before fade-in.",
     "labels": null,
     "name": "LFO 8 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L8 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7459,9 +7741,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 8 fade-in rise time.",
     "labels": null,
     "name": "LFO 8 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L8 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -7470,9 +7758,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 8 output smoothing.",
     "labels": null,
     "name": "LFO 8 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L8 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -7636,9 +7930,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Filter 1 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps).",
     "labels": null,
     "name": "Filter 1 Spread",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "F1 Sprd",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -7647,9 +7947,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Filter 2 stereo spread: left cutoff down, right cutoff up by half an octave each at +1 (negative swaps).",
     "labels": null,
     "name": "Filter 2 Spread",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "F2 Sprd",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -7658,9 +7964,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 4 attack time.",
     "labels": null,
     "name": "Env 4 Attack",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E4 Atk",
     "steps": null,
     "text": "5.0 ms",
+    "unit": "Seconds",
     "v": 0.141425
   },
   {
@@ -7669,9 +7981,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 4 decay time.",
     "labels": null,
     "name": "Env 4 Decay",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E4 Dec",
     "steps": null,
     "text": "250.0 ms",
+    "unit": "Seconds",
     "v": 0.397247
   },
   {
@@ -7691,9 +8009,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 4 release time.",
     "labels": null,
     "name": "Env 4 Release",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E4 Rel",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.375599
   },
   {
@@ -7702,9 +8026,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 5 attack time.",
     "labels": null,
     "name": "Env 5 Attack",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E5 Atk",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.375599
   },
   {
@@ -7713,9 +8043,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 5 decay time.",
     "labels": null,
     "name": "Env 5 Decay",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E5 Dec",
     "steps": null,
     "text": "1.00 s",
+    "unit": "Seconds",
     "v": 0.562215
   },
   {
@@ -7735,9 +8071,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 5 release time.",
     "labels": null,
     "name": "Env 5 Release",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E5 Rel",
     "steps": null,
     "text": "1.00 s",
+    "unit": "Seconds",
     "v": 0.562215
   },
   {
@@ -7746,9 +8088,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 6 attack time.",
     "labels": null,
     "name": "Env 6 Attack",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E6 Atk",
     "steps": null,
     "text": "1.00 s",
+    "unit": "Seconds",
     "v": 0.562215
   },
   {
@@ -7757,9 +8105,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 6 decay time.",
     "labels": null,
     "name": "Env 6 Decay",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E6 Dec",
     "steps": null,
     "text": "2.00 s",
+    "unit": "Seconds",
     "v": 0.668673
   },
   {
@@ -7779,9 +8133,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Modulation envelope 6 release time.",
     "labels": null,
     "name": "Env 6 Release",
+    "range": [
+      0.001,
+      10.0,
+      0.25
+    ],
     "short": "E6 Rel",
     "steps": null,
     "text": "2.00 s",
+    "unit": "Seconds",
     "v": 0.668673
   },
   {
@@ -8238,9 +8598,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: chorus base delay time.",
     "labels": null,
     "name": "Bus 1 Chorus Delay",
+    "range": [
+      0.002,
+      0.03,
+      1.0
+    ],
     "short": "1Chr Dl",
     "steps": null,
     "text": "12.0 ms",
+    "unit": "Seconds",
     "v": 0.357143
   },
   {
@@ -8442,9 +8808,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: free delay time in seconds.",
     "labels": null,
     "name": "Bus 1 Delay Time",
+    "range": [
+      0.005,
+      2.0,
+      0.35
+    ],
     "short": "1Dly Tm",
     "steps": null,
     "text": "375.0 ms",
+    "unit": "Seconds",
     "v": 0.554486
   },
   {
@@ -8538,9 +8910,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: reverb RT60 decay time in seconds.",
     "labels": null,
     "name": "Bus 1 Reverb Decay",
+    "range": [
+      0.2,
+      15.0,
+      0.35
+    ],
     "short": "1Rev Dec",
     "steps": null,
     "text": "2.50 s",
+    "unit": "Seconds",
     "v": 0.52121
   },
   {
@@ -8560,9 +8938,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: reverb pre-delay in seconds.",
     "labels": null,
     "name": "Bus 1 Reverb Pre-Delay",
+    "range": [
+      0.0,
+      0.1,
+      0.5
+    ],
     "short": "1Rev Pre",
     "steps": null,
     "text": "15.0 ms",
+    "unit": "Seconds",
     "v": 0.387298
   },
   {
@@ -8962,9 +9346,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: attack time (Compress mode; the limiter's lookahead is fixed).",
     "labels": null,
     "name": "Bus 1 Compressor Attack",
+    "range": [
+      0.0001,
+      0.1,
+      0.35
+    ],
     "short": "1Cmp Att",
     "steps": null,
     "text": "5.0 ms",
+    "unit": "Seconds",
     "v": 0.348113
   },
   {
@@ -8973,9 +9363,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: release time.",
     "labels": null,
     "name": "Bus 1 Compressor Release",
+    "range": [
+      0.01,
+      1.0,
+      0.35
+    ],
     "short": "1Cmp Rel",
     "steps": null,
     "text": "150.0 ms",
+    "unit": "Seconds",
     "v": 0.504281
   },
   {
@@ -9851,9 +10247,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay.",
     "labels": null,
     "name": "Bus 1 Chorus Delay 2",
+    "range": [
+      0.0,
+      0.03,
+      1.0
+    ],
     "short": "1Chr D2",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -10189,9 +10591,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off.",
     "labels": null,
     "name": "Bus 1 Freq Shift Delay",
+    "range": [
+      0.0,
+      1.0,
+      0.35
+    ],
     "short": "1FSh Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -10266,9 +10674,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: Convolve pre-delay before the impulse response.",
     "labels": null,
     "name": "Bus 1 Convolve Pre-Delay",
+    "range": [
+      0.0,
+      0.25,
+      0.5
+    ],
     "short": "1Cnv Pre",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -10277,9 +10691,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: Convolve fade-in of the impulse response.",
     "labels": null,
     "name": "Bus 1 Convolve Attack",
+    "range": [
+      0.0,
+      1.0,
+      0.5
+    ],
     "short": "1Cnv Atk",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -10725,9 +11145,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: chorus base delay time.",
     "labels": null,
     "name": "Bus 2 Chorus Delay",
+    "range": [
+      0.002,
+      0.03,
+      1.0
+    ],
     "short": "2Chr Dl",
     "steps": null,
     "text": "12.0 ms",
+    "unit": "Seconds",
     "v": 0.357143
   },
   {
@@ -10929,9 +11355,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: free delay time in seconds.",
     "labels": null,
     "name": "Bus 2 Delay Time",
+    "range": [
+      0.005,
+      2.0,
+      0.35
+    ],
     "short": "2Dly Tm",
     "steps": null,
     "text": "375.0 ms",
+    "unit": "Seconds",
     "v": 0.554486
   },
   {
@@ -11025,9 +11457,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: reverb RT60 decay time in seconds.",
     "labels": null,
     "name": "Bus 2 Reverb Decay",
+    "range": [
+      0.2,
+      15.0,
+      0.35
+    ],
     "short": "2Rev Dec",
     "steps": null,
     "text": "2.50 s",
+    "unit": "Seconds",
     "v": 0.52121
   },
   {
@@ -11047,9 +11485,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: reverb pre-delay in seconds.",
     "labels": null,
     "name": "Bus 2 Reverb Pre-Delay",
+    "range": [
+      0.0,
+      0.1,
+      0.5
+    ],
     "short": "2Rev Pre",
     "steps": null,
     "text": "15.0 ms",
+    "unit": "Seconds",
     "v": 0.387298
   },
   {
@@ -11449,9 +11893,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: attack time (Compress mode; the limiter's lookahead is fixed).",
     "labels": null,
     "name": "Bus 2 Compressor Attack",
+    "range": [
+      0.0001,
+      0.1,
+      0.35
+    ],
     "short": "2Cmp Att",
     "steps": null,
     "text": "5.0 ms",
+    "unit": "Seconds",
     "v": 0.348113
   },
   {
@@ -11460,9 +11910,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: release time.",
     "labels": null,
     "name": "Bus 2 Compressor Release",
+    "range": [
+      0.01,
+      1.0,
+      0.35
+    ],
     "short": "2Cmp Rel",
     "steps": null,
     "text": "150.0 ms",
+    "unit": "Seconds",
     "v": 0.504281
   },
   {
@@ -12338,9 +12794,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay.",
     "labels": null,
     "name": "Bus 2 Chorus Delay 2",
+    "range": [
+      0.0,
+      0.03,
+      1.0
+    ],
     "short": "2Chr D2",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -12676,9 +13138,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off.",
     "labels": null,
     "name": "Bus 2 Freq Shift Delay",
+    "range": [
+      0.0,
+      1.0,
+      0.35
+    ],
     "short": "2FSh Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -12753,9 +13221,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: Convolve pre-delay before the impulse response.",
     "labels": null,
     "name": "Bus 2 Convolve Pre-Delay",
+    "range": [
+      0.0,
+      0.25,
+      0.5
+    ],
     "short": "2Cnv Pre",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -12764,9 +13238,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: Convolve fade-in of the impulse response.",
     "labels": null,
     "name": "Bus 2 Convolve Attack",
+    "range": [
+      0.0,
+      1.0,
+      0.5
+    ],
     "short": "2Cnv Atk",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -13535,9 +14015,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Second instance: Chorus base delay time.",
     "labels": null,
     "name": "FX Chorus 2 Delay",
+    "range": [
+      0.002,
+      0.03,
+      1.0
+    ],
     "short": "Chr2 Dl",
     "steps": null,
     "text": "12.0 ms",
+    "unit": "Seconds",
     "v": 0.357143
   },
   {
@@ -13739,9 +14225,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Second instance: Free delay time in seconds.",
     "labels": null,
     "name": "FX Delay 2 Time",
+    "range": [
+      0.005,
+      2.0,
+      0.35
+    ],
     "short": "Dly2 Tm",
     "steps": null,
     "text": "375.0 ms",
+    "unit": "Seconds",
     "v": 0.554486
   },
   {
@@ -13835,9 +14327,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Second instance: Reverb RT60 decay time in seconds.",
     "labels": null,
     "name": "FX Reverb 2 Decay",
+    "range": [
+      0.2,
+      15.0,
+      0.35
+    ],
     "short": "Rev2 Dec",
     "steps": null,
     "text": "2.50 s",
+    "unit": "Seconds",
     "v": 0.52121
   },
   {
@@ -13857,9 +14355,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Second instance: Reverb pre-delay in seconds.",
     "labels": null,
     "name": "FX Reverb 2 Pre-Delay",
+    "range": [
+      0.0,
+      0.1,
+      0.5
+    ],
     "short": "Rev2 Pre",
     "steps": null,
     "text": "15.0 ms",
+    "unit": "Seconds",
     "v": 0.387298
   },
   {
@@ -14700,9 +15204,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Second instance: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay.",
     "labels": null,
     "name": "FX Chorus 2 Delay 2",
+    "range": [
+      0.0,
+      0.03,
+      1.0
+    ],
     "short": "Chr2 D2",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -15038,9 +15548,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Second instance: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off.",
     "labels": null,
     "name": "FX Freq Shift 2 Delay",
+    "range": [
+      0.0,
+      1.0,
+      0.35
+    ],
     "short": "FSh2 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -15453,9 +15969,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: second instance: chorus base delay time.",
     "labels": null,
     "name": "Bus 1 Chorus 2 Delay",
+    "range": [
+      0.002,
+      0.03,
+      1.0
+    ],
     "short": "1Chr2 Dl",
     "steps": null,
     "text": "12.0 ms",
+    "unit": "Seconds",
     "v": 0.357143
   },
   {
@@ -15657,9 +16179,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: second instance: free delay time in seconds.",
     "labels": null,
     "name": "Bus 1 Delay 2 Time",
+    "range": [
+      0.005,
+      2.0,
+      0.35
+    ],
     "short": "1Dly2 Tm",
     "steps": null,
     "text": "375.0 ms",
+    "unit": "Seconds",
     "v": 0.554486
   },
   {
@@ -15753,9 +16281,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: second instance: reverb RT60 decay time in seconds.",
     "labels": null,
     "name": "Bus 1 Reverb 2 Decay",
+    "range": [
+      0.2,
+      15.0,
+      0.35
+    ],
     "short": "1Rev2Dec",
     "steps": null,
     "text": "2.50 s",
+    "unit": "Seconds",
     "v": 0.52121
   },
   {
@@ -15775,9 +16309,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: second instance: reverb pre-delay in seconds.",
     "labels": null,
     "name": "Bus 1 Reverb 2 Pre-Delay",
+    "range": [
+      0.0,
+      0.1,
+      0.5
+    ],
     "short": "1Rev2Pre",
     "steps": null,
     "text": "15.0 ms",
+    "unit": "Seconds",
     "v": 0.387298
   },
   {
@@ -16618,9 +17158,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: second instance: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay.",
     "labels": null,
     "name": "Bus 1 Chorus 2 Delay 2",
+    "range": [
+      0.0,
+      0.03,
+      1.0
+    ],
     "short": "1Chr2 D2",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -16956,9 +17502,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 1: second instance: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off.",
     "labels": null,
     "name": "Bus 1 Freq Shift 2 Delay",
+    "range": [
+      0.0,
+      1.0,
+      0.35
+    ],
     "short": "1FSh2Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -17371,9 +17923,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: second instance: chorus base delay time.",
     "labels": null,
     "name": "Bus 2 Chorus 2 Delay",
+    "range": [
+      0.002,
+      0.03,
+      1.0
+    ],
     "short": "2Chr2 Dl",
     "steps": null,
     "text": "12.0 ms",
+    "unit": "Seconds",
     "v": 0.357143
   },
   {
@@ -17575,9 +18133,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: second instance: free delay time in seconds.",
     "labels": null,
     "name": "Bus 2 Delay 2 Time",
+    "range": [
+      0.005,
+      2.0,
+      0.35
+    ],
     "short": "2Dly2 Tm",
     "steps": null,
     "text": "375.0 ms",
+    "unit": "Seconds",
     "v": 0.554486
   },
   {
@@ -17671,9 +18235,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: second instance: reverb RT60 decay time in seconds.",
     "labels": null,
     "name": "Bus 2 Reverb 2 Decay",
+    "range": [
+      0.2,
+      15.0,
+      0.35
+    ],
     "short": "2Rev2Dec",
     "steps": null,
     "text": "2.50 s",
+    "unit": "Seconds",
     "v": 0.52121
   },
   {
@@ -17693,9 +18263,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: second instance: reverb pre-delay in seconds.",
     "labels": null,
     "name": "Bus 2 Reverb 2 Pre-Delay",
+    "range": [
+      0.0,
+      0.1,
+      0.5
+    ],
     "short": "2Rev2Pre",
     "steps": null,
     "text": "15.0 ms",
+    "unit": "Seconds",
     "v": 0.387298
   },
   {
@@ -18536,9 +19112,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: second instance: Chorus base delay of the second voice pair. Below 2 ms it is off and both pairs use Delay.",
     "labels": null,
     "name": "Bus 2 Chorus 2 Delay 2",
+    "range": [
+      0.0,
+      0.03,
+      1.0
+    ],
     "short": "2Chr2 D2",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -18874,9 +19456,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "FX bus 2: second instance: Frequency shifter delay in the feedback loop (pitched echoes). 0 = off.",
     "labels": null,
     "name": "Bus 2 Freq Shift 2 Delay",
+    "range": [
+      0.0,
+      1.0,
+      0.35
+    ],
     "short": "2FSh2Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -18993,9 +19581,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Osc 1 grain window skew: moves the window peak toward the grain start (negative) or end (positive).",
     "labels": null,
     "name": "Osc 1 Grain Window Skew",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "O1 GWSk",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -19376,9 +19970,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Osc 2 grain window skew: moves the window peak toward the grain start (negative) or end (positive).",
     "labels": null,
     "name": "Osc 2 Grain Window Skew",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "O2 GWSk",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -19759,9 +20359,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Osc 3 grain window skew: moves the window peak toward the grain start (negative) or end (positive).",
     "labels": null,
     "name": "Osc 3 Grain Window Skew",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "O3 GWSk",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -20710,9 +21316,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 9 delay before fade-in.",
     "labels": null,
     "name": "LFO 9 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L9 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -20721,9 +21333,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 9 fade-in rise time.",
     "labels": null,
     "name": "LFO 9 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L9 Rise",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -20732,9 +21350,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 9 output smoothing.",
     "labels": null,
     "name": "LFO 9 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L9 Smth",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -20841,9 +21465,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 10 delay before fade-in.",
     "labels": null,
     "name": "LFO 10 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L10 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -20852,9 +21482,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 10 fade-in rise time.",
     "labels": null,
     "name": "LFO 10 Rise",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "L10 Ris",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -20863,9 +21499,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "LFO 10 output smoothing.",
     "labels": null,
     "name": "LFO 10 Smooth",
+    "range": [
+      0.0,
+      1.0,
+      1.0
+    ],
     "short": "L10 Smt",
     "steps": null,
-    "text": "0 %",
+    "text": "0.0 ms",
+    "unit": "LfoSmooth",
     "v": 0.0
   },
   {
@@ -21454,9 +22096,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope pre-attack delay in seconds.",
     "labels": null,
     "name": "Env 1 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E1 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21465,9 +22113,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope peak hold time before decay.",
     "labels": null,
     "name": "Env 1 Hold",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E1 Hold",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21476,9 +22130,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope attack segment curve (-1 concave .. +1 convex).",
     "labels": null,
     "name": "Env 1 Atk Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E1 AtkC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21487,9 +22147,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope decay segment curve (-1 fast .. +1 slow).",
     "labels": null,
     "name": "Env 1 Dec Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E1 DecC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21498,9 +22164,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Amp envelope release segment curve (-1 fast .. +1 slow).",
     "labels": null,
     "name": "Env 1 Rel Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E1 RelC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21537,9 +22209,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 2 pre-attack delay in seconds.",
     "labels": null,
     "name": "Env 2 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E2 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21548,9 +22226,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 2 peak hold time before decay.",
     "labels": null,
     "name": "Env 2 Hold",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E2 Hold",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21559,9 +22243,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 2 attack segment curve.",
     "labels": null,
     "name": "Env 2 Atk Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E2 AtkC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21570,9 +22260,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 2 decay segment curve.",
     "labels": null,
     "name": "Env 2 Dec Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E2 DecC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21581,9 +22277,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 2 release segment curve.",
     "labels": null,
     "name": "Env 2 Rel Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E2 RelC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21620,9 +22322,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 3 pre-attack delay in seconds.",
     "labels": null,
     "name": "Env 3 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E3 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21631,9 +22339,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 3 peak hold time before decay.",
     "labels": null,
     "name": "Env 3 Hold",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E3 Hold",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21642,9 +22356,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 3 attack segment curve.",
     "labels": null,
     "name": "Env 3 Atk Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E3 AtkC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21653,9 +22373,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 3 decay segment curve.",
     "labels": null,
     "name": "Env 3 Dec Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E3 DecC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21664,9 +22390,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 3 release segment curve.",
     "labels": null,
     "name": "Env 3 Rel Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E3 RelC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21703,9 +22435,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 4 pre-attack delay in seconds.",
     "labels": null,
     "name": "Env 4 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E4 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21714,9 +22452,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 4 peak hold time before decay.",
     "labels": null,
     "name": "Env 4 Hold",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E4 Hold",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21725,9 +22469,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 4 attack segment curve.",
     "labels": null,
     "name": "Env 4 Atk Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E4 AtkC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21736,9 +22486,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 4 decay segment curve.",
     "labels": null,
     "name": "Env 4 Dec Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E4 DecC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21747,9 +22503,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 4 release segment curve.",
     "labels": null,
     "name": "Env 4 Rel Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E4 RelC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21786,9 +22548,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 5 pre-attack delay in seconds.",
     "labels": null,
     "name": "Env 5 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E5 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21797,9 +22565,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 5 peak hold time before decay.",
     "labels": null,
     "name": "Env 5 Hold",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E5 Hold",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21808,9 +22582,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 5 attack segment curve.",
     "labels": null,
     "name": "Env 5 Atk Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E5 AtkC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21819,9 +22599,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 5 decay segment curve.",
     "labels": null,
     "name": "Env 5 Dec Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E5 DecC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21830,9 +22616,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 5 release segment curve.",
     "labels": null,
     "name": "Env 5 Rel Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E5 RelC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21869,9 +22661,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 6 pre-attack delay in seconds.",
     "labels": null,
     "name": "Env 6 Delay",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E6 Dly",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21880,9 +22678,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 6 peak hold time before decay.",
     "labels": null,
     "name": "Env 6 Hold",
+    "range": [
+      0.0,
+      4.0,
+      0.35
+    ],
     "short": "E6 Hold",
     "steps": null,
     "text": "0.0 ms",
+    "unit": "Seconds",
     "v": 0.0
   },
   {
@@ -21891,9 +22695,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 6 attack segment curve.",
     "labels": null,
     "name": "Env 6 Atk Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E6 AtkC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21902,9 +22712,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 6 decay segment curve.",
     "labels": null,
     "name": "Env 6 Dec Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E6 DecC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -21913,9 +22729,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Env 6 release segment curve.",
     "labels": null,
     "name": "Env 6 Rel Curve",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "E6 RelC",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -22950,9 +23772,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Feedback topology: -1 = Comb, 0 = Balanced, +1 = All-Pass.",
     "labels": null,
     "name": "FX Resonator Tone",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Res Ton",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23038,9 +23866,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Attack transient boost or cut (±18 dB).",
     "labels": null,
     "name": "FX Transient Attack",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Trn Atk",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23049,9 +23883,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Post-transient recovery dip / pump depth.",
     "labels": null,
     "name": "FX Transient Pump",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Trn Pmp",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23060,9 +23900,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Sustain tail boost or cut (±18 dB).",
     "labels": null,
     "name": "FX Transient Sustain",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Trn Sus",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23190,9 +24036,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Pre-shaper DC bias offset.",
     "labels": null,
     "name": "FX Shaper Bias",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Shp Bia",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23295,9 +24147,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Deceleration duration in seconds.",
     "labels": null,
     "name": "FX Tape Stop Time",
+    "range": [
+      0.01,
+      4.0,
+      0.35
+    ],
     "short": "Tap Dwn",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.344527
   },
   {
@@ -23306,9 +24164,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Spin-up recovery duration in seconds.",
     "labels": null,
     "name": "FX Tape Start Time",
+    "range": [
+      0.01,
+      4.0,
+      0.35
+    ],
     "short": "Tap Up",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.344527
   },
   {
@@ -23433,9 +24297,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Post-table spectral tilt slope.",
     "labels": null,
     "name": "FX Filter Table Tilt",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "Ftb Tlt",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23639,9 +24509,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Resonator tone.",
     "labels": null,
     "name": "Bus 1 Resonator Tone",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "1Rs Ton",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23727,9 +24603,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Transient attack.",
     "labels": null,
     "name": "Bus 1 Transient Attack",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "1Tr Atk",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23738,9 +24620,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Transient pump.",
     "labels": null,
     "name": "Bus 1 Transient Pump",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "1Tr Pmp",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23749,9 +24637,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Transient sustain.",
     "labels": null,
     "name": "Bus 1 Transient Sustain",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "1Tr Sus",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23879,9 +24773,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Shaper bias.",
     "labels": null,
     "name": "Bus 1 Shaper Bias",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "1Sh Bia",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -23984,9 +24884,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Tape Stop duration.",
     "labels": null,
     "name": "Bus 1 Tape Stop Time",
+    "range": [
+      0.01,
+      4.0,
+      0.35
+    ],
     "short": "1Tp Dwn",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.344527
   },
   {
@@ -23995,9 +24901,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Tape Start duration.",
     "labels": null,
     "name": "Bus 1 Tape Start Time",
+    "range": [
+      0.01,
+      4.0,
+      0.35
+    ],
     "short": "1Tp Up",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.344527
   },
   {
@@ -24122,9 +25034,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 1: Filter Table tilt.",
     "labels": null,
     "name": "Bus 1 Filter Table Tilt",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "1Ft Tlt",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -24328,9 +25246,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Resonator tone.",
     "labels": null,
     "name": "Bus 2 Resonator Tone",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "2Rs Ton",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -24416,9 +25340,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Transient attack.",
     "labels": null,
     "name": "Bus 2 Transient Attack",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "2Tr Atk",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -24427,9 +25357,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Transient pump.",
     "labels": null,
     "name": "Bus 2 Transient Pump",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "2Tr Pmp",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -24438,9 +25374,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Transient sustain.",
     "labels": null,
     "name": "Bus 2 Transient Sustain",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "2Tr Sus",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -24568,9 +25510,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Shaper bias.",
     "labels": null,
     "name": "Bus 2 Shaper Bias",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "2Sh Bia",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {
@@ -24673,9 +25621,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Tape Stop duration.",
     "labels": null,
     "name": "Bus 2 Tape Stop Time",
+    "range": [
+      0.01,
+      4.0,
+      0.35
+    ],
     "short": "2Tp Dwn",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.344527
   },
   {
@@ -24684,9 +25638,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Tape Start duration.",
     "labels": null,
     "name": "Bus 2 Tape Start Time",
+    "range": [
+      0.01,
+      4.0,
+      0.35
+    ],
     "short": "2Tp Up",
     "steps": null,
     "text": "200.0 ms",
+    "unit": "Seconds",
     "v": 0.344527
   },
   {
@@ -24811,9 +25771,15 @@ window.SCHACHTEL_MOCK_PARAMS = [
     "info": "Bus 2: Filter Table tilt.",
     "labels": null,
     "name": "Bus 2 Filter Table Tilt",
+    "range": [
+      -1.0,
+      1.0,
+      1.0
+    ],
     "short": "2Ft Tlt",
     "steps": null,
     "text": "+0.00",
+    "unit": "Bipolar",
     "v": 0.5
   },
   {

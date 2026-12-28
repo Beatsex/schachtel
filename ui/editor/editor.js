@@ -19,7 +19,11 @@
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
   // Narrow knob cells (the 4-up filter decks) shorten kilohertz so the value stays in its column.
-  function display(p, el) { return el && el.closest('.flt-knobs-4') ? p.text.replace(/ kHz$/, 'k') : p.text; }
+  // Narrow knob rows: shorter kHz, and no decimal from 100 ms up, so neighbours don't touch.
+  function display(p, el) {
+    if (el && el.closest('.flt-knobs-4')) return p.text.replace(/ kHz$/, 'k');
+    return el && el.closest('.env-knobs') ? p.text.replace(/(\d{3})\.\d ms$/, '$1 ms') : p.text;
+  }
 
   // ---- gestures -------------------------------------------------------------------------------
   function begin(id) { if (active !== id) { if (active) end(active); active = id; send({ t: 'begin', id: id }); } }

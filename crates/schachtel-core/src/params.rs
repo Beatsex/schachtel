@@ -12,6 +12,8 @@ pub enum Unit {
     Gain,
     /// Seconds, displayed as ms below 1 s.
     Seconds,
+    /// LFO smoothing amount 0..1, displayed as its time constant.
+    LfoSmooth,
     /// Cents.
     Cents,
     /// Semitones.
@@ -168,6 +170,11 @@ impl ParamSpec {
                     format!("{v:.2} s")
                 }
             }
+            Unit::LfoSmooth => {
+                // Below this the LFO bypasses the smoother.
+                let tau_s = if v <= 1e-4 { 0.0 } else { schachtel_dsp::lfo::smooth_tau_s(v) };
+                format!("{:.1} ms", tau_s * 1000.0)
+            }
             Unit::Cents => {
                 let s = format!("{v:+.1} ct");
                 if s == "-0.0 ct" {
@@ -286,6 +293,11 @@ impl ParamSpec {
                 }
             }
             Unit::Percent => num(&lower.replace('%', ""))? / 100.0,
+            // Inverse of `smooth_tau_s`; any time above 0 stays clear of the bypass threshold.
+            Unit::LfoSmooth => match num(&lower.replace("ms", ""))? {
+                ms if ms <= 0.0 => 0.0,
+                ms => ((ms / 1000.0 - 0.001).max(0.0) / 0.12).sqrt().max(2e-4),
+            },
             Unit::Pan => {
                 if lower == "c" {
                     0.0
@@ -1109,7 +1121,7 @@ registry! {
     Lfo1Phase => float("lfo1_phase", "LFO 1 Phase", "L1 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 1 phase offset."),
     Lfo1Delay => float("lfo1_delay", "LFO 1 Delay", "L1 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 1 delay before fade-in."),
     Lfo1Rise => float("lfo1_rise", "LFO 1 Rise", "L1 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 1 fade-in rise time."),
-    Lfo1Smooth => float("lfo1_smooth", "LFO 1 Smooth", "L1 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 1 output smoothing."),
+    Lfo1Smooth => float("lfo1_smooth", "LFO 1 Smooth", "L1 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 1 output smoothing."),
 
     Lfo2Shape => choice("lfo2_shape", "LFO 2 Shape", "L2 Shp", LFO_SHAPE_OPTIONS, 1, "LFO 2 waveform shape."),
     Lfo2Mode => choice("lfo2_mode", "LFO 2 Mode", "L2 Mode", LFO_MODE_OPTIONS, 1, "LFO 2 trigger mode (Free, Retrig, Env)."),
@@ -1119,7 +1131,7 @@ registry! {
     Lfo2Phase => float("lfo2_phase", "LFO 2 Phase", "L2 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 2 phase offset."),
     Lfo2Delay => float("lfo2_delay", "LFO 2 Delay", "L2 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 2 delay before fade-in."),
     Lfo2Rise => float("lfo2_rise", "LFO 2 Rise", "L2 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 2 fade-in rise time."),
-    Lfo2Smooth => float("lfo2_smooth", "LFO 2 Smooth", "L2 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 2 output smoothing."),
+    Lfo2Smooth => float("lfo2_smooth", "LFO 2 Smooth", "L2 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 2 output smoothing."),
 
     Lfo3Shape => choice("lfo3_shape", "LFO 3 Shape", "L3 Shp", LFO_SHAPE_OPTIONS, 5, "LFO 3 waveform shape."),
     Lfo3Mode => choice("lfo3_mode", "LFO 3 Mode", "L3 Mode", LFO_MODE_OPTIONS, 0, "LFO 3 trigger mode (Free, Retrig, Env)."),
@@ -1129,7 +1141,7 @@ registry! {
     Lfo3Phase => float("lfo3_phase", "LFO 3 Phase", "L3 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 3 phase offset."),
     Lfo3Delay => float("lfo3_delay", "LFO 3 Delay", "L3 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 3 delay before fade-in."),
     Lfo3Rise => float("lfo3_rise", "LFO 3 Rise", "L3 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 3 fade-in rise time."),
-    Lfo3Smooth => float("lfo3_smooth", "LFO 3 Smooth", "L3 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 3 output smoothing."),
+    Lfo3Smooth => float("lfo3_smooth", "LFO 3 Smooth", "L3 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 3 output smoothing."),
 
     Lfo4Shape => choice("lfo4_shape", "LFO 4 Shape", "L4 Shp", LFO_SHAPE_OPTIONS, 6, "LFO 4 waveform shape."),
     Lfo4Mode => choice("lfo4_mode", "LFO 4 Mode", "L4 Mode", LFO_MODE_OPTIONS, 0, "LFO 4 trigger mode (Free, Retrig, Env)."),
@@ -1139,7 +1151,7 @@ registry! {
     Lfo4Phase => float("lfo4_phase", "LFO 4 Phase", "L4 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 4 phase offset."),
     Lfo4Delay => float("lfo4_delay", "LFO 4 Delay", "L4 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 4 delay before fade-in."),
     Lfo4Rise => float("lfo4_rise", "LFO 4 Rise", "L4 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 4 fade-in rise time."),
-    Lfo4Smooth => float("lfo4_smooth", "LFO 4 Smooth", "L4 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 4 output smoothing."),
+    Lfo4Smooth => float("lfo4_smooth", "LFO 4 Smooth", "L4 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 4 output smoothing."),
 
     // FX Rack (M5d) — 12 preallocated modules in 10 reorderable slots (all off by default).
     // 1. Distortion
@@ -1380,7 +1392,7 @@ registry! {
     Lfo5Phase => float("lfo5_phase", "LFO 5 Phase", "L5 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 5 phase offset."),
     Lfo5Delay => float("lfo5_delay", "LFO 5 Delay", "L5 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 5 delay before fade-in."),
     Lfo5Rise => float("lfo5_rise", "LFO 5 Rise", "L5 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 5 fade-in rise time."),
-    Lfo5Smooth => float("lfo5_smooth", "LFO 5 Smooth", "L5 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 5 output smoothing."),
+    Lfo5Smooth => float("lfo5_smooth", "LFO 5 Smooth", "L5 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 5 output smoothing."),
 
     Lfo6Shape => choice("lfo6_shape", "LFO 6 Shape", "L6 Shp", LFO_SHAPE_OPTIONS, 1, "LFO 6 waveform shape."),
     Lfo6Mode => choice("lfo6_mode", "LFO 6 Mode", "L6 Mode", LFO_MODE_OPTIONS, 1, "LFO 6 trigger mode (Free, Retrig, Env)."),
@@ -1390,7 +1402,7 @@ registry! {
     Lfo6Phase => float("lfo6_phase", "LFO 6 Phase", "L6 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 6 phase offset."),
     Lfo6Delay => float("lfo6_delay", "LFO 6 Delay", "L6 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 6 delay before fade-in."),
     Lfo6Rise => float("lfo6_rise", "LFO 6 Rise", "L6 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 6 fade-in rise time."),
-    Lfo6Smooth => float("lfo6_smooth", "LFO 6 Smooth", "L6 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 6 output smoothing."),
+    Lfo6Smooth => float("lfo6_smooth", "LFO 6 Smooth", "L6 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 6 output smoothing."),
 
     Lfo7Shape => choice("lfo7_shape", "LFO 7 Shape", "L7 Shp", LFO_SHAPE_OPTIONS, 2, "LFO 7 waveform shape."),
     Lfo7Mode => choice("lfo7_mode", "LFO 7 Mode", "L7 Mode", LFO_MODE_OPTIONS, 0, "LFO 7 trigger mode (Free, Retrig, Env)."),
@@ -1400,7 +1412,7 @@ registry! {
     Lfo7Phase => float("lfo7_phase", "LFO 7 Phase", "L7 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 7 phase offset."),
     Lfo7Delay => float("lfo7_delay", "LFO 7 Delay", "L7 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 7 delay before fade-in."),
     Lfo7Rise => float("lfo7_rise", "LFO 7 Rise", "L7 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 7 fade-in rise time."),
-    Lfo7Smooth => float("lfo7_smooth", "LFO 7 Smooth", "L7 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 7 output smoothing."),
+    Lfo7Smooth => float("lfo7_smooth", "LFO 7 Smooth", "L7 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 7 output smoothing."),
 
     Lfo8Shape => choice("lfo8_shape", "LFO 8 Shape", "L8 Shp", LFO_SHAPE_OPTIONS, 7, "LFO 8 waveform shape."),
     Lfo8Mode => choice("lfo8_mode", "LFO 8 Mode", "L8 Mode", LFO_MODE_OPTIONS, 2, "LFO 8 trigger mode (Free, Retrig, Env)."),
@@ -1410,7 +1422,7 @@ registry! {
     Lfo8Phase => float("lfo8_phase", "LFO 8 Phase", "L8 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 8 phase offset."),
     Lfo8Delay => float("lfo8_delay", "LFO 8 Delay", "L8 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 8 delay before fade-in."),
     Lfo8Rise => float("lfo8_rise", "LFO 8 Rise", "L8 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 8 fade-in rise time."),
-    Lfo8Smooth => float("lfo8_smooth", "LFO 8 Smooth", "L8 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 8 output smoothing."),
+    Lfo8Smooth => float("lfo8_smooth", "LFO 8 Smooth", "L8 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 8 output smoothing."),
 
     // Per-osc keytrack, start phase and key range (appended: order is internal, IDs are stable).
     Osc1Keytrack => boolean("osc1_keytrack", "Osc 1 Keytrack", "O1 Key", true,
@@ -2610,7 +2622,7 @@ registry! {
     Lfo9Phase => float("lfo9_phase", "LFO 9 Phase", "L9 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 9 phase offset."),
     Lfo9Delay => float("lfo9_delay", "LFO 9 Delay", "L9 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 9 delay before fade-in."),
     Lfo9Rise => float("lfo9_rise", "LFO 9 Rise", "L9 Rise", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 9 fade-in rise time."),
-    Lfo9Smooth => float("lfo9_smooth", "LFO 9 Smooth", "L9 Smth", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 9 output smoothing."),
+    Lfo9Smooth => float("lfo9_smooth", "LFO 9 Smooth", "L9 Smth", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 9 output smoothing."),
 
     Lfo10Shape => choice("lfo10_shape", "LFO 10 Shape", "L10 Shp", LFO_SHAPE_OPTIONS, 0, "LFO 10 waveform shape."),
     Lfo10Mode => choice("lfo10_mode", "LFO 10 Mode", "L10 Mod", LFO_MODE_OPTIONS, 1, "LFO 10 trigger mode (Free, Retrig, Env)."),
@@ -2620,7 +2632,7 @@ registry! {
     Lfo10Phase => float("lfo10_phase", "LFO 10 Phase", "L10 Phs", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 10 phase offset."),
     Lfo10Delay => float("lfo10_delay", "LFO 10 Delay", "L10 Dly", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 10 delay before fade-in."),
     Lfo10Rise => float("lfo10_rise", "LFO 10 Rise", "L10 Ris", Unit::Seconds, (0.0, 4.0, 0.0, 0.35), 0.0, "LFO 10 fade-in rise time."),
-    Lfo10Smooth => float("lfo10_smooth", "LFO 10 Smooth", "L10 Smt", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 10 output smoothing."),
+    Lfo10Smooth => float("lfo10_smooth", "LFO 10 Smooth", "L10 Smt", Unit::LfoSmooth, (0.0, 1.0, 0.0, 1.0), SMOOTH, "LFO 10 output smoothing."),
 
     Lfo1ExtShape => choice("lfo1_ext_shape", "LFO 1 Ext Shape", "L1 Ext", LFO_EXT_SHAPE_OPTIONS, 0, "LFO 1 extended topology (Classic, Rössler 2D chaos, or 2D Path X/Y)."),
     Lfo1Dir => choice("lfo1_dir", "LFO 1 Direction", "L1 Dir", LFO_DIR_OPTIONS, 0, "LFO 1 phase direction (Forward, Reverse, Ping-Pong)."),
