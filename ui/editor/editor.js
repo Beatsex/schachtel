@@ -19,7 +19,11 @@
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
   // Narrow knob cells (the 4-up filter decks) shorten kilohertz so the value stays in its column.
-  function display(p, el) { return el && el.closest('.flt-knobs-4') ? p.text.replace(/ kHz$/, 'k') : p.text; }
+  function display(p, el) {
+    // Envelope cells are about 40 px wide: whole milliseconds from 10 ms, or neighbours touch.
+    if (el && el.closest('.env-knobs')) return p.text.replace(/^([\d.]+) ms$/, function (_, n) { return (n >= 10 ? Math.round(n) : +n) + ' ms'; });
+    return el && el.closest('.flt-knobs-4') ? p.text.replace(/ kHz$/, 'k') : p.text;
+  }
 
   // ---- gestures -------------------------------------------------------------------------------
   function begin(id) { if (active !== id) { if (active) end(active); active = id; send({ t: 'begin', id: id }); } }
@@ -1042,7 +1046,7 @@
     var rc = -1 + 2 * (params[ePre + 'rel_curve'] ? params[ePre + 'rel_curve'].v : 0.5);
     var segCurve = function (t, c) { return Math.abs(c) <= 0.02 ? t : Math.pow(t, Math.pow(2, c * 2.5)); };
     var susW = Math.max(20, 306 - dly - a - hld - d - r);
-    var y = function (l) { return 110 - l * 96; };
+    var y = function (l) { return 110 - l * 80; }; // peak stays below the title
     var x0 = 4 + dly, x1 = x0 + a, x2 = x1 + hld, x3 = x2 + d, x4 = x3 + susW, x5 = Math.min(314, x4 + r);
     var ys = y(s);
     var line = 'M4 110 L' + x0.toFixed(1) + ' 110';
@@ -1050,7 +1054,7 @@
       var t = i / 12;
       line += ' L' + (x0 + (x1 - x0) * t).toFixed(1) + ' ' + y(segCurve(t, ac)).toFixed(1);
     }
-    line += ' L' + x2.toFixed(1) + ' 14';
+    line += ' L' + x2.toFixed(1) + ' ' + y(1);
     for (var j = 1; j <= 12; j++) {
       var td = j / 12;
       line += ' L' + (x2 + (x3 - x2) * td).toFixed(1) + ' ' + y(1 - (1 - s) * segCurve(td, dc)).toFixed(1);
@@ -1065,7 +1069,7 @@
     var nodes = $('#env-nodes');
     if (nodes) {
       nodes.innerHTML =
-        '<rect class="env-node" x="' + (x1 - 3).toFixed(1) + '" y="11" width="6" height="6"/>' +
+        '<rect class="env-node" x="' + (x1 - 3).toFixed(1) + '" y="' + (y(1) - 3) + '" width="6" height="6"/>' +
         '<rect class="env-node" x="' + (x3 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>' +
         '<rect class="env-node" x="' + (x4 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>';
     }

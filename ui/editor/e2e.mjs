@@ -37,6 +37,37 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
     await page.evaluate(() => document.fonts.ready);
+    // Osc page: envelope texts stay apart, small icon buttons take a 24 px click, Out is not a filter colour.
+    await page.evaluate(() => ['env1_delay', 'amp_attack', 'env1_hold', 'amp_decay', 'amp_release'].forEach((id) => window.schachtel.receive({ t: 'param', id, v: 0.9, text: '999.4 ms' })));
+    const fit = await page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const title = box(document.querySelector('#env-title'));
+      const vals = [...document.querySelectorAll('[data-env-pane="0"] .env-knobs .val')].map(box);
+      const small = [...document.querySelectorAll('.mx-add, .mx-del, .viz-step')].filter((e) => box(e).width).filter((e) => {
+        const r = box(e), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return [[-11, 0], [11, 0], [0, -11], [0, 11]].some(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) !== e);
+      }).map((e) => e.className);
+      return {
+        onTitle: [...document.querySelectorAll('.env-node')].some((n) => hit(box(n), title)),
+        touching: vals.some((v, i) => i && vals[i - 1].right > v.left - 1),
+        small,
+        out: (() => {
+          const fill = document.querySelector('.mix-out .mix-fill'), own = getComputedStyle(fill).backgroundColor;
+          const probe = fill.appendChild(document.createElement('i'));
+          probe.style.color = 'var(--flt-1)';
+          const flt = getComputedStyle(probe).color;
+          probe.remove();
+          return own === flt;
+        })(),
+      };
+    });
+    check(!fit.onTitle && !fit.touching, `${theme}: envelope title and values don't overlap`);
+    check(!fit.small.length, `${theme}: icon buttons take a 24 px click (${fit.small.join(', ')})`);
+    check(!fit.out, `${theme}: Out bar has its own colour`);
+    await page.reload(); // drop the injected values
+    await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
+    await page.evaluate(() => document.fonts.ready);
     // No cut-off text: on every page, no text box clips its own text and no dropdown is narrower
     // than the entry it shows (selects don't report clipping, so the text is measured).
     for (const pg of ['osc', 'mix', 'fm', 'matrix', 'fx', 'global', 'browse']) {
