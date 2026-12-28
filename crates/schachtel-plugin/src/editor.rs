@@ -244,10 +244,11 @@ impl Handler {
 impl WindowHandler for Handler {
     fn on_frame(&mut self, window: &mut Window) {
         // Settings → Size: the host has resized our parent, follow with the child window and webview.
+        let mut resize = None;
         if self.shared.resized.swap(false, Ordering::AcqRel) {
             let z = f32::from_bits(self.shared.zoom.load(Ordering::Relaxed));
             let (w, h) = scaled(z);
-            window.resize(Size::new(w as f64, h as f64));
+            resize = Some(Size::new(w as f64, h as f64));
             if let Some(v) = &self.webview {
                 let _ = v.set_bounds(wry::Rect {
                     position: wry::dpi::LogicalPosition::new(0, 0).into(),
@@ -344,6 +345,11 @@ impl WindowHandler for Handler {
         if self.frame.is_multiple_of(6) {
             let (voices, cpu) = self.viz.meters();
             self.send(&json!({"t": "meters", "voices": voices, "cpu": (cpu * 10.0).round() / 10.0, "sr": self.viz.sample_rate()}));
+        }
+        // Last: baseview runs the queued resize from any window message, and the WebView2 calls
+        // above dispatch messages; that would re-enter this handler and abort the host.
+        if let Some(size) = resize {
+            window.resize(size);
         }
     }
 
