@@ -357,6 +357,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(5)), // OTT Comp third!
+                        ("kParamMultiband".into(), CborValue::Float(1.0)),
                         ("kUIParamMixOrGain".into(), CborValue::Float(60.0)),
                         ("kParamHighGain".into(), CborValue::Float(4.0)),
                     ]),
@@ -589,41 +590,50 @@ fn serum2_container(payload: &schachtel_import::cbor::CborValue) -> Vec<u8> {
 fn serum2_bus_racks_and_compressor_kinds_import() {
     use schachtel_import::cbor::CborValue as V;
 
-    let fx = |entries: Vec<(&str, V)>| V::Map(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let map = |entries: Vec<(&str, V)>| V::Map(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    // Serum 2 layout: FX<Name>.plainParams.<key>, only non-default values stored.
+    let nested = |name: &str, ty: i64, params: Vec<(&str, V)>| {
+        map(vec![
+            ("type", V::Int(ty)),
+            (name, map(vec![("plainParams", map(params))])),
+            ("kUIParamMixOrGain", V::Float(0.4)),
+        ])
+    };
     let rack = |list: Vec<V>, extra: Vec<(&str, V)>| {
         let mut e = vec![("FX".to_string(), V::Array(list))];
         e.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
         V::Map(e)
     };
     let payload = V::Map(vec![
+        ("RoutingSlot0".into(), map(vec![("plainParams", map(vec![("kParamFXBus1Level", V::Float(68.0))]))])),
+        ("RoutingSlot3".into(), map(vec![("plainParams", map(vec![("kParamFXBus2Level", V::Float(25.0))]))])),
+        ("RoutingSlot1".into(), map(vec![("plainParams", V::Text("default".into()))])),
         (
             "FXRack0".into(),
             rack(
                 vec![
-                    // No mode key: stays the OTT multiband (v0.2.0 behaviour).
-                    fx(vec![
-                        ("type", V::Int(5)),
-                        ("kUIParamMixOrGain", V::Float(60.0)),
-                        ("kParamHighGain", V::Float(4.0)),
-                    ]),
-                    fx(vec![("type", V::Int(0)), ("kParamDrive", V::Float(18.0))]),
+                    nested("FXComp", 5, vec![("kParamMultiband", V::Float(1.0)), ("kParamHighGain", V::Float(4.0))]),
+                    nested("FXHyperD", 9, vec![("kParamEnable", V::Float(0.0))]),
                 ],
-                vec![],
+                vec![("displayName", V::Text("".into())), ("plainParams", V::Text("default".into()))],
             ),
         ),
         (
             "FXRack1".into(),
             rack(
                 vec![
-                    fx(vec![("type", V::Int(6)), ("kUIParamMixOrGain", V::Float(40.0)), ("kParamSize", V::Float(0.8))]),
-                    fx(vec![
-                        ("type", V::Int(5)),
-                        ("kParamMode", V::Text("Single".into())),
-                        ("kParamThreshold", V::Float(-24.0)),
-                        ("kParamRatio", V::Float(6.0)),
-                        ("kParamAttack", V::Float(10.0)),
-                        ("kParamGain", V::Float(3.0)),
-                    ]),
+                    nested("FXReverb", 6, vec![("kParamSize", V::Float(0.8))]),
+                    // No kParamMultiband: Single (the default, so Serum does not store it).
+                    nested(
+                        "FXComp",
+                        5,
+                        vec![
+                            ("kParamThresh", V::Float(0.6)),
+                            ("kParamMakeup", V::Float(6.0)),
+                            ("kParamAttack", V::Float(80.0)),
+                            ("kParamRatioBelow", V::Float(0.75)),
+                        ],
+                    ),
                 ],
                 vec![("kParamSendLevel", V::Float(0.5))],
             ),
@@ -632,53 +642,60 @@ fn serum2_bus_racks_and_compressor_kinds_import() {
             "FXRack2".into(),
             rack(
                 vec![
-                    fx(vec![
-                        ("type", V::Int(5)),
-                        ("kParamMode", V::Text("Multiband".into())),
-                        ("kParamHighGain", V::Float(2.0)),
-                    ]),
-                    fx(vec![
-                        ("type", V::Int(5)),
-                        ("kParamMode", V::Text("Single".into())),
-                        ("kParamRatio", V::Text("Limit".into())),
-                    ]),
+                    nested("FXComp", 5, vec![("kParamMultiband", V::Float(1.0)), ("kParamHighGain", V::Float(2.0))]),
+                    nested("FXComp", 5, vec![("kParamRatio", V::Text("Limit".into()))]),
                 ],
-                vec![],
+                vec![("displayName", V::Text("".into())), ("plainParams", V::Text("default".into()))],
             ),
         ),
     ]);
     let (patch, report) = import_with_dir(&serum2_container(&payload), "bus.SerumPreset", None).unwrap();
     let p = &patch.params;
 
-    // Main rack unchanged: multiband, no bus leakage.
+    // Main rack: multiband (kParamMultiband = 1), nested keys read, disabled Hyper/Dim skipped.
     assert_eq!(p.get("fx_mb_on"), Some(&1.0));
     assert_eq!(p.get("fx_mb_high"), Some(&4.0));
-    assert!(p.get("fx_comp_on").is_none_or(|&v| v == 0.0 || v == -18.0), "fx_comp_on stays at its default");
+    assert!(p.get("fx_comp_on").is_none_or(|&v| v == 0.0));
+    assert!(p.get("fx_hyp_on").is_none_or(|&v| v == 0.0), "kParamEnable 0 inside FXHyperD is honoured");
     assert_eq!(patch.blobs.fx_order[0], "multiband");
 
-    // Bus 1: reverb first, then a single-band compressor with its own settings.
+    // Bus 1: reverb, then a single-band compressor (no multiband key) with its own settings.
     assert_eq!(patch.blobs.bus_fx_order[0][0], "reverb");
     assert_eq!(patch.blobs.bus_fx_order[0][1], "comp");
     assert_eq!(p.get("bus1_rev_on"), Some(&1.0));
-    assert_eq!(p.get("bus1_rev_mix"), Some(&0.4));
     assert_eq!(p.get("bus1_comp_on"), Some(&1.0));
-    assert_eq!(p.get("bus1_comp_thresh"), Some(&-24.0));
-    assert_eq!(p.get("bus1_comp_ratio"), Some(&6.0));
-    assert_eq!(p.get("bus1_comp_attack"), Some(&0.01));
-    assert_eq!(p.get("bus1_comp_gain"), Some(&3.0));
-    assert!(p.get("bus1_comp_mode").is_none_or(|&v| v == 0.0), "Compress is the default");
-    assert!(p.get("fx_rev_on").is_none_or(|&v| v == 0.0 || v == -18.0), "fx_rev_on stays at its default");
-    assert!(p.get("fx_comp_thresh").is_none_or(|&v| v == 0.0 || v == -18.0), "fx_comp_thresh stays at its default");
+    assert_eq!(p.get("bus1_comp_gain"), Some(&6.0));
+    assert!((p["bus1_comp_attack"] - 0.08).abs() < 1e-6, "attack is stored in ms");
+    assert!(report
+        .items
+        .iter()
+        .any(|e| e.source == "FXRack1.type(5).kParamRatioBelow" && e.status == MappingStatus::Dropped));
+    assert!(report
+        .items
+        .iter()
+        .any(|e| e.source == "FXRack1.type(5).kParamThresh" && e.status == MappingStatus::Dropped));
+    assert!(p.get("bus1_mb_on").is_none_or(|&v| v == 0.0));
+    assert!(p.get("fx_rev_on").is_none_or(|&v| v == 0.0));
+    assert!(p.get("fx_comp_gain").is_none_or(|&v| v == 0.0));
 
-    // Bus 2: multiband in the first slot, the second Comp entry is a single-band limiter.
+    // Sends: RoutingSlot0 = Osc A (percent), slot 3 = Noise.
+    assert!((p["bus1_send_osc1"] - 0.68).abs() < 1e-6);
+    assert!((p["bus2_send_noise"] - 0.25).abs() < 1e-6);
+    assert!(report
+        .items
+        .iter()
+        .any(|e| e.source == "RoutingSlot0.kParamFXBus1Level" && e.status == MappingStatus::Mapped));
+
+    // Bus 2: multiband first, then a limiter.
     assert_eq!(patch.blobs.bus_fx_order[1][0], "multiband");
     assert_eq!(p.get("bus2_mb_on"), Some(&1.0));
     assert_eq!(p.get("bus2_mb_high"), Some(&2.0));
     assert_eq!(p.get("bus2_comp_on"), Some(&1.0));
     assert_eq!(p.get("bus2_comp_mode"), Some(&1.0), "ratio Limit selects Limit mode");
 
-    // Unmapped keys are reported, and bus entries are named after their rack.
+    // Unmapped rack keys are reported; the empty-rack boilerplate is not.
     assert!(report.items.iter().any(|e| e.source == "FXRack1.kParamSendLevel" && e.status == MappingStatus::Dropped));
+    assert!(!report.items.iter().any(|e| e.source.contains("displayName") || e.source.ends_with(".plainParams")));
     assert!(report.items.iter().any(|e| e.source.starts_with("FXRack1.FXReverb")));
     assert!(!report.items.iter().any(|e| e.source == "FXRack0.FXReverb"));
 }

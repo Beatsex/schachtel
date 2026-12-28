@@ -9,9 +9,13 @@ marked **(sound)**.
 
 ### Changed
 
-- Serum 2 import: `FXRack1/2` now fill the two FX buses (FX list, order, per-FX settings), and an
-  `FXComp` in Single mode maps to the Compressor instead of the OTT multiband. Bus send/level keys
-  and the compressor mode key are unverified and shown in the import report (#95).
+- **(sound)** Serum 2 import: `FXRack1/2` now fill the two FX buses (FX list, order, per-FX settings)
+  and the Osc sends come from `RoutingSlot<n>.kParamFXBus<b>Level`. An `FXComp` without
+  `kParamMultiband` is a single-band compressor (Serum stores only non-defaults), so presets that
+  were imported with an OTT multiband in its place now get the Compressor. FX parameters are read
+  from their real place (`FX<Name>.plainParams`), so switched-off modules arrive switched off.
+  Parameters we cannot map yet are listed in the import report (#95).
+- Serum 2 import no longer hangs on presets that decompress to more than the pipe buffer (64 KB).
 - Reverb models: all eight delay lines now move with their own slow LFO and Hermite-interpolated
   reads (smoother tail, no ticks), depth follows Size and glides when Spin changes. Classic at
   Spin 50 % is unchanged. Costs about 4 % more CPU in the reverb Swirl bench row.

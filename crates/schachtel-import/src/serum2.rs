@@ -849,6 +849,7 @@ pub fn import_serum2(
                 let mut order: Vec<FxModuleId> = Vec::new();
                 for fx in fx_list {
                     let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
+                    FX_READ.with(|r| r.borrow_mut().clear());
                     let enabled = fx_f32(fx, "kParamEnable").map(|v| v >= 0.5).unwrap_or(true);
                     if !enabled {
                         continue;
@@ -960,8 +961,8 @@ pub fn import_serum2(
                             Some(FxModuleId::Delay)
                         }
                         5 if !fx_comp_is_multiband(fx) => {
-                            // Single-band compressor / limiter. Key names and units are unverified
-                            // (no diff preset yet): attack/release > 1 are read as ms.
+                            // Single-band compressor / limiter. Attack and release are saved in ms,
+                            // ratio and makeup (dB) as plain values; Limit's encoding is unverified.
                             set_p!(
                                 "FXRack0.FXComp",
                                 Pid::FxCompOn,
@@ -972,15 +973,8 @@ pub fn import_serum2(
                             if let Some(m) = mix {
                                 set_p!("FXComp.mix", Pid::FxCompMix, m, MappingStatus::Mapped, "mix");
                             }
-                            if let Some(t) = fx_f32(fx, "kParamThreshold").or_else(|| fx_f32(fx, "kParamThresh")) {
-                                set_p!(
-                                    "FXComp.thresh",
-                                    Pid::FxCompThresh,
-                                    t,
-                                    MappingStatus::Approximated,
-                                    "threshold (dB)"
-                                );
-                            }
+                            // kParamThresh is not mapped: saved values (0.47, 0.61, 0.64, 0.50) are neither dB nor a
+                            // scale we can pin down yet, so it shows up as unmapped in the report.
                             let limit = fx_str(fx, "kParamRatio")
                                 .map(|r| r.to_ascii_lowercase().contains("limit"))
                                 .unwrap_or(false)
@@ -1008,7 +1002,7 @@ pub fn import_serum2(
                                     set_p!(key, pid, sec, MappingStatus::Approximated, name);
                                 }
                             }
-                            if let Some(g) = fx_f32(fx, "kParamGain") {
+                            if let Some(g) = fx_f32(fx, "kParamMakeup") {
                                 set_p!(
                                     "FXComp.gain",
                                     Pid::FxCompGain,
@@ -1273,6 +1267,16 @@ pub fn import_serum2(
                             order.push(id);
                         }
                     }
+                    if mapped_id.is_some() {
+                        for key in unread_fx_keys(fx) {
+                            report.push(
+                                format!("FXRack0.type({ty}).{key}"),
+                                None::<&str>,
+                                MappingStatus::Dropped,
+                                "FX parameter not mapped",
+                            );
+                        }
+                    }
                     if rack_idx > 0 {
                         to_bus(&mut patch.params, &before, mark, rack_idx, rack_key, &mut report);
                     }
@@ -1292,7 +1296,12 @@ pub fn import_serum2(
                 }
                 if rack_idx > 0 {
                     // Rack-level keys (send amounts, bus level, filter, bias) are not identified yet.
-                    for key in rack.keys().into_iter().filter(|k| k != "FX") {
+                    let plain_default = rack.get("plainParams").and_then(CborValue::as_str) == Some("default");
+                    for key in rack
+                        .keys()
+                        .into_iter()
+                        .filter(|k| k != "FX" && k != "displayName" && !(k == "plainParams" && plain_default))
+                    {
                         report.push(
                             format!("{rack_key}.{key}"),
                             None::<&str>,
@@ -1302,6 +1311,26 @@ pub fn import_serum2(
                     }
                 }
             }
+        }
+    }
+
+    // --- FX bus sends: RoutingSlot<n>.kParamFXBus<b>Level (percent) ---
+    // Slot order follows the `Oscillator<n>` keys: A, B, C, Noise, Sub. `kParamFXBus1Level` is seen
+    // in a user-saved preset; Bus 2 is the same key with a 2 (not seen yet).
+    for (slot, src) in ["osc1", "osc2", "osc3", "noise", "sub"].into_iter().enumerate() {
+        let Some(pp) = root.get(&format!("RoutingSlot{slot}")).and_then(|r| r.get("plainParams")) else { continue };
+        for bus in 1..=2 {
+            let key = format!("kParamFXBus{bus}Level");
+            let Some(v) = pp.get(&key).and_then(CborValue::as_f32) else { continue };
+            let Some(pid) = Pid::from_id(&format!("bus{bus}_send_{src}")) else { continue };
+            let status = if bus == 1 { MappingStatus::Mapped } else { MappingStatus::Approximated };
+            set_p!(
+                &format!("RoutingSlot{slot}.{key}"),
+                pid,
+                v / 100.0,
+                status,
+                format!("{src} send into FX bus {bus}")
+            );
         }
     }
 
@@ -1380,17 +1409,11 @@ fn second_instance(
     Some(id2)
 }
 
-/// `true` unless an `FXComp` entry says Single: the compressor mode key is unverified, so
-/// `kParamMode` / `kParamMultiband` are read leniently and an unknown entry stays the OTT
-/// multiband (what every `FXComp` mapped to before).
+/// `true` when an `FXComp` entry is in Multiband mode. Serum 2 stores `kParamMultiband` (1.0) only
+/// when it differs from the default, so an entry without the key is the Single-band compressor
+/// (key seen in a user-saved preset, [S2F]).
 fn fx_comp_is_multiband(fx: &CborValue) -> bool {
-    if let Some(m) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamCompMode")) {
-        return !m.to_ascii_lowercase().contains("single");
-    }
-    if let Some(v) = fx_f32(fx, "kParamMultiband").or_else(|| fx_f32(fx, "kParamMode")) {
-        return v >= 0.5;
-    }
-    true
+    fx_f32(fx, "kParamMultiband").is_some_and(|v| v >= 0.5)
 }
 
 /// Moves what one FX entry wrote to the main rack's parameters (`fx_*`, report items from
@@ -1424,12 +1447,47 @@ fn to_bus(
     }
 }
 
+thread_local! {
+    /// Keys the importer asked for since the last [`unread_fx_keys`] (to report the rest).
+    static FX_READ: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+}
+
+/// Parameter keys of an FX entry (`FX<Name>.plainParams`, or a flat `plainParams`) that the
+/// importer did not read since the entry started, sorted.
+fn unread_fx_keys(fx: &CborValue) -> Vec<String> {
+    let nested = match fx {
+        CborValue::Map(e) => {
+            e.iter().find(|(k, v)| k.starts_with("FX") && matches!(v, CborValue::Map(_))).map(|(_, v)| v)
+        }
+        _ => None,
+    };
+    let params = nested.and_then(|n| n.get("plainParams")).or_else(|| fx.get("plainParams"));
+    let mut keys: Vec<String> = params.map(CborValue::keys).unwrap_or_default();
+    FX_READ.with(|r| keys.retain(|k| !r.borrow().contains(k)));
+    keys.sort();
+    keys
+}
+
+/// One FX parameter of a rack entry. Serum 2 nests them as `FX<Name>.plainParams.<key>`
+/// (`FXComp`, `FXHyperD`, …); flat `plainParams` / entry-level keys are read too.
+fn fx_param<'a>(fx: &'a CborValue, key: &str) -> Option<&'a CborValue> {
+    FX_READ.with(|r| r.borrow_mut().insert(key.to_string()));
+    if let Some(v) = fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)) {
+        return Some(v);
+    }
+    let CborValue::Map(entries) = fx else { return None };
+    entries
+        .iter()
+        .filter(|(k, v)| k.starts_with("FX") && matches!(v, CborValue::Map(_)))
+        .find_map(|(_, v)| v.get("plainParams").and_then(|p| p.get(key)).or_else(|| v.get(key)))
+}
+
 fn fx_f32(fx: &CborValue, key: &str) -> Option<f32> {
-    fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)).and_then(CborValue::as_f32)
+    fx_param(fx, key).and_then(CborValue::as_f32)
 }
 
 fn fx_str<'a>(fx: &'a CborValue, key: &str) -> Option<&'a str> {
-    fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)).and_then(CborValue::as_str)
+    fx_param(fx, key).and_then(CborValue::as_str)
 }
 
 fn norm01(v: f32) -> f32 {
@@ -1658,10 +1716,16 @@ fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, I
         .spawn()
         .map_err(|e| ImportError::Io(format!("failed to invoke zstd CLI: {e}")))?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(compressed).map_err(|e| ImportError::Io(format!("zstd stdin write failed: {e}")))?;
-    }
-    let output = child.wait_with_output().map_err(|e| ImportError::Io(format!("zstd wait failed: {e}")))?;
+    // Feed stdin from a thread: writing it all before reading stdout deadlocks once the output
+    // outgrows the pipe buffer (real presets decompress to megabytes).
+    let mut stdin = child.stdin.take().ok_or_else(|| ImportError::Io("zstd stdin unavailable".into()))?;
+    let output = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || stdin.write_all(compressed));
+        let output = child.wait_with_output();
+        let written = writer.join().map_err(|_| std::io::Error::other("zstd writer thread panicked")).and_then(|r| r);
+        output.and_then(|o| written.map(|()| o))
+    })
+    .map_err(|e| ImportError::Io(format!("zstd pipe failed: {e}")))?;
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         return Err(ImportError::InvalidContainer(format!("zstd decompression failed: {}", err.trim())));

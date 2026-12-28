@@ -294,7 +294,7 @@ From reading `crates/schachtel-import/src/serum2.rs` against this note:
 - Distortion modes map via `serum2_dist_mode` (mode + shape); unknown strings → Tube, Approximated.
 - Delay `Tap->Delay` (string not seen yet) would fall to Stereo silently; report it.
 - Duplicate FX instances overwrite each other without a report entry.
-- `FXComp` in Single mode maps to the Compressor (#95; mode key unverified, an entry without one stays OTT multiband).
+- `FXComp` maps to the Compressor unless `kParamMultiband` is 1.0 (#95); absent means Single. Every unmapped FX parameter key is listed in the import report.
 - `FXRack1/2` map to the buses (#95); rack-level keys are reported as dropped. Types > 9 are dropped with a report entry.
 - LFO MONO, direction, loopback, swing, 10x, host anchor are not read (keys not identified yet).
 
