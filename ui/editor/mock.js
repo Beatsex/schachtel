@@ -13,6 +13,7 @@
   var samples = [null, null, null];
   /** @type {Array<{name: string, info: string, size: number} | null>} */
   var irs = [null, null, null];
+  var tuning = null;
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
     if (p.labels) return p.labels[Math.round(p.v * p.steps)];
@@ -183,6 +184,18 @@
           else samples[m.slot] = makeSampleEntry([{ name: window.SCHACHTEL_MOCK_DROP || 'sample.wav' }]);
           recv({ t: 'samples', list: samples.slice() });
           break;
+        case 'tuning': {
+          // Like the plugin: the file(s) dropped last (SCHACHTEL_MOCK_DROP) become the tuning; a
+          // non-Scala name is refused.
+          if (m.clear) tuning = null;
+          else {
+            var tn = Array.isArray(window.SCHACHTEL_MOCK_DROP) ? window.SCHACHTEL_MOCK_DROP[0].name : (window.SCHACHTEL_MOCK_DROP || 'tuning.scl');
+            if (!/\.scl$/i.test(tn)) { recv({ t: 'tuning-error', text: 'Drop a .scl file (and a .kbm).' }); break; }
+            tuning = { name: tn, info: 'Mock scale', map: false };
+          }
+          recv({ t: 'samples', list: samples.slice(), irs: irs.slice(), tuning: tuning });
+          break;
+        }
         case 'ir': {
           // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) becomes rack `m.rack`'s IR.
           var curIr = irs[m.rack] || null;

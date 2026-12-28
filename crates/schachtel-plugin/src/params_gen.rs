@@ -11061,7 +11061,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1905 of the registry.
+/// Parameters 1856..1906 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11211,6 +11211,9 @@ pub struct ParamGroup29 {
     /// Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note.
     #[id = "quality_ultra"]
     pub quality_ultra: IntParam,
+    /// Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference.
+    #[id = "tune_a4"]
+    pub tune_a4: FloatParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11325,6 +11328,9 @@ impl Default for ParamGroup29 {
             quality_ultra: IntParam::new("Quality Ultra", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(1904))
                 .with_string_to_value(s2v_int(1904)),
+            tune_a4: FloatParam::new("A4 Reference", 440.0_f32, FloatRange::Linear { min: 400.0_f32, max: 480.0_f32 })
+                .with_value_to_string(v2s(1905))
+                .with_string_to_value(s2v(1905)),
         }
     }
 }
@@ -13237,5 +13243,6 @@ impl SchachtelParams {
         out[1902] = if self.g29.lfo9_hi.value() { 1.0 } else { 0.0 };
         out[1903] = if self.g29.lfo10_hi.value() { 1.0 } else { 0.0 };
         out[1904] = self.g29.quality_ultra.value() as f32;
+        out[1905] = self.g29.tune_a4.value();
     }
 }

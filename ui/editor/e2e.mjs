@@ -431,6 +431,20 @@ try {
       await page.waitForTimeout(50);
       check((await irBox.locator('.ir-name').textContent()) === 'Drop impulse response', 'clearing returns to the built-in IR');
 
+      // Scala files dropped on the window become the tuning; a wrong file is refused; clear returns to 12-TET.
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'just.scl'; });
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped-tuning' }));
+      await page.waitForTimeout(100);
+      check((await page.locator('#tuning-name').textContent()) === 'just.scl', 'a dropped .scl names the tuning');
+      check(await page.locator('#tuning-clear').evaluate((b) => !b.hidden), 'the tuning can be removed');
+      await page.locator('#tuning-clear').dispatchEvent('click');
+      await page.waitForTimeout(50);
+      check((await page.locator('#tuning-name').textContent()) === 'Drop .scl / .kbm', 'clearing returns to 12-TET');
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'notes.txt'; });
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped-tuning' }));
+      await page.waitForTimeout(100);
+      check((await page.locator('#status').textContent()).includes('.scl'), 'a file that is not Scala shows an error');
+
       // A drop on a wavetable osc shows import zones; the zone under the pointer picks the mode.
       const wtViz = page.locator('.mod-viz[data-drop-slot="0"]');
       await wtViz.dispatchEvent('dragover');

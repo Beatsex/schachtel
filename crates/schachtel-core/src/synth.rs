@@ -444,6 +444,8 @@ pub struct Synth {
     slots: Box<[OscEngine; 3]>,
     /// The noise source's sample player (`noise_smp`; its map comes from `tables::NOISE_SLOT`).
     noise_smp: Box<SamplerEngine>,
+    /// Microtuning table; `None` = 12-TET. Swapped in from the table worker, which frees the old one.
+    tuning: Option<Arc<crate::tuning::Tuning>>,
     /// Sub oscillator tables (sine, rounded rect).
     sub_tables: Arc<SubTables>,
     /// Voice of the newest note: where a Contiguous sub takes its phase from.
@@ -584,6 +586,7 @@ impl Synth {
             last_env_bpm: 120.0,
             slots: boxed_array(|_| OscEngine::new(basic.clone(), silent.clone())),
             noise_smp: Box::new(SamplerEngine::new(silent.clone())),
+            tuning: None,
             sub_tables: Arc::new(SubTables::new()),
             sub_last_voice: None,
             voices: VoiceAllocator::default(),
@@ -1003,6 +1006,10 @@ impl Synth {
             let Ok(msg) = self.audio_side.incoming.pop() else { break };
             // Cannot fail: we checked for ≥ 4 free slots above and are the only producer.
             match (self.slots.get_mut(msg.slot), msg.data) {
+                (_, Payload::Tuning(t)) => {
+                    let old = std::mem::replace(&mut self.tuning, t);
+                    let _ = self.audio_side.garbage.push(Payload::Tuning(old));
+                }
                 (_, Payload::Ir(ir)) => {
                     let rack = msg.slot.saturating_sub(tables::IR_SLOT_BASE);
                     // Built for another rate (a request that crossed a rate change): never played,
@@ -1943,6 +1950,9 @@ impl Synth {
         let len = out_l.len();
         let n = len as u32;
         let sr = self.sample_rate;
+        // A4 reference as semitones from 440 Hz (one `log2` per block, none at the default).
+        let a4_hz = self.values[Pid::TuneA4 as usize];
+        let a4_semis = if a4_hz == 440.0 { 0.0 } else { 12.0 * (a4_hz / 440.0).log2() };
 
         // --- control-rate parameters -------------------------------------------------------
         for (w, word) in self.ramp_dirty.iter_mut().enumerate() {
@@ -2641,7 +2651,9 @@ impl Synth {
                 let (vl, vr) = (&mut vl[..len], &mut vr[..len]);
                 vl.fill(0.0);
                 vr.fill(0.0);
-                let note = info.note as f32;
+                // Microtuning and the A4 reference shift the note (in semitones); both are exactly 0
+                // by default, so plain 12-TET at 440 Hz renders as before.
+                let note = info.note as f32 + tune_semis(self.tuning.as_deref(), info.note, a4_semis);
                 let (mut f1_l, mut f1_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                 let (mut f2_l, mut f2_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                 let (mut dir_l, mut dir_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
@@ -4387,6 +4399,13 @@ fn rack_params(
 }
 
 /// `hz` moved by `keytrk` (0..1) of the distance from C4 to the MIDI `note`, clamped to 20..20k.
+/// Semitones to add to MIDI `note` for the loaded microtuning plus `a4_semis` (the A4 reference
+/// as an offset from 440 Hz). Exactly `0.0` for 12-TET at 440 Hz.
+#[inline]
+fn tune_semis(tuning: Option<&crate::tuning::Tuning>, note: u8, a4_semis: f32) -> f32 {
+    tuning.map_or(0.0, |t| t.offset(note)) + a4_semis
+}
+
 fn keytracked(hz: f32, keytrk: f32, note: f32) -> f32 {
     (hz * fast_exp2((note - 60.0) / 12.0 * keytrk)).clamp(20.0, 20_000.0)
 }

@@ -254,6 +254,9 @@ pub struct PatchBlobs {
     /// built-in IR. Omitted when all are `None`.
     #[serde(default, skip_serializing_if = "no_irs")]
     pub convolve_ir: [Option<IrSource>; 3],
+    /// Microtuning (Scala `.scl` and optional `.kbm` text); `None` = 12-TET. Omitted when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tuning: Option<crate::tuning::TuningSource>,
     /// 64-slot modulation matrix routes (M5a). Omitted from files without any routes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mod_routes: Vec<crate::mod_matrix::ModRoute>,

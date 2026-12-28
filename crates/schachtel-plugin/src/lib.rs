@@ -24,6 +24,8 @@ mod page;
 mod presets;
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 mod samples;
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+mod tuning_files;
 pub mod viz;
 #[rustfmt::skip]
 mod params_gen;

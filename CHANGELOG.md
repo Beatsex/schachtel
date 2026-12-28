@@ -23,6 +23,9 @@ marked **(sound)**.
 
 ### Added
 
+- Microtuning: drop a Scala `.scl` scale (and an optional `.kbm` keyboard map) on the editor to
+  tune every note; the files are saved inside the preset. New A4 Reference parameter (400 to
+  480 Hz) on the Global tab. 12-TET at 440 Hz sounds exactly as before. MTS-ESP is not included.
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

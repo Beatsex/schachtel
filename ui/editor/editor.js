@@ -4,7 +4,7 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} · {t:"focus-host"} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
-//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?} · {t:"tuning", clear?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
 //                {t:"samples", list, irs} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
@@ -405,7 +405,19 @@
     });
   }
 
+  /** Show the loaded Scala tuning (name, scale description) or the empty drop hint. */
+  function tuningBox(t) {
+    var box = $('#tuning-box');
+    if (!box) return;
+    $('#tuning-name').textContent = t ? t.name : 'Drop .scl / .kbm';
+    box.title = t ? (t.info || t.name) + (t.map ? ' (with keyboard map)' : '') : box.title;
+    box.classList.toggle('has', !!t);
+    $('#tuning-clear').hidden = !t;
+  }
+
   function initIrBoxes() {
+    var tc = $('#tuning-clear');
+    if (tc) tc.addEventListener('click', function () { send({ t: 'tuning', clear: true }); });
     $$('.ir-box').forEach(function (box) {
       var rack = irRack(box);
       $('.ir-clear', box).addEventListener('click', function () { send({ t: 'ir', rack: rack, clear: true }); });
@@ -3558,7 +3570,14 @@
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
-        case 'samples': samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
+        case 'samples': samples(m.list || []); if (m.irs) irBoxes(m.irs); if (m.tuning !== undefined) tuningBox(m.tuning); break;
+        case 'dropped-tuning':
+          hideDropZones();
+          send({ t: 'tuning' });
+          break;
+        case 'tuning-error':
+          $('#status').textContent = m.text;
+          break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
           $$('#wte-frames canvas.is-drop').forEach(function (el) { el.classList.remove('is-drop'); });

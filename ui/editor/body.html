@@ -2961,6 +2961,11 @@
           <div class="gl-knobs"><div data-knob tabindex="0" data-param="voice_limit" data-label="Voices"></div><div data-knob tabindex="0" data-param="glide_time" data-label="Glide"></div><div data-knob tabindex="0" data-param="drift" data-label="Drift"></div></div>
           <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Mode</span><div class="sg-seg is-flat" data-seg data-param="voice_mode" aria-label="Voice mode"></div></div><div class="ctl-field"><span class="ctl-field-lbl">Glide mode</span><div class="sg-seg is-flat" data-seg data-param="glide_mode" aria-label="Glide mode"></div></div><div class="ctl-field"><span class="ctl-field-lbl">Glide type</span><div class="sg-seg is-flat" data-seg data-param="glide_type" aria-label="Glide type"></div></div></div>
         </section>
+        <section class="panel gl-card" aria-label="Tuning">
+          <h3>Tuning</h3>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="tune_a4" data-label="A4 Hz"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Scala</span><div class="tuning-box" id="tuning-box" title="Drag a .scl file (and a .kbm keyboard map) here. Without one, notes are 12-tone equal temperament."><span class="ir-name" id="tuning-name">Drop .scl / .kbm</span><button class="ir-clear" id="tuning-clear" title="Back to 12-tone equal temperament" aria-label="Remove the tuning" hidden>×</button></div></div></div>
+        </section>
         <section class="panel gl-card gl-tall" data-on="arp_on" aria-label="Arpeggiator and Step Sequencer">
           <h3>Arp &amp; Seq<span class="grow"></span><button class="tog" data-param="seq_on" data-on-text="Seq" data-off-text="Seq">Seq</button><button class="tog" data-param="arp_latch" data-on-text="Latch" data-off-text="Latch">Latch</button><button class="tog" data-param="arp_retrig" data-on-text="Retrig" data-off-text="Retrig">Retrig</button><button class="tog" data-param="arp_on">On</button></h3>
           <div class="gl-knobs"><div data-knob tabindex="0" data-param="arp_octaves" data-label="Oct"></div><div data-knob tabindex="0" data-param="arp_gate" data-label="Gate"></div><div data-knob tabindex="0" data-param="arp_swing" data-label="Swing"></div><div data-knob tabindex="0" data-param="seq_len" data-label="Steps"></div></div>

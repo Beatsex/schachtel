@@ -3093,6 +3093,9 @@ registry! {
     // Whole-voice oversampling (appended after the v0.2.0 freeze).
     QualityUltra => choice("quality_ultra", "Quality Ultra", "Ultra", QUALITY_ULTRA_OPTIONS, 0,
         "Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note."),
+    // Microtuning (Wave 7, appended).
+    TuneA4 => float("tune_a4", "A4 Reference", "A4 Hz", Unit::None, (400.0, 480.0, 440.0, 1.0), 0.0,
+        "Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.

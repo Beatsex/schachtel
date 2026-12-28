@@ -77,7 +77,7 @@ planned yet; the user decides).
 |---|---|---|
 | Per-voice random / step values | `Random2`, `DiscreteRandom`, `Alt1`/`Alt2`, `VoiceIndex`, `ActiveVoices`, `Fixed` sources | HAVE (Wave 1B) |
 | Envelope and LFO time scaling | Env 1–6 Tempo Sync (`env*_sync`) + `Env{1..6}{Attack,Decay,Release}` mod targets | HAVE (Wave 1B) |
-| Tuning: A4 reference, tuning files | Scala `.scl`/`.kbm` / MTS-ESP | PLANNED (Wave 7) |
+| Tuning: A4 reference, tuning files | `tune_a4` + Scala `.scl`/`.kbm` dropped on the Global tab (`schachtel-core::tuning`, embedded in the preset); MTS-ESP not included (licence check open) | HAVE (Wave 7); MTS-ESP PLANNED |
 | UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | PLANNED (Wave 7) |
 | On-screen keyboard, clip / arp pattern slots | Clip slots (`12` patterns) + Arp importer | PLANNED (Wave 6) |
 

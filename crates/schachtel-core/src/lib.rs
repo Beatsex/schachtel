@@ -13,6 +13,7 @@ pub mod patch;
 pub mod synth;
 pub mod tables;
 pub mod transport;
+pub mod tuning;
 pub mod wav;
 pub mod zones;
 
@@ -33,3 +34,4 @@ pub use schachtel_engines::{pack_grain_point, unpack_grain_point, ArpMode, SeqSt
 pub use synth::{Synth, METER_CHANNELS};
 pub use tables::{TableLoader, SAMPLE_RETRY_EVERY};
 pub use transport::{Clock, InternalClock, Transport};
+pub use tuning::{KeyMap, Scale, Tuning, TuningSource};

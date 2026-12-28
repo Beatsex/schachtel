@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1905 parameters.
+1906 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1915,3 +1915,4 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 9 High Rate | `lfo9_hi` | Off, On | Off | LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | LFO 10 High Rate | `lfo10_hi` | Off, On | Off | LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | Quality Ultra | `quality_ultra` | Off, 2x, 4x | Off | Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note. |
+| A4 Reference | `tune_a4` | 400.00 to 480.00 | 440.00 | Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference. |
