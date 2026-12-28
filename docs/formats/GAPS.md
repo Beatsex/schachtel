@@ -42,7 +42,7 @@ Rows from the first sample:
 | Other FX types (distortion, chorus, comp, reverb, delay, filter, …) | HAVE / APPROX per type | M5d |
 | FX `FXComp` Single mode + Limit | **HAVE:** "Compressor" module (`fx_comp_*`, Compress / Limit, true-peak limiter with 1.5 ms lookahead reported as latency, #62). Importer still maps every `FXComp` to the OTT multiband: the key that tells Single from Multiband (and how Limit is stored) needs a diff preset | M5f |
 | **Per-point LFO modulation** (`LFOPointModBus`) | **PLANNED:** mod-matrix targets on LFO shape points | M5f |
-| **Pitch quantizer** | **HAVE:** `oscN_pq_scale` / `oscN_pq_amt` snap pitch modulation to one of 11 scales. The `PitchQuantizer*` blocks of a Serum 2 file are UI state in the files seen, so nothing is imported | #92 |
+| **Pitch quantizer** | **HAVE:** `oscN_pq_scale` / `oscN_pq_amt` snap pitch modulation to one of 11 scales. **OPEN (import):** Serum 2 keeps one global `PitchQuantizer0` (`scale` = 12 per-semitone values, `scaleName`); whether it is active and which oscs use it is not visible in the preset seen, so it is not imported yet. Needs a preset with the quantizer switched on and a per-osc choice, and our custom-scale mask | #92 |
 | Global note / velocity response curves (`scalars`) | **HAVE (Wave 1B):** drawable global Keytrack/Note and Velocity curves (`vel_curve`, `note_curve`), plus independent Mod Matrix Rise/Fall slew & Aux Curves | M5f / Wave 1B |
 | Arp + **12 arp clips / MIDI clips** (clip player) | **PLANNED:** clip slots (12) for arp patterns and sequences, switchable by note/automation | M5f |
 | MPE (enabled, bend range) | HAVE | M1c |

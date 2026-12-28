@@ -37,7 +37,8 @@ Sections are named modules, numbered by instance. A module whose `plainParams` i
 | `Global0` | `kParamMasterVolume`, `kParamPortamentoTime`, `kParamLimitSameNotePolyphony`, `kParamS1Compatibility`. |
 | `Arp*`, `ArpClip0..11`, `MidiClip*`, `ClipPlayer*` | Arpeggiator and clip sequencer. |
 | `mpeEnabled`, `mpePitchBendRange`, `mpeConfig`, `scalars` (`note`/`velo` curves) | MPE + velocity/key scaling. |
-| `SerumGUI`, `RoutingSlot*`, `PitchQuantizer*`, `RetriggerState*`, `VoicePanel*` | UI state, routing, misc. |
+| `SerumGUI`, `RoutingSlot*`, `RetriggerState*`, `VoicePanel*` | UI state, routing, misc. |
+| `PitchQuantizer0` | `plainParams` (all default in the one preset seen, so whether it is switched on is not visible), `scale`: 12 integers for the semitones from the root, `scaleName` (e.g. `Major`). In the Major preset the value `2` sits on the five notes outside the scale (1, 3, 6, 8, 10) and `0` on the others; the meaning of `1` is unseen. Global module, not per osc. |
 
 ## Confirmed on 13 files (Serum 2.0.22, one sound designer's bank)
 - **Container:** identical on all 13. Second u32 is always `2`. MD5 `hash` matched on all 13. The u32 size always equals the decompressed length → use both as integrity checks.
