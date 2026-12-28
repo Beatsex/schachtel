@@ -50,7 +50,8 @@ Every audio change keeps or improves bench numbers; report before/after from alt
 - Everything else: `docs/COMMANDS.md`
 
 # Workflow
-- Explore → Plan → Code → Commit, one feature per commit series. Before committing audio code, review the diff against the rules above.
+- Explore → Plan → Code → Commit, one feature per commit series.
+- Before calling a change done, run the `verify` skill (`.claude/skills/verify/SKILL.md`). Before committing audio code, review the diff against the rules above.
 - Commits: imperative, English, body says why, `Refs #N`/`Closes #N`, `git commit -s`.
 - Push only to the branch the user named; `git fetch` + rebase first. No PRs unless asked; PRs stay draft.
 - CI minutes are scarce: run fmt, clippy, tests, editor e2e (and `tsc`) locally; push in batches. Never start Windows, macOS or bench CI runs.

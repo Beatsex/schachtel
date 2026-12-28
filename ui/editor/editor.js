@@ -151,6 +151,8 @@
   // ---- native dropdown selects (Engine selector, Sub shape, Noise color) ----------------------
   function bindSelect(el, p) {
     var labels = p.labels || [];
+    // Warp Ext 16+ (FM/AM/RM) does nothing until #92 2A-1b; they end the list, so indices stay valid.
+    if (/_warp[12]_ext$/.test(el.dataset.param)) labels = labels.slice(0, 16);
     el.title = p.info || p.name;
     el.innerHTML = '';
     labels.forEach(function (l, i) {
