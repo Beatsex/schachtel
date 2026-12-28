@@ -347,20 +347,21 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                 CborValue::Array(vec![
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(6)), // Reverb first!
-                        ("kUIParamMixOrGain".into(), CborValue::Float(35.0)),
+                        ("kParamWet".into(), CborValue::Float(35.0)),
                         ("kParamSize".into(), CborValue::Float(0.75)),
                         ("kParamDecay".into(), CborValue::Float(3.5)),
                         ("kParamType".into(), CborValue::Text("kHall".into())),
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(0)), // Distortion second!
-                        ("kUIParamMixOrGain".into(), CborValue::Float(50.0)),
+                        ("kParamWet".into(), CborValue::Float(50.0)),
                         ("kParamDrive".into(), CborValue::Float(18.0)),
                         ("kParamMode".into(), CborValue::Text("HardClip".into())),
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(5)), // OTT Comp third!
-                        ("kUIParamMixOrGain".into(), CborValue::Float(60.0)),
+                        ("kParamMultiband".into(), CborValue::Float(1.0)),
+                        ("kParamWet".into(), CborValue::Float(60.0)),
                         ("kParamHighGain".into(), CborValue::Float(4.0)),
                     ]),
                     CborValue::Map(vec![
@@ -371,7 +372,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(0)), // a second Distortion (#71)
-                        ("kUIParamMixOrGain".into(), CborValue::Float(25.0)),
+                        ("kParamWet".into(), CborValue::Float(25.0)),
                         ("kParamDrive".into(), CborValue::Float(30.0)),
                     ]),
                     CborValue::Map(vec![
@@ -562,10 +563,8 @@ fn exported_tables_carry_a_clm_chunk() {
     assert_eq!(hound::WavReader::new(Cursor::new(&bytes)).unwrap().duration(), 3 * 2048);
 }
 
-/// Wrap `payload` as a Serum 2 container (zstd CLI) and import it.
-fn import_serum2_cbor_for_test(
-    payload: &schachtel_import::cbor::CborValue,
-) -> (schachtel_core::Patch, schachtel_import::ImportReport) {
+/// Wraps a CBOR payload in a Serum 2 container (zstd CLI, same as the test above).
+fn serum2_container(payload: &schachtel_import::cbor::CborValue) -> Vec<u8> {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
@@ -578,15 +577,25 @@ fn import_serum2_cbor_for_test(
         .expect("zstd CLI required for Serum 2 test");
     child.stdin.take().unwrap().write_all(&cbor_bytes).unwrap();
     let compressed = child.wait_with_output().unwrap().stdout;
-    let header_json = r#"{"fileType":"SerumPreset","product":"Serum2","presetName":"T","presetAuthor":"test"}"#;
-    let mut container = Vec::new();
-    container.extend_from_slice(b"XferJson\0");
-    container.extend_from_slice(&(header_json.len() as u64).to_le_bytes());
-    container.extend_from_slice(header_json.as_bytes());
-    container.extend_from_slice(&(cbor_bytes.len() as u32).to_le_bytes());
-    container.extend_from_slice(&2u32.to_le_bytes());
-    container.extend_from_slice(&compressed);
-    import_with_dir(&container, "t.SerumPreset", None).unwrap()
+    let hash = schachtel_import::serum2::md5_hex(&compressed);
+    let header = format!(
+        r#"{{"fileType":"SerumPreset","product":"Serum2","presetName":"Bus Racks","presetAuthor":"test","presetDescription":"Synthetic","hash":"{hash}"}}"#
+    );
+    let mut c = Vec::new();
+    c.extend_from_slice(b"XferJson\0");
+    c.extend_from_slice(&(header.len() as u64).to_le_bytes());
+    c.extend_from_slice(header.as_bytes());
+    c.extend_from_slice(&(cbor_bytes.len() as u32).to_le_bytes());
+    c.extend_from_slice(&2u32.to_le_bytes());
+    c.extend_from_slice(&compressed);
+    c
+}
+
+/// Imports a synthetic Serum 2 payload.
+fn import_serum2_cbor_for_test(
+    payload: &schachtel_import::cbor::CborValue,
+) -> (schachtel_core::Patch, schachtel_import::ImportReport) {
+    import_with_dir(&serum2_container(payload), "t.SerumPreset", None).unwrap()
 }
 
 #[test]
@@ -674,4 +683,168 @@ fn serum2_noise_sample_and_granular_fields_reach_the_patch() {
     assert_eq!(patch.blobs.mod_routes[0].dst, ModTarget::Osc1GrPanSpread);
     let gr = report.items.iter().find(|i| i.source == "Oscillator0.GranularOsc0.plainParams").expect("rest listed");
     assert!(gr.note.contains("kParamDensity"));
+}
+
+#[test]
+fn serum2_bus_racks_and_compressor_kinds_import() {
+    use schachtel_import::cbor::CborValue as V;
+
+    let map = |entries: Vec<(&str, V)>| V::Map(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    // Serum 2 layout: FX<Name>.plainParams.<key>, only non-default values stored.
+    let nested = |name: &str, ty: i64, params: Vec<(&str, V)>| {
+        map(vec![
+            ("type", V::Int(ty)),
+            (name, map(vec![("plainParams", map(params))])),
+            ("kUIParamMixOrGain", V::Float(0.0)),
+        ])
+    };
+    let rack = |list: Vec<V>, extra: Vec<(&str, V)>| {
+        let mut e = vec![("FX".to_string(), V::Array(list))];
+        e.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
+        V::Map(e)
+    };
+    let payload = V::Map(vec![
+        ("RoutingSlot0".into(), map(vec![("plainParams", map(vec![("kParamFXBus1Level", V::Float(68.0))]))])),
+        ("RoutingSlot3".into(), map(vec![("plainParams", map(vec![("kParamFXBus2Level", V::Float(25.0))]))])),
+        ("RoutingSlot1".into(), map(vec![("plainParams", V::Text("default".into()))])),
+        (
+            "FXRack0".into(),
+            rack(
+                vec![
+                    nested("FXComp", 5, vec![("kParamMultiband", V::Float(1.0)), ("kParamHighGain", V::Float(4.0))]),
+                    nested("FXHyperD", 9, vec![("kParamEnable", V::Float(0.0))]),
+                ],
+                vec![("displayName", V::Text("".into())), ("plainParams", V::Text("default".into()))],
+            ),
+        ),
+        (
+            "FXRack1".into(),
+            rack(
+                vec![
+                    nested("FXReverb", 6, vec![("kParamSize", V::Float(0.8)), ("kParamWet", V::Float(40.0))]),
+                    // No kParamMultiband: Single (the default, so Serum does not store it).
+                    nested(
+                        "FXComp",
+                        5,
+                        vec![
+                            ("kParamThresh", V::Float(0.6)),
+                            ("kParamMakeup", V::Float(6.0)),
+                            ("kParamAttack", V::Float(80.0)),
+                            ("kParamRatioBelow", V::Float(0.75)),
+                        ],
+                    ),
+                ],
+                vec![("kParamSendLevel", V::Float(0.5))],
+            ),
+        ),
+        (
+            "FXRack2".into(),
+            rack(
+                vec![
+                    nested("FXComp", 5, vec![("kParamMultiband", V::Float(1.0)), ("kParamHighGain", V::Float(2.0))]),
+                    nested("FXComp", 5, vec![("kParamRatio", V::Text("Limit".into()))]),
+                ],
+                vec![("displayName", V::Text("".into())), ("plainParams", V::Text("default".into()))],
+            ),
+        ),
+    ]);
+    let (patch, report) = import_with_dir(&serum2_container(&payload), "bus.SerumPreset", None).unwrap();
+    let p = &patch.params;
+
+    // Main rack: multiband (kParamMultiband = 1), nested keys read, disabled Hyper/Dim skipped.
+    assert_eq!(p.get("fx_mb_on"), Some(&1.0));
+    assert_eq!(p.get("fx_mb_high"), Some(&4.0));
+    assert!(p.get("fx_comp_on").is_none_or(|&v| v == 0.0));
+    assert!(p.get("fx_hyp_on").is_none_or(|&v| v == 0.0), "kParamEnable 0 inside FXHyperD is honoured");
+    assert_eq!(patch.blobs.fx_order[0], "multiband");
+
+    // Bus 1: reverb, then a single-band compressor (no multiband key) with its own settings.
+    assert_eq!(patch.blobs.bus_fx_order[0][0], "reverb");
+    assert_eq!(patch.blobs.bus_fx_order[0][1], "comp");
+    assert_eq!(p.get("bus1_rev_on"), Some(&1.0));
+    // kUIParamMixOrGain 0.0 is a display switch: Wet (percent) sets the mix, no Wet keeps the default.
+    assert!((p["bus1_rev_mix"] - 0.4).abs() < 1e-6);
+    assert_eq!(p["bus1_comp_mix"], 1.0);
+    assert_eq!(p.get("bus1_comp_on"), Some(&1.0));
+    assert_eq!(p.get("bus1_comp_gain"), Some(&6.0));
+    assert!((p["bus1_comp_attack"] - 0.08).abs() < 1e-6, "attack is stored in ms");
+    assert!(report
+        .items
+        .iter()
+        .any(|e| e.source == "FXRack1.type(5).kParamRatioBelow" && e.status == MappingStatus::Dropped));
+    assert!((p["bus1_comp_thresh"] - -22.0).abs() < 0.1, "0.6 on the 0 %..100 % = 0..-120 dB scale");
+    assert!(p.get("bus1_mb_on").is_none_or(|&v| v == 0.0));
+    assert!(p.get("fx_rev_on").is_none_or(|&v| v == 0.0));
+    assert!(p.get("fx_comp_gain").is_none_or(|&v| v == 0.0));
+
+    // Sends: RoutingSlot0 = Osc A (percent), slot 3 = Noise.
+    assert!((p["bus1_send_osc1"] - 0.68).abs() < 1e-6);
+    assert!((p["bus2_send_noise"] - 0.25).abs() < 1e-6);
+    assert!(report
+        .items
+        .iter()
+        .any(|e| e.source == "RoutingSlot0.kParamFXBus1Level" && e.status == MappingStatus::Mapped));
+
+    // Bus 2: multiband first, then a limiter.
+    assert_eq!(patch.blobs.bus_fx_order[1][0], "multiband");
+    assert_eq!(p.get("bus2_mb_on"), Some(&1.0));
+    assert_eq!(p.get("bus2_mb_high"), Some(&2.0));
+    assert_eq!(p.get("bus2_comp_on"), Some(&1.0));
+    assert_eq!(p.get("bus2_comp_mode"), Some(&1.0), "ratio Limit selects Limit mode");
+
+    // Unmapped rack keys are reported; the empty-rack boilerplate is not.
+    assert!(report.items.iter().any(|e| e.source == "FXRack1.kParamSendLevel" && e.status == MappingStatus::Dropped));
+    assert!(!report.items.iter().any(|e| e.source.contains("displayName") || e.source.ends_with(".plainParams")));
+    assert!(report.items.iter().any(|e| e.source.starts_with("FXRack1.FXReverb")));
+    assert!(!report.items.iter().any(|e| e.source == "FXRack0.FXReverb"));
+}
+
+#[test]
+fn serum2_splitter_modules_follow_into_lanes() {
+    use schachtel_import::cbor::CborValue as V;
+
+    let map = |entries: Vec<(&str, V)>| V::Map(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let nested = |name: &str, ty: i64, params: Vec<(&str, V)>| {
+        map(vec![("type", V::Int(ty)), (name, map(vec![("plainParams", map(params))]))])
+    };
+    let off = |name: &str, ty: i64| nested(name, ty, vec![("kParamEnable", V::Float(0.0))]);
+    let payload = V::Map(vec![(
+        "FXRack0".into(),
+        map(vec![(
+            "FX",
+            V::Array(vec![
+                nested("FXDistortion", 0, vec![]),
+                // L/M/H splitter: 1 module in the lows, 2 in the mids (one switched off), 1 in the highs.
+                nested(
+                    "FXSplit3",
+                    14,
+                    vec![
+                        ("kParamFreq", V::Float(300.0)),
+                        ("kParamFreq2", V::Float(3000.0)),
+                        ("kParamModuleCount1", V::Float(1.0)),
+                        ("kParamModuleCount2", V::Float(2.0)),
+                        ("kParamModuleCount3", V::Float(1.0)),
+                    ],
+                ),
+                nested("FXReverb", 6, vec![]),
+                off("FXDelay", 4),
+                nested("FXChorus", 3, vec![]),
+                nested("FXFlanger", 1, vec![]),
+                // After the three band racks: back on the main lane.
+                nested("FXPhaser", 2, vec![]),
+            ]),
+        )]),
+    )]);
+    let (patch, _) = import_with_dir(&serum2_container(&payload), "split.SerumPreset", None).unwrap();
+    let p = &patch.params;
+    assert_eq!(p.get("fx_split_on"), Some(&1.0));
+    assert_eq!(p.get("fx_split_mode"), Some(&3.0));
+    assert_eq!(p.get("fx_split_freq"), Some(&300.0));
+    assert_eq!(p.get("fx_split_freq2"), Some(&3000.0));
+    assert!(p.get("fx_dist_lane").is_none_or(|&v| v == 0.0), "before the splitter");
+    assert_eq!(p.get("fx_rev_lane"), Some(&1.0), "lows");
+    assert_eq!(p.get("fx_chr_lane"), Some(&2.0), "second mid module (the first one is switched off)");
+    assert_eq!(p.get("fx_flg_lane"), Some(&3.0), "highs");
+    assert!(p.get("fx_phs_lane").is_none_or(|&v| v == 0.0), "after the band racks: main");
+    assert_eq!(patch.blobs.fx_order[1], "splitter");
 }

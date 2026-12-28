@@ -28,6 +28,14 @@ impl CborValue {
         }
     }
 
+    /// The text keys of a CBOR map (empty for any other value).
+    pub fn keys(&self) -> Vec<String> {
+        match self {
+            Self::Map(entries) => entries.iter().map(|(k, _)| k.clone()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Return numeric value as `f32` (for Int or Float).
     pub fn as_f32(&self) -> Option<f32> {
         match *self {
