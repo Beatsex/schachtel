@@ -57,6 +57,7 @@ marked **(sound)**.
 - Serum 2 import reads the audio, root note and transients of Spectral oscillators. Oscillator-level
   scan and loop settings are still reported as dropped.
 
+- **Convolve:** user impulse responses can be converted to minimum phase (`ϕ Min`, real cepstrum off the audio thread, stored in the preset alongside SIZE); Pre-Delay can now sync to host tempo (`Sync` + division, main rack and both buses, clamped to 250 ms).
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

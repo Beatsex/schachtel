@@ -1960,3 +1960,9 @@ param osc3_sp_warp1_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Co
 param osc3_sp_warp1_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
 param osc3_sp_warp2_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Comb"] default=0
 param osc3_sp_warp2_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param fx_conv_pre_sync = bool default=false
+param fx_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_conv_pre_sync = bool default=false
+param bus1_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_conv_pre_sync = bool default=false
+param bus2_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8

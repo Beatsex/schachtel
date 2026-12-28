@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1957 parameters.
+1963 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1967,3 +1967,9 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 3 Spectral Warp 1 Amt | `osc3_sp_warp1_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps). |
 | Osc 3 Spectral Warp 2 Mode | `osc3_sp_warp2_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb). |
 | Osc 3 Spectral Warp 2 Amt | `osc3_sp_warp2_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 2 amount. |
+| FX Convolve Pre-Delay Sync | `fx_conv_pre_sync` | Off, On | Off | Sync Convolve pre-delay to host tempo. |
+| FX Convolve Pre-Delay Div | `fx_conv_pre_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | Tempo-synced Convolve pre-delay (clamped to 250 ms). |
+| Bus 1 Convolve Pre-Delay Sync | `bus1_conv_pre_sync` | Off, On | Off | FX bus 1: sync Convolve pre-delay to host tempo. |
+| Bus 1 Convolve Pre-Delay Div | `bus1_conv_pre_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Convolve pre-delay (clamped to 250 ms). |
+| Bus 2 Convolve Pre-Delay Sync | `bus2_conv_pre_sync` | Off, On | Off | FX bus 2: sync Convolve pre-delay to host tempo. |
+| Bus 2 Convolve Pre-Delay Div | `bus2_conv_pre_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms). |

@@ -159,6 +159,9 @@ pub struct IrSource {
     /// without the file. `None` = read `path`. Omitted when not embedded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
+    /// Convert the IR to minimum phase when preparing it. Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub min_phase: bool,
 }
 
 fn full_size() -> u16 {
@@ -172,7 +175,7 @@ fn is_full_size(s: &u16) -> bool {
 impl IrSource {
     /// A file at its natural length.
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into(), size: 100, data: None }
+        Self { path: path.into(), size: 100, data: None, min_phase: false }
     }
 }
 
