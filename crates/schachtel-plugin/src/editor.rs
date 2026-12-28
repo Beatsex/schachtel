@@ -528,6 +528,8 @@ impl Editor for WebEditor {
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
+                                out.push_back(page::clips_msg(&b));
+                                out.push_back(page::note_clips_msg(&b));
                                 out.push_back(page::lfo_paths_msg(&b.lfo_paths));
                                 out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                 out.extend(page::fx_order_msgs(&b));
@@ -805,6 +807,29 @@ impl Editor for WebEditor {
                                 outbox.borrow_mut().push_back(page::lfo_curves_msg(&b.lfo_curves));
                             }
                         }
+                        // Copy or clear one of clips 2..=12 (Wave 6); the audio thread picks the new
+                        // clip data up through the same generation counter.
+                        Some("clip") => {
+                            if let Ok(mut b) = params.blobs.write() {
+                                let mut values = [0.0f32; schachtel_core::NUM_PARAMS];
+                                params.read_values(&mut values);
+                                if page::apply_clip_msg(&mut b, &values, &msg) {
+                                    viz.bump_routes();
+                                }
+                                outbox.borrow_mut().push_back(page::clips_msg(&b));
+                                outbox.borrow_mut().push_back(page::note_clips_msg(&b));
+                            }
+                        }
+                        // Edit the note clip of one slot (Wave 6).
+                        Some("note-clip") => {
+                            if let Ok(mut b) = params.blobs.write() {
+                                if page::apply_note_clip_msg(&mut b, &msg) {
+                                    viz.bump_routes();
+                                }
+                                outbox.borrow_mut().push_back(page::clips_msg(&b));
+                                outbox.borrow_mut().push_back(page::note_clips_msg(&b));
+                            }
+                        }
                         Some("lfo-path") => {
                             if let Ok(mut b) = params.blobs.write() {
                                 if page::apply_lfo_path_msg(&mut b.lfo_paths, &msg) {
@@ -867,6 +892,8 @@ impl Editor for WebEditor {
                             if let Ok(b) = params.blobs.read() {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
+                                out.push_back(page::clips_msg(&b));
+                                out.push_back(page::note_clips_msg(&b));
                                 out.push_back(page::lfo_paths_msg(&b.lfo_paths));
                                 out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                 out.extend(page::fx_order_msgs(&b));
@@ -896,6 +923,8 @@ impl Editor for WebEditor {
                                     if let Ok(b) = params.blobs.read() {
                                         out.push_back(page::routes_msg(&b.mod_routes));
                                         out.push_back(page::lfo_curves_msg(&b.lfo_curves));
+                                        out.push_back(page::clips_msg(&b));
+                                        out.push_back(page::note_clips_msg(&b));
                                         out.push_back(page::lfo_paths_msg(&b.lfo_paths));
                                         out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                         out.extend(page::fx_order_msgs(&b));

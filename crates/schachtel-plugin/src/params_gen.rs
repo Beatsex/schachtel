@@ -11410,7 +11410,7 @@ impl Default for ParamGroup29 {
     }
 }
 
-/// Parameters 1920..1929 of the registry.
+/// Parameters 1920..1933 of the registry.
 #[derive(Params)]
 pub struct ParamGroup30 {
     /// Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
@@ -11440,6 +11440,18 @@ pub struct ParamGroup30 {
     /// Sampler: Osc 3 leaves its loop when the note is released and plays on to the sample end.
     #[id = "osc3_loop_exit"]
     pub osc3_loop_exit: BoolParam,
+    /// Active arp / sequence clip (1..12). Clip 1 is the Arp and Sequencer settings shown in the editor; clips 2..12 are stored in the patch.
+    #[id = "clip_active"]
+    pub clip_active: IntParam,
+    /// When a clip change takes effect: at once, at the next step, or at the next bar. A new clip starts at its first step.
+    #[id = "clip_quant"]
+    pub clip_quant: IntParam,
+    /// Notes from the key-switch base upward select clips 1..12 and do not sound.
+    #[id = "clip_key_switch"]
+    pub clip_key_switch: BoolParam,
+    /// MIDI note of the key switch for clip 1 (default 24 = C1); the next 11 keys select clips 2..12.
+    #[id = "clip_key_base"]
+    pub clip_key_base: IntParam,
 }
 
 impl Default for ParamGroup30 {
@@ -11460,6 +11472,16 @@ impl Default for ParamGroup30 {
             osc2_loop_exit: BoolParam::new("Osc 2 Exit Loop on Release", false),
             osc3_loop_rel: BoolParam::new("Osc 3 Relative Loop", false),
             osc3_loop_exit: BoolParam::new("Osc 3 Exit Loop on Release", false),
+            clip_active: IntParam::new("Clip", 1, IntRange::Linear { min: 1, max: 12 })
+                .with_value_to_string(v2s_int(1929))
+                .with_string_to_value(s2v_int(1929)),
+            clip_quant: IntParam::new("Clip Switch", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1930))
+                .with_string_to_value(s2v_int(1930)),
+            clip_key_switch: BoolParam::new("Clip Key Switch", false),
+            clip_key_base: IntParam::new("Clip Key Base", 24, IntRange::Linear { min: 0, max: 115 })
+                .with_value_to_string(v2s_int(1932))
+                .with_string_to_value(s2v_int(1932)),
         }
     }
 }
@@ -13396,5 +13418,9 @@ impl SchachtelParams {
         out[1926] = if self.g30.osc2_loop_exit.value() { 1.0 } else { 0.0 };
         out[1927] = if self.g30.osc3_loop_rel.value() { 1.0 } else { 0.0 };
         out[1928] = if self.g30.osc3_loop_exit.value() { 1.0 } else { 0.0 };
+        out[1929] = self.g30.clip_active.value() as f32;
+        out[1930] = self.g30.clip_quant.value() as f32;
+        out[1931] = if self.g30.clip_key_switch.value() { 1.0 } else { 0.0 };
+        out[1932] = self.g30.clip_key_base.value() as f32;
     }
 }

@@ -1176,6 +1176,152 @@
     }
     return pts[pts.length - 1].y;
   }
+  // ---- arp / sequence clips (Wave 6) ------------------------------------------------------
+  /** Stored state of clips 2..12 as the host reports it. @type {boolean[]} */
+  var clipUsed = [];
+  /** Clip (1..12) remembered by Copy, or 0. */
+  var clipSource = 0;
+  /** The active clip, 1..12. */
+  function activeClip() {
+    var p = params.clip_active;
+    return p && p.steps ? Math.round(p.v * p.steps) + 1 : 1;
+  }
+  function renderClips() {
+    var info = $('#clip-info');
+    if (!info) return;
+    var c = activeClip();
+    var stored = [];
+    clipUsed.forEach(function (u, i) { if (u) stored.push(i + 2); });
+    var editable = c >= 2;
+    /** @type {HTMLButtonElement} */ ($('#clip-paste')).disabled = !editable || !clipSource || clipSource === c;
+    /** @type {HTMLButtonElement} */ ($('#clip-clear')).disabled = !editable || !clipUsed[c - 2];
+    drawNoteGrid();
+    var withNotes = [];
+    noteClips.forEach(function (n, i) { if (n.notes.length) withNotes.push(i + 1); });
+    info.textContent = 'Clip ' + c + (c === 1 ? ': the Arp & Seq settings' : clipUsed[c - 2] ? ': stored' : ': empty') +
+      ' · stored: ' + (stored.length ? stored.join(', ') : 'none') + (withNotes.length ? ' · notes: ' + withNotes.join(', ') : '') + (clipSource ? ' · copied: ' + clipSource : '');
+  }
+  /** Note clips of slots 1..12 as the host reports them. @type {Array<{len: number, notes: number[][], chord?: boolean, strums?: number[][]}>} */
+  var noteClips = [];
+  var NC_STEP = 0.25;
+  /** @returns {{len: number, notes: number[][], chord?: boolean, strums?: number[][]}} */
+  function activeNoteClip() {
+    return noteClips[activeClip() - 1] || { len: 4, notes: [], chord: false, strums: [] };
+  }
+  /**
+   * @param {number} len
+   * @param {number[][]} notes
+   * @param {{chord?: boolean, strums?: number[][]}} [extra] sent as is; left out, the host keeps the clip's own
+   */
+  function sendNoteClip(len, notes, extra) {
+    var m = { t: 'note-clip', slot: activeClip(), len: len, notes: notes };
+    if (extra) Object.assign(m, extra);
+    send(m);
+  }
+  /** Strum direction at a step of the active note clip: 0 none, 1 up, 2 down. @param {number} start */
+  function strumAt(start) {
+    var hit = (activeNoteClip().strums || []).find(function (a) { return start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6; });
+    return hit ? hit[2] : 0;
+  }
+  function drawStrumLane() {
+    var svg = $('#nc-strum');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP), cw = 320 / cols, out = '';
+    for (var c = 0; c < cols; c++) {
+      var d = strumAt(c * NC_STEP);
+      out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="0.5" width="' + (cw - 1).toFixed(1) + '" height="15" fill="' + (d ? 'var(--mod)' : 'var(--line)') +
+        '" opacity="' + (d ? 1 : 0.5) + '" data-c="' + c + '"/>';
+      if (d) out += '<text x="' + ((c + 0.5) * cw).toFixed(1) + '" y="12" font-size="10" text-anchor="middle" fill="var(--bg)" pointer-events="none">' + (d === 1 ? '\u25B2' : '\u25BC') + '</text>';
+    }
+    svg.innerHTML = out;
+    var chord = $('#nc-chord');
+    if (chord) {
+      chord.setAttribute('aria-pressed', nc.chord ? 'true' : 'false');
+      chord.classList.toggle('on', !!nc.chord);
+    }
+  }
+  function drawNoteGrid() {
+    var svg = $('#nc-grid');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP);
+    var maxKey = 7;
+    nc.notes.forEach(function (n) { maxKey = Math.max(maxKey, n[2]); });
+    var rows = Math.min(16, maxKey + 1);
+    var W = 320, cw = W / cols, rh = 96 / rows;
+    var out = '';
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - r) * rh + 0.5).toFixed(1) + '" width="' + (cw - 1).toFixed(1) +
+          '" height="' + (rh - 1).toFixed(1) + '" fill="var(--line)" opacity="' + (c % 4 === 0 ? 0.9 : 0.5) + '" data-c="' + c + '" data-r="' + r + '"/>';
+      }
+    }
+    nc.notes.forEach(function (n) {
+      if (n[2] >= rows) return;
+      out += '<rect x="' + (n[0] / NC_STEP * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - n[2]) * rh + 0.5).toFixed(1) + '" width="' +
+        Math.max(2, n[1] / NC_STEP * cw - 1).toFixed(1) + '" height="' + (rh - 1).toFixed(1) + '" fill="var(--mod)" pointer-events="none"/>';
+    });
+    svg.innerHTML = out;
+    var sel = /** @type {HTMLSelectElement} */ ($('#nc-len'));
+    if (sel) sel.value = String(nc.len);
+    drawStrumLane();
+  }
+  function bindNoteGrid() {
+    var svg = $('#nc-grid'), sel = $('#nc-len'), clr = $('#nc-clear');
+    if (!svg || !sel || !clr) return;
+    svg.addEventListener('click', function (e) {
+      var t = /** @type {Element} */ (e.target);
+      if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+      var start = +(t.getAttribute('data-c') || 0) * NC_STEP, key = +(t.getAttribute('data-r') || 0);
+      var nc = activeNoteClip();
+      var hit = nc.notes.findIndex(function (n) { return n[2] === key && start >= n[0] - 1e-6 && start < n[0] + n[1] - 1e-6; });
+      var notes = nc.notes.map(function (n) { return n.slice(); });
+      if (hit >= 0) notes.splice(hit, 1);
+      else notes.push([start, NC_STEP, key, 100, 0]);
+      sendNoteClip(nc.len, notes);
+    });
+    sel.addEventListener('change', function () {
+      var nc = activeNoteClip(), len = +/** @type {HTMLSelectElement} */ (sel).value;
+      sendNoteClip(len, nc.notes.filter(function (n) { return n[0] < len; }));
+    });
+    clr.addEventListener('click', function () { sendNoteClip(activeNoteClip().len, []); });
+    var chordBtn = $('#nc-chord'), strum = $('#nc-strum');
+    if (chordBtn) {
+      chordBtn.addEventListener('click', function () {
+        var nc = activeNoteClip();
+        sendNoteClip(nc.len, nc.notes, { chord: !nc.chord });
+      });
+    }
+    if (strum) {
+      strum.addEventListener('click', function (e) {
+        var t = /** @type {Element} */ (e.target);
+        if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+        var start = +(t.getAttribute('data-c') || 0) * NC_STEP;
+        var nc = activeNoteClip();
+        // Each step is its own area of one step; a click cycles none -> up -> down -> none.
+        var next = (strumAt(start) + 1) % 3;
+        var areas = (nc.strums || []).filter(function (a) { return !(start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6); });
+        if (next) areas.push([start, NC_STEP, next]);
+        sendNoteClip(nc.len, nc.notes, { strums: areas.slice(0, 16) });
+      });
+    }
+    drawNoteGrid();
+  }
+  function bindClips() {
+    var copy = $('#clip-copy'), paste = $('#clip-paste'), clr = $('#clip-clear');
+    if (!copy || !paste || !clr) return;
+    copy.addEventListener('click', function () { clipSource = activeClip(); renderClips(); });
+    paste.addEventListener('click', function () {
+      if (clipSource && activeClip() >= 2) send({ t: 'clip', op: 'copy', from: clipSource, to: activeClip() });
+    });
+    clr.addEventListener('click', function () {
+      if (activeClip() >= 2) send({ t: 'clip', op: 'clear', to: activeClip() });
+    });
+    renderClips();
+    bindNoteGrid();
+  }
+  bindClips();
   function sendCurve(pts) {
     lfoCurves[activeLfo] = pts;
     send({ t: 'lfo-curve', slot: activeLfo, points: pts });
@@ -3585,7 +3731,15 @@
   window.schachtel = {
     receive: function (m) {
       switch (m.t) {
-        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
+        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); renderClips(); break;
+        case 'clips':
+          clipUsed = m.used || [];
+          renderClips();
+          break;
+        case 'note-clips':
+          noteClips = m.clips || [];
+          renderClips();
+          break;
         case 'lfo-curves':
           if (m.curves) { for (var ci = 0; ci < 10; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
           break;
@@ -3612,6 +3766,7 @@
           if (active !== m.id) p.v = m.v;
           p.text = m.text;
           render(m.id);
+          if (m.id === 'clip_active') renderClips();
           break;
         }
         case 'saved':

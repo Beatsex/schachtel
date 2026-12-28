@@ -79,7 +79,7 @@ planned yet; the user decides).
 | Envelope and LFO time scaling | Env 1–6 Tempo Sync (`env*_sync`) + `Env{1..6}{Attack,Decay,Release}` mod targets | HAVE (Wave 1B) |
 | Tuning: A4 reference, tuning files | Scala `.scl`/`.kbm` / MTS-ESP | PLANNED (Wave 7) |
 | UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | PLANNED (Wave 7) |
-| On-screen keyboard, clip / arp pattern slots | Clip slots (`12` patterns) + Arp importer | PLANNED (Wave 6) |
+| On-screen keyboard, clip / arp pattern slots | Clip slots (`12` patterns) + Arp importer | PARTIAL (Wave 6): 12 arp / sequence clips with automation and key-switch, arp note clips with grid editor and `ArpClip` import (HAVE); Chord mode and Strum lane in engine, preset, import and editor (HAVE); New-only step modes, wrap and range PLANNED; Serum's MIDI-clip player is not planned |
 
 ## Serum 2 Parity Roadmap (Waves 1–7)
 
@@ -88,5 +88,5 @@ planned yet; the user decides).
 3. **Wave 3 — Sampler, Noise Sample Engine & Granular Expansion (DONE, #93; Tailed is APPROX):** Tailed/linked sample loops & FLAC zones, Sample-based Noise oscillator with detune/keytrack, Granular X/Y pad + Manual/Slicing + full mod-matrix targets.
 4. **Wave 4 — Spectral Engine Parity (PLANNED):** Serum-2 Spectral osc import, per-osc Spectral morph/warps (`kSpectralShift`, warp 1/2), spectral unison & expanded mod targets.
 5. **Wave 5 — FX Rack Parity & Import Coverage (PLANNED):** Serum-2 `FXRack1/2` bus send/order/filter/bias key mapping + compressor Single/Multiband import disambiguation.
-6. **Wave 6 — 12-Slot Clip & Pattern Sequencer (PLANNED):** 12 switchable Arp/Sequence clips with note/automation triggers and Serum 2 clip import.
+6. **Wave 6 — 12-Slot Clip & Pattern Sequencer (PARTIAL):** done: clips 1–12 as arp / sequence snapshots (`clip_active`, `clip_quant`, key switch, `blobs.clips`). Also done: note clips (beat-based note lists on held keys) and the `ArpClip0–11` import. Also done: Chord mode and Strum areas (engine, preset, `ArpClip` import of the Strum lane). Open: New-only step modes, wrap and range. The `MidiClip` player is dropped. 12 switchable Arp/Sequence clips with note/automation triggers and Serum 2 clip import.
 7. **Wave 7 — Workflow, Tuning & Global Polish (PLANNED):** Scala/MTS-ESP tuning, per-point LFO modulation (`LFOPointModBus`), drag-source-to-knob creation, multi-tag/favorites/audition in Preset Browser, zoom/grid view controls & UI preferences.

@@ -84,6 +84,11 @@
     });
     all.forEach(function (x) { x.list = l; });
   }
+  /** Which of clips 2..12 hold something (the mock does not keep the content). @type {boolean[]} */
+  var mockClips = [false, false, false, false, false, false, false, false, false, false, false];
+  /** @type {Array<{len: number, notes: number[][], chord?: boolean, strums?: number[][]}>} */
+  var mockNoteClips = [];
+  for (var mi = 0; mi < 12; mi++) mockNoteClips.push({ len: 4, notes: [] });
   window.ipc = {
     postMessage: function (s) {
       var m = JSON.parse(s);
@@ -96,7 +101,23 @@
           recv({ t: 'samples', list: samples.slice(), gr_xy: grXy.slice() });
           recv({ t: 'routes', list: JSON.parse(JSON.stringify(mockRoutes)), meta: window.SCHACHTEL_MOCK_MOD_META || {} });
           mockFxOrder.forEach(function (o, r) { recv({ t: 'fx-order', rack: r, order: o.slice() }); });
+          recv({ t: 'clips', used: mockClips.slice() });
+          recv({ t: 'note-clips', clips: JSON.parse(JSON.stringify(mockNoteClips)) });
           recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
+          break;
+        case 'clip':
+          if (m.to >= 2 && m.to <= 12) mockClips[m.to - 2] = m.op === 'copy';
+          recv({ t: 'clips', used: mockClips.slice() });
+          break;
+        case 'note-clip':
+          var prev = mockNoteClips[m.slot - 1] || {};
+          mockNoteClips[m.slot - 1] = {
+            len: m.len,
+            notes: m.notes,
+            chord: m.chord !== undefined ? m.chord : !!prev.chord,
+            strums: m.strums !== undefined ? m.strums : prev.strums || [],
+          };
+          recv({ t: 'note-clips', clips: mockNoteClips.map(function (c) { return JSON.parse(JSON.stringify(c)); }) });
           break;
         case 'set':
           p.v = p.steps ? Math.round(m.v * p.steps) / p.steps : m.v;

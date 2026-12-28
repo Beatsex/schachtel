@@ -3159,7 +3159,19 @@ registry! {
         "Sampler: Osc 3 loop start and end count from the start point to the sample end, so moving Start moves the loop with it."),
     Osc3LoopExit => boolean("osc3_loop_exit", "Osc 3 Exit Loop on Release", "O3 LpEx", false,
         "Sampler: Osc 3 leaves its loop when the note is released and plays on to the sample end."),
+    // Arp / sequence clips (Wave 6, appended after the v0.2.0 freeze).
+    ClipActive => int("clip_active", "Clip", "Clip", Unit::None, (1, 12, 1),
+        "Active arp / sequence clip (1..12). Clip 1 is the Arp and Sequencer settings shown in the editor; clips 2..12 are stored in the patch."),
+    ClipQuant => choice("clip_quant", "Clip Switch", "Clp Qnt", CLIP_QUANT_OPTIONS, 0,
+        "When a clip change takes effect: at once, at the next step, or at the next bar. A new clip starts at its first step."),
+    ClipKeySwitch => boolean("clip_key_switch", "Clip Key Switch", "Clp Key", false,
+        "Notes from the key-switch base upward select clips 1..12 and do not sound."),
+    ClipKeyBase => int("clip_key_base", "Clip Key Base", "Clp Base", Unit::None, (0, 115, 24),
+        "MIDI note of the key switch for clip 1 (default 24 = C1); the next 11 keys select clips 2..12."),
 }
+
+/// Options of `clip_quant`.
+pub const CLIP_QUANT_OPTIONS: &[&str] = &["Off", "Step", "Bar"];
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
 pub const FX_LEVEL_PIDS: [Pid; 15] = [

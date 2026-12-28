@@ -12,7 +12,10 @@ pub mod voice;
 pub mod wavetable;
 pub mod wt_warp;
 
-pub use arp::{ArpEngine, ArpEvent, ArpMode, ArpParams, SeqStep, SEQ_STEPS};
+pub use arp::{
+    default_steps, ArpEngine, ArpEvent, ArpMode, ArpParams, ClipData, ClipNote, ClipQuant, NoteClip, SeqStep, Strum,
+    StrumArea, MAX_CLIP_NOTES, MAX_STRUM_AREAS, NUM_CLIPS, SEQ_STEPS,
+};
 pub use engine::{Engine, ModFrame};
 pub use granular::{
     pack_grain_point, unpack_grain_point, DensityMode, GrainLoop, GranularEngine, GranularSettings, GranularSource,

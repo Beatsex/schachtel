@@ -35,12 +35,13 @@ use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
-    GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt,
-    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpawnPattern,
-    SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
-    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonMode, UnisonSettings,
-    UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
+    ArpEngine, ArpEvent, ArpMode, ArpParams, ClipData, ClipNote, ClipQuant, DensityMode, Engine, GrainLoop,
+    GranularSettings, GranularSource, GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult,
+    OscEngine, OscKind, PhaseWarpExt, PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode,
+    SeqStep, SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource,
+    SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, Strum, StrumArea, UnisonCurve,
+    UnisonMode, UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, MAX_CLIP_NOTES,
+    MAX_STRUM_AREAS, NUM_CLIPS, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -542,6 +543,9 @@ pub struct Synth {
     direct_acc: [[f32; CONTROL_BLOCK]; 2],
     /// Arpeggiator & 32-step Sequencer (M5e).
     arp: ArpEngine,
+    /// Last seen `clip_active` value (0-based) so only parameter changes request a clip switch;
+    /// `u8::MAX` forces a resync (patch load, reset).
+    clip_param: u8,
     audio_side: AudioSide,
     loader: TableLoader,
     // Declared last: dropped after everything else, joins the worker thread.
@@ -643,6 +647,7 @@ impl Synth {
             bus_tail: [0; 2],
             direct_acc: [[0.0; CONTROL_BLOCK]; 2],
             arp: ArpEngine::new(),
+            clip_param: u8::MAX,
             audio_side,
             loader,
             _worker: worker,
@@ -886,6 +891,8 @@ impl Synth {
         }
         self.bus_tail = [0; 2];
         self.arp.reset();
+        self.arp.reset_clip();
+        self.clip_param = u8::MAX;
         for s in self.slots.iter_mut() {
             s.reset();
         }
@@ -1307,6 +1314,46 @@ impl Synth {
         self.arp.steps()
     }
 
+    /// Store clip `clip` (`2..=12`). Not for the audio thread while rendering: call it between blocks.
+    pub fn set_clip(&mut self, clip: usize, data: &ClipData) {
+        self.arp.set_clip(clip, data);
+    }
+
+    /// Stored data of clip `clip` (`2..=12`).
+    pub fn clip(&self, clip: usize) -> Option<&ClipData> {
+        self.arp.clip(clip)
+    }
+
+    /// Note clip of slot `slot` (`1..=12`); `count == 0` means the slot plays its steps.
+    pub fn note_clip(&self, slot: usize) -> Option<&schachtel_engines::NoteClip> {
+        self.arp.note_clip(slot)
+    }
+
+    /// Active arp / sequence clip, `0..12` (`0` = clip 1).
+    pub fn active_clip(&self) -> usize {
+        self.arp.active_clip()
+    }
+
+    /// Follow `clip_active` automation: a changed value requests a switch at the `clip_quant` point.
+    fn sync_clip_param(&mut self) {
+        let want = (self.values[Pid::ClipActive as usize] as i32 - 1).clamp(0, NUM_CLIPS as i32 - 1) as u8;
+        if want != self.clip_param {
+            self.clip_param = want;
+            let quant = ClipQuant::from_index(self.values[Pid::ClipQuant as usize] as u32);
+            self.arp.request_clip(want as usize, quant);
+        }
+    }
+
+    /// Key-switch note → clip index (`0..12`), if the key switch is on and `note` is inside its range.
+    fn clip_key(&self, note: u8) -> Option<usize> {
+        if self.values[Pid::ClipKeySwitch as usize] < 0.5 {
+            return None;
+        }
+        let base = self.values[Pid::ClipKeyBase as usize] as i32;
+        let k = note as i32 - base;
+        (0..NUM_CLIPS as i32).contains(&k).then_some(k as usize)
+    }
+
     fn arp_params(&self) -> ArpParams {
         let v = |p: Pid| self.values[p as usize];
         ArpParams {
@@ -1360,6 +1407,37 @@ impl Synth {
         }
         for (rack, ids) in self.bus_racks.iter_mut().zip(&blobs.bus_fx_order) {
             rack.set_order(parse_fx_order(ids).unwrap_or(DEFAULT_FX_ORDER));
+        }
+        for slot in 1..=NUM_CLIPS {
+            let mut notes = [ClipNote::default(); MAX_CLIP_NOTES];
+            let mut n = 0;
+            let mut len = 4.0;
+            let mut chord = false;
+            let mut strums = [StrumArea::default(); MAX_STRUM_AREAS];
+            let mut ns = 0;
+            if let Some(nc) = blobs.note_clip(slot) {
+                chord = nc.chord;
+                for (dst, src) in strums.iter_mut().zip(nc.strums.iter()) {
+                    let dir = match src.dir {
+                        1 => Strum::Up,
+                        2 => Strum::Down,
+                        _ => Strum::None,
+                    };
+                    *dst = StrumArea { start: src.start, len: src.len, dir };
+                    ns += 1;
+                }
+                len = nc.len;
+                for (dst, src) in notes.iter_mut().zip(nc.notes.iter()) {
+                    *dst = src.into();
+                    n += 1;
+                }
+            }
+            self.arp.set_note_clip(slot, len, &notes[..n]);
+            self.arp.set_note_clip_options(slot, chord, &strums[..ns]);
+        }
+        for clip in 2..=NUM_CLIPS {
+            let data = blobs.clips.get(clip - 2).map(ClipData::from).unwrap_or_default();
+            self.arp.set_clip(clip, &data);
         }
         if !blobs.seq_steps.is_empty() {
             let mut steps = [SeqStep::default(); SEQ_STEPS];
@@ -1478,6 +1556,8 @@ impl Synth {
             }
         }
         self.configure_expression();
+        // Pick up `clip_active` changes made while idle, before any key-switch note in this block.
+        self.sync_clip_param();
 
         // Idle early-out: nothing sounding, no FX tail ringing, no arp active, and nothing to start.
         if self.events.len == 0 && !self.voices.any_active() && self.fx_tail_samples == 0 && !self.arp.is_active() {
@@ -1522,6 +1602,7 @@ impl Synth {
             // Control blocks follow a global 32-sample grid (split only by events), so the output
             // does not depend on how the host slices its buffers.
             let end = (pos + ctl - self.grid % ctl).min(next_event).min(n).max(pos + 1);
+            self.sync_clip_param();
             let ap = self.arp_params();
             if ap.on || self.arp.is_active() {
                 let bpm = if self.transport.tempo_bpm.is_finite() && self.transport.tempo_bpm > 0.0 {
@@ -1668,7 +1749,12 @@ impl Synth {
         let Some(msg) = midi::parse(bytes) else { return };
         match msg {
             MidiMessage::NoteOn { channel, note, velocity } => {
-                let ap = self.arp_params();
+                if let Some(clip) = self.clip_key(note) {
+                    let quant = ClipQuant::from_index(self.values[Pid::ClipQuant as usize] as u32);
+                    self.arp.request_clip(clip, quant);
+                    return;
+                }
+                let ap = self.arp.effective_params(&self.arp_params());
                 if ap.on {
                     self.arp.note_on(channel, note, velocity, &ap);
                 } else {
@@ -1676,7 +1762,10 @@ impl Synth {
                 }
             }
             MidiMessage::NoteOff { channel, note, velocity } => {
-                let ap = self.arp_params();
+                if self.clip_key(note).is_some() {
+                    return;
+                }
+                let ap = self.arp.effective_params(&self.arp_params());
                 if ap.on {
                     self.arp.note_off(channel, note, &ap);
                 } else {

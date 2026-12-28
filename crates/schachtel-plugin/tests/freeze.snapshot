@@ -1932,3 +1932,7 @@ param osc2_loop_rel = bool default=false
 param osc2_loop_exit = bool default=false
 param osc3_loop_rel = bool default=false
 param osc3_loop_exit = bool default=false
+param clip_active = int min=1 max=12 step=1 default=1
+param clip_quant = enum options=["Off", "Step", "Bar"] default=0
+param clip_key_switch = bool default=false
+param clip_key_base = int min=0 max=115 step=1 default=24

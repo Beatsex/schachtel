@@ -237,6 +237,248 @@ impl From<schachtel_engines::SeqStep> for SeqStepSpec {
     }
 }
 
+/// Serializable settings of one clip 2..=12 (clip 1 is the live `arp_*` / `seq_*` parameter set).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClipSpec {
+    /// `arp_mode` choice index.
+    #[serde(default)]
+    pub mode: u8,
+    /// `arp_rate` choice index.
+    #[serde(default = "default_clip_rate")]
+    pub rate: u8,
+    /// Octave span `1..=4`.
+    #[serde(default = "default_clip_octaves")]
+    pub octaves: u8,
+    /// Gate fraction `0.05..1.0`.
+    #[serde(default = "default_clip_gate")]
+    pub gate: f32,
+    /// Swing `0..0.75`.
+    #[serde(default)]
+    pub swing: f32,
+    /// Latch.
+    #[serde(default)]
+    pub latch: bool,
+    /// Retrigger.
+    #[serde(default = "default_true")]
+    pub retrigger: bool,
+    /// Pattern length `1..=32`.
+    #[serde(default = "default_clip_len")]
+    pub len: u8,
+    /// Steps; missing steps stay default.
+    #[serde(default)]
+    pub steps: Vec<SeqStepSpec>,
+}
+
+fn default_clip_rate() -> u8 {
+    2
+}
+fn default_clip_octaves() -> u8 {
+    1
+}
+fn default_clip_gate() -> f32 {
+    0.65
+}
+fn default_clip_len() -> u8 {
+    16
+}
+
+impl Default for ClipSpec {
+    fn default() -> Self {
+        Self::from(&schachtel_engines::ClipData::default())
+    }
+}
+
+impl From<&schachtel_engines::ClipData> for ClipSpec {
+    fn from(c: &schachtel_engines::ClipData) -> Self {
+        Self {
+            mode: c.mode as u8,
+            rate: c.rate_div,
+            octaves: c.octaves,
+            gate: c.gate,
+            swing: c.swing,
+            latch: c.latch,
+            retrigger: c.retrigger,
+            len: c.seq_len,
+            steps: c.steps.iter().copied().map(SeqStepSpec::from).collect(),
+        }
+    }
+}
+
+impl From<&ClipSpec> for schachtel_engines::ClipData {
+    fn from(c: &ClipSpec) -> Self {
+        let mut d = Self {
+            mode: schachtel_engines::ArpMode::from_index(c.mode as u32),
+            rate_div: c.rate.min(31),
+            octaves: c.octaves.clamp(1, 4),
+            gate: c.gate.clamp(0.05, 1.0),
+            swing: c.swing.clamp(0.0, 0.75),
+            latch: c.latch,
+            retrigger: c.retrigger,
+            seq_len: c.len.clamp(1, schachtel_engines::SEQ_STEPS as u8),
+            steps: [schachtel_engines::SeqStep::default(); schachtel_engines::SEQ_STEPS],
+        };
+        for (dst, src) in d.steps.iter_mut().zip(c.steps.iter()) {
+            *dst = (*src).into();
+        }
+        d
+    }
+}
+
+/// Serializable note of a note clip (Serum 2 `ArpClip` note, relative to the held keys).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NoteSpec {
+    /// Start in beats from the clip start.
+    pub start: f32,
+    /// Length in beats.
+    pub len: f32,
+    /// `>= 0`: held key index (lowest = 0); `< 0`: chord row on every held key.
+    #[serde(default)]
+    pub key: i8,
+    /// Velocity `1..=127`.
+    #[serde(default = "default_note_vel")]
+    pub vel: u8,
+    /// Strum of a chord row: `0` none, `1` up, `2` down.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub strum: u8,
+}
+
+fn default_note_vel() -> u8 {
+    100
+}
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
+/// Serializable strum area of a note clip: chords starting inside it are strummed.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StrumAreaSpec {
+    /// Start in beats from the clip start.
+    pub start: f32,
+    /// Length in beats.
+    pub len: f32,
+    /// `1` up (lowest key first), `2` down (highest key first).
+    pub dir: u8,
+}
+
+/// Serializable note clip: a loop of `len` beats holding `notes` (at most 128).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NoteClipSpec {
+    /// Loop length in beats.
+    #[serde(default = "default_note_clip_len")]
+    pub len: f32,
+    /// Notes in any order.
+    #[serde(default)]
+    pub notes: Vec<NoteSpec>,
+    /// Chord step mode: every note plays all held keys.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub chord: bool,
+    /// Strum areas (at most 16).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strums: Vec<StrumAreaSpec>,
+}
+
+impl Default for NoteClipSpec {
+    fn default() -> Self {
+        Self { len: 4.0, notes: Vec::new(), chord: false, strums: Vec::new() }
+    }
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn default_note_clip_len() -> f32 {
+    4.0
+}
+
+impl From<&NoteSpec> for schachtel_engines::ClipNote {
+    fn from(n: &NoteSpec) -> Self {
+        Self {
+            start: if n.start.is_finite() { n.start.max(0.0) } else { 0.0 },
+            len: if n.len.is_finite() { n.len.clamp(0.001, 64.0) } else { 0.25 },
+            key: n.key,
+            vel: n.vel.clamp(1, 127),
+            strum: schachtel_engines::Strum::from_index(n.strum),
+        }
+    }
+}
+
+impl ClipSpec {
+    /// Clip 1 as the live parameters describe it: `values` indexed by `Pid`, `steps` the stored
+    /// 32-step pattern (empty = the built-in default pattern).
+    pub fn from_live(values: &[f32], steps: &[SeqStepSpec]) -> Self {
+        use crate::params::Pid;
+        let v = |p: Pid| values.get(p as usize).copied().unwrap_or(0.0);
+        let mut all: Vec<SeqStepSpec> = schachtel_engines::default_steps().iter().copied().map(Into::into).collect();
+        for (dst, src) in all.iter_mut().zip(steps.iter()) {
+            *dst = *src;
+        }
+        Self {
+            mode: v(Pid::ArpMode) as u8,
+            rate: v(Pid::ArpRate) as u8,
+            octaves: (v(Pid::ArpOctaves) as u8).clamp(1, 4),
+            gate: v(Pid::ArpGate),
+            swing: v(Pid::ArpSwing),
+            latch: v(Pid::ArpLatch) >= 0.5,
+            retrigger: v(Pid::ArpRetrig) >= 0.5,
+            len: (v(Pid::SeqLen) as u8).clamp(1, 32),
+            steps: all,
+        }
+    }
+}
+
+impl PatchBlobs {
+    /// Stored clip `slot` (`2..=12`); clips never written read as the default clip.
+    pub fn clip(&self, slot: usize) -> ClipSpec {
+        slot.checked_sub(2).and_then(|i| self.clips.get(i)).cloned().unwrap_or_default()
+    }
+
+    /// Replace stored clip `slot` (`2..=12`); returns `false` for any other slot. A list that ends
+    /// in default clips is shortened, so a patch that uses only clip 1 writes no `clips`.
+    pub fn set_clip(&mut self, slot: usize, clip: ClipSpec) -> bool {
+        if !(2..=crate::NUM_CLIPS).contains(&slot) {
+            return false;
+        }
+        let i = slot - 2;
+        if self.clips.len() <= i {
+            self.clips.resize_with(i + 1, ClipSpec::default);
+        }
+        self.clips[i] = clip;
+        let default = ClipSpec::default();
+        while self.clips.last() == Some(&default) {
+            self.clips.pop();
+        }
+        true
+    }
+
+    /// Note clip of slot `slot` (`1..=12`), if that slot has notes.
+    pub fn note_clip(&self, slot: usize) -> Option<&NoteClipSpec> {
+        slot.checked_sub(1).and_then(|i| self.note_clips.get(i)).filter(|c| !c.notes.is_empty())
+    }
+
+    /// Set or remove (`None`) the note clip of slot `slot` (`1..=12`); returns `false` for any
+    /// other slot. Trailing empty slots are dropped, so a patch without note clips writes none.
+    pub fn set_note_clip(&mut self, slot: usize, clip: Option<NoteClipSpec>) -> bool {
+        if !(1..=crate::NUM_CLIPS).contains(&slot) {
+            return false;
+        }
+        let i = slot - 1;
+        if self.note_clips.len() <= i {
+            self.note_clips.resize_with(i + 1, NoteClipSpec::default);
+        }
+        self.note_clips[i] = clip.unwrap_or_default();
+        while self.note_clips.last().is_some_and(|c| c.notes.is_empty()) {
+            self.note_clips.pop();
+        }
+        true
+    }
+
+    /// Whether clip `slot` (`2..=12`) holds anything but the default clip.
+    pub fn clip_used(&self, slot: usize) -> bool {
+        slot >= 2 && self.clip(slot) != ClipSpec::default()
+    }
+}
+
 /// Serializable breakpoint of a custom MSEG LFO curve (x in [0,1], y in [0,1], curve in [-1,1]).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LfoPointSpec {
@@ -277,6 +519,13 @@ pub struct PatchBlobs {
     /// Custom 32-step sequencer pattern (M5e). Omitted from files using the default pattern.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seq_steps: Vec<SeqStepSpec>,
+    /// Clips 2..=12 in order (Wave 6). Omitted when the patch uses only clip 1; missing clips stay default.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clips: Vec<ClipSpec>,
+    /// Note clips of slots 1..=12 in order (Wave 6). A slot with notes plays them instead of its
+    /// steps. Omitted when no slot has a note clip.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_clips: Vec<NoteClipSpec>,
     /// Custom MSEG LFO breakpoint curves for LFO 1..10 (`LfoShape::Custom`). Omitted when empty.
     #[serde(default, skip_serializing_if = "no_lfo_curves", deserialize_with = "deserialize_lfo_curves")]
     pub lfo_curves: [Vec<LfoPointSpec>; 10],
