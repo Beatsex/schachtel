@@ -201,7 +201,7 @@ struct LaneDrift {
     /// Current wander per lane, `[-1, 1]`.
     val: [f32; MAX_UNISON],
     target: [f32; MAX_UNISON],
-    /// Samples until the lane picks a new target.
+    /// Seconds until the lane picks a new target.
     left: [f32; MAX_UNISON],
 }
 
@@ -209,7 +209,7 @@ impl LaneDrift {
     fn new(seed: u32) -> Self {
         let mut rng = XorShift32::new(seed);
         let target = std::array::from_fn(|_| rng.next_bipolar());
-        let left = std::array::from_fn(|_| 0.25 + rng.next_unipolar());
+        let left = std::array::from_fn(|_| (0.25 + rng.next_unipolar()) / LANE_DRIFT_HZ);
         Self { rng, val: [0.0; MAX_UNISON], target, left }
     }
 
@@ -217,9 +217,9 @@ impl LaneDrift {
     fn advance(&mut self, n: usize, sr: f32) {
         let n = n as f32;
         let coef = 1.0 - (-n / (LANE_DRIFT_GLIDE_S * sr)).exp();
-        let mean = sr / LANE_DRIFT_HZ;
+        let (dt, mean) = (n / sr, 1.0 / LANE_DRIFT_HZ);
         for i in 0..MAX_UNISON {
-            self.left[i] -= n;
+            self.left[i] -= dt;
             if self.left[i] <= 0.0 {
                 self.target[i] = self.rng.next_bipolar();
                 self.left[i] = mean * (0.5 + self.rng.next_unipolar());
@@ -1098,7 +1098,7 @@ fn personalise(lanes: &mut Lanes, v: &WtVoice, extra: &UnisonSettings, detune_ce
     lanes.max_ratio = 1.0;
     for u in 0..n {
         let drift_cents = v.drift.val[u] * wander;
-        lanes.ratio[u] = if random {
+        lanes.ratio[u] = if random && n > 1 {
             let stack = extra.stack.semitones(u, n);
             fast_exp2((v.rand[u] * detune_cents + drift_cents) / 1200.0 + stack / 12.0)
         } else {
@@ -2291,5 +2291,15 @@ mod tests {
         let on = render(&mut uni_engine(s, 3), &uni_frame(), 40, false);
         let off = render(&mut uni_engine(UnisonSettings::default(), 3), &uni_frame(), 40, false);
         assert_ne!(on, off);
+    }
+
+    #[test]
+    fn random_mode_with_one_voice_is_not_detuned() {
+        let s = UnisonSettings { mode: UnisonMode::Random, ..UnisonSettings::default() };
+        let e = uni_engine(s, 9);
+        let mut l = Lanes::new();
+        l.update(1, 40.0, 0.0, 0.0, s);
+        personalise(&mut l, &e.voices[0], &s, 40.0);
+        assert_eq!(l.ratio[0], 1.0);
     }
 }
