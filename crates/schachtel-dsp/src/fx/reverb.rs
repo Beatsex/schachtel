@@ -179,6 +179,14 @@ pub struct Reverb {
     kind: ReverbType,
     /// Wet gain of the model-switch dip (`0..1`).
     kind_gain: f32,
+    /// Current per-line FDN delay length in samples (glided per sample on models when Size moves).
+    delay_cur: [f32; FDN_LINES],
+    /// True right after `new`/`prepare`/`reset`: adopt the requested model and delays at once.
+    fresh: bool,
+    /// True once audio has been written into the delay lines (cleared on `reset`).
+    has_tail: bool,
+    /// Set when `process` sees `mix == 0` while `has_tail` is true; clears lines on resume.
+    clear_on_resume: bool,
 }
 
 impl Default for Reverb {
@@ -214,6 +222,10 @@ impl Reverb {
             hi_cut: StereoCut::new(true),
             kind: ReverbType::Classic,
             kind_gain: 1.0,
+            delay_cur: [0.0; FDN_LINES],
+            fresh: true,
+            has_tail: false,
+            clear_on_resume: false,
         }
     }
 
@@ -240,26 +252,45 @@ impl Reverb {
         self.lo_cut.reset();
         self.hi_cut.reset();
         self.kind_gain = 1.0;
+        self.delay_cur = [0.0; FDN_LINES];
+        self.fresh = true;
+        self.has_tail = false;
+        self.clear_on_resume = false;
     }
 
     /// Process stereo buffers in place.
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32], p: ReverbParams) {
         let mix = p.mix.clamp(0.0, 1.0);
         if mix <= 1e-6 {
+            if self.has_tail {
+                self.clear_on_resume = true;
+            }
             return;
         }
+        if self.clear_on_resume {
+            self.reset();
+        }
+        self.has_tail = true;
         let dry = 1.0 - mix;
         let scale = self.sr / 48_000.0;
         let size = p.size.clamp(0.1, 1.0);
         let rt60 = p.decay_s.clamp(0.2, 15.0);
-        // A model change fades the wet signal out (~8 ms), switches, then fades back in.
-        // The old tail is cleared: re-reading it through other delays would click in the loop.
-        if p.kind != self.kind && self.kind_gain <= 0.0 {
+        // Right after prepare/reset (or resuming from Mix 0), adopt the requested model at once
+        // so the attack at sample 0 is not faded out and cleared. Mid-tail model changes still
+        // fade wet out (~8 ms), clear the lines, switch, then fade back in.
+        let mut snap_delays = false;
+        if self.fresh {
+            self.kind = p.kind;
+            self.kind_gain = 1.0;
+            self.fresh = false;
+            snap_delays = true;
+        } else if p.kind != self.kind && self.kind_gain <= 0.0 {
             self.kind = p.kind;
             for d in self.diff_l.iter_mut().chain(self.diff_r.iter_mut()).chain(self.fdn.iter_mut()) {
                 d.reset();
             }
             self.lp = [0.0; FDN_LINES];
+            snap_delays = true;
         }
         let kind_target = if p.kind == self.kind { 1.0 } else { 0.0 };
         let kind_step = 1.0 / (0.008 * self.sr);
@@ -285,6 +316,23 @@ impl Reverb {
             // Exact RT60 feedback gain per delay line: g = 10^(-3 * d / (rt60 * sr)).
             gains[i] = 10.0f32.powf(-3.0 * d as f32 / (rt60 * self.sr)).min(0.995);
         }
+        if snap_delays || classic {
+            for (cur, &d) in self.delay_cur.iter_mut().zip(&delays) {
+                *cur = d as f32;
+            }
+        }
+        let mut delay_gliding = false;
+        if !classic {
+            for (cur, &d) in self.delay_cur.iter_mut().zip(&delays) {
+                if (d as f32 - *cur).abs() > 1e-3 {
+                    delay_gliding = true;
+                } else {
+                    *cur = d as f32;
+                }
+            }
+        }
+        // ~40 ms one-pole glide for Size automation on models (zero cost when Size is static).
+        let delay_a = if delay_gliding { 1.0 - (-1.0 / (0.04 * self.sr)).exp() } else { 0.0 };
         let diff_d_l: [usize; 4] = std::array::from_fn(|i| ((DIFF_DELAYS_48K[i] as f32 * scale) as usize).max(8));
         let diff_d_r: [usize; 4] = std::array::from_fn(|i| diff_d_l[i] + 11);
         let lfo_inc = mod_hz / self.sr;
@@ -345,7 +393,26 @@ impl Reverb {
             } else {
                 // Models: every line moved by its own LFO, Hermite-interpolated (no zipper, no ticks).
                 let mut raw = [0.0f32; FDN_LINES];
-                if modulated || depth > 0.0 {
+                if delay_gliding {
+                    let mod_active = modulated || depth > 0.0;
+                    if mod_active {
+                        depth += depth_step;
+                    }
+                    for i in 0..FDN_LINES {
+                        self.delay_cur[i] += delay_a * (delays[i] as f32 - self.delay_cur[i]);
+                        let max_d = (self.fdn[i].buf.len() - 4) as f32;
+                        let d = if mod_active {
+                            let s = self.lfo_s[i];
+                            let (rs, rc) = rot[i];
+                            self.lfo_s[i] = s * rc + self.lfo_c[i] * rs;
+                            self.lfo_c[i] = self.lfo_c[i] * rc - s * rs;
+                            (self.delay_cur[i] + s * depth).clamp(8.0, max_d)
+                        } else {
+                            self.delay_cur[i].clamp(8.0, max_d)
+                        };
+                        raw[i] = self.fdn[i].read_herm(d);
+                    }
+                } else if modulated || depth > 0.0 {
                     depth += depth_step;
                     for i in 0..FDN_LINES {
                         let s = self.lfo_s[i];
@@ -586,7 +653,8 @@ mod tests {
     // Hashes depend on the platform's libm (sin/exp/powf), so they are pinned on Linux x86-64 only.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     fn model_and_cut_path_render_is_pinned() {
-        // Pins the model path with both cuts and width on (rendered at #70's cut refactor).
+        // Pins the model path with both cuts and width on (re-pinned after #119 adopted the
+        // initial model on block 0 without fading through Classic).
         let p = ReverbParams {
             kind: ReverbType::Hall,
             spin: 0.8,
@@ -595,7 +663,7 @@ mod tests {
             width: 1.4,
             ..Default::default()
         };
-        assert_eq!(golden(p), 0xd3aa_cb9b_ab46_d6ae);
+        assert_eq!(golden(p), 0xe16a_7ec3_e46e_ad68);
     }
 
     /// Largest sample step of a steady 220 Hz tone through the reverb in blocks 140..170, with
@@ -654,6 +722,134 @@ mod tests {
         let off = max_step(|p, b| p.hi_cut_hz = if b >= 141 { 20_000.0 } else { 19_000.0 });
         let c = max_step(|_, _| ());
         assert!(on < 1.3 * c && off < 1.3 * c, "high cut: on {on}, off {off} vs {c}");
+    }
+
+    #[test]
+    fn non_classic_model_keeps_attack_after_prepare_and_reset() {
+        // #119: Plate with pre-delay 0 and a 5 ms burst at sample 0 must not lose its attack to
+        // an initial fade/clear from Classic.
+        let p = ReverbParams {
+            kind: ReverbType::Plate,
+            predelay_s: 0.0,
+            mix: 1.0,
+            spin: 0.0,
+            decay_s: 2.0,
+            ..Default::default()
+        };
+        let render_burst = |rv: &mut Reverb| -> Vec<f32> {
+            let mut out = Vec::with_capacity(4800);
+            for b in 0..150 {
+                let mut l = [0.0f32; 32];
+                for (i, v) in l.iter_mut().enumerate() {
+                    let t = b * 32 + i;
+                    *v = if t < 240 { noise(t) } else { 0.0 };
+                }
+                let mut r = l;
+                rv.process(&mut l, &mut r, p);
+                out.extend_from_slice(&l);
+            }
+            out
+        };
+
+        // Reference: warmed up on Plate with 20 ms of silence before the burst.
+        let mut warmed = Reverb::new(SR);
+        for _ in 0..32 {
+            let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
+            warmed.process(&mut l, &mut r, p);
+        }
+        let ref_out = render_burst(&mut warmed);
+        let ref_rms = rms(&ref_out);
+        assert!(ref_rms > 0.01, "reference attack too quiet: {ref_rms}");
+
+        // Fresh after new().
+        let mut rv = Reverb::new(SR);
+        assert_eq!(render_burst(&mut rv), ref_out, "after new()");
+
+        // After running Classic, then reset().
+        let mut cl = [0.5f32; 32];
+        let mut cr = cl;
+        rv.process(&mut cl, &mut cr, ReverbParams { kind: ReverbType::Classic, mix: 1.0, ..Default::default() });
+        rv.reset();
+        assert_eq!(render_burst(&mut rv), ref_out, "after reset()");
+
+        // After prepare().
+        rv.prepare(SR);
+        assert_eq!(render_burst(&mut rv), ref_out, "after prepare()");
+    }
+
+    #[test]
+    fn size_automation_does_not_click_on_models() {
+        // #120: automating Size on non-Classic models glides delay lengths per sample (both with
+        // Spin on and with Spin at 0).
+        for kind in [ReverbType::Hall, ReverbType::Cavern] {
+            for spin in [0.5, 0.0] {
+                let steady = max_step(|p, _| {
+                    p.kind = kind;
+                    p.spin = spin;
+                    p.size = 0.4;
+                });
+                let ramp = max_step(|p, b| {
+                    p.kind = kind;
+                    p.spin = spin;
+                    p.size = if b < 141 { 0.4 } else { (0.4 + 0.002 * (b - 141) as f32).min(1.0) };
+                });
+                let jump = max_step(|p, b| {
+                    p.kind = kind;
+                    p.spin = spin;
+                    p.size = if b >= 141 { 1.0 } else { 0.4 };
+                });
+                assert!(ramp < 1.5 * steady, "{kind:?} spin={spin} ramp: {ramp} vs {steady}");
+                assert!(jump < 2.5 * steady, "{kind:?} spin={spin} jump: {jump} vs {steady}");
+            }
+        }
+    }
+
+    #[test]
+    fn mix_zero_clears_frozen_tail_on_resume() {
+        // #121: setting Mix to 0 leaves zero CPU cost while idle and clears the stale tail on the
+        // first active block when Mix is raised again.
+        let mut rv = Reverb::new(SR);
+        let wet = ReverbParams { kind: ReverbType::Hall, decay_s: 8.0, mix: 1.0, ..Default::default() };
+        let off = ReverbParams { mix: 0.0, ..wet };
+
+        // Build up a loud tail.
+        for b in 0..375 {
+            let mut l: [f32; 32] = std::array::from_fn(|i| noise(b * 32 + i));
+            let mut r = l;
+            rv.process(&mut l, &mut r, wet);
+        }
+
+        // Wait at Mix 0: dry input passes through untouched.
+        for _ in 0..750 {
+            let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
+            rv.process(&mut l, &mut r, off);
+            assert!(l.iter().chain(&r).all(|&v| v == 0.0));
+        }
+
+        // Raise Mix with silent input: the old frozen tail must NOT replay.
+        let mut peak = 0.0f32;
+        for _ in 0..375 {
+            let (mut l, mut r) = ([0.0f32; 32], [0.0f32; 32]);
+            rv.process(&mut l, &mut r, wet);
+            for &v in l.iter().chain(&r) {
+                peak = peak.max(v.abs());
+            }
+        }
+        assert_eq!(peak, 0.0, "stale tail replayed after Mix 0 (peak={peak})");
+
+        // A new note after resuming still produces a normal tail.
+        let mut new_peak = 0.0f32;
+        for b in 0..375 {
+            let mut l: [f32; 32] = std::array::from_fn(|i| if b < 64 { noise(b * 32 + i) } else { 0.0 });
+            let mut r = l;
+            rv.process(&mut l, &mut r, wet);
+            if b >= 128 {
+                for &v in l.iter().chain(&r) {
+                    new_peak = new_peak.max(v.abs());
+                }
+            }
+        }
+        assert!(new_peak > 0.01, "reverb did not produce a new tail after resume (peak={new_peak})");
     }
 
     #[test]

@@ -174,8 +174,6 @@
   // ---- native dropdown selects (Engine selector, Sub shape, Noise color) ----------------------
   function bindSelect(el, p) {
     var labels = p.labels || [];
-    // Warp Ext 16+ (FM/AM/RM) does nothing until #92 2A-1b; they end the list, so indices stay valid.
-    if (/_warp[12]_ext$/.test(el.dataset.param)) labels = labels.slice(0, 16);
     el.title = p.info || p.name;
     el.innerHTML = '';
     labels.forEach(function (l, i) {
@@ -435,9 +433,83 @@
       box.classList.toggle('err', false);
       $$('.sample-zones, .sample-to-wt, .sample-clear', box).forEach(function (b) { b.hidden = !s; });
     });
+    fillGrXy();
     for (var s = 0; s < 3; s++) drawOscViz(s);
     drawNoise();
     if (zonesSlot !== null) renderZones();
+  }
+
+  // ---- granular X/Y pad -----------------------------------------------------------------------
+  // Dragging the granular display sets Pos (X) and, if chosen, one more granular parameter (Y,
+  // top = maximum). The Y choice lives in the patch (plugin message `gr-xy`).
+  /** @type {(string|null)[]} */
+  var grXy = [null, null, null];
+
+  /** Fill each osc's Y-axis select with that osc's continuous granular parameters. */
+  function fillGrXy() {
+    $$('.gr-xy-sel').forEach(function (sel) {
+      var slot = +sel.dataset.grXy, pre = 'osc' + (slot + 1) + '_gr_';
+      if (!sel.options.length) {
+        var opts = '<option value="">Pad Y: off</option>';
+        Object.keys(params).forEach(function (id) {
+          var p = params[id];
+          if (id.indexOf(pre) === 0 && id !== pre + 'pos' && p.steps === null) {
+            opts += '<option value="' + id + '">Pad Y: ' + p.name.replace(/^Osc \d+ (Grain )?/, '') + '</option>';
+          }
+        });
+        sel.innerHTML = opts;
+      }
+      sel.value = grXy[slot] || '';
+    });
+  }
+
+  function bindGrainPad() {
+    $$('.gr-xy-sel').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var slot = +sel.dataset.grXy;
+        grXy[slot] = sel.value || null;
+        send({ t: 'gr-xy', slot: slot, y: grXy[slot] });
+        drawOscViz(slot);
+      });
+    });
+    $$('.osc-viz').forEach(function (svg) {
+      var slot = +svg.dataset.slot, n = slot + 1;
+      /** @type {{y: (string|null)}|null} */
+      var drag = null;
+      /** @param {PointerEvent} e */
+      var move = function (e) {
+        if (!drag) return;
+        var r = svg.getBoundingClientRect();
+        var hasBar = !$('.sample[data-sample-vis="' + slot + '"]').hidden;
+        var hh = r.height * (hasBar ? 88 / 112 : 1);
+        var x = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+        var y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / Math.max(1, hh)));
+        set('osc' + n + '_gr_pos', x);
+        if (drag.y && params[drag.y]) {
+          params[drag.y].v = y;
+          send({ t: 'set', id: drag.y, v: y });
+        }
+        drawOscViz(slot);
+      };
+      svg.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || paramIdx('osc' + n + '_type') !== 2) return;
+        drag = { y: grXy[slot] };
+        begin('osc' + n + '_gr_pos');
+        if (drag.y && params[drag.y]) send({ t: 'begin', id: drag.y });
+        svg.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        move(e);
+      });
+      svg.addEventListener('pointermove', move);
+      var stop = function () {
+        if (!drag) return;
+        end('osc' + n + '_gr_pos');
+        if (drag.y && params[drag.y]) send({ t: 'end', id: drag.y });
+        drag = null;
+      };
+      svg.addEventListener('pointerup', stop);
+      svg.addEventListener('pointercancel', stop);
+    });
   }
 
   /**
@@ -706,26 +778,43 @@
     return Math.max(0, Math.min(w, u * w));
   }
 
+  /** @type {Array<{svg: Element, vtl: Element|null, vtr: Element|null, vbl: HTMLElement|null, vbr: HTMLElement|null, tag: Element|null, wrap: Element|null, sampleBar: HTMLElement|null}|null>} */
+  var oscVizEls = [null, null, null];
+
   function drawOscViz(slot) {
-    var svg = $('.osc-viz[data-slot="' + slot + '"]');
-    if (!svg) return;
+    var els = oscVizEls[slot];
+    if (!els) {
+      var svg0 = $('.osc-viz[data-slot="' + slot + '"]');
+      if (!svg0) return;
+      els = oscVizEls[slot] = {
+        svg: svg0,
+        vtl: $('[data-vtl="' + slot + '"]'),
+        vtr: $('[data-vtr="' + slot + '"]'),
+        vbl: /** @type {HTMLElement|null} */ ($('[data-vbl="' + slot + '"]')),
+        vbr: /** @type {HTMLElement|null} */ ($('[data-vbr="' + slot + '"]')),
+        tag: $('[data-deck-tag="' + slot + '"]'),
+        wrap: svg0.parentElement,
+        sampleBar: /** @type {HTMLElement|null} */ ($('.sample[data-sample-vis="' + slot + '"]')),
+      };
+    }
+    var svg = els.svg;
     var n = slot + 1;
     var ty = paramIdx('osc' + n + '_type');
-    var vtl = $('[data-vtl="' + slot + '"]');
-    var vtr = $('[data-vtr="' + slot + '"]');
-    var vbl = $('[data-vbl="' + slot + '"]');
-    var vbr = $('[data-vbr="' + slot + '"]');
-    var tag = $('[data-deck-tag="' + slot + '"]');
-    var wrap = svg.parentElement;
+    var vtl = els.vtl;
+    var vtr = els.vtr;
+    var vbl = els.vbl;
+    var vbr = els.vbr;
+    var tag = els.tag;
+    var wrap = els.wrap;
     var W = 200, H = 112;
     var out = gridSvg(W, H, 4, 4);
-    var hasSampleBar = !$('.sample[data-sample-vis="' + slot + '"]').hidden;
+    var hasSampleBar = !!(els.sampleBar && !els.sampleBar.hidden);
     var bottomPad = hasSampleBar ? 24 : 0;
     // Playheads stop short of the caption rows so they never cross the text.
     var capY0 = 22, capY1 = H - bottomPad - 22;
 
     if (wrap) wrap.classList.remove('is-frozen');
-    if (vbl) vbl.parentElement.style.bottom = hasSampleBar ? '25px' : '5px';
+    if (vbl && vbl.parentElement) vbl.parentElement.style.bottom = hasSampleBar ? '25px' : '5px';
     if (vbr) vbr.style.bottom = hasSampleBar ? '25px' : '5px';
 
     if (ty === 0) {
@@ -765,8 +854,10 @@
       var l0 = paramVal('osc' + n + '_loop_start', 0);
       var l1 = paramVal('osc' + n + '_loop_end', 1);
       var lpMode = paramIdx('osc' + n + '_loop');
-      // Ext Reverse (1) overrides the legacy menu; Tailed (2) is not built yet and plays as it.
-      if (paramIdx('osc' + n + '_loop_ext') === 1) lpMode = 3;
+      // Ext Reverse (1) and Tailed (2, the second half looped) override the legacy menu.
+      var lpExt = paramIdx('osc' + n + '_loop_ext');
+      if (lpExt === 1) lpMode = 3;
+      if (lpExt === 2) { lpMode = 1; l0 = 0.5; l1 = paramVal('osc' + n + '_end', 1); }
       var sm = sampleSlots[slot];
       if (tag) tag.textContent = 'Sampler';
       if (vtl) vtl.textContent = sm ? sm.name : 'No sample';
@@ -832,6 +923,11 @@
         out += '<circle class="v-dot" cx="' + cx.toFixed(1) + '" cy="' + cy2.toFixed(1) + '" r="' + (1.6 + a * 2).toFixed(1) + '" fill-opacity="' + (0.35 + a * 0.65).toFixed(2) + '"/>';
       }
       out += '<line class="v-playhead-solid" x1="' + (gpos * W).toFixed(1) + '" y1="' + capY0 + '" x2="' + (gpos * W).toFixed(1) + '" y2="' + capY1 + '"/>';
+      var yId = grXy[slot];
+      if (yId && params[yId]) {
+        var py = ((1 - params[yId].v) * hh).toFixed(1);
+        out += '<circle class="v-dot gr-pad-dot" cx="' + (gpos * W).toFixed(1) + '" cy="' + py + '" r="4"/>';
+      }
     } else if (ty === 3) {
       // SPECTRAL: crisp 64-band vertical bar spectrum (matching OSC 3 in IMG_4253.jpeg) + Lo/Hi Cut & Tilt.
       var sp = spectrumSlots[slot] || { active: false, bands: [] };
@@ -1106,6 +1202,152 @@
     }
     return pts[pts.length - 1].y;
   }
+  // ---- arp / sequence clips (Wave 6) ------------------------------------------------------
+  /** Stored state of clips 2..12 as the host reports it. @type {boolean[]} */
+  var clipUsed = [];
+  /** Clip (1..12) remembered by Copy, or 0. */
+  var clipSource = 0;
+  /** The active clip, 1..12. */
+  function activeClip() {
+    var p = params.clip_active;
+    return p && p.steps ? Math.round(p.v * p.steps) + 1 : 1;
+  }
+  function renderClips() {
+    var info = $('#clip-info');
+    if (!info) return;
+    var c = activeClip();
+    var stored = [];
+    clipUsed.forEach(function (u, i) { if (u) stored.push(i + 2); });
+    var editable = c >= 2;
+    /** @type {HTMLButtonElement} */ ($('#clip-paste')).disabled = !editable || !clipSource || clipSource === c;
+    /** @type {HTMLButtonElement} */ ($('#clip-clear')).disabled = !editable || !clipUsed[c - 2];
+    drawNoteGrid();
+    var withNotes = [];
+    noteClips.forEach(function (n, i) { if (n.notes.length) withNotes.push(i + 1); });
+    info.textContent = 'Clip ' + c + (c === 1 ? ': the Arp & Seq settings' : clipUsed[c - 2] ? ': stored' : ': empty') +
+      ' · stored: ' + (stored.length ? stored.join(', ') : 'none') + (withNotes.length ? ' · notes: ' + withNotes.join(', ') : '') + (clipSource ? ' · copied: ' + clipSource : '');
+  }
+  /** Note clips of slots 1..12 as the host reports them. @type {Array<{len: number, notes: number[][], chord?: boolean, strums?: number[][]}>} */
+  var noteClips = [];
+  var NC_STEP = 0.25;
+  /** @returns {{len: number, notes: number[][], chord?: boolean, strums?: number[][]}} */
+  function activeNoteClip() {
+    return noteClips[activeClip() - 1] || { len: 4, notes: [], chord: false, strums: [] };
+  }
+  /**
+   * @param {number} len
+   * @param {number[][]} notes
+   * @param {{chord?: boolean, strums?: number[][]}} [extra] sent as is; left out, the host keeps the clip's own
+   */
+  function sendNoteClip(len, notes, extra) {
+    var m = { t: 'note-clip', slot: activeClip(), len: len, notes: notes };
+    if (extra) Object.assign(m, extra);
+    send(m);
+  }
+  /** Strum direction at a step of the active note clip: 0 none, 1 up, 2 down. @param {number} start */
+  function strumAt(start) {
+    var hit = (activeNoteClip().strums || []).find(function (a) { return start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6; });
+    return hit ? hit[2] : 0;
+  }
+  function drawStrumLane() {
+    var svg = $('#nc-strum');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP), cw = 320 / cols, out = '';
+    for (var c = 0; c < cols; c++) {
+      var d = strumAt(c * NC_STEP);
+      out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="0.5" width="' + (cw - 1).toFixed(1) + '" height="15" fill="' + (d ? 'var(--mod)' : 'var(--line)') +
+        '" opacity="' + (d ? 1 : 0.5) + '" data-c="' + c + '"/>';
+      if (d) out += '<text x="' + ((c + 0.5) * cw).toFixed(1) + '" y="12" font-size="10" text-anchor="middle" fill="var(--bg)" pointer-events="none">' + (d === 1 ? '\u25B2' : '\u25BC') + '</text>';
+    }
+    svg.innerHTML = out;
+    var chord = $('#nc-chord');
+    if (chord) {
+      chord.setAttribute('aria-pressed', nc.chord ? 'true' : 'false');
+      chord.classList.toggle('on', !!nc.chord);
+    }
+  }
+  function drawNoteGrid() {
+    var svg = $('#nc-grid');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP);
+    var maxKey = 7;
+    nc.notes.forEach(function (n) { maxKey = Math.max(maxKey, n[2]); });
+    var rows = Math.min(16, maxKey + 1);
+    var W = 320, cw = W / cols, rh = 96 / rows;
+    var out = '';
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - r) * rh + 0.5).toFixed(1) + '" width="' + (cw - 1).toFixed(1) +
+          '" height="' + (rh - 1).toFixed(1) + '" fill="var(--line)" opacity="' + (c % 4 === 0 ? 0.9 : 0.5) + '" data-c="' + c + '" data-r="' + r + '"/>';
+      }
+    }
+    nc.notes.forEach(function (n) {
+      if (n[2] >= rows) return;
+      out += '<rect x="' + (n[0] / NC_STEP * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - n[2]) * rh + 0.5).toFixed(1) + '" width="' +
+        Math.max(2, n[1] / NC_STEP * cw - 1).toFixed(1) + '" height="' + (rh - 1).toFixed(1) + '" fill="var(--mod)" pointer-events="none"/>';
+    });
+    svg.innerHTML = out;
+    var sel = /** @type {HTMLSelectElement} */ ($('#nc-len'));
+    if (sel) sel.value = String(nc.len);
+    drawStrumLane();
+  }
+  function bindNoteGrid() {
+    var svg = $('#nc-grid'), sel = $('#nc-len'), clr = $('#nc-clear');
+    if (!svg || !sel || !clr) return;
+    svg.addEventListener('click', function (e) {
+      var t = /** @type {Element} */ (e.target);
+      if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+      var start = +(t.getAttribute('data-c') || 0) * NC_STEP, key = +(t.getAttribute('data-r') || 0);
+      var nc = activeNoteClip();
+      var hit = nc.notes.findIndex(function (n) { return n[2] === key && start >= n[0] - 1e-6 && start < n[0] + n[1] - 1e-6; });
+      var notes = nc.notes.map(function (n) { return n.slice(); });
+      if (hit >= 0) notes.splice(hit, 1);
+      else notes.push([start, NC_STEP, key, 100, 0]);
+      sendNoteClip(nc.len, notes);
+    });
+    sel.addEventListener('change', function () {
+      var nc = activeNoteClip(), len = +/** @type {HTMLSelectElement} */ (sel).value;
+      sendNoteClip(len, nc.notes.filter(function (n) { return n[0] < len; }));
+    });
+    clr.addEventListener('click', function () { sendNoteClip(activeNoteClip().len, []); });
+    var chordBtn = $('#nc-chord'), strum = $('#nc-strum');
+    if (chordBtn) {
+      chordBtn.addEventListener('click', function () {
+        var nc = activeNoteClip();
+        sendNoteClip(nc.len, nc.notes, { chord: !nc.chord });
+      });
+    }
+    if (strum) {
+      strum.addEventListener('click', function (e) {
+        var t = /** @type {Element} */ (e.target);
+        if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+        var start = +(t.getAttribute('data-c') || 0) * NC_STEP;
+        var nc = activeNoteClip();
+        // Each step is its own area of one step; a click cycles none -> up -> down -> none.
+        var next = (strumAt(start) + 1) % 3;
+        var areas = (nc.strums || []).filter(function (a) { return !(start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6); });
+        if (next) areas.push([start, NC_STEP, next]);
+        sendNoteClip(nc.len, nc.notes, { strums: areas.slice(0, 16) });
+      });
+    }
+    drawNoteGrid();
+  }
+  function bindClips() {
+    var copy = $('#clip-copy'), paste = $('#clip-paste'), clr = $('#clip-clear');
+    if (!copy || !paste || !clr) return;
+    copy.addEventListener('click', function () { clipSource = activeClip(); renderClips(); });
+    paste.addEventListener('click', function () {
+      if (clipSource && activeClip() >= 2) send({ t: 'clip', op: 'copy', from: clipSource, to: activeClip() });
+    });
+    clr.addEventListener('click', function () {
+      if (activeClip() >= 2) send({ t: 'clip', op: 'clear', to: activeClip() });
+    });
+    renderClips();
+    bindNoteGrid();
+  }
+  bindClips();
   function sendCurve(pts) {
     lfoCurves[activeLfo] = pts;
     send({ t: 'lfo-curve', slot: activeLfo, points: pts });
@@ -1696,31 +1938,45 @@
     }
   }
 
+  /** @type {Element|null} */
+  var scopePathEl = null;
   function drawScope(pts) {
     var n = pts.length, d = '';
     for (var i = 0; i < n; i++) {
       var x = (i / (n - 1)) * 120, y = 16 - Math.max(-1, Math.min(1, pts[i])) * 13;
       d += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
     }
-    $('#scope-path').setAttribute('d', d);
+    var el = scopePathEl || (scopePathEl = $('#scope-path'));
+    if (el) el.setAttribute('d', d);
   }
 
   var hostSr = 48000;
+  /** @type {Element|null} */
+  var footSrEl = null;
+  /** @type {Array<{cell: HTMLElement, lvlId: string, onId: string|undefined, valEl: Element|null, fillEl: HTMLElement|null}>|null} */
+  var mixCellEls = null;
   function updateFooter() {
     var qLabels = ['Eco', 'Normal', 'High'];
     var q = qLabels[paramIdx('quality')] || 'Normal';
-    var srEl = $('#foot-sr');
+    var srEl = footSrEl || (footSrEl = $('#foot-sr'));
     if (srEl) srEl.textContent = (hostSr / 1000).toFixed(1) + ' kHz · ' + q;
-    $$('.mix-cell').forEach(function (cell) {
-      var lvlId = cell.dataset.mixLevel;
-      var onId = cell.dataset.mixOn;
-      var lp = params[lvlId];
-      var isOn = !onId || !params[onId] || params[onId].v >= 0.5;
-      cell.classList.toggle('is-off', !isOn);
-      var valEl = $('[data-mix-val="' + lvlId + '"]', cell);
-      var fillEl = $('[data-mix-fill="' + lvlId + '"]', cell);
-      if (valEl && lp) valEl.textContent = isOn ? lp.text.replace(' dB', '') : 'Off';
-      if (fillEl && lp) fillEl.style.width = (Math.max(0, Math.min(1, lp.v)) * 100).toFixed(1) + '%';
+    var cells = mixCellEls || (mixCellEls = $$('.mix-cell').map(function (cell) {
+      var c = /** @type {HTMLElement} */ (cell);
+      var lvlId = c.dataset.mixLevel || '';
+      return {
+        cell: c,
+        lvlId: lvlId,
+        onId: c.dataset.mixOn,
+        valEl: $('[data-mix-val="' + lvlId + '"]', c),
+        fillEl: /** @type {HTMLElement|null} */ ($('[data-mix-fill="' + lvlId + '"]', c)),
+      };
+    }));
+    cells.forEach(function (m) {
+      var lp = params[m.lvlId];
+      var isOn = !m.onId || !params[m.onId] || params[m.onId].v >= 0.5;
+      m.cell.classList.toggle('is-off', !isOn);
+      if (m.valEl && lp) m.valEl.textContent = isOn ? lp.text.replace(' dB', '') : 'Off';
+      if (m.fillEl && lp) m.fillEl.style.width = (Math.max(0, Math.min(1, lp.v)) * 100).toFixed(1) + '%';
     });
   }
 
@@ -1759,6 +2015,36 @@
   function linkedEls(attr, id) {
     var k = attr + id;
     return linked[k] || (linked[k] = $$('[' + attr + '="' + id + '"]'));
+  }
+
+  // Coalesce display redraws across a batched host update (preset switch / all_dirty) so each
+  // SVG/footer redraws at most once per frame instead of once per parameter.
+  var paintBatching = false;
+  var dirty = {
+    split: false,
+    osc: [false, false, false],
+    oscSample: [false, false, false],
+    sub: false,
+    noise: false,
+    flt: [false, false],
+    env: false,
+    lfo: false,
+    footer: false,
+  };
+  function flushPaint() {
+    if (dirty.split) { dirty.split = false; updateSplitRouting(); }
+    for (var oi = 0; oi < 3; oi++) {
+      if (dirty.oscSample[oi]) { dirty.oscSample[oi] = false; updateSampleVis(oi); }
+      if (dirty.osc[oi]) { dirty.osc[oi] = false; drawOscViz(oi); }
+    }
+    if (dirty.sub) { dirty.sub = false; drawSub(); }
+    if (dirty.noise) { dirty.noise = false; drawNoise(); }
+    for (var fi = 0; fi < 2; fi++) {
+      if (dirty.flt[fi]) { dirty.flt[fi] = false; drawFilter(fi); }
+    }
+    if (dirty.env) { dirty.env = false; drawEnv(); }
+    if (dirty.lfo) { dirty.lfo = false; drawLfo(); }
+    if (dirty.footer) { dirty.footer = false; updateFooter(); }
   }
 
   function render(id) {
@@ -1801,30 +2087,31 @@
       block.hidden = !show;
       if (show) $$('[data-seg]', block).forEach(placeThumb);
     });
-    if (id === 'flt_split' || /_flt$/.test(id)) updateSplitRouting();
+    if (id === 'flt_split' || /_flt$/.test(id)) dirty.split = true;
     var splM = /^(fx|bus[12])_split_mode$/.exec(id);
     if (splM) {
       // Freq 2, Lane C and its bypass only exist in the Low/Mid/High mode (lane C runs on B elsewhere).
       var three = Math.round(p.v * p.steps) === 3;
-      var only3 = ['split_freq2', 'split_c', 'split_byp_c'].map(function (s) { return (splM ? splM[1] : '') + '_' + s; });
-      $$('[data-param]').forEach(function (el) {
-        if (only3.indexOf(el.dataset.param) >= 0) el.hidden = !three;
+      var splPfx = splM[1];
+      ['split_freq2', 'split_c', 'split_byp_c'].forEach(function (s) {
+        linkedEls('data-param', splPfx + '_' + s).forEach(function (el) { el.hidden = !three; });
       });
     }
     var oscM = /^osc([123])_/.exec(id);
     if (oscM) {
       var slot = +oscM[1] - 1;
-      updateSampleVis(slot);
-      drawOscViz(slot);
+      dirty.oscSample[slot] = true;
+      dirty.osc[slot] = true;
     }
-    if (/^sub_/.test(id)) drawSub();
-    if (/^noise_/.test(id)) drawNoise();
+    if (/^sub_/.test(id)) dirty.sub = true;
+    if (/^noise_/.test(id)) dirty.noise = true;
     var fltM = /^flt([12])_/.exec(id);
-    if (fltM) drawFilter(+fltM[1] - 1);
-    if (id === 'flt_routing') { drawFilter(0); drawFilter(1); }
-    if (/^(amp|env[1-6])_(delay|attack|hold|decay|sustain|release|atk_curve|dec_curve|rel_curve)$/.test(id)) drawEnv();
-    if (/^lfo\d+_/.test(id)) drawLfo();
-    if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) updateFooter();
+    if (fltM) dirty.flt[+fltM[1] - 1] = true;
+    if (id === 'flt_routing') { dirty.flt[0] = true; dirty.flt[1] = true; }
+    if (/^(amp|env[1-6])_(delay|attack|hold|decay|sustain|release|atk_curve|dec_curve|rel_curve)$/.test(id)) dirty.env = true;
+    if (/^lfo\d+_/.test(id)) dirty.lfo = true;
+    if (id === 'quality' || id === 'gain' || /_(level|on)$/.test(id)) dirty.footer = true;
+    if (!paintBatching) flushPaint();
     markPreset();
   }
 
@@ -2153,6 +2440,7 @@
       else if (el.hasAttribute('data-vfader')) bindFader(el, p);
     });
     bindSubCombos();
+    fillGrXy();
     Object.keys(params).forEach(render);
     drawSub();
     drawNoise();
@@ -3511,10 +3799,25 @@
     }
   })();
 
+  /** @type {Element|null} */
+  var meterVoicesEl = null;
+  /** @type {Element|null} */
+  var meterCpuEl = null;
+  /** @type {Element|null} */
+  var meterCpuValEl = null;
+
   window.schachtel = {
     receive: function (m) {
       switch (m.t) {
-        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
+        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); renderClips(); break;
+        case 'clips':
+          clipUsed = m.used || [];
+          renderClips();
+          break;
+        case 'note-clips':
+          noteClips = m.clips || [];
+          renderClips();
+          break;
         case 'lfo-curves':
           if (m.curves) { for (var ci = 0; ci < 10; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
           break;
@@ -3541,6 +3844,7 @@
           if (active !== m.id) p.v = m.v;
           p.text = m.text;
           render(m.id);
+          if (m.id === 'clip_active') renderClips();
           break;
         }
         case 'saved':
@@ -3567,7 +3871,7 @@
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
-        case 'samples': samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
+        case 'samples': if (m.gr_xy) grXy = [m.gr_xy[0] || null, m.gr_xy[1] || null, m.gr_xy[2] || null]; samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
           $$('#wte-frames canvas.is-drop').forEach(function (el) { el.classList.remove('is-drop'); });
@@ -3630,9 +3934,10 @@
             for (var gi = 0; gi < 3; gi++) {
               if (m.slots[gi]) {
                 grainSlots[gi] = m.slots[gi];
-                if (paramIdx('osc' + (gi + 1) + '_type') === 2) drawOscViz(gi);
+                if (paramIdx('osc' + (gi + 1) + '_type') === 2) dirty.osc[gi] = true;
               }
             }
+            if (!paintBatching) flushPaint();
           }
           break;
         case 'spectrum':
@@ -3640,20 +3945,35 @@
             for (var si = 0; si < 3; si++) {
               if (m.slots[si]) {
                 spectrumSlots[si] = m.slots[si];
-                if (paramIdx('osc' + (si + 1) + '_type') === 3) drawOscViz(si);
+                if (paramIdx('osc' + (si + 1) + '_type') === 3) dirty.osc[si] = true;
               }
             }
+            if (!paintBatching) flushPaint();
           }
           break;
         case 'levels': if (mixShown) showLevels(m.db || []); break;
         case 'meters': {
-          if (m.sr && m.sr !== hostSr) { hostSr = m.sr; updateFooter(); }
-          $('#m-voices b').textContent = m.voices;
-          var cpu = $('#m-cpu');
-          $('b', cpu).textContent = m.cpu.toFixed(1);
-          cpu.classList.toggle('warn', m.cpu >= 70);
+          if (m.sr && m.sr !== hostSr) { hostSr = m.sr; dirty.footer = true; if (!paintBatching) flushPaint(); }
+          var vEl = meterVoicesEl || (meterVoicesEl = $('#m-voices b'));
+          if (vEl) vEl.textContent = m.voices;
+          var cpu = meterCpuEl || (meterCpuEl = $('#m-cpu'));
+          if (cpu) {
+            var cEl = meterCpuValEl || (meterCpuValEl = $('b', cpu));
+            if (cEl) cEl.textContent = m.cpu.toFixed(1);
+            cpu.classList.toggle('warn', m.cpu >= 70);
+          }
           break;
         }
+      }
+    },
+    receiveBatch: function (list) {
+      if (!Array.isArray(list) || !list.length) return;
+      paintBatching = true;
+      try {
+        for (var i = 0; i < list.length; i++) window.schachtel.receive(list[i]);
+      } finally {
+        paintBatching = false;
+        flushPaint();
       }
     },
     param: function (id) { return params[id]; },
@@ -4351,6 +4671,7 @@
   function initChrome() {
     Schachtel.init(document.querySelector('.top'));
     Schachtel.init(document.querySelector('#settings'));
+    var synthShown = true;
     $('#tabs').addEventListener('change', function (e) {
       var page = e.detail.button.dataset.page;
       $$('.page').forEach(function (s) {
@@ -4358,6 +4679,7 @@
         if (!s.hidden) $$('[data-seg]', s).forEach(placeThumb);
       });
       if (page === 'browse') renderBrowse();
+      if ((page === 'osc') !== synthShown) { synthShown = page === 'osc'; send({ t: 'synth-viz', on: synthShown }); }
       if ((page === 'mix') !== mixShown) { mixShown = page === 'mix'; mixMeters(mixShown); }
     });
 
@@ -4676,6 +4998,7 @@
 
   initChrome();
   initSamples();
+  bindGrainPad();
   initFx();
   initPages();
   initSteppers();

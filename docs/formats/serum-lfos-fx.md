@@ -233,7 +233,7 @@ matrix targets, main rack only.
 
 | Serum feature | schachtel | Suggested approach | Effort |
 |---|---|---|---|
-| 3 racks (main + 2 buses) | HAVE | importer: map `FXRack1/2` (send key names need diff presets) | S |
+| 3 racks (main + 2 buses) | HAVE | importer (#95): `FXRack1/2` FX lists map to the buses; send/level/filter/bias key names still need diff presets | S |
 | Source → bus sends | HAVE (osc/sub/noise, pre-filter) | — | — |
 | **Filter → bus sends** | **HAVE** (#68: `bus{1,2}_send_flt{1,2}`, post filter, follow the filter's on/off fade) | import keys | S |
 | **Bus → other bus / Direct**, main/direct levels | **HAVE** (#68: `bus{1,2}_out` = Out (after the main rack, the old behaviour) / Main FX (into the main rack) / Other Bus; both buses at each other → bus 1 returns to Out; route switches dip click-free). Main/Direct levels: APPROX (master gain only) | import keys | S–M |
@@ -294,8 +294,8 @@ From reading `crates/schachtel-import/src/serum2.rs` against this note:
 - Distortion modes map via `serum2_dist_mode` (mode + shape); unknown strings → Tube, Approximated.
 - Delay `Tap->Delay` (string not seen yet) would fall to Stereo silently; report it.
 - Duplicate FX instances overwrite each other without a report entry.
-- `FXComp` in Single mode is mapped to the OTT multiband.
-- `FXRack1/2` and types > 9 are dropped (types > 9 with a report entry).
+- `FXComp` maps to the Compressor unless `kParamMultiband` is 1.0 (#95); absent means Single. Every unmapped FX parameter key is listed in the import report.
+- `FXRack1/2` map to the buses (#95); rack-level keys are reported as dropped. Types > 9 are dropped with a report entry.
 - LFO MONO, direction, loopback, swing, 10x, host anchor are not read (keys not identified yet).
 
 ## 5. Open / unverified — needs the user's Serum 2 screenshots or diff presets

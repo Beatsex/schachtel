@@ -24,6 +24,7 @@ use schachtel_dsp::output::OutputLimiter;
 use schachtel_dsp::oversample::Decimator2x;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::paulstretch::StretchWindow;
+use schachtel_dsp::phase_warp::{ModWarpKind, ModWarpSrc};
 use schachtel_dsp::rng::{hash_seed, XorShift32};
 use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::smooth::LinearSmoother;
@@ -34,12 +35,13 @@ use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
-    GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt,
-    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpawnPattern,
-    SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
-    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonMode, UnisonSettings,
-    UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
+    ArpEngine, ArpEvent, ArpMode, ArpParams, ClipData, ClipNote, ClipQuant, DensityMode, Engine, GrainLoop,
+    GranularSettings, GranularSource, GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult,
+    OscEngine, OscKind, PhaseWarpExt, PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode,
+    SeqStep, SpWarpMode, SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings,
+    SpectralSource, SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, Strum,
+    StrumArea, UnisonCurve, UnisonMode, UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState,
+    WavetableEngine, MAX_CLIP_NOTES, MAX_STRUM_AREAS, NUM_CLIPS, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -55,6 +57,7 @@ use crate::params::{
     FX_RACK_PARAMS, LFO_HI_PIDS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
 };
 use crate::patch::{default_values, Patch};
+use crate::pitch_quant::PitchQuant;
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
 use crate::transport::Transport;
 
@@ -238,6 +241,8 @@ struct VoiceDsp {
     last_off: [f64; 3],
     /// Modulation mode of the last block per osc slot (`None` = no active route).
     last_mode: [Option<FmMode>; 3],
+    /// TZ FM warp integrator per osc slot (radians, kept in [-π, π)); 0 while no TZ FM warp runs.
+    tz_off: [f64; 3],
     /// Last mono output per osc slot (upward routes read it one sample late).
     fm_prev: [f32; 3],
     /// DC blocker per osc and channel, `(x[n-1], y[n-1])` (#74): runs while FM/PM/AM is active.
@@ -250,6 +255,8 @@ struct VoiceDsp {
     sync_phase: f64,
     /// PolyBLEP correction for the next sample of a synced osc (left, right, mono).
     sync_pend: [[f32; 3]; 3],
+    /// Wavetable scan position offset per osc, `[0, 2)` (a triangle fold gives the bounce).
+    scan_acc: [f32; 3],
     /// Oscs render 2× oversampled (sticky until the next note: no switching back mid-note).
     os: bool,
     /// At 2×, the oscs feed the FX-bus sends on their own decimators. Latched when the voice
@@ -325,6 +332,7 @@ impl Default for VoiceDsp {
             pitch_step: 0.0,
             pitch_left: 0,
             last_off: [0.0; 3],
+            tz_off: [0.0; 3],
             last_mode: [None; 3],
             fm_prev: [0.0; 3],
             dc: [[[0.0; 2]; 2]; 3],
@@ -332,6 +340,7 @@ impl Default for VoiceDsp {
             fb_lp: [0.0; 3],
             sync_phase: 0.0,
             sync_pend: [[0.0; 3]; 3],
+            scan_acc: [0.0; 3],
             os: false,
             os_send_split: false,
             rendered: false,
@@ -534,6 +543,9 @@ pub struct Synth {
     direct_acc: [[f32; CONTROL_BLOCK]; 2],
     /// Arpeggiator & 32-step Sequencer (M5e).
     arp: ArpEngine,
+    /// Last seen `clip_active` value (0-based) so only parameter changes request a clip switch;
+    /// `u8::MAX` forces a resync (patch load, reset).
+    clip_param: u8,
     audio_side: AudioSide,
     loader: TableLoader,
     // Declared last: dropped after everything else, joins the worker thread.
@@ -635,6 +647,7 @@ impl Synth {
             bus_tail: [0; 2],
             direct_acc: [[0.0; CONTROL_BLOCK]; 2],
             arp: ArpEngine::new(),
+            clip_param: u8::MAX,
             audio_side,
             loader,
             _worker: worker,
@@ -656,9 +669,10 @@ impl Synth {
         let settings = SampleSettings {
             root: v(ids.root),
             start: v(ids.start),
-            // Ext 1 = Reverse; Classic (0) and Tailed (2, not built yet) use the legacy menu.
+            // Ext 1 = Reverse, 2 = Tailed (second half looped); Classic (0) uses the legacy menu.
             loop_mode: match (v(ids.loop_ext) as u32, v(ids.looping) as u32) {
                 (1, _) => LoopMode::Reverse,
+                (2, _) => LoopMode::Forward,
                 (_, 1) => LoopMode::Forward,
                 (_, 2) => LoopMode::PingPong,
                 _ => LoopMode::Off,
@@ -668,6 +682,9 @@ impl Synth {
             crossfade: v(ids.xfade),
             end: v(ids.end),
             link: v(ids.loop_link) >= 0.5,
+            relative: v(ids.loop_rel) >= 0.5,
+            tailed: v(ids.loop_ext) as u32 == 2,
+            exit_release: v(ids.loop_exit) >= 0.5,
             start_rand: 0.0,
         };
         let gx = |e: GrExt| v(ids.gr_ext[e as usize]);
@@ -704,6 +721,8 @@ impl Synth {
             length_pct: gx(GrExt::LenPct),
             scan_range: [1.0, 2.0, 4.0][(gx(GrExt::ScanRange) as usize).min(2)],
             scan_reverse: gx(GrExt::ScanRev) >= 0.5,
+            manual: v(ids.gr_manual) >= 0.5,
+            slices: v(ids.gr_slices).round().clamp(0.0, 128.0) as u8,
             scan_keytrack: gx(GrExt::ScanKt) >= 0.5,
             scan_mode: ScanMode::from_index(gx(GrExt::ScanMode) as u32),
             scan_div: gx(GrExt::ScanDiv) as usize,
@@ -751,6 +770,21 @@ impl Synth {
             flt_sharp: sx(SpExt::FltSharp),
             flt_mix: sx(SpExt::FltMix),
             flt_wt_pos: v(ids.pos),
+            warp_mode: [
+                SpWarpMode::from_index(sx(SpExt::Warp1Mode) as u32),
+                SpWarpMode::from_index(sx(SpExt::Warp2Mode) as u32),
+            ],
+            warp_amt: [sx(SpExt::Warp1Amt), sx(SpExt::Warp2Amt)],
+            uni_on: sx(SpExt::UniOn) >= 0.5,
+            uni: UnisonSettings {
+                curve: UnisonCurve::from_index(v(ids.uni_curve) as u32),
+                blend: v(ids.uni_blend),
+                mode: UnisonMode::from_index(v(ids.uni_mode) as u32),
+                ..UnisonSettings::default()
+            },
+            uni_span: sx(SpExt::UniSpan),
+            uni_warp: [sx(SpExt::UniW1), sx(SpExt::UniW2)],
+            ..SpectralSettings::default()
         };
         let st_settings = StretchSettings {
             source: StretchSource::from_index(v(ids.st_src) as u32),
@@ -792,6 +826,7 @@ impl Synth {
             start_phase: v(ids.phase),
             mode: UnisonMode::from_index(v(ids.uni_mode) as u32),
             drift: v(ids.uni_drift),
+            phase_mem: v(ids.phase_mem) >= 0.5,
         };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
@@ -871,6 +906,8 @@ impl Synth {
         }
         self.bus_tail = [0; 2];
         self.arp.reset();
+        self.arp.reset_clip();
+        self.clip_param = u8::MAX;
         for s in self.slots.iter_mut() {
             s.reset();
         }
@@ -1171,6 +1208,10 @@ impl Synth {
                 o.warp2_ext,
                 o.loop_ext,
                 o.loop_link,
+                o.gr_manual,
+                o.gr_slices,
+                o.loop_rel,
+                o.loop_exit,
                 o.end,
                 o.uni_stack,
                 o.uni_curve,
@@ -1179,6 +1220,7 @@ impl Synth {
                 o.uni_blend,
                 o.uni_phase,
                 o.phase,
+                o.phase_mem,
             ]
             .contains(&pid)
                 || o.gr_ext.contains(&pid)
@@ -1287,6 +1329,46 @@ impl Synth {
         self.arp.steps()
     }
 
+    /// Store clip `clip` (`2..=12`). Not for the audio thread while rendering: call it between blocks.
+    pub fn set_clip(&mut self, clip: usize, data: &ClipData) {
+        self.arp.set_clip(clip, data);
+    }
+
+    /// Stored data of clip `clip` (`2..=12`).
+    pub fn clip(&self, clip: usize) -> Option<&ClipData> {
+        self.arp.clip(clip)
+    }
+
+    /// Note clip of slot `slot` (`1..=12`); `count == 0` means the slot plays its steps.
+    pub fn note_clip(&self, slot: usize) -> Option<&schachtel_engines::NoteClip> {
+        self.arp.note_clip(slot)
+    }
+
+    /// Active arp / sequence clip, `0..12` (`0` = clip 1).
+    pub fn active_clip(&self) -> usize {
+        self.arp.active_clip()
+    }
+
+    /// Follow `clip_active` automation: a changed value requests a switch at the `clip_quant` point.
+    fn sync_clip_param(&mut self) {
+        let want = (self.values[Pid::ClipActive as usize] as i32 - 1).clamp(0, NUM_CLIPS as i32 - 1) as u8;
+        if want != self.clip_param {
+            self.clip_param = want;
+            let quant = ClipQuant::from_index(self.values[Pid::ClipQuant as usize] as u32);
+            self.arp.request_clip(want as usize, quant);
+        }
+    }
+
+    /// Key-switch note → clip index (`0..12`), if the key switch is on and `note` is inside its range.
+    fn clip_key(&self, note: u8) -> Option<usize> {
+        if self.values[Pid::ClipKeySwitch as usize] < 0.5 {
+            return None;
+        }
+        let base = self.values[Pid::ClipKeyBase as usize] as i32;
+        let k = note as i32 - base;
+        (0..NUM_CLIPS as i32).contains(&k).then_some(k as usize)
+    }
+
     fn arp_params(&self) -> ArpParams {
         let v = |p: Pid| self.values[p as usize];
         ArpParams {
@@ -1340,6 +1422,37 @@ impl Synth {
         }
         for (rack, ids) in self.bus_racks.iter_mut().zip(&blobs.bus_fx_order) {
             rack.set_order(parse_fx_order(ids).unwrap_or(DEFAULT_FX_ORDER));
+        }
+        for slot in 1..=NUM_CLIPS {
+            let mut notes = [ClipNote::default(); MAX_CLIP_NOTES];
+            let mut n = 0;
+            let mut len = 4.0;
+            let mut chord = false;
+            let mut strums = [StrumArea::default(); MAX_STRUM_AREAS];
+            let mut ns = 0;
+            if let Some(nc) = blobs.note_clip(slot) {
+                chord = nc.chord;
+                for (dst, src) in strums.iter_mut().zip(nc.strums.iter()) {
+                    let dir = match src.dir {
+                        1 => Strum::Up,
+                        2 => Strum::Down,
+                        _ => Strum::None,
+                    };
+                    *dst = StrumArea { start: src.start, len: src.len, dir };
+                    ns += 1;
+                }
+                len = nc.len;
+                for (dst, src) in notes.iter_mut().zip(nc.notes.iter()) {
+                    *dst = src.into();
+                    n += 1;
+                }
+            }
+            self.arp.set_note_clip(slot, len, &notes[..n]);
+            self.arp.set_note_clip_options(slot, chord, &strums[..ns]);
+        }
+        for clip in 2..=NUM_CLIPS {
+            let data = blobs.clips.get(clip - 2).map(ClipData::from).unwrap_or_default();
+            self.arp.set_clip(clip, &data);
         }
         if !blobs.seq_steps.is_empty() {
             let mut steps = [SeqStep::default(); SEQ_STEPS];
@@ -1458,6 +1571,8 @@ impl Synth {
             }
         }
         self.configure_expression();
+        // Pick up `clip_active` changes made while idle, before any key-switch note in this block.
+        self.sync_clip_param();
 
         // Idle early-out: nothing sounding, no FX tail ringing, no arp active, and nothing to start.
         if self.events.len == 0 && !self.voices.any_active() && self.fx_tail_samples == 0 && !self.arp.is_active() {
@@ -1502,6 +1617,7 @@ impl Synth {
             // Control blocks follow a global 32-sample grid (split only by events), so the output
             // does not depend on how the host slices its buffers.
             let end = (pos + ctl - self.grid % ctl).min(next_event).min(n).max(pos + 1);
+            self.sync_clip_param();
             let ap = self.arp_params();
             if ap.on || self.arp.is_active() {
                 let bpm = if self.transport.tempo_bpm.is_finite() && self.transport.tempo_bpm > 0.0 {
@@ -1648,7 +1764,12 @@ impl Synth {
         let Some(msg) = midi::parse(bytes) else { return };
         match msg {
             MidiMessage::NoteOn { channel, note, velocity } => {
-                let ap = self.arp_params();
+                if let Some(clip) = self.clip_key(note) {
+                    let quant = ClipQuant::from_index(self.values[Pid::ClipQuant as usize] as u32);
+                    self.arp.request_clip(clip, quant);
+                    return;
+                }
+                let ap = self.arp.effective_params(&self.arp_params());
                 if ap.on {
                     self.arp.note_on(channel, note, velocity, &ap);
                 } else {
@@ -1656,7 +1777,10 @@ impl Synth {
                 }
             }
             MidiMessage::NoteOff { channel, note, velocity } => {
-                let ap = self.arp_params();
+                if self.clip_key(note).is_some() {
+                    return;
+                }
+                let ap = self.arp.effective_params(&self.arp_params());
                 if ap.on {
                     self.arp.note_off(channel, note, &ap);
                 } else {
@@ -1867,6 +1991,7 @@ impl Synth {
         d.noise.tilt[1].reset();
         d.velocity.reset(velocity);
         d.last_off = [0.0; 3];
+        d.tz_off = [0.0; 3];
         d.last_mode = [None; 3];
         d.fm_prev = [0.0; 3];
         d.dc = [[[0.0; 2]; 2]; 3];
@@ -1874,6 +1999,7 @@ impl Synth {
         d.fb_lp = [0.0; 3];
         d.sync_phase = 0.0;
         d.sync_pend = [[0.0; 3]; 3];
+        d.scan_acc = [0.0; 3];
         d.os = false;
         d.os_send_split = false;
         d.rendered = false;
@@ -2262,12 +2388,34 @@ impl Synth {
                 fm.interleave |= r.src < 3 && r.src <= r.dst;
             }
         }
+        // Pitch quantizer (#92): snaps each osc's pitch modulation; inactive when Off or amount 0.
+        let scan_rate = [Pid::Osc1Scan, Pid::Osc2Scan, Pid::Osc3Scan].map(val);
+        let pq: [PitchQuant; 3] = [
+            PitchQuant::new(val(Pid::Osc1PqScale) as u32, val(Pid::Osc1PqAmt)),
+            PitchQuant::new(val(Pid::Osc2PqScale) as u32, val(Pid::Osc2PqAmt)),
+            PitchQuant::new(val(Pid::Osc3PqScale) as u32, val(Pid::Osc3PqAmt)),
+        ];
         fm.mode = self.fm_mode;
         fm.dip = mode_dip;
         fm.sync = sync;
         if sync[1] || sync[2] {
             fm.any = true;
             fm.interleave = true;
+        }
+        // Modulator-driven phase warps: their base amounts; each voice adds its matrix offsets
+        // and keeps those of wavetable carriers (see `FmBlock::set_warps`).
+        let mut warp_base = [[WarpRoute::default(); 2]; 3];
+        let mut warp_any = false;
+        for (s, row) in warp_base.iter_mut().enumerate() {
+            let ids = &OSC_PIDS[s];
+            for (k, (ext, amt)) in
+                [(ids.warp1_ext, ids.warp1_amt), (ids.warp2_ext, ids.warp2_amt)].into_iter().enumerate()
+            {
+                if let Some((kind, src)) = PhaseWarpExt::from_index(val(ext) as u32).mod_driven() {
+                    row[k] = WarpRoute { kind: Some(kind), src: warp_src(src), amt: ramp(amt) };
+                    warp_any = true;
+                }
+            }
         }
 
         // Modulation system (M5a): zero cost when no active routes exist.
@@ -2682,6 +2830,32 @@ impl Synth {
                             sb.on = sb.level[0] > 0.0 || sb.level[1] > 0.0;
                         }
                     }
+                    // Wavetable scan (#92): the position runs on from its set value at `rate` table
+                    // passes per second and bounces at both ends; idle (rate 0, nothing accumulated) costs nothing.
+                    // Initial-phase target: read once, in the voice's first block, as a phase shift.
+                    for s in 0..3 {
+                        let r0 = scan_rate[s] + m0.get(SCAN_TGTS[s]) * 8.0;
+                        let r1 = scan_rate[s] + m1.get(SCAN_TGTS[s]) * 8.0;
+                        if r0 != 0.0 || r1 != 0.0 || d.scan_acc[s] != 0.0 {
+                            let acc = (d.scan_acc[s] + 0.5 * (r0 + r1) * len as f32 / sr).rem_euclid(2.0);
+                            d.scan_acc[s] = acc;
+                            let pos = |p: f32| {
+                                let x = (p + acc).rem_euclid(2.0);
+                                if x > 1.0 {
+                                    2.0 - x
+                                } else {
+                                    x
+                                }
+                            };
+                            slot_v[s].pos = [pos(slot_v[s].pos[0]), pos(slot_v[s].pos[1])];
+                        }
+                        if !d.rendered {
+                            let ph = m0.get(INIT_PHASE_TGTS[s]);
+                            if ph != 0.0 {
+                                self.slots[s].shift_phase(v, ph as f64 * std::f64::consts::TAU);
+                            }
+                        }
+                    }
                     if mod_active {
                         const OSC_MOD_TGTS: [(ModTarget, ModTarget, ModTarget, ModTarget, ModTarget, ModTarget); 3] = [
                             (
@@ -2721,8 +2895,8 @@ impl Synth {
                             sb.level = [l0, l1];
                             sb.on = l0 > 0.0 || l1 > 0.0;
                             sb.pan = (sb.pan + m1.get(t_pan)).clamp(-1.0, 1.0);
-                            sb.offset_semis[0] += m0.get(t_pit) * 24.0;
-                            sb.offset_semis[1] += m1.get(t_pit) * 24.0;
+                            sb.offset_semis[0] += pq[s].apply(m0.get(t_pit) * 24.0);
+                            sb.offset_semis[1] += pq[s].apply(m1.get(t_pit) * 24.0);
                             sb.detune = (sb.detune + m1.get(t_det) * 50.0).clamp(0.0, 100.0);
                             sb.flt_blend = (sb.flt_blend + m1.get(OSC_BLEND_TGTS[s])).clamp(0.0, 1.0);
                         }
@@ -2882,6 +3056,9 @@ impl Synth {
                                     phase_rand: m1.get(t.8),
                                     mod_amt: m1.get(t.9),
                                     motion_depth: m1.get(t.10),
+                                    warp_amt: [m1.get(SP_WARP_TGTS[s][0]), m1.get(SP_WARP_TGTS[s][1])],
+                                    flt_cut_oct: m1.get(SP_WARP_TGTS[s][2]) * 4.0,
+                                    flt_mix: m1.get(SP_WARP_TGTS[s][3]),
                                 },
                             );
                             slot_v[s].st_pos[0] = (slot_v[s].st_pos[0] + m0.get(t.11)).clamp(0.0, 1.0);
@@ -2900,6 +3077,27 @@ impl Synth {
                                 },
                             );
                         }
+                        // Spectral warps and filter: only a block's end value matters (frame rate).
+                        const SP_WARP_TGTS: [[ModTarget; 4]; 3] = [
+                            [
+                                ModTarget::Osc1SpWarp1,
+                                ModTarget::Osc1SpWarp2,
+                                ModTarget::Osc1SpFltCut,
+                                ModTarget::Osc1SpFltMix,
+                            ],
+                            [
+                                ModTarget::Osc2SpWarp1,
+                                ModTarget::Osc2SpWarp2,
+                                ModTarget::Osc2SpFltCut,
+                                ModTarget::Osc2SpFltMix,
+                            ],
+                            [
+                                ModTarget::Osc3SpWarp1,
+                                ModTarget::Osc3SpWarp2,
+                                ModTarget::Osc3SpFltCut,
+                                ModTarget::Osc3SpFltMix,
+                            ],
+                        ];
                         const PW_MOD_TGTS: [(ModTarget, ModTarget); 3] = [
                             (ModTarget::Osc1Warp1Amt, ModTarget::Osc1Warp2Amt),
                             (ModTarget::Osc2Warp1Amt, ModTarget::Osc2Warp2Amt),
@@ -3050,6 +3248,12 @@ impl Synth {
                         * semis_div(sub_crs[0].max(sub_crs[1]))
                         * semis_div(sub_base[0].max(sub_base[1]) - o1[0].max(o1[1]));
 
+                    if warp_any {
+                        let carrier =
+                            [0, 1, 2].map(|s| slot_v[s].on && self.slots[s].voice_kind(v) == OscKind::Wavetable);
+                        let modv = PW_AMT_TGTS.map(|t| t.map(|t| [m0.get(t), m1.get(t)]));
+                        fm.set_warps(&warp_base, carrier, modv);
+                    }
                     // Mono signals of osc 1–3 (before level/pan), sub and noise: FM & spectral modulators.
                     let mut mods = [[0.0f32; CONTROL_BLOCK]; FM_SRCS];
 
@@ -4687,8 +4891,54 @@ struct FmBlock {
     mode: [FmMode; 3],
     /// Mode-switch dip per carrier (start, end), already applied to `amt`.
     dip: [[f32; 2]; 3],
+    /// Modulator-driven phase warps (`osc*_warp*_ext` 16..=33) per carrier and warp slot.
+    warp: [[WarpRoute; 2]; 3],
 }
 
+/// One modulator-driven phase warp: what it does, its modulator (FM source index) and amount ramp.
+#[derive(Default, Clone, Copy, PartialEq)]
+struct WarpRoute {
+    /// `None`: the slot runs no modulator-driven mode (or it is silent this block).
+    kind: Option<ModWarpKind>,
+    src: usize,
+    amt: [f32; 2],
+}
+
+impl WarpRoute {
+    /// Branch-free per-sample coefficients `(pm, tz, gain_a, gain_b)`: phase offset `a·pm·m`,
+    /// TZ FM input `a·tz·m`, gain `1 + a·(gain_a + gain_b·clamp(m))` (see `phase_warp::am_gain` / `rm_gain`).
+    fn coefs(&self, dst: usize) -> (f32, f32, f32, f32) {
+        let idx = route_index(self.src, dst);
+        match self.kind {
+            Some(ModWarpKind::Pm) => (idx, 0.0, 0.0, 0.0),
+            Some(ModWarpKind::Tz) => (0.0, idx, 0.0, 0.0),
+            Some(ModWarpKind::Am) => (0.0, 0.0, -0.5, 0.5),
+            Some(ModWarpKind::Rm) => (0.0, 0.0, -1.0, 1.0),
+            None => (0.0, 0.0, 0.0, 0.0),
+        }
+    }
+}
+
+/// FM source index of a warp modulator.
+const fn warp_src(src: ModWarpSrc) -> usize {
+    match src {
+        ModWarpSrc::Sub => SRC_SUB,
+        ModWarpSrc::Noise => SRC_NOISE,
+        ModWarpSrc::Osc(k) => k as usize,
+    }
+}
+
+/// Per-voice warp amount targets per osc slot and warp slot.
+const PW_AMT_TGTS: [[ModTarget; 2]; 3] = [
+    [ModTarget::Osc1Warp1Amt, ModTarget::Osc1Warp2Amt],
+    [ModTarget::Osc2Warp1Amt, ModTarget::Osc2Warp2Amt],
+    [ModTarget::Osc3Warp1Amt, ModTarget::Osc3Warp2Amt],
+];
+
+/// Scan-rate mod targets per osc.
+const SCAN_TGTS: [ModTarget; 3] = [ModTarget::Osc1Scan, ModTarget::Osc2Scan, ModTarget::Osc3Scan];
+/// Initial-phase mod targets per osc (read in a voice's first block).
+const INIT_PHASE_TGTS: [ModTarget; 3] = [ModTarget::Osc1InitPhase, ModTarget::Osc2InitPhase, ModTarget::Osc3InitPhase];
 /// Mod-matrix targets that add to an FM route amount: (target, modulator, carrier).
 const FM_MOD_TARGETS: [(ModTarget, usize, usize); 4] =
     [(ModTarget::Fm2To1, 1, 0), (ModTarget::Fm3To1, 2, 0), (ModTarget::Fm3To2, 2, 1), (ModTarget::Fm1Fb, 0, 0)];
@@ -4725,7 +4975,74 @@ impl FmBlock {
         b.sync[2] &= slot_on[2] || b.used[2];
         b.interleave = route_interleave || b.sync[1] || b.sync[2];
         b.any = b.used.iter().any(|u| *u) || b.sync[1] || b.sync[2];
+        b.add_warp_flags();
         b
+    }
+
+    /// Set the voice's modulator-driven warps from the block's `base` routes: per-voice amount
+    /// offsets `modv` [slot][warp] = (start, end) added and clamped to `[0, 1]`; only carriers
+    /// that play the wavetable engine and are heard (`carrier`) get them.
+    fn set_warps(&mut self, base: &[[WarpRoute; 2]; 3], carrier: [bool; 3], modv: [[[f32; 2]; 2]; 3]) {
+        for s in 0..3 {
+            for k in 0..2 {
+                let mut r = base[s][k];
+                if r.kind.is_none() || !carrier[s] {
+                    continue;
+                }
+                let [d0, d1] = modv[s][k];
+                r.amt = [(r.amt[0] + d0).clamp(0.0, 1.0), (r.amt[1] + d1).clamp(0.0, 1.0)];
+                if r.amt != [0.0, 0.0] {
+                    self.warp[s][k] = r;
+                }
+            }
+        }
+        self.add_warp_flags();
+    }
+
+    /// Mark the modulators of active warps as used (upward and self warps need the per-sample path).
+    fn add_warp_flags(&mut self) {
+        for dst in 0..3 {
+            for r in self.warp[dst] {
+                if r.kind.is_some() {
+                    self.used[r.src] = true;
+                    self.any = true;
+                    self.interleave |= r.src < 3 && r.src <= dst;
+                }
+            }
+        }
+    }
+
+    /// Active modulator-driven warps of carrier `dst`.
+    fn warps(&self, dst: usize) -> impl Iterator<Item = &WarpRoute> + '_ {
+        self.warp[dst].iter().filter(|r| r.kind.is_some())
+    }
+
+    /// Carrier `dst` has a modulator-driven warp.
+    fn has_warp(&self, dst: usize) -> bool {
+        self.warps(dst).next().is_some()
+    }
+
+    /// Carrier `dst` has a warp of one of `kinds`.
+    fn has_warp_of(&self, dst: usize, kinds: &[ModWarpKind]) -> bool {
+        self.warps(dst).any(|r| r.kind.is_some_and(|k| kinds.contains(&k)))
+    }
+
+    /// Peak frequency deviation in Hz added by the PM / TZ FM warps of `dst` (carrier at `fc`).
+    fn warp_deviation(&self, dst: usize, fc: f32, rate: impl Fn(usize) -> f32) -> f32 {
+        self.warps(dst)
+            .map(|r| {
+                let (pm, tz, _, _) = r.coefs(dst);
+                r.amt[0].max(r.amt[1]) * (pm * rate(r.src) + tz * fc)
+            })
+            .sum()
+    }
+
+    /// Highest fundamental of the modulators of `dst`'s PM / TZ FM warps.
+    fn warp_fmax(&self, dst: usize, rate: impl Fn(usize) -> f32) -> f32 {
+        self.warps(dst)
+            .filter(|r| matches!(r.kind, Some(ModWarpKind::Pm | ModWarpKind::Tz)))
+            .map(|r| rate(r.src))
+            .fold(0.0, f32::max)
     }
 
     /// The routes of the first (`h` = 0) or second half of the block (amount ramps split).
@@ -4733,6 +5050,9 @@ impl FmBlock {
         let mut b = *self;
         for a in b.amt.iter_mut().flatten() {
             *a = sub(*a, h, n);
+        }
+        for r in b.warp.iter_mut().flatten() {
+            r.amt = half(r.amt, h);
         }
         b
     }
@@ -4823,19 +5143,31 @@ fn needs_oversampling(
         _ => 0.0,
     };
     (0..3).any(|s| {
-        if !fm.has_input(s) || fm.mode[s] == FmMode::Am {
+        let route = fm.has_input(s) && fm.mode[s] != FmMode::Am;
+        let warp = fm.has_warp_of(s, &[ModWarpKind::Pm, ModWarpKind::Tz]);
+        if !route && !warp {
             return false;
         }
         if quality >= 2 {
             return true;
         }
         let fc = f(s);
-        let dev = match fm.mode[s] {
-            FmMode::Fm => fm.deviation(s, |_| fc),
-            _ => fm.deviation(s, rate),
-        };
-        let fmax =
-            fm.amt.iter().enumerate().filter(|(_, a)| a[s] != [0.0, 0.0]).map(|(src, _)| rate(src)).fold(0.0, f32::max);
+        let (mut dev, mut fmax) = (0.0, 0.0);
+        if route {
+            dev = match fm.mode[s] {
+                FmMode::Fm => fm.deviation(s, |_| fc),
+                _ => fm.deviation(s, rate),
+            };
+            fmax = fm
+                .amt
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| a[s] != [0.0, 0.0])
+                .map(|(src, _)| rate(src))
+                .fold(0.0, f32::max);
+        }
+        dev += fm.warp_deviation(s, fc, rate);
+        fmax = fmax.max(fm.warp_fmax(s, rate));
         fc + dev + fmax > OS_BANDWIDTH * sr
     })
 }
@@ -4919,6 +5251,13 @@ fn render_oscs(
     let mut osc_out = [[[0.0f32; CONTROL_BLOCK]; 2]; 3];
     let mut ran = [false; 3];
     let stepped = fm.interleave || c.force_step;
+    // A TZ FM warp that stopped: its last phase offset moves into the oscillator phase (no jump).
+    for (s, tz) in d.tz_off.iter_mut().enumerate() {
+        if *tz != 0.0 && !fm.has_warp_of(s, &[ModWarpKind::Tz]) {
+            slots[s].shift_phase(v, *tz);
+            *tz = 0.0;
+        }
+    }
     // FM / PM / AM can leave DC on a carrier (#74): an osc with FM input goes through a ~5 Hz
     // DC blocker, which keeps running for DC_HOLD_S after its input ends so its tail settles.
     // Oscs without FM input stay untouched.
@@ -4932,7 +5271,7 @@ fn render_oscs(
     for (s, h) in d.dc_hold.iter_mut().enumerate() {
         let before = *h;
         let dc_warp = slots[s].voice_kind(v) == OscKind::Wavetable && slots[s].wavetable_mut().has_dc_warp(v);
-        if fm.has_input(s) || dc_warp {
+        if fm.has_input(s) || fm.has_warp(s) || dc_warp {
             if *h == 0 {
                 // Starts from silence state, so its first output equals its input (no step).
                 d.dc[s] = [[0.0; 2]; 2];
@@ -5011,21 +5350,67 @@ fn render_oscs(
             Some(FmMode::Am) => fm.am_gain(s, mods, buf),
             None => {}
         }
+        // Modulator-driven warps: PM adds to the phase offset, TZ FM adds its integrated offset,
+        // AM / RM multiply the gain. Their modulators are downward (or sub / noise) here.
+        let mut gbuf = [1.0f32; CONTROL_BLOCK];
+        let gbuf = &mut gbuf[..len];
+        if mode == Some(FmMode::Am) {
+            gbuf.copy_from_slice(buf);
+            buf.fill(0.0);
+        }
+        let (mut warp_pm, mut warp_tz, mut warp_gain) = (false, false, false);
+        let mut tz_in = [0.0f32; CONTROL_BLOCK];
+        let n = len as f32;
+        for r in fm.warps(s) {
+            let (pm, tz, ga, gb) = r.coefs(s);
+            let (a0, da) = (r.amt[0], (r.amt[1] - r.amt[0]) / n);
+            let m = &mods[r.src][..len];
+            let mut a = a0;
+            if pm != 0.0 {
+                warp_pm = true;
+                for (b, x) in buf.iter_mut().zip(m) {
+                    *b += a * pm * x;
+                    a += da;
+                }
+            } else if tz != 0.0 {
+                warp_tz = true;
+                for (t, x) in tz_in[..len].iter_mut().zip(m) {
+                    *t += a * tz * x;
+                    a += da;
+                }
+            } else {
+                warp_gain = true;
+                for (g, x) in gbuf.iter_mut().zip(m) {
+                    *g *= 1.0 + a * (ga + gb * x.clamp(-1.0, 1.0));
+                    a += da;
+                }
+            }
+        }
+        if warp_pm || warp_tz {
+            fm_hz += fm.warp_deviation(s, freq_hz[0].max(freq_hz[1]), |src| f_mod[src]);
+        }
+        let has_off = matches!(mode, Some(FmMode::Pm | FmMode::Fm)) || warp_pm;
         // Phase offset continuity: when the mode changes (route on/off, PM ↔ FM ↔ AM),
         // move the offset difference into the oscillator phase instead of jumping.
-        let off = |m: Option<FmMode>, x: f32| {
-            if matches!(m, Some(FmMode::Pm | FmMode::Fm)) {
-                x as f64
-            } else {
-                0.0
-            }
-        };
-        let first = off(mode, buf.first().copied().unwrap_or(0.0));
+        let off = |x: f32| if has_off { x as f64 } else { 0.0 };
+        let first = off(buf.first().copied().unwrap_or(0.0));
         if mode != d.last_mode[s] && d.last_off[s] != first {
             slots[s].shift_phase(v, d.last_off[s] - first);
         }
-        d.last_off[s] = off(mode, buf.last().copied().unwrap_or(0.0));
+        d.last_off[s] = off(buf.last().copied().unwrap_or(0.0));
         d.last_mode[s] = mode;
+        if warp_tz {
+            // Linear through-zero FM: PM by the integrated modulator (index 1 = carrier frequency).
+            let w0 = (TAU * freq_hz[0] / sr) as f64;
+            let dw = (TAU * (freq_hz[1] - freq_hz[0]) / sr) as f64 / len as f64;
+            let mut x = d.tz_off[s];
+            for (i, (b, t)) in buf.iter_mut().zip(&tz_in[..len]).enumerate() {
+                x += *t as f64 * (w0 + dw * i as f64);
+                x -= (x * (1.0 / std::f64::consts::TAU)).round() * std::f64::consts::TAU;
+                *b += x as f32;
+            }
+            d.tz_off[s] = x;
+        }
 
         let base_pos = match kind {
             OscKind::Granular => sb.gr_pos,
@@ -5044,7 +5429,7 @@ fn render_oscs(
             interp: c.interp,
             fm_hz,
         };
-        let pm = matches!(mode, Some(FmMode::Pm | FmMode::Fm)).then_some(&buf[..]);
+        let pm = (has_off || warp_tz).then_some(&buf[..]);
         if kind == OscKind::Spectral {
             if let Some(src_bus) = c.sp_mod_bus[s] {
                 slots[s].spectral_mut().push_mod_audio(v, &mods[src_bus][..len]);
@@ -5072,13 +5457,13 @@ fn render_oscs(
         if kind == OscKind::Stretch {
             slots[s].stretch_mut().set_rate_scale(1.0);
         }
-        if mode == Some(FmMode::Am) {
-            for ((l, r), g) in ol.iter_mut().zip(or.iter_mut()).zip(buf.iter()) {
+        if mode == Some(FmMode::Am) || warp_gain {
+            for ((l, r), g) in ol.iter_mut().zip(or.iter_mut()).zip(gbuf.iter()) {
                 *l *= g;
                 *r *= g;
             }
             if is_mod {
-                for (m, g) in mods[s][..len].iter_mut().zip(buf.iter()) {
+                for (m, g) in mods[s][..len].iter_mut().zip(gbuf.iter()) {
                     *m *= g;
                 }
             }
@@ -5364,6 +5749,13 @@ fn render_interleaved(
     let mut nroutes = [0usize; 3];
     let mut x = [0.0f64; 3];
     let mut w = [(0.0f64, 0.0f64); 3];
+    // Modulator-driven warps per carrier: value slot, amount, change per sample, then the
+    // coefficients of `WarpRoute::coefs` (PM, TZ FM, gain a, gain b).
+    let mut wroutes = [[(0usize, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32); 2]; 3];
+    let mut nwarps = [0usize; 3];
+    let mut has_off = [false; 3];
+    let mut has_tz = [false; 3];
+    let mut tz = d.tz_off;
     for s in 0..3 {
         let sb = &ctx.slot[s];
         if !sb.on && !fm.used[s] {
@@ -5375,21 +5767,32 @@ fn render_interleaved(
             note_to_hz(ctx.note + ctx.pitch[1] + sb.offset_semis[1]) * ctx.freq_scale,
         ];
         mode[s] = fm.has_input(s).then_some(fm.mode[s]).filter(|m| !no_phase[s] || *m == FmMode::Am);
-        let fm_hz = match mode[s] {
+        let mut fm_hz = match mode[s] {
             Some(FmMode::Pm) => fm.deviation(s, |src| ctx.f_mod[src]),
             Some(FmMode::Fm) => fm.deviation(s, |_| freq_hz[0].max(freq_hz[1])),
             _ => 0.0,
         };
+        // Which value a route or warp reads, decided once per block (see `vals`).
+        let vslot = |src: usize| match src {
+            k if k == s => V_FB + s,
+            k if k < 3 && k > s => V_CUR + k,
+            k if k < 3 => V_PREV + k,
+            k => V_EXT + k - 3,
+        };
         for (src, a0, da) in fm.routes(s, len) {
-            // Which value the route reads, decided once per block (see `vals`).
-            let slot = match src {
-                k if k == s => V_FB + s,
-                k if k < 3 && k > s => V_CUR + k,
-                k if k < 3 => V_PREV + k,
-                k => V_EXT + k - 3,
-            };
-            routes[s][nroutes[s]] = (slot, a0, da, route_index(src, s));
+            routes[s][nroutes[s]] = (vslot(src), a0, da, route_index(src, s));
             nroutes[s] += 1;
+        }
+        has_off[s] = matches!(mode[s], Some(FmMode::Pm | FmMode::Fm));
+        for r in fm.warps(s) {
+            let (pm, tzc, ga, gb) = r.coefs(s);
+            has_off[s] |= pm != 0.0;
+            has_tz[s] |= tzc != 0.0;
+            wroutes[s][nwarps[s]] = (vslot(r.src), r.amt[0], (r.amt[1] - r.amt[0]) / len as f32, pm, tzc, ga, gb);
+            nwarps[s] += 1;
+        }
+        if nwarps[s] > 0 {
+            fm_hz += fm.warp_deviation(s, freq_hz[0].max(freq_hz[1]), |src| ctx.f_mod[src]);
         }
         x[s] = if d.last_mode[s] == Some(FmMode::Fm) && mode[s] == Some(FmMode::Fm) { d.last_off[s] } else { 0.0 };
         w[s] = ((TAU * freq_hz[0] / ctx.sr) as f64, (TAU * (freq_hz[1] - freq_hz[0]) / ctx.sr) as f64 / len as f64);
@@ -5487,6 +5890,14 @@ fn render_interleaved(
                     acc += (a0 + da * jf) * index * vals[slot];
                 }
             }
+            // Modulator-driven warps (branch-free): phase offset, TZ FM input, gain.
+            let (mut wpm, mut wtz) = (0.0f32, 0.0f32);
+            for &(slot, a0, da, pm, tzc, ga, gb) in &wroutes[s][..nwarps[s]] {
+                let (a, m) = (a0 + da * jf, vals[slot]);
+                wpm += a * pm * m;
+                wtz += a * tzc * m;
+                gain *= 1.0 + a * (ga + gb * m.clamp(-1.0, 1.0));
+            }
             if no_phase[s] {
                 let g = if am[s] { gain } else { 1.0 };
                 osc_out[s][0][j] *= g;
@@ -5503,12 +5914,19 @@ fn render_interleaved(
                     x[s]
                 }
                 _ => 0.0,
-            };
+            } + wpm as f64;
             if j == 0 && mode[s] != d.last_mode[s] && d.last_off[s] != pm {
                 // Mode changed (route on/off, PM ↔ FM ↔ AM): keep the phase offset continuous.
                 st.shift_phase(d.last_off[s] - pm);
             }
             last_off[s] = pm;
+            // TZ FM warp: linear through-zero FM (index 1 = carrier frequency), integrated apart
+            // from the route offset; 0 and untouched while no TZ warp runs.
+            if has_tz[s] {
+                tz[s] += wtz as f64 * (w[s].0 + w[s].1 * j as f64);
+                tz[s] -= (tz[s] * (1.0 / std::f64::consts::TAU)).round() * std::f64::consts::TAU;
+            }
+            let pm = pm + tz[s];
             let [mut l, mut r, mut m] = eng[s].step(st, pm as f32);
             // Band-limited hard sync: 2-point PolyBLEP around the reset. The correction of the
             // sample after the reset is applied when that sample renders (also if sync was just
@@ -5526,11 +5944,9 @@ fn render_interleaved(
                 m += jump[2] * before;
                 d.sync_pend[s] = jump.map(|x| x * after);
             }
-            if am[s] {
-                l *= gain;
-                r *= gain;
-                m *= gain;
-            }
+            l *= gain;
+            r *= gain;
+            m *= gain;
             osc_out[s][0][j] = l;
             osc_out[s][1][j] = r;
             vals[V_CUR + s] = m;
@@ -5547,9 +5963,10 @@ fn render_interleaved(
         if let Some(st) = steps[s].as_ref() {
             eng[s].end_steps(st);
         }
-        d.last_off[s] = if matches!(mode[s], Some(FmMode::Pm | FmMode::Fm)) { last_off[s] } else { 0.0 };
+        d.last_off[s] = if has_off[s] { last_off[s] } else { 0.0 };
         d.last_mode[s] = mode[s];
     }
+    d.tz_off = tz;
     d.fm_prev.copy_from_slice(&vals[V_PREV..V_PREV + 3]);
     d.fb_lp.copy_from_slice(&vals[V_FB..V_FB + 3]);
 }

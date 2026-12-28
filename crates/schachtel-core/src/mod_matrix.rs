@@ -833,6 +833,42 @@ pub enum ModTarget {
     Osc3GrWinAmtRand = 205,
     /// Osc 3 granular window skew randomness (±1).
     Osc3GrWinSkewRand = 206,
+    /// Osc 1 wavetable scan rate (`±8` table passes per second added to the Scan Rate parameter).
+    Osc1Scan = 207,
+    /// Osc 2 wavetable scan rate (`±8` table passes per second).
+    Osc2Scan = 208,
+    /// Osc 3 wavetable scan rate (`±8` table passes per second).
+    Osc3Scan = 209,
+    /// Osc 1 initial phase, read at note-on (`±1.0` = one full cycle).
+    Osc1InitPhase = 210,
+    /// Osc 2 initial phase, read at note-on (`±1.0` = one full cycle).
+    Osc2InitPhase = 211,
+    /// Osc 3 initial phase, read at note-on (`±1.0` = one full cycle).
+    Osc3InitPhase = 212,
+    /// Osc 1 Spectral warp 1 amount (`±1.0`).
+    Osc1SpWarp1 = 213,
+    /// Osc 1 Spectral warp 2 amount (`±1.0`).
+    Osc1SpWarp2 = 214,
+    /// Osc 1 Spectral filter cutoff (`±4` octaves).
+    Osc1SpFltCut = 215,
+    /// Osc 1 Spectral filter wet/dry (`±1.0`).
+    Osc1SpFltMix = 216,
+    /// Osc 2 Spectral warp 1 amount (`±1.0`).
+    Osc2SpWarp1 = 217,
+    /// Osc 2 Spectral warp 2 amount (`±1.0`).
+    Osc2SpWarp2 = 218,
+    /// Osc 2 Spectral filter cutoff (`±4` octaves).
+    Osc2SpFltCut = 219,
+    /// Osc 2 Spectral filter wet/dry (`±1.0`).
+    Osc2SpFltMix = 220,
+    /// Osc 3 Spectral warp 1 amount (`±1.0`).
+    Osc3SpWarp1 = 221,
+    /// Osc 3 Spectral warp 2 amount (`±1.0`).
+    Osc3SpWarp2 = 222,
+    /// Osc 3 Spectral filter cutoff (`±4` octaves).
+    Osc3SpFltCut = 223,
+    /// Osc 3 Spectral filter wet/dry (`±1.0`).
+    Osc3SpFltMix = 224,
 }
 
 /// `[Attack, Decay, Release]` modulation targets for Env 1..6.
@@ -847,7 +883,7 @@ pub const ENV_TIME_TARGETS: [[ModTarget; 3]; 6] = [
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 207;
+    pub const COUNT: usize = 225;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -1058,6 +1094,24 @@ impl ModTarget {
         Self::Osc3GrLevelRand,
         Self::Osc3GrWinAmtRand,
         Self::Osc3GrWinSkewRand,
+        Self::Osc1Scan,
+        Self::Osc2Scan,
+        Self::Osc3Scan,
+        Self::Osc1InitPhase,
+        Self::Osc2InitPhase,
+        Self::Osc3InitPhase,
+        Self::Osc1SpWarp1,
+        Self::Osc1SpWarp2,
+        Self::Osc1SpFltCut,
+        Self::Osc1SpFltMix,
+        Self::Osc2SpWarp1,
+        Self::Osc2SpWarp2,
+        Self::Osc2SpFltCut,
+        Self::Osc2SpFltMix,
+        Self::Osc3SpWarp1,
+        Self::Osc3SpWarp2,
+        Self::Osc3SpFltCut,
+        Self::Osc3SpFltMix,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -1270,6 +1324,24 @@ impl ModTarget {
             Self::Osc3GrLevelRand => "O3 GR LVL RND",
             Self::Osc3GrWinAmtRand => "O3 GR WAMT RND",
             Self::Osc3GrWinSkewRand => "O3 GR WSKW RND",
+            Self::Osc1Scan => "OSC 1 SCAN",
+            Self::Osc2Scan => "OSC 2 SCAN",
+            Self::Osc3Scan => "OSC 3 SCAN",
+            Self::Osc1InitPhase => "OSC 1 INIT PHS",
+            Self::Osc2InitPhase => "OSC 2 INIT PHS",
+            Self::Osc3InitPhase => "OSC 3 INIT PHS",
+            Self::Osc1SpWarp1 => "O1 SP WRP1",
+            Self::Osc1SpWarp2 => "O1 SP WRP2",
+            Self::Osc1SpFltCut => "O1 SP FLT CUT",
+            Self::Osc1SpFltMix => "O1 SP FLT MIX",
+            Self::Osc2SpWarp1 => "O2 SP WRP1",
+            Self::Osc2SpWarp2 => "O2 SP WRP2",
+            Self::Osc2SpFltCut => "O2 SP FLT CUT",
+            Self::Osc2SpFltMix => "O2 SP FLT MIX",
+            Self::Osc3SpWarp1 => "O3 SP WRP1",
+            Self::Osc3SpWarp2 => "O3 SP WRP2",
+            Self::Osc3SpFltCut => "O3 SP FLT CUT",
+            Self::Osc3SpFltMix => "O3 SP FLT MIX",
         }
     }
 
@@ -1483,6 +1555,24 @@ impl ModTarget {
             Self::Osc3GrLevelRand => Pid::Osc3GrLevelRand,
             Self::Osc3GrWinAmtRand => Pid::Osc3GrWinAmtRand,
             Self::Osc3GrWinSkewRand => Pid::Osc3GrWinSkewRand,
+            Self::Osc1Scan => Pid::Osc1Scan,
+            Self::Osc2Scan => Pid::Osc2Scan,
+            Self::Osc3Scan => Pid::Osc3Scan,
+            Self::Osc1InitPhase => Pid::Osc1Phase,
+            Self::Osc2InitPhase => Pid::Osc2Phase,
+            Self::Osc3InitPhase => Pid::Osc3Phase,
+            Self::Osc1SpWarp1 => Pid::Osc1SpWarp1Amt,
+            Self::Osc1SpWarp2 => Pid::Osc1SpWarp2Amt,
+            Self::Osc1SpFltCut => Pid::Osc1SpFltCut,
+            Self::Osc1SpFltMix => Pid::Osc1SpFltMix,
+            Self::Osc2SpWarp1 => Pid::Osc2SpWarp1Amt,
+            Self::Osc2SpWarp2 => Pid::Osc2SpWarp2Amt,
+            Self::Osc2SpFltCut => Pid::Osc2SpFltCut,
+            Self::Osc2SpFltMix => Pid::Osc2SpFltMix,
+            Self::Osc3SpWarp1 => Pid::Osc3SpWarp1Amt,
+            Self::Osc3SpWarp2 => Pid::Osc3SpWarp2Amt,
+            Self::Osc3SpFltCut => Pid::Osc3SpFltCut,
+            Self::Osc3SpFltMix => Pid::Osc3SpFltMix,
         })
     }
 
@@ -1495,6 +1585,8 @@ impl ModTarget {
             | Self::Osc1Pitch
             | Self::Osc1Detune
             | Self::Osc1GrPos
+            | Self::Osc1Scan
+            | Self::Osc1InitPhase
             | Self::Osc1WtWarpAmt
             | Self::Osc1Warp1Amt
             | Self::Osc1Warp2Amt
@@ -1530,13 +1622,19 @@ impl ModTarget {
             | Self::Osc1GrLenRand
             | Self::Osc1GrLevelRand
             | Self::Osc1GrWinAmtRand
-            | Self::Osc1GrWinSkewRand => "osc1",
+            | Self::Osc1GrWinSkewRand
+            | Self::Osc1SpWarp1
+            | Self::Osc1SpWarp2
+            | Self::Osc1SpFltCut
+            | Self::Osc1SpFltMix => "osc1",
             Self::Osc2Pos
             | Self::Osc2Level
             | Self::Osc2Pan
             | Self::Osc2Pitch
             | Self::Osc2Detune
             | Self::Osc2GrPos
+            | Self::Osc2Scan
+            | Self::Osc2InitPhase
             | Self::Osc2WtWarpAmt
             | Self::Osc2Warp1Amt
             | Self::Osc2Warp2Amt
@@ -1572,13 +1670,19 @@ impl ModTarget {
             | Self::Osc2GrLenRand
             | Self::Osc2GrLevelRand
             | Self::Osc2GrWinAmtRand
-            | Self::Osc2GrWinSkewRand => "osc2",
+            | Self::Osc2GrWinSkewRand
+            | Self::Osc2SpWarp1
+            | Self::Osc2SpWarp2
+            | Self::Osc2SpFltCut
+            | Self::Osc2SpFltMix => "osc2",
             Self::Osc3Pos
             | Self::Osc3Level
             | Self::Osc3Pan
             | Self::Osc3Pitch
             | Self::Osc3Detune
             | Self::Osc3GrPos
+            | Self::Osc3Scan
+            | Self::Osc3InitPhase
             | Self::Osc3WtWarpAmt
             | Self::Osc3Warp1Amt
             | Self::Osc3Warp2Amt
@@ -1614,7 +1718,11 @@ impl ModTarget {
             | Self::Osc3GrLenRand
             | Self::Osc3GrLevelRand
             | Self::Osc3GrWinAmtRand
-            | Self::Osc3GrWinSkewRand => "osc3",
+            | Self::Osc3GrWinSkewRand
+            | Self::Osc3SpWarp1
+            | Self::Osc3SpWarp2
+            | Self::Osc3SpFltCut
+            | Self::Osc3SpFltMix => "osc3",
             Self::SubLevel
             | Self::SubPan
             | Self::SubPitch
