@@ -190,7 +190,7 @@ release).
 | macOS (beta) | `schachtel-<version>-macos-beta.zip` | CLAP, VST3, Audio Unit, standalone app |
 | Linux (unofficial) | `schachtel-<version>-linux-x86_64-unofficial-no-editor.zip` | CLAP without the editor |
 
-The installers are not yet code-signed, so Windows and macOS display a one-time warning. The
+See the [code signing policy](docs/CODE_SIGNING.md). The installers are not yet code-signed, so Windows and macOS display a one-time warning. The
 steps below explain how to proceed.
 
 <details open>

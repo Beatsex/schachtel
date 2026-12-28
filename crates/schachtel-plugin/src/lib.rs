@@ -117,6 +117,7 @@ impl Plugin for Schachtel {
         }
         let values = self.values();
         self.sample_rate = buffer_config.sample_rate;
+        self.viz.set_sample_rate(buffer_config.sample_rate);
         self.core.initialize(&values, buffer_config.sample_rate, buffer_config.max_buffer_size as usize);
         let lat = self.core.synth.latency_samples();
         self.last_latency = lat;

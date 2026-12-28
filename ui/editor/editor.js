@@ -1519,11 +1519,12 @@
     $('#scope-path').setAttribute('d', d);
   }
 
+  var hostSr = 48000;
   function updateFooter() {
     var qLabels = ['Eco', 'Normal', 'High'];
     var q = qLabels[paramIdx('quality')] || 'Normal';
     var srEl = $('#foot-sr');
-    if (srEl) srEl.textContent = '48.0 kHz · ' + q;
+    if (srEl) srEl.textContent = (hostSr / 1000).toFixed(1) + ' kHz · ' + q;
     $$('.mix-cell').forEach(function (cell) {
       var lvlId = cell.dataset.mixLevel;
       var onId = cell.dataset.mixOn;
@@ -3441,6 +3442,7 @@
           break;
         case 'levels': if (mixShown) showLevels(m.db || []); break;
         case 'meters': {
+          if (m.sr && m.sr !== hostSr) { hostSr = m.sr; updateFooter(); }
           $('#m-voices b').textContent = m.voices;
           var cpu = $('#m-cpu');
           $('b', cpu).textContent = m.cpu.toFixed(1);
