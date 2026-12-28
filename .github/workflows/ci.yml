@@ -78,6 +78,19 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
+      # Editor types (@ts-check + JSDoc, strictNullChecks): only when ui/editor/ changed (always on
+      # tags and manual runs). A few seconds; Node is preinstalled.
+      - uses: dorny/paths-filter@v3
+        id: editor_changes
+        if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request'
+        with:
+          filters: |
+            editor:
+              - 'ui/editor/**'
+      - name: Editor types (tsc)
+        if: steps.editor_changes.outputs.editor == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        run: npx -y -p typescript@5 tsc -p ui/editor
+
       - name: Format
         run: cargo fmt --all --check
 
