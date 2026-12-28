@@ -243,6 +243,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                         ("kParamDetune".into(), CborValue::Float(0.22)),
                         ("kParamUnisonStack".into(), CborValue::Text("kOctave1".into())),
                         ("kParamDetuneMode".into(), CborValue::Text("kDetuneRandom".into())),
+                        ("kParamPhaseMemory".into(), CborValue::Text("kPerVoice".into())),
                     ]),
                 ),
                 (
@@ -254,6 +255,8 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                                 ("kParamTablePos".into(), CborValue::Float(64.0)),
                                 ("kParamWarpMenu".into(), CborValue::Text("kPWM".into())),
                                 ("kParamWarp".into(), CborValue::Float(0.35)),
+                                ("kParamWarpMenu2".into(), CborValue::Text("kRM_SUB".into())),
+                                ("kParamWarp2".into(), CborValue::Float(0.6)),
                             ]),
                         ),
                         ("embeddedWTData".into(), CborValue::Array(wt_samples)),
@@ -423,6 +426,8 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(patch.blobs.lfo_curves[1].len(), 3);
     assert_eq!(patch.blobs.fx_order[0], "reverb");
     assert_eq!(patch.params.get("osc1_uni_mode"), Some(&3.0), "kDetuneRandom maps to Unison Mode Random");
+    assert_eq!(patch.params.get("osc1_phase_mem"), Some(&1.0), "kPerVoice turns Phase Memory on");
+    assert_eq!(patch.params.get("osc1_warp2_ext"), Some(&29.0), "kRM_SUB maps to the RM (Sub) warp");
     assert_eq!(patch.params.get("fx_rev_type"), Some(&2.0), "kHall maps to our Hall model");
     assert_eq!(patch.blobs.fx_order[1], "distortion");
     assert_eq!(patch.blobs.fx_order[2], "multiband");

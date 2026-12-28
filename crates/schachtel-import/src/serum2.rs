@@ -43,6 +43,21 @@ pub fn serum2_warp_mode(menu: &str) -> (f32, MappingStatus) {
     }
 }
 
+/// Serum 2 warp menu string to our extended phase-warp mode (`osc*_warp{1,2}_ext` choice index).
+/// `None` for names the classic list or nothing covers.
+pub fn serum2_warp_ext(menu: &str) -> Option<f32> {
+    Some(match menu {
+        "kASYMPos" => 2.0,
+        "kDistHardClip" => 5.0,
+        "kDistDiode2" => 7.0,
+        "kDistTube" => 8.0,
+        "kFM_SUB" => 16.0,
+        "kAM_NOISE" => 25.0,
+        "kRM_SUB" => 29.0,
+        _ => return None,
+    })
+}
+
 /// Serum 2 `kParamDetuneMode` of Osc `idx` (0-2) to our `oscN_uni_mode`: the parameter and its
 /// value. Only `kDetuneRandom` has been seen in presets; any other name keeps Curve and reports
 /// an approximation.
@@ -229,18 +244,21 @@ pub fn serum2_mod_target(module: &str, id: i64, param: &str) -> Option<ModTarget
         ("Oscillator", 0, "kParamVolume") => Some(ModTarget::Osc1Level),
         ("Oscillator", 0, "kParamPan") => Some(ModTarget::Osc1Pan),
         ("Oscillator", 0, "kParamDetune") => Some(ModTarget::Osc1Detune),
+        ("Oscillator" | "WTOsc", 0, "kParamScanRate") => Some(ModTarget::Osc1Scan),
         ("WTOsc", 0, "kParamWarp") => Some(ModTarget::Osc1Warp1Amt),
         ("WTOsc", 0, "kParamWarp2") => Some(ModTarget::Osc1Warp2Amt),
         ("Oscillator" | "WTOsc", 1, "kParamTablePos") => Some(ModTarget::Osc2Pos),
         ("Oscillator", 1, "kParamVolume") => Some(ModTarget::Osc2Level),
         ("Oscillator", 1, "kParamPan") => Some(ModTarget::Osc2Pan),
         ("Oscillator", 1, "kParamDetune") => Some(ModTarget::Osc2Detune),
+        ("Oscillator" | "WTOsc", 1, "kParamScanRate") => Some(ModTarget::Osc2Scan),
         ("WTOsc", 1, "kParamWarp") => Some(ModTarget::Osc2Warp1Amt),
         ("WTOsc", 1, "kParamWarp2") => Some(ModTarget::Osc2Warp2Amt),
         ("Oscillator" | "WTOsc", 2, "kParamTablePos") => Some(ModTarget::Osc3Pos),
         ("Oscillator", 2, "kParamVolume") => Some(ModTarget::Osc3Level),
         ("Oscillator", 2, "kParamPan") => Some(ModTarget::Osc3Pan),
         ("Oscillator", 2, "kParamDetune") => Some(ModTarget::Osc3Detune),
+        ("Oscillator" | "WTOsc", 2, "kParamScanRate") => Some(ModTarget::Osc3Scan),
         ("WTOsc", 2, "kParamWarp") => Some(ModTarget::Osc3Warp1Amt),
         ("WTOsc", 2, "kParamWarp2") => Some(ModTarget::Osc3Warp2Amt),
         ("VoiceFilter", 0, "kParamFreq") => Some(ModTarget::Flt1Cutoff),
@@ -484,6 +502,12 @@ pub fn import_serum2(
                     let (mode_pid, mode, status) = serum2_detune_mode(idx, m);
                     set_p!(&format!("{key}.kParamDetuneMode"), mode_pid, mode, status, m);
                 }
+                if let Some(m) = pp.get("kParamPhaseMemory").and_then(CborValue::as_str) {
+                    // Only `kPerVoice` has been seen. Ours is shared by all voices of the osc.
+                    let p_mem = [Pid::Osc1PhaseMem, Pid::Osc2PhaseMem, Pid::Osc3PhaseMem][idx.min(2)];
+                    let on = if m.to_ascii_lowercase().contains("pervoice") { 1.0 } else { 0.0 };
+                    set_p!(&format!("{key}.kParamPhaseMemory"), p_mem, on, MappingStatus::Approximated, m);
+                }
                 if let Some(st) = pp.get("kParamUnisonStack").and_then(CborValue::as_str) {
                     let stk = match st {
                         "kOctave1" | "kOctave2" => 1.0,
@@ -506,15 +530,25 @@ pub fn import_serum2(
                         set_p!(&format!("{wt_key}.kParamTablePos"), p_pos, norm, MappingStatus::Mapped, "table pos");
                     }
                     if let Some(menu) = pp.get("kParamWarpMenu").and_then(CborValue::as_str) {
-                        let (wm, st) = serum2_warp_mode(menu);
-                        set_p!(&format!("{wt_key}.kParamWarpMenu"), p_w1m, wm, st, menu);
+                        if let Some(ext) = serum2_warp_ext(menu) {
+                            let p_ext = [Pid::Osc1Warp1Ext, Pid::Osc2Warp1Ext, Pid::Osc3Warp1Ext][idx.min(2)];
+                            set_p!(&format!("{wt_key}.kParamWarpMenu"), p_ext, ext, MappingStatus::Mapped, menu);
+                        } else {
+                            let (wm, st) = serum2_warp_mode(menu);
+                            set_p!(&format!("{wt_key}.kParamWarpMenu"), p_w1m, wm, st, menu);
+                        }
                     }
                     if let Some(w) = pp.get("kParamWarp").and_then(CborValue::as_f32) {
                         set_p!(&format!("{wt_key}.kParamWarp"), p_w1a, w, MappingStatus::Mapped, "warp1 amt");
                     }
                     if let Some(menu2) = pp.get("kParamWarpMenu2").and_then(CborValue::as_str) {
-                        let (wm, st) = serum2_warp_mode(menu2);
-                        set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_w2m, wm, st, menu2);
+                        if let Some(ext) = serum2_warp_ext(menu2) {
+                            let p_ext = [Pid::Osc1Warp2Ext, Pid::Osc2Warp2Ext, Pid::Osc3Warp2Ext][idx.min(2)];
+                            set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_ext, ext, MappingStatus::Mapped, menu2);
+                        } else {
+                            let (wm, st) = serum2_warp_mode(menu2);
+                            set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_w2m, wm, st, menu2);
+                        }
                     }
                     if let Some(w2) = pp.get("kParamWarp2").and_then(CborValue::as_f32) {
                         set_p!(&format!("{wt_key}.kParamWarp2"), p_w2a, w2, MappingStatus::Mapped, "warp2 amt");

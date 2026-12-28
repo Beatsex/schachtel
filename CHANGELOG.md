@@ -73,6 +73,11 @@ marked **(sound)**.
   - Modulator-driven modes: FM (phase modulation) from Sub, Noise or Osc 1–3; TZ FM (linear
     through-zero) from Osc 1–3; AM (unipolar) and RM from Sub, Noise or Osc 1–3. They follow the
     FM matrix's index, oversampling and DC blocking, and stack with its routes.
+- **Serum 2 Parity Wave 2 — oscillator section (#92):**
+  - **Pitch Quantizer** (`oscN_pq_scale`, `oscN_pq_amt`): snaps the pitch modulation to 11 scales rooted on the played note. Off costs nothing.
+  - **Scan Rate** (`oscN_scan`, target `Osc N Scan`): the wavetable position runs on from its set value and bounces at both ends.
+  - **Phase Memory** (`oscN_phase_mem`) and the **Init Phase** mod target: a note starts where the last one stopped, or shifted by a modulator once at note-on.
+  - Serum 2 import maps the warp menus `kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, distortion and asymmetric warps, phase memory and the scan-rate destination.
 - **Serum 2 Parity Wave 1, LFOs, DAHDSR Envelopes, Mod Matrix & Extended Filters:**
   - **LFOs 1–10 (Wave 1A):** Expanded LFO count to 10 (`lfo9`/`lfo10` + `Lfo9Rate`/`Lfo10Rate` targets + `L1`–`L10` bay tabs and Serum 2 importer mapping), added 2D Rössler chaos attractor and interactive 2D XY Path trajectory mode (with `Lfo{1..10}Y` secondary modulation sources), `Forward` / `Reverse` / `Ping-Pong` phase direction, `Mono` voice-shared mode, and `Anchor` DAW clock phase locking. Existing patches remain bit-identical.
   - **DAHDSR Envelopes & Mod Matrix (Wave 1B):** Added pre-attack `Delay`, peak `Hold`, Attack/Decay/Release curvature, Tempo Sync (`env*_sync`), and per-envelope `Legato` across Env 1–6; per-route independent `Rise` / `Fall` slew (`0–2000 ms`), auxiliary source `Aux Curve`, `Lock Matrix` UI toggle, global drawable `Velocity` and `Note` response curves, plus `Env{1..6}{Attack,Decay,Release}` targets and `Active Voices`, `Alt 1/2`, `Random 2`, `Discrete Random`, `Voice Index`, and `Fixed` sources.

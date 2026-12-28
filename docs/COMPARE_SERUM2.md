@@ -84,7 +84,7 @@ planned yet; the user decides).
 ## Serum 2 Parity Roadmap (Waves 1–7)
 
 1. **Wave 1 — Core Modulation & Filter/DSP Parity (DONE):** 10 LFOs (Rössler 2D + Path XY + Dir + Mono + Anchor + Y outputs), 6 full DAHDSR Envs (Delay/Hold/Curves/Sync/Legato), Mod Matrix (Rise/Fall slew, Aux Curve, Lock Matrix, global Vel/Note curves, new voice/random sources & env time targets), and 23 extended filter models + Clean mode + Level trim + F1↔F2 Blend + Filter Env Untie.
-2. **Wave 2 — Oscillator Warp Modes, Scan Rate & Pitch Quantizer (PLANNED):** Extra warp modes (`kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, distortion warps, `Smear`, `Addharmonics`, asymmetric bend, `kDLM`), modulatable `Scan Rate`, `Detune Random` + Phase Memory + initial phase mod target, per-osc Pitch Quantizer.
+2. **Wave 2 — Oscillator Warp Modes, Scan Rate & Pitch Quantizer (PARTLY DONE, #92):** Done: FM/TZ-FM/AM/RM warps from Sub, Noise and Osc 1–3, distortion and asymmetric warps, modulatable Scan Rate, Detune Random (#77), Phase Memory, initial-phase mod target, per-osc Pitch Quantizer. Open (follow-up ticket): PD from another osc, `Smear`, `Addharmonics`, `kDLM`.
 3. **Wave 3 — Sampler, Noise Sample Engine & Granular Expansion (PLANNED):** Tailed/linked sample loops & FLAC zones, Sample-based Noise oscillator with detune/keytrack, Granular X/Y pad + Manual/Slicing + full mod-matrix targets.
 4. **Wave 4 — Spectral Engine Parity (PLANNED):** Serum-2 Spectral osc import, per-osc Spectral morph/warps (`kSpectralShift`, warp 1/2), spectral unison & expanded mod targets.
 5. **Wave 5 — FX Rack Parity & Import Coverage (PLANNED):** Serum-2 `FXRack1/2` bus send/order/filter/bias key mapping + compressor Single/Multiband import disambiguation.
