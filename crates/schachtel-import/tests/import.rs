@@ -673,10 +673,7 @@ fn serum2_bus_racks_and_compressor_kinds_import() {
         .items
         .iter()
         .any(|e| e.source == "FXRack1.type(5).kParamRatioBelow" && e.status == MappingStatus::Dropped));
-    assert!(report
-        .items
-        .iter()
-        .any(|e| e.source == "FXRack1.type(5).kParamThresh" && e.status == MappingStatus::Dropped));
+    assert!((p["bus1_comp_thresh"] - -22.0).abs() < 0.1, "0.6 on the 0 %..100 % = 0..-120 dB scale");
     assert!(p.get("bus1_mb_on").is_none_or(|&v| v == 0.0));
     assert!(p.get("fx_rev_on").is_none_or(|&v| v == 0.0));
     assert!(p.get("fx_comp_gain").is_none_or(|&v| v == 0.0));
@@ -701,4 +698,54 @@ fn serum2_bus_racks_and_compressor_kinds_import() {
     assert!(!report.items.iter().any(|e| e.source.contains("displayName") || e.source.ends_with(".plainParams")));
     assert!(report.items.iter().any(|e| e.source.starts_with("FXRack1.FXReverb")));
     assert!(!report.items.iter().any(|e| e.source == "FXRack0.FXReverb"));
+}
+
+#[test]
+fn serum2_splitter_modules_follow_into_lanes() {
+    use schachtel_import::cbor::CborValue as V;
+
+    let map = |entries: Vec<(&str, V)>| V::Map(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let nested = |name: &str, ty: i64, params: Vec<(&str, V)>| {
+        map(vec![("type", V::Int(ty)), (name, map(vec![("plainParams", map(params))]))])
+    };
+    let off = |name: &str, ty: i64| nested(name, ty, vec![("kParamEnable", V::Float(0.0))]);
+    let payload = V::Map(vec![(
+        "FXRack0".into(),
+        map(vec![(
+            "FX",
+            V::Array(vec![
+                nested("FXDistortion", 0, vec![]),
+                // L/M/H splitter: 1 module in the lows, 2 in the mids (one switched off), 1 in the highs.
+                nested(
+                    "FXSplit3",
+                    14,
+                    vec![
+                        ("kParamFreq", V::Float(300.0)),
+                        ("kParamFreq2", V::Float(3000.0)),
+                        ("kParamModuleCount1", V::Float(1.0)),
+                        ("kParamModuleCount2", V::Float(2.0)),
+                        ("kParamModuleCount3", V::Float(1.0)),
+                    ],
+                ),
+                nested("FXReverb", 6, vec![]),
+                off("FXDelay", 4),
+                nested("FXChorus", 3, vec![]),
+                nested("FXFlanger", 1, vec![]),
+                // After the three band racks: back on the main lane.
+                nested("FXPhaser", 2, vec![]),
+            ]),
+        )]),
+    )]);
+    let (patch, _) = import_with_dir(&serum2_container(&payload), "split.SerumPreset", None).unwrap();
+    let p = &patch.params;
+    assert_eq!(p.get("fx_split_on"), Some(&1.0));
+    assert_eq!(p.get("fx_split_mode"), Some(&3.0));
+    assert_eq!(p.get("fx_split_freq"), Some(&300.0));
+    assert_eq!(p.get("fx_split_freq2"), Some(&3000.0));
+    assert!(p.get("fx_dist_lane").is_none_or(|&v| v == 0.0), "before the splitter");
+    assert_eq!(p.get("fx_rev_lane"), Some(&1.0), "lows");
+    assert_eq!(p.get("fx_chr_lane"), Some(&2.0), "second mid module (the first one is switched off)");
+    assert_eq!(p.get("fx_flg_lane"), Some(&3.0), "highs");
+    assert!(p.get("fx_phs_lane").is_none_or(|&v| v == 0.0), "after the band racks: main");
+    assert_eq!(patch.blobs.fx_order[1], "splitter");
 }

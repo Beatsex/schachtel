@@ -14,7 +14,9 @@ marked **(sound)**.
   `kParamMultiband` is a single-band compressor (Serum stores only non-defaults), so presets that
   were imported with an OTT multiband in its place now get the Compressor. FX parameters are read
   from their real place (`FX<Name>.plainParams`), so switched-off modules arrive switched off.
-  Parameters we cannot map yet are listed in the import report (#95).
+  Splitter L/H and L/M/H entries import with their crossovers, and the modules that follow are put
+  on lanes A/B/C by their per-band counts. Compressor threshold uses the manual's 0 %…100 % =
+  0…−120 dB scale (curve estimated). Parameters we cannot map yet are listed in the import report (#95).
 - Serum 2 import no longer hangs on presets that decompress to more than the pipe buffer (64 KB).
 - Reverb models: all eight delay lines now move with their own slow LFO and Hermite-interpolated
   reads (smoother tail, no ticks), depth follows Size and glides when Spin changes. Classic at

@@ -847,10 +847,40 @@ pub fn import_serum2(
         if let Some(rack) = root.get(rack_key) {
             if let Some(fx_list) = rack.get("FX").and_then(CborValue::as_array) {
                 let mut order: Vec<FxModuleId> = Vec::new();
+                // Splitter (#95): the modules after an FXSplit/FXSplit3 entry are its band racks, in
+                // order, `kParamModuleCount<n>` modules each. (lane, modules left); `split_on` when
+                // the splitter entry is enabled.
+                let mut lanes: std::collections::VecDeque<(f32, usize)> = Default::default();
+                let (mut split_seen, mut split_on) = (false, false);
                 for fx in fx_list {
                     let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
                     FX_READ.with(|r| r.borrow_mut().clear());
                     let enabled = fx_f32(fx, "kParamEnable").map(|v| v >= 0.5).unwrap_or(true);
+                    // Which band rack of an open splitter this entry belongs to (counted even when
+                    // the entry is switched off or unsupported).
+                    let mut entry_lane = None;
+                    let mut primary_split = false;
+                    if (ty == 13 || ty == 14) && !split_seen {
+                        split_seen = true;
+                        split_on = enabled;
+                        primary_split = true;
+                        let n = if ty == 14 { 3 } else { 2 };
+                        lanes = (0..n)
+                            .map(|k| {
+                                let c = fx_f32(fx, &format!("kParamModuleCount{}", k + 1)).unwrap_or(0.0);
+                                ((k + 1) as f32, c.max(0.0).round() as usize)
+                            })
+                            .filter(|&(_, c)| c > 0)
+                            .collect();
+                    } else if ty != 13 && ty != 14 {
+                        if let Some(front) = lanes.front_mut() {
+                            entry_lane = Some(front.0);
+                            front.1 -= 1;
+                            if front.1 == 0 {
+                                lanes.pop_front();
+                            }
+                        }
+                    }
                     if !enabled {
                         continue;
                     }
@@ -972,8 +1002,19 @@ pub fn import_serum2(
                             if let Some(m) = mix {
                                 set_p!("FXComp.mix", Pid::FxCompMix, m, MappingStatus::Mapped, "mix");
                             }
-                            // kParamThresh is not mapped: saved values (0.47, 0.61, 0.64, 0.50) are neither dB nor a
-                            // scale we can pin down yet, so it shows up as unmapped in the report.
+                            if let Some(t) = fx_f32(fx, "kParamThresh") {
+                                // Manual p.163: 0 % = 0 dB, 100 % = -120 dB, "around the middle (about -12 dB)"
+                                // is typical. The curve is not given; a power law through those points (x^3.32)
+                                // fits them and the saved values (0.46..0.64).
+                                let db = -120.0 * t.clamp(0.0, 1.0).powf(3.32);
+                                set_p!(
+                                    "FXComp.thresh",
+                                    Pid::FxCompThresh,
+                                    db,
+                                    MappingStatus::Approximated,
+                                    "threshold (curve estimated)"
+                                );
+                            }
                             let limit = fx_str(fx, "kParamRatio")
                                 .map(|r| r.to_ascii_lowercase().contains("limit"))
                                 .unwrap_or(false)
@@ -1229,6 +1270,32 @@ pub fn import_serum2(
                             }
                             Some(FxModuleId::HyperDim)
                         }
+                        13 | 14 if primary_split => {
+                            // Splitter L/H (13) or L/M/H (14): crossover Hz from kParamFreq(2); the band racks
+                            // are the following modules (lane A/B/C). Manual p.177-181; per-band module
+                            // counts come from the presets.
+                            set_p!("FXRack0.FXSplit", Pid::FxSplitOn, 1.0, MappingStatus::Approximated, "FX Splitter");
+                            set_p!(
+                                "FXSplit.mode",
+                                Pid::FxSplitMode,
+                                if ty == 14 { 3.0 } else { 0.0 },
+                                MappingStatus::Mapped,
+                                "L/H or L/M/H"
+                            );
+                            if let Some(f) = fx_f32(fx, "kParamFreq") {
+                                set_p!("FXSplit.freq", Pid::FxSplitFreq, f, MappingStatus::Mapped, "crossover");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamFreq2") {
+                                set_p!(
+                                    "FXSplit.freq2",
+                                    Pid::FxSplitFreq2,
+                                    f,
+                                    MappingStatus::Mapped,
+                                    "second crossover"
+                                );
+                            }
+                            Some(FxModuleId::Splitter)
+                        }
                         _ => {
                             report.push(
                                 format!("FXRack0.type({ty})"),
@@ -1259,6 +1326,21 @@ pub fn import_serum2(
                                     db.clamp(-36.0, 12.0),
                                     MappingStatus::Approximated,
                                     "FX level (key unverified)",
+                                );
+                            }
+                        }
+                        if let (true, Some(lane)) = (split_on, entry_lane) {
+                            let first = schachtel_core::params::FX_LEVEL_PIDS[id.first_instance() as usize];
+                            let lane_pid =
+                                first.spec().id.strip_suffix("_level").and_then(|b| Pid::from_id(&format!("{b}_lane")));
+                            let lane_pid = if id.is_second() { lane_pid.and_then(fx2_pid) } else { lane_pid };
+                            if let Some(lp) = lane_pid {
+                                set_p!(
+                                    "FXRack0.splitter",
+                                    lp,
+                                    lane,
+                                    MappingStatus::Approximated,
+                                    "band rack of the splitter"
                                 );
                             }
                         }
