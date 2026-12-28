@@ -3384,7 +3384,7 @@
           break;
         case 'preset-op':
           if (m.ok) setBrMsg(m.op === 'preset-delete' ? 'Preset file deleted.' : 'Preset renamed.', false);
-          else setBrMsg(m.text || 'That did not work.', true);
+          else setBrMsg(m.text || 'Could not ' + (m.op === 'preset-delete' ? 'delete' : 'rename') + ' the preset.', true);
           break;
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
