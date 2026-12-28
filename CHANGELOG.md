@@ -35,6 +35,9 @@ marked **(sound)**.
 
 ### Fixed
 
+- **Reverb:** non-Classic models keep the attack on bar 1 / after reset instead of fading out for
+  8 ms; automating Size on non-Classic models glides smoothly instead of stepping (Classic stays
+  bit-exact); raising Mix back from 0 no longer replays the old frozen tail.
 - Changing the editor size no longer crashes the host on Windows.
 - **Editor:** switched-off toggles have an edge and brighter text, so they no longer look
   disabled; the output level bar has a neutral colour instead of Filter 1's; envelope title,
