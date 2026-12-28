@@ -474,7 +474,16 @@ fn mock_params_js() -> String {
         .map(|i| {
             let spec = &PARAMS[i];
             let d = spec.default_value();
-            param_meta(i, spec.to_normalized(d), &spec.format(d))
+            let mut meta = param_meta(i, spec.to_normalized(d), &spec.format(d));
+            // What the mock needs to show a moved value in the plugin's unit.
+            if let schachtel_core::params::ParamKind::Float { min, max, skew, .. } = spec.kind {
+                use schachtel_core::params::Unit;
+                if matches!(spec.unit, Unit::Seconds | Unit::Bipolar | Unit::LfoSmooth) {
+                    meta["unit"] = json!(format!("{:?}", spec.unit));
+                    meta["range"] = json!([min, max, skew]);
+                }
+            }
+            meta
         })
         .collect();
     let mut presets: Vec<Value> = crate::presets::list(None).iter().filter_map(|e| preset_msg(&e.key, None)).collect();

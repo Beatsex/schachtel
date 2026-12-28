@@ -1,7 +1,7 @@
 // @ts-check
 // schachtel Studio Grid editor: binds controls (bundle.js) and live displays to host parameters.
 // Bridge protocol:
-//   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} ·
+//   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} · {t:"focus-host"} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
 //                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
@@ -15,11 +15,34 @@
   var controls = {};    // id → [element]
   var active = null;    // id under an open gesture
   var send = function (m) { if (window.ipc) window.ipc.postMessage(JSON.stringify(m)); };
+  // A clicked webview holds the OS keyboard, so the host's computer MIDI keyboard goes silent:
+  // hand it back after every mouse action, unless the user is in a text field or an open list.
+  var TYPING = 'textarea, select, input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])';
+  var handBack = function () {
+    setTimeout(function () { // after the click handlers, which may focus a field
+      var a = document.activeElement;
+      // No hasFocus(): the user is in another window already, don't pull them back.
+      if (document.hasFocus() && !(a && a.matches(TYPING))) send({ t: 'focus-host' });
+    }, 0);
+  };
+  var byMouse = false; // keyboard users stay in the editor
+  window.addEventListener('pointerdown', function () { byMouse = true; }, true);
+  window.addEventListener('keydown', function () { byMouse = false; }, true);
+  window.addEventListener('pointerup', handBack, true);
+  window.addEventListener('focusout', function (e) { if (/** @type {Element} */ (e.target).matches(TYPING)) handBack(); }, true);
+  window.addEventListener('change', function (e) {
+    var el = /** @type {HTMLElement} */ (e.target);
+    if (byMouse && el.tagName === 'SELECT') el.blur(); // the list closes outside the page: no pointerup follows
+  }, true);
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 
   // Narrow knob cells (the 4-up filter decks) shorten kilohertz so the value stays in its column.
-  function display(p, el) { return el && el.closest('.flt-knobs-4') ? p.text.replace(/ kHz$/, 'k') : p.text; }
+  function display(p, el) {
+    // Envelope cells are about 40 px wide: whole milliseconds from 10 ms, or neighbours touch.
+    if (el && el.closest('.env-knobs')) return p.text.replace(/^([\d.]+) ms$/, function (_, n) { return (n >= 10 ? Math.round(n) : +n) + ' ms'; });
+    return el && el.closest('.flt-knobs-4') ? p.text.replace(/ kHz$/, 'k') : p.text;
+  }
 
   // ---- gestures -------------------------------------------------------------------------------
   function begin(id) { if (active !== id) { if (active) end(active); active = id; send({ t: 'begin', id: id }); } }
@@ -1034,23 +1057,23 @@
     var pre = envPrefix(activeEnv);
     var ePre = 'env' + (activeEnv + 1) + '_';
     var v = function (id) { return params[id] ? params[id].v : 0; };
-    var dly = v(ePre + 'delay') * 28, a = 12 + v(pre + 'attack') * 60, hld = v(ePre + 'hold') * 28;
-    var d = 14 + v(pre + 'decay') * 64, r = 14 + v(pre + 'release') * 70;
+    var dly = v(ePre + 'delay') * 24, a = 12 + v(pre + 'attack') * 54, hld = 10 + v(ePre + 'hold') * 24; // +10 keeps the hold handle apart from the attack handle
+    var d = 14 + v(pre + 'decay') * 60, r = 14 + v(pre + 'release') * 60;
     var s = v(pre + 'sustain');
     var ac = -1 + 2 * (params[ePre + 'atk_curve'] ? params[ePre + 'atk_curve'].v : 0.5);
     var dc = -1 + 2 * (params[ePre + 'dec_curve'] ? params[ePre + 'dec_curve'].v : 0.5);
     var rc = -1 + 2 * (params[ePre + 'rel_curve'] ? params[ePre + 'rel_curve'].v : 0.5);
     var segCurve = function (t, c) { return Math.abs(c) <= 0.02 ? t : Math.pow(t, Math.pow(2, c * 2.5)); };
-    var susW = Math.max(20, 306 - dly - a - hld - d - r);
-    var y = function (l) { return 110 - l * 96; };
-    var x0 = 4 + dly, x1 = x0 + a, x2 = x1 + hld, x3 = x2 + d, x4 = x3 + susW, x5 = Math.min(314, x4 + r);
+    var susW = 30; // fixed, so each time handle stays under the pointer while dragged
+    var y = function (l) { return 110 - l * 80; }; // peak stays below the title
+    var x0 = 4 + dly, x1 = x0 + a, x2 = x1 + hld, x3 = x2 + d, x4 = x3 + susW, x5 = x4 + r;
     var ys = y(s);
     var line = 'M4 110 L' + x0.toFixed(1) + ' 110';
     for (var i = 1; i <= 12; i++) {
       var t = i / 12;
       line += ' L' + (x0 + (x1 - x0) * t).toFixed(1) + ' ' + y(segCurve(t, ac)).toFixed(1);
     }
-    line += ' L' + x2.toFixed(1) + ' 14';
+    line += ' L' + x2.toFixed(1) + ' ' + y(1);
     for (var j = 1; j <= 12; j++) {
       var td = j / 12;
       line += ' L' + (x2 + (x3 - x2) * td).toFixed(1) + ' ' + y(1 - (1 - s) * segCurve(td, dc)).toFixed(1);
@@ -1064,16 +1087,80 @@
     $('#env-fill').setAttribute('d', line + ' L4 110 Z');
     var nodes = $('#env-nodes');
     if (nodes) {
-      nodes.innerHTML =
-        '<rect class="env-node" x="' + (x1 - 3).toFixed(1) + '" y="11" width="6" height="6"/>' +
-        '<rect class="env-node" x="' + (x3 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>' +
-        '<rect class="env-node" x="' + (x4 - 3).toFixed(1) + '" y="' + (ys - 3).toFixed(1) + '" width="6" height="6"/>';
+      // Handle: x, y, parameter moved sideways, its width in graph units, parameter moved up/down.
+      var out = '';
+      var handle = function (x, hy, idX, span, idY, curve) {
+        var at = ' x="' + (x - 5).toFixed(1) + '" y="' + (hy - 8).toFixed(1) + '" width="10" height="16"';
+        out += '<g class="env-handle" data-x="' + idX + '" data-span="' + span + '" data-y="' + idY + '" data-curve="' + curve + '"' +
+          ' style="cursor:' + (idX && idY ? 'move' : (idX ? 'ew-resize' : 'ns-resize')) + '">' +
+          '<rect class="env-hit"' + at + '/><rect class="env-node' + (curve ? ' env-bend' : '') + '" x="' + (x - 3).toFixed(1) +
+          '" y="' + (hy - 3).toFixed(1) + '" width="6" height="6"/></g>';
+      };
+      handle((x0 + x1) / 2, y(segCurve(0.5, ac)), '', 0, '', ePre + 'atk_curve');
+      handle((x2 + x3) / 2, y(1 - (1 - s) * segCurve(0.5, dc)), '', 0, '', ePre + 'dec_curve');
+      handle((x4 + x5) / 2, y(s * (1 - segCurve(0.5, rc))), '', 0, '', ePre + 'rel_curve');
+      handle(x0, 110, ePre + 'delay', 24, '', '');
+      handle(x1, y(1), pre + 'attack', 54, '', '');
+      handle(x2, y(1), ePre + 'hold', 24, '', '');
+      handle(x3, ys, pre + 'decay', 60, pre + 'sustain', '');
+      handle(x4, ys, '', 0, pre + 'sustain', '');
+      handle(x5, 110, pre + 'release', 60, '', '');
+      nodes.innerHTML = out;
     }
     var titleEl = $('#env-title');
     if (titleEl) titleEl.textContent = activeEnv === 0 ? 'Env 1 · Amp' : ('Env ' + (activeEnv + 1) + ' · Mod');
     var tot = $('#env-total');
     var pa = params[pre + 'attack'], pr = params[pre + 'release'];
     if (tot && pa && pr) tot.textContent = pa.text + ' · ' + pr.text;
+  }
+
+  // Drag the handles in the envelope graph; Shift = fine, double-click = default.
+  function initEnvDrag() {
+    var svg = $('#env-svg');
+    if (!svg) return;
+    /** @type {{h: DOMStringMap, x: number, y: number, v: Object<string, number>, open: Object<string, boolean>}|null} */
+    var drag = null;
+    var move = function (id, val) {
+      val = Math.max(0, Math.min(1, val));
+      if (!drag || !params[id] || val === params[id].v) return;
+      if (!drag.open[id]) { drag.open[id] = true; send({ t: 'begin', id: id }); }
+      set(id, val);
+      render(id);
+    };
+    var stop = function () {
+      if (!drag) return;
+      Object.keys(drag.open).forEach(function (id) { send({ t: 'end', id: id }); });
+      drag = null;
+    };
+    var handleAt = function (e) { var el = e.target instanceof Element ? e.target.closest('.env-handle') : null; return el instanceof SVGElement ? el.dataset : null; };
+    svg.addEventListener('pointerdown', function (e) {
+      var h = handleAt(e);
+      if (!h || e.button !== 0) return;
+      e.preventDefault();
+      stop();
+      drag = { h: h, x: e.clientX, y: e.clientY, v: {}, open: {} };
+      [h.x, h.y, h.curve].forEach(function (id) { if (params[id]) drag.v[id] = params[id].v; });
+      svg.setPointerCapture(e.pointerId);
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var h = drag.h, box = svg.getBoundingClientRect(), fine = e.shiftKey ? 0.2 : 1;
+      var dx = (e.clientX - drag.x) * fine, dy = (e.clientY - drag.y) * fine;
+      if (h.x) move(h.x, drag.v[h.x] + dx * 320 / box.width / +h.span);
+      if (h.y) move(h.y, drag.v[h.y] - dy * 120 / box.height / 80);
+      if (h.curve) move(h.curve, drag.v[h.curve] + dy / 120);
+    });
+    svg.addEventListener('pointerup', stop);
+    svg.addEventListener('pointercancel', stop);
+    svg.addEventListener('lostpointercapture', stop);
+    svg.addEventListener('dblclick', function (e) {
+      // Pointer capture retargets the event to the svg, so look the handle up by position.
+      var el = document.elementFromPoint(e.clientX, e.clientY);
+      var g = el && el.closest('.env-handle');
+      if (!(g instanceof SVGElement)) return;
+      var h = g.dataset;
+      [h.x, h.y, h.curve].forEach(function (id) { if (params[id]) { oneShot(id, params[id].def); render(id); } });
+    });
   }
 
   function drawLfo() {
@@ -1391,6 +1478,7 @@
   }
 
   function initModBay() {
+    initEnvDrag();
     $$('[data-env-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         activeEnv = +btn.dataset.envTab;
@@ -1519,11 +1607,12 @@
     $('#scope-path').setAttribute('d', d);
   }
 
+  var hostSr = 48000;
   function updateFooter() {
     var qLabels = ['Eco', 'Normal', 'High'];
     var q = qLabels[paramIdx('quality')] || 'Normal';
     var srEl = $('#foot-sr');
-    if (srEl) srEl.textContent = '48.0 kHz · ' + q;
+    if (srEl) srEl.textContent = (hostSr / 1000).toFixed(1) + ' kHz · ' + q;
     $$('.mix-cell').forEach(function (cell) {
       var lvlId = cell.dataset.mixLevel;
       var onId = cell.dataset.mixOn;
@@ -3360,7 +3449,7 @@
           break;
         case 'preset-op':
           if (m.ok) setBrMsg(m.op === 'preset-delete' ? 'Preset file deleted.' : 'Preset renamed.', false);
-          else setBrMsg(m.text || 'That did not work.', true);
+          else setBrMsg(m.text || 'Could not ' + (m.op === 'preset-delete' ? 'delete' : 'rename') + ' the preset.', true);
           break;
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
@@ -3441,6 +3530,7 @@
           break;
         case 'levels': if (mixShown) showLevels(m.db || []); break;
         case 'meters': {
+          if (m.sr && m.sr !== hostSr) { hostSr = m.sr; updateFooter(); }
           $('#m-voices b').textContent = m.voices;
           var cpu = $('#m-cpu');
           $('b', cpu).textContent = m.cpu.toFixed(1);

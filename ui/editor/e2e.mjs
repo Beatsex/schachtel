@@ -37,6 +37,37 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
     await page.evaluate(() => document.fonts.ready);
+    // Osc page: envelope texts stay apart, small icon buttons take a 24 px click, Out is not a filter colour.
+    await page.evaluate(() => ['env1_delay', 'amp_attack', 'env1_hold', 'amp_decay', 'amp_release'].forEach((id) => window.schachtel.receive({ t: 'param', id, v: 0.9, text: '999.4 ms' })));
+    const fit = await page.evaluate(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const title = box(document.querySelector('#env-title'));
+      const vals = [...document.querySelectorAll('[data-env-pane="0"] .env-knobs .val')].map(box);
+      const small = [...document.querySelectorAll('.mx-add, .mx-del, .viz-step')].filter((e) => box(e).width).filter((e) => {
+        const r = box(e), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return [[-11, 0], [11, 0], [0, -11], [0, 11]].some(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) !== e);
+      }).map((e) => e.className);
+      return {
+        onTitle: [...document.querySelectorAll('.env-node')].some((n) => hit(box(n), title)),
+        touching: vals.some((v, i) => i && vals[i - 1].right > v.left - 1),
+        small,
+        out: (() => {
+          const fill = document.querySelector('.mix-out .mix-fill'), own = getComputedStyle(fill).backgroundColor;
+          const probe = fill.appendChild(document.createElement('i'));
+          probe.style.color = 'var(--flt-1)';
+          const flt = getComputedStyle(probe).color;
+          probe.remove();
+          return own === flt;
+        })(),
+      };
+    });
+    check(!fit.onTitle && !fit.touching, `${theme}: envelope title and values don't overlap`);
+    check(!fit.small.length, `${theme}: icon buttons take a 24 px click (${fit.small.join(', ')})`);
+    check(!fit.out, `${theme}: Out bar has its own colour`);
+    await page.reload(); // drop the injected values
+    await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
+    await page.evaluate(() => document.fonts.ready);
     // No cut-off text: on every page, no text box clips its own text and no dropdown is narrower
     // than the entry it shows (selects don't report clipping, so the text is measured).
     for (const pg of ['osc', 'mix', 'fm', 'matrix', 'fx', 'global', 'browse']) {
@@ -127,6 +158,48 @@ try {
       const v = await page.evaluate(() => window.schachtel.param('osc1_pos').v);
       check(v > 0.2, `drag moved osc1_pos to ${v.toFixed(2)}`);
 
+      // Envelope graph: dragging a handle sets its parameter(s) and follows the pointer.
+      const envDrag = async (idX, idY, dx, dy) => {
+        const sel = `#env-svg .env-handle[data-x="${idX}"][data-y="${idY}"] .env-node`;
+        const from = await page.locator(sel).boundingBox();
+        const ids = [idX, idY].filter(Boolean);
+        const before = await page.evaluate((i) => i.map((id) => window.schachtel.param(id).v), ids);
+        await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 + dx, from.y + from.height / 2 + dy, { steps: 4 });
+        await page.mouse.up();
+        const to = await page.locator(sel).boundingBox();
+        const after = await page.evaluate((i) => i.map((id) => window.schachtel.param(id).v), ids);
+        const log = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.map((m) => `${m.t}:${m.id}`));
+        const gestures = ids.every((id) => log.filter((l) => l === `begin:${id}`).length === 1 && log.filter((l) => l === `end:${id}`).length === 1);
+        check(gestures && after.every((v, i) => v !== before[i]) && Math.abs(to.x - from.x - dx) < 2 && Math.abs(to.y - from.y - dy) < 2,
+          `envelope handle ${ids.join('+')} drags ${before.map((v) => v.toFixed(2))} → ${after.map((v) => v.toFixed(2))}`);
+      };
+      await envDrag('amp_attack', '', 30, 0);
+      await envDrag('env1_hold', '', 20, 0);
+      await envDrag('amp_decay', 'amp_sustain', 15, 10);
+      await envDrag('', 'amp_sustain', 0, -8);
+      await envDrag('amp_release', '', 20, 0);
+      await envDrag('env1_delay', '', 12, 0);
+      const times = await page.evaluate(() => ['env1_delay', 'amp_attack', 'env1_hold', 'amp_decay', 'amp_release'].map((id) => window.schachtel.param(id).text));
+      check(times.every((t) => / m?s$/.test(t)), `dragged envelope times read in ms or s (${times.join(', ')})`);
+      const bend = page.locator('#env-svg .env-handle[data-curve="env1_dec_curve"] .env-node');
+      const bb = await bend.boundingBox();
+      await page.mouse.move(bb.x + 3, bb.y + 3);
+      await page.mouse.down();
+      await page.mouse.move(bb.x + 3, bb.y - 20, { steps: 4 });
+      await page.mouse.up();
+      const decC = () => page.evaluate(() => { const p = window.schachtel.param('env1_dec_curve'); return [p.v, p.def]; });
+      const [bent, def] = await decC();
+      check(bent < def, `dragging the decay line up bends it (${def} → ${bent.toFixed(2)})`);
+      await bend.dblclick();
+      check((await decC())[0] === def, 'double-click on an envelope handle restores the default');
+      await page.click('[data-env-tab="3"]');
+      await envDrag('env4_attack', '', 30, 0);
+      await page.click('[data-env-tab="0"]');
+      if (shots) await page.locator('.bay-env').screenshot({ path: join(shots, 'env-handles.png') });
+
       // Mod ring: the mock's LFO 1 → OSC 1 POS route (45 %) shows on the Osc 1 Pos knob; Alt+drag
       // changes that route's amount, not the knob value.
       const ring = () => page.evaluate(() => {
@@ -162,6 +235,9 @@ try {
       const after = await page.evaluate(() => window.schachtel.param('osc2_detune').v);
       check(Math.abs(after - before - 0.01) < 1e-6, 'arrow key steps 1 %');
 
+      await page.evaluate(() => window.schachtel.receive({ t: 'meters', voices: 0, cpu: 0, sr: 44100 }));
+      check((await page.locator('#foot-sr').textContent()).startsWith('44.1 kHz'), 'footer shows the host sample rate');
+
       // Toggle and dropdown control.
       await page.click('.tog[data-param="osc2_on"]');
       check(await page.evaluate(() => window.schachtel.param('osc2_on').v === 1), 'toggle turns Osc 2 on');
@@ -188,6 +264,21 @@ try {
       check((await page.textContent('#preset-name')) === presets[1], `next loads ${presets[1]}`);
       const sent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset').at(-1));
       check(sent && sent.key === (await page.evaluate(() => window.SCHACHTEL_MOCK_PRESETS[1].key)), 'preset request reaches the host');
+      // The mouse hands the keyboard back to the host (computer MIDI keyboard), text fields keep it.
+      const handBacks = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'focus-host').length);
+      let handed = await handBacks();
+      await page.click('[data-param="amp_release"]');
+      await page.waitForTimeout(50);
+      check((await handBacks()) === handed + 1, 'a click hands the keyboard back to the host');
+      await page.click('#preset-save');
+      await page.waitForTimeout(50);
+      handed = await handBacks();
+      await page.click('#save-name');
+      await page.waitForTimeout(50);
+      check((await handBacks()) === handed, 'a text field keeps the keyboard');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(50);
+      check((await handBacks()) === handed + 1, 'closing the text field hands the keyboard back');
       await page.locator('[data-param="amp_release"]').focus();
       await page.keyboard.press('ArrowUp');
       await page.waitForTimeout(100);

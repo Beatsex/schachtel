@@ -505,7 +505,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 
 /* Sub / Noise toggle header in Col 1 */
 .aux-tab {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   border: 0;
   padding: 0 4px;
@@ -520,6 +520,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   cursor: pointer;
 }
 .aux-tab + .aux-tab { border-left: 1px solid var(--track); }
+.app .mod-h .aux-tab ~ .tog { padding: 0 4px; min-width: 30px; } /* leaves room for "Noise" */
 .aux-tab.is-active { background: var(--studio-surface); color: var(--ink); }
 .aux-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -998,6 +999,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .curve #env-fill { fill: var(--sg-accent, var(--osc-1)); fill-opacity: .16; stroke: none; }
 .curve #env-path { fill: none; stroke: var(--sg-accent, var(--osc-1)); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .curve .env-node { fill: var(--studio-well); stroke: var(--sg-accent, var(--osc-1)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.curve .env-bend { fill: var(--sg-accent, var(--osc-1)); }
+.curve .env-hit { fill: transparent; }
+#env-svg { touch-action: none; }
+.env-viz-wrap .viz-tl, .env-viz-wrap .viz-tr { pointer-events: none; }
+#env-total { text-transform: none; } /* "ms" and "s" are units, not labels */
 
 .env-pane {
   flex: none;
@@ -1250,7 +1256,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
   width: 50%;
   background: var(--ink);
 }
-.mix-cell.mix-out .mix-fill { background: var(--sg-accent, var(--flt-1)); }
+.mix-cell.mix-out .mix-fill { background: var(--ink); }
 
 /* ---- Secondary Pages (FM & Global) ---------------------------------------------------------- */
 .panel { padding: var(--space-3); border-radius: var(--studio-rad); background: var(--studio-surface); border: 1px solid var(--studio-rule); }
@@ -1532,7 +1538,6 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 .viz-step:hover { color: var(--ink); background: var(--ground-200); }
 .viz-step:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.viz-step:first-child { margin-left: -4px; }
 .mod:has(.wt-sel[hidden]) .viz-step { display: none; }
 .stepper { display: flex; align-items: stretch; width: 100%; min-width: 0; }
 .stepper > select { flex: 1; min-width: 0; padding: 0 1px; font-family: var(--font-sans); letter-spacing: 0; background-image: none; text-align-last: center; }
@@ -1859,3 +1864,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 [data-knob].is-mod-added .dial { outline: 2px solid var(--mod); outline-offset: 3px; border-radius: 50%; transition: outline-color .6s; }
 [data-knob].is-mod-dup .dial { outline: 2px solid var(--ink-3); outline-offset: 3px; border-radius: 50%; }
 :is([data-env-tab], [data-lfo-tab]) { touch-action: none; cursor: grab; }
+
+/* An off toggle is still clickable: an edge and brighter text keep it apart from disabled. */
+.app .tog[aria-pressed="false"] { color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-3); }
+
+/* 24 px click targets around the smallest buttons without growing them. */
+.app :is(.mx-add, .mx-del, .viz-step) { position: relative; }
+.app .mx-add { margin-right: 4px; } /* flush in the corner, the target would be cut off */
+.app :is(.mx-add, .mx-del, .viz-step)::after { content: ''; position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); }
