@@ -46,7 +46,7 @@ use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_S
 use crate::expression::{Expression, VoiceExpr, ZoneMode};
 use crate::mod_matrix::{
     ModMatrix, ModOffsets, ModRoute, ModSource, ModSourceValues, ModTarget, ENV_TIME_TARGETS, LFO_SOURCES,
-    LFO_Y_SOURCES, MAX_MOD_ROUTES, MOD_ENV_SOURCES, NUM_LFOS,
+    LFO_Y_SOURCES, MAX_LFO_POINTS, MAX_MOD_ROUTES, MOD_ENV_SOURCES, NUM_LFOS,
 };
 use crate::params::{
     GrExt, Pid, SpExt, BUS_FLT_SENDS, BUS_FX2_BASE, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS,
@@ -418,6 +418,14 @@ pub struct Synth {
     global_lfos: [Lfo; NUM_LFOS],
     /// Pre-baked custom MSEG LFO curves for LFO 1..10 (`LfoShape::Custom`).
     lfo_curves: Box<[LfoCurveLut; NUM_LFOS]>,
+    /// Unmodulated breakpoints of each custom LFO curve (the source of every live bake).
+    lfo_base: Box<[[(f32, f32, f32); MAX_LFO_POINTS]; NUM_LFOS]>,
+    /// Number of valid breakpoints in `lfo_base` per LFO (`0` = default curve).
+    lfo_base_n: [u8; NUM_LFOS],
+    /// Height offsets last baked into `lfo_curves` by breakpoint routes.
+    lfo_point_last: Box<[[f32; MAX_LFO_POINTS]; NUM_LFOS]>,
+    /// Bit per LFO whose live curve differs from its base curve.
+    lfo_point_live: u16,
     /// Pre-baked 2D Path LFO trajectories for LFO 1..10 (`LfoExtShape::Path`).
     lfo_paths: Box<[LfoPathLut; NUM_LFOS]>,
     /// 64-slot modulation matrix (zero-cost when empty).
@@ -574,6 +582,10 @@ impl Synth {
             mod_adsr_dirty: [true; MOD_ENVS],
             global_lfos: std::array::from_fn(|i| Lfo::new(101 + i as u32)),
             lfo_curves: boxed_array(|_| LfoCurveLut::default()),
+            lfo_base: boxed_array(|_| [(0.0, 0.0, 0.0); MAX_LFO_POINTS]),
+            lfo_base_n: [0; NUM_LFOS],
+            lfo_point_last: boxed_array(|_| [0.0; MAX_LFO_POINTS]),
+            lfo_point_live: 0,
             lfo_paths: boxed_array(|_| LfoPathLut::default()),
             mod_matrix: Box::default(),
             mod_slew: boxed_array(|_| [0.0; MAX_MOD_ROUTES]),
@@ -1310,11 +1322,59 @@ impl Synth {
         }
     }
 
+    /// Store the base breakpoints of LFO `slot` and bake them (clears any live breakpoint offsets).
+    fn set_lfo_base(&mut self, slot: usize, points: &[(f32, f32, f32)]) {
+        let n = points.len().min(MAX_LFO_POINTS);
+        self.lfo_base[slot][..n].copy_from_slice(&points[..n]);
+        self.lfo_base_n[slot] = if n >= 2 { n as u8 } else { 0 };
+        self.lfo_curves[slot] =
+            if n >= 2 { LfoCurveLut::from_breakpoints(&points[..n]) } else { LfoCurveLut::default() };
+        self.lfo_point_last[slot] = [0.0; MAX_LFO_POINTS];
+        self.lfo_point_live &= !(1 << slot);
+    }
+
+    /// Re-bake the LFO curves that breakpoint routes move (`Lfo*Point` targets), once per block.
+    /// Only LFOs whose offsets changed are baked; LFOs that lost their routes go back to the base.
+    fn update_lfo_points(&mut self, src: &ModSourceValues) {
+        if self.mod_matrix.point_mask() == 0 && self.lfo_point_live == 0 {
+            return;
+        }
+        let mut offs = [[0.0f32; MAX_LFO_POINTS]; NUM_LFOS];
+        self.mod_matrix.evaluate_points(src, &mut offs);
+        for (slot, offs) in offs.iter().enumerate() {
+            let used = self.mod_matrix.point_mask() & (1 << slot) != 0;
+            let n = self.lfo_base_n[slot] as usize;
+            if n < 2 || (!used && self.lfo_point_live & (1 << slot) == 0) {
+                continue;
+            }
+            let o = if used { *offs } else { [0.0; MAX_LFO_POINTS] };
+            if o == self.lfo_point_last[slot] {
+                continue;
+            }
+            let mut pts = self.lfo_base[slot];
+            for (p, d) in pts[..n].iter_mut().zip(o.iter()) {
+                p.1 = (p.1 + d).clamp(0.0, 1.0);
+            }
+            self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(&pts[..n]);
+            self.lfo_point_last[slot] = o;
+            if used {
+                self.lfo_point_live |= 1 << slot;
+            } else {
+                self.lfo_point_live &= !(1 << slot);
+            }
+        }
+    }
+
     /// Bake a custom MSEG breakpoint curve for LFO `slot` (`0..10`, zero heap allocation).
     pub fn set_lfo_curve(&mut self, slot: usize, points: &[(f32, f32, f32)]) {
         if slot < NUM_LFOS {
-            self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(points);
+            self.set_lfo_base(slot, points);
         }
+    }
+
+    /// Live value of LFO `slot`'s custom curve at phase `phi` in `[0, 1]` (bipolar; tests and viz).
+    pub fn lfo_curve_value(&self, slot: usize, phi: f32) -> f32 {
+        self.lfo_curves.get(slot).map_or(0.0, |c| c.eval(phi))
     }
 
     /// Bake a custom 2D Path trajectory for LFO `slot` (`0..10`, zero heap allocation).
@@ -1362,9 +1422,9 @@ impl Synth {
                 for (dst, p) in raw[..n].iter_mut().zip(pts.iter()) {
                     *dst = (p.x, p.y, p.curve);
                 }
-                self.lfo_curves[slot] = LfoCurveLut::from_breakpoints(&raw[..n]);
+                self.set_lfo_base(slot, &raw[..n]);
             } else {
-                self.lfo_curves[slot] = LfoCurveLut::default();
+                self.set_lfo_base(slot, &[]);
             }
         }
         for (slot, pts) in blobs.lfo_paths.iter().enumerate().take(NUM_LFOS) {
@@ -2348,6 +2408,7 @@ impl Synth {
             gsrc.v[ModSource::ActiveVoices as usize] = active_voice_ratio;
             gsrc.v[ModSource::Fixed as usize] = 1.0;
             gsrc.set_ccs(cc_val);
+            self.update_lfo_points(&gsrc);
             let slew_opt = if self.mod_matrix.any_slew() { Some(&mut self.lfo_mod_slew) } else { None };
             let gmod = self.mod_matrix.evaluate_with_slew(&gsrc, 0x670B_A101, slew_opt, len as f32 / sr);
             let rate_targets = LFO_RATE_TARGETS;

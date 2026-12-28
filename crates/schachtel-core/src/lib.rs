@@ -19,7 +19,8 @@ pub mod zones;
 
 pub use expression::{VoiceExpr, ZoneMode};
 pub use mod_matrix::{
-    ModCurve, ModMatrix, ModRoute, ModSource, ModTarget, RouteCurvePoints, MAX_MOD_ROUTES, MAX_ROUTE_CURVE_POINTS,
+    ModCurve, ModMatrix, ModRoute, ModSource, ModTarget, RouteCurvePoints, MAX_LFO_POINTS, MAX_MOD_ROUTES,
+    MAX_ROUTE_CURVE_POINTS,
 };
 pub use params::{
     ParamKind, ParamSpec, Pid, Unit, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, FX_RACK_PARAMS, NUM_PARAMS, PARAMS,

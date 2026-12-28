@@ -859,6 +859,20 @@ try {
       await page.waitForTimeout(50);
       const nAfter = await page.evaluate(() => document.querySelectorAll('#mxp-rows .mxp-row').length);
       check(nAfter === nRows[0] + 1, `+ Route adds a row (${nAfter})`);
+      // A breakpoint target (LFO n POINT) swaps the slew fields for a curve-point number.
+      const lastDst = page.locator('#mxp-rows .mxp-row:last-child select[aria-label$="destination"]');
+      const slewIn = () => page.locator('#mxp-rows .mxp-row:last-child .mxp-slew-in');
+      check((await slewIn().count()) === 2, 'a normal route shows Rise and Fall');
+      await lastDst.selectOption({ label: 'LFO 2 POINT' });
+      await page.waitForTimeout(80);
+      check((await slewIn().count()) === 1 && (await slewIn().inputValue()) === '1', 'an LFO POINT route shows one point number (1)');
+      await slewIn().fill('5');
+      await slewIn().dispatchEvent('change');
+      await page.waitForTimeout(80);
+      const ptSet = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.point !== undefined).at(-1));
+      check(ptSet && ptSet.point === 4 && (await slewIn().inputValue()) === '5', `the point number is stored 0-based and shown 1-based (${JSON.stringify(ptSet)})`);
+      await lastDst.selectOption({ index: 2 });
+      await page.waitForTimeout(80);
       const rc = await page.evaluate(() => {
         const want = window.SCHACHTEL_MOCK_ROUTES().filter((r) => r.src === 4).length;
         return [want, document.querySelector('[data-lfo-tab="0"]').dataset.rc, document.querySelector('.bay-macros [data-param="macro_5"]').dataset.rc];

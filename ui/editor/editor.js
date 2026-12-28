@@ -4174,8 +4174,20 @@
         });
         return inp;
       };
-      slew.appendChild(mkSlew('rise', 'Rise'));
-      slew.appendChild(mkSlew('fall', 'Fall'));
+      if (/^LFO \d+ POINT$/.test(((modMeta.targets || [])[r.dst] || {}).label || '')) {
+        // A breakpoint route moves one point of the LFO's drawn curve; slew does not apply.
+        var pt = mkSlew('point', 'Point');
+        pt.min = '1';
+        pt.max = '64';
+        pt.value = String((r.point || 0) + 1);
+        pt.title = 'Route ' + n + ': number of the LFO curve point it moves (1 = first)';
+        pt.setAttribute('aria-label', 'Route ' + n + ' curve point');
+        pt.onchange = function () { setR({ point: Math.max(0, Math.min(63, Math.round(+pt.value || 1) - 1)) }); };
+        slew.appendChild(pt);
+      } else {
+        slew.appendChild(mkSlew('rise', 'Rise'));
+        slew.appendChild(mkSlew('fall', 'Fall'));
+      }
       row.appendChild(slew);
       var outCell = document.createElement('span');
       outCell.className = 'mxp-amt mxp-out';

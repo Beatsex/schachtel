@@ -23,6 +23,9 @@ marked **(sound)**.
 
 ### Added
 
+- Per-point LFO modulation: new targets LFO 1 to 10 POINT move one breakpoint of a custom LFO
+  curve (the route's point number picks it). Global sources only (macros, mod wheel, bend, CC,
+  voices). Costs nothing without such routes. Old presets are unaffected.
 - Interface preferences in the settings popover: Env zoom (1×, 2×, 4×), LFO cycles (1, 2, 4, 8),
   graph grid (off, 4, 8, 16), optional mouse wheel on knobs, "double-click types" anywhere on a
   knob, and tooltips on or off. Stored per user, no effect on sound or presets.

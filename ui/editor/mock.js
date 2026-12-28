@@ -290,6 +290,7 @@
             if (m.bipolar !== undefined) rt.bipolar = m.bipolar;
             if (m.muted !== undefined) rt.muted = m.muted;
             if (m.aux_inv !== undefined) rt.aux_inv = m.aux_inv;
+            if (m.point !== undefined) rt.point = Math.max(0, Math.min(63, m.point | 0));
             if (m.out !== undefined) rt.out = Math.max(0, Math.min(1, m.out));
             if (m.pts !== undefined) rt.pts = m.pts.slice(0, 16).map(function (p) { return p.slice(); }).sort(function (a, b) { return a[0] - b[0]; });
           } else if (m.op === 'del' && m.index >= 0 && m.index < mockRoutes.length) {

@@ -34,6 +34,7 @@ planned yet; the user decides).
 | Idea | Notes | State |
 |---|---|---|
 | Drawable route curve | Curve **DRAW**: up to 16 points with bendable segments, editor below the Matrix list (presets Linear / Inverse / Ease in / Ease out / Steps); the 5 fixed curves stay | NEW |
+| Per-point LFO modulation | `LFO 1..10 POINT` targets move one breakpoint of a custom curve; point number per route; global sources only | HAVE (Wave 7) |
 | Aux invert, curve & slew | **Inv** + separate **Aux Curve** per route + independent **Rise / Fall** slew (`0–2000 ms`) | HAVE (Wave 1B) |
 | Output/scale column (post-curve gain) | **Output** 0–100 % per route, after curve, amount and aux | HAVE |
 | Lock Matrix toggle | **Lock Matrix** header button freezes route edits against accidental changes | HAVE (Wave 1B) |
@@ -89,4 +90,4 @@ planned yet; the user decides).
 4. **Wave 4 — Spectral Engine Parity (PLANNED):** Serum-2 Spectral osc import, per-osc Spectral morph/warps (`kSpectralShift`, warp 1/2), spectral unison & expanded mod targets.
 5. **Wave 5 — FX Rack Parity & Import Coverage (PLANNED):** Serum-2 `FXRack1/2` bus send/order/filter/bias key mapping + compressor Single/Multiband import disambiguation.
 6. **Wave 6 — 12-Slot Clip & Pattern Sequencer (PLANNED):** 12 switchable Arp/Sequence clips with note/automation triggers and Serum 2 clip import.
-7. **Wave 7 — Workflow, Tuning & Global Polish (PLANNED):** Scala/MTS-ESP tuning, per-point LFO modulation (`LFOPointModBus`), drag-source-to-knob creation, multi-tag/favorites/audition in Preset Browser, zoom/grid view controls & UI preferences.
+7. **Wave 7 — Workflow, Tuning & Global Polish (DONE, MTS-ESP deferred):** Scala/MTS-ESP tuning, per-point LFO modulation (`Lfo*Point` targets, global sources), drag-source-to-knob creation, multi-tag/favorites/audition in Preset Browser, zoom/grid view controls & UI preferences.

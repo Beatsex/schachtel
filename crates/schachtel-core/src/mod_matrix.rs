@@ -15,6 +15,8 @@ pub const MAX_MOD_ROUTES: usize = 64;
 pub const NUM_MACROS: usize = 8;
 /// Number of modulation LFOs (`lfo1` .. `lfo10`).
 pub const NUM_LFOS: usize = 10;
+/// Most breakpoints of a custom LFO curve a route can address.
+pub const MAX_LFO_POINTS: usize = 64;
 /// Number of envelopes (`env1` = amp, `env2`, `env3`).
 pub const NUM_ENVS: usize = 3;
 
@@ -833,6 +835,26 @@ pub enum ModTarget {
     Osc3GrWinAmtRand = 205,
     /// Osc 3 granular window skew randomness (±1).
     Osc3GrWinSkewRand = 206,
+    /// LFO 1 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo1Point = 207,
+    /// LFO 2 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo2Point = 208,
+    /// LFO 3 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo3Point = 209,
+    /// LFO 4 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo4Point = 210,
+    /// LFO 5 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo5Point = 211,
+    /// LFO 6 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo6Point = 212,
+    /// LFO 7 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo7Point = 213,
+    /// LFO 8 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo8Point = 214,
+    /// LFO 9 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo9Point = 215,
+    /// LFO 10 curve breakpoint `Route::point` height (`±1.0`, global sources only).
+    Lfo10Point = 216,
 }
 
 /// `[Attack, Decay, Release]` modulation targets for Env 1..6.
@@ -847,7 +869,7 @@ pub const ENV_TIME_TARGETS: [[ModTarget; 3]; 6] = [
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 207;
+    pub const COUNT: usize = 217;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -1058,7 +1080,27 @@ impl ModTarget {
         Self::Osc3GrLevelRand,
         Self::Osc3GrWinAmtRand,
         Self::Osc3GrWinSkewRand,
+        Self::Lfo1Point,
+        Self::Lfo2Point,
+        Self::Lfo3Point,
+        Self::Lfo4Point,
+        Self::Lfo5Point,
+        Self::Lfo6Point,
+        Self::Lfo7Point,
+        Self::Lfo8Point,
+        Self::Lfo9Point,
+        Self::Lfo10Point,
     ];
+
+    /// LFO slot (`0..10`) whose curve breakpoints this target moves; `None` for any other target.
+    pub const fn lfo_point_slot(self) -> Option<usize> {
+        let id = self as usize;
+        if id >= Self::Lfo1Point as usize && id <= Self::Lfo10Point as usize {
+            Some(id - Self::Lfo1Point as usize)
+        } else {
+            None
+        }
+    }
 
     /// Display label for the Studio Grid Matrix UI.
     pub const fn label(self) -> &'static str {
@@ -1270,6 +1312,16 @@ impl ModTarget {
             Self::Osc3GrLevelRand => "O3 GR LVL RND",
             Self::Osc3GrWinAmtRand => "O3 GR WAMT RND",
             Self::Osc3GrWinSkewRand => "O3 GR WSKW RND",
+            Self::Lfo1Point => "LFO 1 POINT",
+            Self::Lfo2Point => "LFO 2 POINT",
+            Self::Lfo3Point => "LFO 3 POINT",
+            Self::Lfo4Point => "LFO 4 POINT",
+            Self::Lfo5Point => "LFO 5 POINT",
+            Self::Lfo6Point => "LFO 6 POINT",
+            Self::Lfo7Point => "LFO 7 POINT",
+            Self::Lfo8Point => "LFO 8 POINT",
+            Self::Lfo9Point => "LFO 9 POINT",
+            Self::Lfo10Point => "LFO 10 POINT",
         }
     }
 
@@ -1278,6 +1330,16 @@ impl ModTarget {
         use crate::params::Pid;
         Some(match self {
             Self::None | Self::AmpLevel => return None,
+            Self::Lfo1Point
+            | Self::Lfo2Point
+            | Self::Lfo3Point
+            | Self::Lfo4Point
+            | Self::Lfo5Point
+            | Self::Lfo6Point
+            | Self::Lfo7Point
+            | Self::Lfo8Point
+            | Self::Lfo9Point
+            | Self::Lfo10Point => return None,
             Self::Osc1Pitch => Pid::Osc1Semi,
             Self::Osc2Pitch => Pid::Osc2Semi,
             Self::Osc3Pitch => Pid::Osc3Semi,
@@ -1776,6 +1838,13 @@ pub struct ModRoute {
     /// Breakpoints of the drawn auxiliary curve, used when `aux_curve` is [`ModCurve::Custom`].
     #[serde(default, skip_serializing_if = "RouteCurvePoints::is_empty")]
     pub aux_points: RouteCurvePoints,
+    /// Breakpoint (`0..64`, in the order the LFO curve lists them) that an `Lfo*Point` target moves.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub point: u8,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 fn default_true() -> bool {
@@ -1799,6 +1868,7 @@ impl Default for ModRoute {
             fall_ms: 0.0,
             aux_curve: ModCurve::Linear,
             aux_points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
+            point: 0,
         }
     }
 }
@@ -1821,6 +1891,7 @@ impl ModRoute {
             fall_ms: 0.0,
             aux_curve: ModCurve::Linear,
             aux_points: RouteCurvePoints { n: 0, p: [[0.0; 3]; MAX_ROUTE_CURVE_POINTS] },
+            point: 0,
         }
     }
 
@@ -1898,6 +1969,8 @@ struct ActiveRoute {
     rise_s: f32,
     /// Fall slew time in seconds (`0` = instant).
     fall_s: f32,
+    /// Breakpoint an `Lfo*Point` target moves.
+    point: u8,
 }
 
 const NO_ROUTE: ActiveRoute = ActiveRoute {
@@ -1912,6 +1985,7 @@ const NO_ROUTE: ActiveRoute = ActiveRoute {
     gain: 0.0,
     rise_s: 0.0,
     fall_s: 0.0,
+    point: 0,
 };
 
 /// Deterministic per-route random in `[0, 1]` from `(voice_seed, route_slot)`.
@@ -1947,6 +2021,8 @@ pub struct ModMatrix {
     env_time_mod_mask: u8,
     /// True if any active route uses non-zero rise/fall slew smoothing.
     any_slew: bool,
+    /// Bit per LFO slot with an active breakpoint route.
+    point_mask: u16,
     /// Baked drawn curves, by stored route index (only filled for active `Custom` routes), so
     /// deleting or reordering other routes bakes nothing again.
     luts: Box<[LfoCurveLut; MAX_MOD_ROUTES]>,
@@ -1977,6 +2053,7 @@ impl Default for ModMatrix {
             lfo_mask: 0,
             env_time_mod_mask: 0,
             any_slew: false,
+            point_mask: 0,
             luts: boxed_mod_array(|_| LfoCurveLut::default()),
             baked: boxed_mod_array(|_| None),
             aux_luts: boxed_mod_array(|_| LfoCurveLut::default()),
@@ -2040,6 +2117,7 @@ impl ModMatrix {
         self.lfo_mask = 0;
         self.env_time_mod_mask = 0;
         self.any_slew = false;
+        self.point_mask = 0;
         let mark_src = |s: ModSource, env_m: &mut u8, lfo_m: &mut u16| match s {
             ModSource::Env2 => *env_m |= 1 << 0,
             ModSource::Env3 => *env_m |= 1 << 1,
@@ -2097,13 +2175,60 @@ impl ModMatrix {
                     gain: clean.amount.clamp(-1.0, 1.0) * clean.output.min(1.0),
                     rise_s,
                     fall_s,
+                    point: clean.point.min(MAX_LFO_POINTS as u8 - 1),
                 };
+                if let Some(slot) = clean.dst.lfo_point_slot() {
+                    self.point_mask |= 1 << slot;
+                }
                 self.active_len += 1;
                 mark_src(clean.src, &mut self.env_mask, &mut self.lfo_mask);
                 if clean.aux != ModSource::None {
                     mark_src(clean.aux, &mut self.env_mask, &mut self.lfo_mask);
                 }
                 self.env_time_mod_mask |= env_bit(clean.dst);
+            }
+        }
+    }
+
+    /// Auxiliary-source scale of route `r` (`1.0` without an aux source).
+    #[inline]
+    fn aux_scale(&self, r: &ActiveRoute, src: &ModSourceValues, voice_seed: u32) -> f32 {
+        if r.aux == ModSource::None {
+            return 1.0;
+        }
+        let av = if r.aux == ModSource::DiscreteRandom {
+            discrete_rand(voice_seed, r.lut ^ 0x40)
+        } else {
+            src.v[r.aux as usize]
+        };
+        let a_raw = if r.aux.is_bipolar() { 0.5 * (av + 1.0) } else { av };
+        let a = if r.aux_curve == ModCurve::Custom {
+            0.5 * (self.aux_luts[r.lut as usize].eval(a_raw) + 1.0)
+        } else {
+            r.aux_curve.apply(a_raw).clamp(0.0, 1.0)
+        };
+        if r.aux_invert {
+            1.0 - a
+        } else {
+            a
+        }
+    }
+
+    /// Bit `n` is set when LFO `n + 1` has an active breakpoint route (`Lfo*Point` target).
+    #[inline]
+    pub fn point_mask(&self) -> u16 {
+        self.point_mask
+    }
+
+    /// Add every active `Lfo*Point` route (no slew) into `out[lfo][point]`; zero cost without such routes.
+    #[inline]
+    pub fn evaluate_points(&self, src: &ModSourceValues, out: &mut [[f32; MAX_LFO_POINTS]; NUM_LFOS]) {
+        if self.point_mask == 0 {
+            return;
+        }
+        for r in &self.active[..self.active_len] {
+            if let Some(slot) = r.dst.lfo_point_slot() {
+                out[slot][r.point as usize] += self.shape_main(r, src, 0) * r.gain * self.aux_scale(r, src, 0);
             }
         }
     }
@@ -2168,26 +2293,7 @@ impl ModMatrix {
                 }
                 st[r.lut as usize] = shaped;
             }
-            let aux_scale = if r.aux == ModSource::None {
-                1.0
-            } else {
-                let av = if r.aux == ModSource::DiscreteRandom {
-                    discrete_rand(voice_seed, r.lut ^ 0x40)
-                } else {
-                    src.v[r.aux as usize]
-                };
-                let a_raw = if r.aux.is_bipolar() { 0.5 * (av + 1.0) } else { av };
-                let a = if r.aux_curve == ModCurve::Custom {
-                    0.5 * (self.aux_luts[r.lut as usize].eval(a_raw) + 1.0)
-                } else {
-                    r.aux_curve.apply(a_raw).clamp(0.0, 1.0)
-                };
-                if r.aux_invert {
-                    1.0 - a
-                } else {
-                    a
-                }
-            };
+            let aux_scale = self.aux_scale(r, src, voice_seed);
             out.t[r.dst as usize] += shaped * r.gain * aux_scale;
         }
         out
@@ -2202,7 +2308,10 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for t in ModTarget::ALL {
             match t.param() {
-                None => assert!(matches!(t, ModTarget::None | ModTarget::AmpLevel), "{t:?} has no param"),
+                None => assert!(
+                    matches!(t, ModTarget::None | ModTarget::AmpLevel) || t.lfo_point_slot().is_some(),
+                    "{t:?} has no param"
+                ),
                 Some(p) => {
                     assert!(seen.insert(p), "{t:?} shares its param");
                     assert!(!matches!(PARAMS[p as usize].kind, ParamKind::Bool { .. }), "{t:?} maps to a switch");
@@ -2224,7 +2333,7 @@ mod tests {
         assert_eq!(ModTarget::Flt2Cutoff.param(), Some(Pid::Flt2Cutoff));
         assert_eq!(ModTarget::Lfo8Rate.param(), Some(Pid::Lfo8Rate));
         assert_eq!(ModTarget::Drift.param(), Some(Pid::Drift));
-        assert!(ModTarget::ALL.iter().filter(|t| t.param().is_some()).count() >= ModTarget::ALL.len() - 2);
+        assert!(ModTarget::ALL.iter().filter(|t| t.param().is_some()).count() >= ModTarget::ALL.len() - 12);
     }
 
     #[test]

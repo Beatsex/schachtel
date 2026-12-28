@@ -224,6 +224,7 @@ pub fn routes_msg(routes: &[schachtel_core::ModRoute]) -> Value {
                 "aux_inv": r.aux_invert,
                 "out": (r.output * 1000.0).round() / 1000.0,
                 "pts": r.points.points().iter().map(|p| p.map(|v| (v * 10_000.0).round() / 10_000.0)).collect::<Vec<_>>(),
+                "point": r.point,
                 "rise": (r.rise_ms * 100.0).round() / 100.0,
                 "fall": (r.fall_ms * 100.0).round() / 100.0,
                 "aux_curve": r.aux_curve as usize,
@@ -290,6 +291,9 @@ pub fn apply_route_msg(routes: &mut Vec<schachtel_core::ModRoute>, m: &Value) {
                         r.points = RouteCurvePoints::from_points(
                             list.iter().filter_map(|p| Some((num(p, 0)?, num(p, 1)?, num(p, 2).unwrap_or(0.0)))),
                         );
+                    }
+                    if let Some(v) = m.get("point").and_then(Value::as_u64) {
+                        r.point = v.min(schachtel_core::MAX_LFO_POINTS as u64 - 1) as u8;
                     }
                     if let Some(v) = m.get("rise").and_then(Value::as_f64) {
                         r.rise_ms = if v.is_finite() { (v as f32).clamp(0.0, 2000.0) } else { 0.0 };
