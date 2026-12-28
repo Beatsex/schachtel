@@ -561,3 +561,17 @@ fn exported_tables_carry_a_clm_chunk() {
     // hound (and so most other readers) still opens it.
     assert_eq!(hound::WavReader::new(Cursor::new(&bytes)).unwrap().duration(), 3 * 2048);
 }
+
+#[test]
+fn serum2_phase_distortion_menus_map_to_a_pd_source() {
+    use schachtel_import::serum2::serum2_warp_pd;
+    // `kPD_OSC` / `kPD_OSC2` name the first / second other oscillator (A, B, C order).
+    assert_eq!(serum2_warp_pd("kPD_OSC", 0), Some(2.0), "Osc A: first other is Osc 2");
+    assert_eq!(serum2_warp_pd("kPD_OSC2", 0), Some(3.0));
+    assert_eq!(serum2_warp_pd("kPD_OSC", 1), Some(1.0), "Osc B: first other is Osc 1");
+    assert_eq!(serum2_warp_pd("kPD_OSC2", 1), Some(3.0));
+    assert_eq!(serum2_warp_pd("kPD_OSC", 2), Some(1.0));
+    assert_eq!(serum2_warp_pd("kPD_OSC2", 2), Some(2.0), "Osc C: second other is Osc 2");
+    assert_eq!(serum2_warp_pd("kPD_NOISE", 1), Some(5.0));
+    assert_eq!(serum2_warp_pd("kPWM", 0), None);
+}

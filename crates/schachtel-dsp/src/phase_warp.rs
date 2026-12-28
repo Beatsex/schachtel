@@ -93,7 +93,7 @@ pub enum PhaseWarpExt {
     LowPass,
     /// Key-tracked one-pole high pass per unison lane (`|y| <= 1` steady-state sinusoid; `< 2` on step transients).
     HighPass,
-    /// Driven by another signal (registry index 16..=33, see [`PhaseWarpExt::mod_driven`]). The voice
+    /// Driven by another signal (registry index 16..=33; 34..=40 are the PD sources set by `warp*_pdsrc`, see [`PhaseWarpExt::mod_driven`]). The voice
     /// applies it (phase offset or gain around the oscillator); the wavetable kernel treats it as identity.
     ModDriven(u8),
 }
@@ -118,7 +118,7 @@ impl PhaseWarpExt {
             13 => Self::Downsample,
             14 => Self::LowPass,
             15 => Self::HighPass,
-            16..=33 => Self::ModDriven(i as u8),
+            16..=40 => Self::ModDriven(i as u8),
             _ => Self::Classic,
         }
     }
@@ -140,7 +140,11 @@ impl PhaseWarpExt {
             16..=20 => (ModWarpKind::Pm, src(i - 16)),
             21..=23 => (ModWarpKind::Tz, ModWarpSrc::Osc(i - 21)),
             24..=28 => (ModWarpKind::Am, src(i - 24)),
-            _ => (ModWarpKind::Rm, src(i - 29)),
+            29..=33 => (ModWarpKind::Rm, src(i - 29)),
+            34..=36 => (ModWarpKind::Pd, ModWarpSrc::Osc(i - 34)),
+            37 => (ModWarpKind::Pd, ModWarpSrc::Sub),
+            38 => (ModWarpKind::Pd, ModWarpSrc::Noise),
+            _ => (ModWarpKind::Pd, ModWarpSrc::Flt(i - 39)),
         })
     }
 }
@@ -152,6 +156,9 @@ pub enum ModWarpKind {
     Pm,
     /// "TZ FM": linear through-zero FM, instantaneous frequency `f·(1 + a·I·m)` (may run backwards).
     Tz,
+    /// Phase distortion from another signal: phase offset `a·0.25·m` cycles (like [`PhaseWarpExt::PdSelf`]
+    /// with `m` in place of the own wave; independent of the FM index).
+    Pd,
     /// Unipolar amplitude modulation, gain [`am_gain`].
     Am,
     /// Ring modulation, gain [`rm_gain`].
@@ -165,6 +172,23 @@ pub enum ModWarpSrc {
     Noise,
     /// Oscillator `0..=2` (its mono output before level and pan).
     Osc(u8),
+    /// Output of filter `0..=1` (mono, delayed by one control block).
+    Flt(u8),
+}
+
+/// Phase offset in radians of a [`ModWarpKind::Pd`] warp at amount 1 and modulator 1: a quarter cycle.
+pub const PD_RADIANS: f32 = std::f32::consts::FRAC_PI_2;
+
+impl PhaseWarpExt {
+    /// The PD ext mode with its source `pdsrc` (`oscN_warpM_pdsrc` index): the registry ext index
+    /// (`1` = own wave) or the internal `34..=40` index of a PD driven by another signal.
+    #[inline]
+    pub const fn pd_index(ext: u32, pdsrc: u32) -> u32 {
+        match (ext, pdsrc) {
+            (1, 1..=7) => 33 + pdsrc,
+            _ => ext,
+        }
+    }
 }
 
 /// AM warp gain `1 - a·(1 - m)/2` for amount `a` in `[0, 1]`, modulator clamped to `[-1, 1]`: gain in `[1 - a, 1]`.
@@ -852,7 +876,7 @@ mod tests {
             assert_eq!(slot_freq_scale(slot), 1.0);
         }
         assert_eq!(PhaseWarpExt::from_index(0), PhaseWarpExt::Classic);
-        assert_eq!(PhaseWarpExt::from_index(34), PhaseWarpExt::Classic);
+        assert_eq!(PhaseWarpExt::from_index(41), PhaseWarpExt::Classic);
         for i in 1..=15 {
             assert!(slot_freq_scale(ext_slot(i, 1.0)) >= 1.0);
             assert!(ext_slot(i, 0.5).is_active());

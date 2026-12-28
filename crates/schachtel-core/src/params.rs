@@ -477,6 +477,8 @@ pub const SP_MOD_MODE_OPTIONS: &[&str] = &["Vocode", "Morph", "Gate"];
 /// Options of `osc*_warp{1,2}_mode`.
 pub const PHASE_WARP_OPTIONS: &[&str] =
     &["Off", "Sync", "Bend +", "Bend -", "Bend +/-", "Mirror", "PWM", "Quantize", "Flip", "Remap"];
+/// Options of `osc*_warp{1,2}_pdsrc`: signal that drives the "PD" warp (index 0 = the oscillator's own wave).
+pub const PD_SRC_OPTIONS: &[&str] = &["Own wave", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Filter 1", "Filter 2"];
 /// Options of `osc*_warp{1,2}_ext`: extended phase-warp modes (index 0 = Classic = use `warp{n}_mode`).
 /// Indices 1-15 are self-contained; 16-33 are driven by another oscillator (implemented in 2A-1b,
 /// identity until then). Frozen with v0.2.0: never reorder or grow.
@@ -3135,6 +3137,20 @@ registry! {
         "Osc 3 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable)."),
     Osc3PhaseMem => boolean("osc3_phase_mem", "Osc 3 Phase Memory", "O3 PhMem", false,
         "Osc 3 phase memory: a new note starts where the previous note's phase stopped instead of at Phase."),
+
+    // #127: phase distortion from other sources, append-only.
+    Osc1Warp1PdSrc => choice("osc1_warp1_pdsrc", "Osc 1 Warp 1 PD Source", "O1 W1PD", PD_SRC_OPTIONS, 0,
+        "Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD."),
+    Osc1Warp2PdSrc => choice("osc1_warp2_pdsrc", "Osc 1 Warp 2 PD Source", "O1 W2PD", PD_SRC_OPTIONS, 0,
+        "Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD."),
+    Osc2Warp1PdSrc => choice("osc2_warp1_pdsrc", "Osc 2 Warp 1 PD Source", "O2 W1PD", PD_SRC_OPTIONS, 0,
+        "Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD."),
+    Osc2Warp2PdSrc => choice("osc2_warp2_pdsrc", "Osc 2 Warp 2 PD Source", "O2 W2PD", PD_SRC_OPTIONS, 0,
+        "Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD."),
+    Osc3Warp1PdSrc => choice("osc3_warp1_pdsrc", "Osc 3 Warp 1 PD Source", "O3 W1PD", PD_SRC_OPTIONS, 0,
+        "Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD."),
+    Osc3Warp2PdSrc => choice("osc3_warp2_pdsrc", "Osc 3 Warp 2 PD Source", "O3 W2PD", PD_SRC_OPTIONS, 0,
+        "Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -4110,6 +4126,8 @@ pub struct OscPids {
     pub warp2_amt: Pid,
     pub warp1_ext: Pid,
     pub warp2_ext: Pid,
+    pub warp1_pdsrc: Pid,
+    pub warp2_pdsrc: Pid,
     pub loop_ext: Pid,
     pub loop_link: Pid,
     pub end: Pid,
@@ -4199,6 +4217,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp2_amt: Pid::Osc1Warp2Amt,
         warp1_ext: Pid::Osc1Warp1Ext,
         warp2_ext: Pid::Osc1Warp2Ext,
+        warp1_pdsrc: Pid::Osc1Warp1PdSrc,
+        warp2_pdsrc: Pid::Osc1Warp2PdSrc,
         phase_mem: Pid::Osc1PhaseMem,
         scan: Pid::Osc1Scan,
         loop_ext: Pid::Osc1LoopExt,
@@ -4322,6 +4342,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp2_amt: Pid::Osc2Warp2Amt,
         warp1_ext: Pid::Osc2Warp1Ext,
         warp2_ext: Pid::Osc2Warp2Ext,
+        warp1_pdsrc: Pid::Osc2Warp1PdSrc,
+        warp2_pdsrc: Pid::Osc2Warp2PdSrc,
         phase_mem: Pid::Osc2PhaseMem,
         scan: Pid::Osc2Scan,
         loop_ext: Pid::Osc2LoopExt,
@@ -4445,6 +4467,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         warp2_amt: Pid::Osc3Warp2Amt,
         warp1_ext: Pid::Osc3Warp1Ext,
         warp2_ext: Pid::Osc3Warp2Ext,
+        warp1_pdsrc: Pid::Osc3Warp1PdSrc,
+        warp2_pdsrc: Pid::Osc3Warp2PdSrc,
         phase_mem: Pid::Osc3PhaseMem,
         scan: Pid::Osc3Scan,
         loop_ext: Pid::Osc3LoopExt,

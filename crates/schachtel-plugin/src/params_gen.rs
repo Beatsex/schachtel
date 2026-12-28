@@ -80,6 +80,8 @@ pub struct SchachtelParams {
     pub g28: Arc<ParamGroup28>,
     #[nested]
     pub g29: Arc<ParamGroup29>,
+    #[nested]
+    pub g30: Arc<ParamGroup30>,
 }
 
 impl Default for SchachtelParams {
@@ -117,6 +119,7 @@ impl Default for SchachtelParams {
             g27: Arc::default(),
             g28: Arc::default(),
             g29: Arc::default(),
+            g30: Arc::default(),
         }
     }
 }
@@ -11061,7 +11064,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1917 of the registry.
+/// Parameters 1856..1920 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11247,6 +11250,15 @@ pub struct ParamGroup29 {
     /// Osc 3 phase memory: a new note starts where the previous note's phase stopped instead of at Phase.
     #[id = "osc3_phase_mem"]
     pub osc3_phase_mem: BoolParam,
+    /// Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD.
+    #[id = "osc1_warp1_pdsrc"]
+    pub osc1_warp1_pdsrc: IntParam,
+    /// Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD.
+    #[id = "osc1_warp2_pdsrc"]
+    pub osc1_warp2_pdsrc: IntParam,
+    /// Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD.
+    #[id = "osc2_warp1_pdsrc"]
+    pub osc2_warp1_pdsrc: IntParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11391,6 +11403,45 @@ impl Default for ParamGroup29 {
                 .with_value_to_string(v2s(1915))
                 .with_string_to_value(s2v(1915)),
             osc3_phase_mem: BoolParam::new("Osc 3 Phase Memory", false),
+            osc1_warp1_pdsrc: IntParam::new("Osc 1 Warp 1 PD Source", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1917))
+                .with_string_to_value(s2v_int(1917)),
+            osc1_warp2_pdsrc: IntParam::new("Osc 1 Warp 2 PD Source", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1918))
+                .with_string_to_value(s2v_int(1918)),
+            osc2_warp1_pdsrc: IntParam::new("Osc 2 Warp 1 PD Source", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1919))
+                .with_string_to_value(s2v_int(1919)),
+        }
+    }
+}
+
+/// Parameters 1920..1923 of the registry.
+#[derive(Params)]
+pub struct ParamGroup30 {
+    /// Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD.
+    #[id = "osc2_warp2_pdsrc"]
+    pub osc2_warp2_pdsrc: IntParam,
+    /// Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD.
+    #[id = "osc3_warp1_pdsrc"]
+    pub osc3_warp1_pdsrc: IntParam,
+    /// Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD.
+    #[id = "osc3_warp2_pdsrc"]
+    pub osc3_warp2_pdsrc: IntParam,
+}
+
+impl Default for ParamGroup30 {
+    fn default() -> Self {
+        Self {
+            osc2_warp2_pdsrc: IntParam::new("Osc 2 Warp 2 PD Source", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1920))
+                .with_string_to_value(s2v_int(1920)),
+            osc3_warp1_pdsrc: IntParam::new("Osc 3 Warp 1 PD Source", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1921))
+                .with_string_to_value(s2v_int(1921)),
+            osc3_warp2_pdsrc: IntParam::new("Osc 3 Warp 2 PD Source", 0, IntRange::Linear { min: 0, max: 7 })
+                .with_value_to_string(v2s_int(1922))
+                .with_string_to_value(s2v_int(1922)),
         }
     }
 }
@@ -13315,5 +13366,11 @@ impl SchachtelParams {
         out[1914] = if self.g29.osc2_phase_mem.value() { 1.0 } else { 0.0 };
         out[1915] = self.g29.osc3_scan.value();
         out[1916] = if self.g29.osc3_phase_mem.value() { 1.0 } else { 0.0 };
+        out[1917] = self.g29.osc1_warp1_pdsrc.value() as f32;
+        out[1918] = self.g29.osc1_warp2_pdsrc.value() as f32;
+        out[1919] = self.g29.osc2_warp1_pdsrc.value() as f32;
+        out[1920] = self.g30.osc2_warp2_pdsrc.value() as f32;
+        out[1921] = self.g30.osc3_warp1_pdsrc.value() as f32;
+        out[1922] = self.g30.osc3_warp2_pdsrc.value() as f32;
     }
 }

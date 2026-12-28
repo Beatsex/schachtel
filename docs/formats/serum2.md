@@ -54,7 +54,7 @@ Sections are named modules, numbered by instance. A module whose `plainParams` i
   | 16, 17 | unknown (velocity / note / aftertouch?) | — |
   | 0, 5, 18–24 | unseen | — |
   `source[1]` is usually 0; one route had `[9, 25]` → likely the **aux source** (Macro 1 scaling LFO 4).
-- **Warp menu values seen** (`kParamWarpMenu`, second slot `kParamWarpMenu2`): `kSync`, `kBendPos`, `kBendNeg`, `kBendPosNeg`, `kPWM`, `kQuantize`, `kRemap_2`, `kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, `kDistHardClip`, `kDistDiode2`, `kDistTube`, `kSmear`, `kAddharmonics`, `kASYMPos`, `kDLM`, `kSpectralShift` (spectral osc).
+- **Warp menu values seen** (`kParamWarpMenu`, second slot `kParamWarpMenu2`): `kSync`, `kBendPos`, `kBendNeg`, `kBendPosNeg`, `kPWM`, `kQuantize`, `kRemap_2`, `kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, `kPD_OSC2`, `kPD_NOISE`, `kDistHardClip`, `kDistDiode2`, `kDistTube`, `kSmear`, `kAddharmonics`, `kASYMPos`, `kDLM`, `kSpectralShift` (spectral osc).
 - **Filter types seen** (`VoiceFilter`/`FXFilter` `kParamType`): `N12`, `H12`, `B24`, `MgL6`, `MgL12` (ladder-style), `CombN`.
 - **FX `type` integers:** 0 Distortion, 1 Flanger, 2 Phaser, 3 Chorus, 4 Delay, 5 Comp, 6 Reverb, 7 EQ, 8 Filter, 9 HyperD. Distortion `kParamMode`: `kSoftClip`, `kHardClip`, `kDiode1`, `kDownsample`, `kZeroSquare`. Reverb `kParamType`: `kHall`.
 - **Other enums:** `kParamDetuneMode` `kDetuneRandom` (maps to `oscN_uni_mode` Random; other names unseen, Curve), `kParamPhaseMemory` `kPerVoice`, `kParamRoutingDest` `kRoutingDestFilter` / `kRoutingDestMaster`, `kParamShape` `kRoundRect`, `kParamUnisonStack` `kOctave1`.

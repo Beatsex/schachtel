@@ -7,6 +7,14 @@ marked **(sound)**.
 
 ## [Unreleased]
 
+### Added
+
+- Phase distortion from other signals: each warp slot has a new PD Source (`oscN_warpM_pdsrc`: own
+  wave, Osc 1 to 3, Sub, Noise, Filter 1, Filter 2) that drives the "PD" Ext mode. The phase moves
+  by up to a quarter cycle times the amount and the source signal. Filter sources arrive one control
+  block late. The default (own wave) is the old PD, so existing presets sound the same. Serum 2
+  import maps `kPD_OSC`, `kPD_OSC2` and `kPD_NOISE`.
+
 ### Changed
 
 - Reverb models: all eight delay lines now move with their own slow LFO and Hermite-interpolated

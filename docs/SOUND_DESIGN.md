@@ -19,7 +19,7 @@ Target depth comparable to flagship soft synths like Serum 2. **Feature ideas on
 - Every continuous parameter of every engine, filter, FX slot, LFO (rate, shape morph), envelope (times) and the arp is a target.
 
 ## Oscillator extras
-- **Warp modes** (wavetable engine, 2 slots per osc): Sync, Bend +/−/±, Mirror, PWM, Quantize (bit/sample reduction of the frame), Flip, **Remap** (drawable phase curve). FM/PM/AM from other oscs lives in the FM matrix. Warps that reshape phase run inside the phase→table lookup (no extra pass); band-limiting via mipmap choice from effective frequency.
+- **Warp modes** (wavetable engine, 2 slots per osc): Sync, Bend +/−/±, Mirror, PWM, Quantize (bit/sample reduction of the frame), Flip, **Remap** (drawable phase curve). FM/PM/AM from other oscs lives in the FM matrix. **PD** (Ext mode) distorts the phase by its own wave or, via PD Source, by Osc 1-3, Sub, Noise or Filter 1/2 (up to a quarter cycle at amount 1; filters one control block late). Warps that reshape phase run inside the phase→table lookup (no extra pass); band-limiting via mipmap choice from effective frequency.
 - **Unison** up to 16 voices per osc: detune curve (linear/exp), blend (center vs. sides level), stereo width, **stack** (octave / fifth stacks), random start phase.
 - **Voicing:** poly / mono / legato, glide (time, always / legato only, constant time vs. constant rate), voice count limit per patch (1–16).
 

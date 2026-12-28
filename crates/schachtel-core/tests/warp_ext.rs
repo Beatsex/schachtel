@@ -510,3 +510,143 @@ fn high_pass_ext_is_bounded_and_thins_fundamental() {
     assert!(dp > 0.05 && hp < 1.0);
     assert!(ratio_db < -6.0, "High Pass fundamental only {ratio_db:.1} dB vs dry");
 }
+
+// --- #127: PD driven by another signal (`osc*_warp*_pdsrc`) ---
+
+/// PD offsets the phase by `a·π/2·m`; a PM route of amount `r` by `10·r·m`: `a = r·10/(π/2)` matches them.
+fn pd_amount_for_route(r: f32) -> f32 {
+    r * 10.0 / std::f32::consts::FRAC_PI_2
+}
+
+/// PD from `pdsrc` and the PM route from the same signal sound the same (all quality modes).
+fn assert_pd_matches_route(pdsrc: f32, route: Pid, extra: impl Fn(&mut Synth), tol: f32) {
+    let r = 0.08;
+    for quality in [0.0, 1.0, 2.0] {
+        let base = |s: &mut Synth| {
+            s.set_param(Pid::Quality, quality);
+            s.set_param(Pid::Osc1Unison, 2.0);
+            s.set_param(Pid::Osc2Pos, 0.2);
+            extra(s);
+        };
+        let (wl, wr) = render(
+            &mut synth(|s| {
+                base(s);
+                s.set_param(Pid::Osc1Warp2Ext, 1.0); // PD
+                s.set_param(Pid::Osc1Warp2PdSrc, pdsrc);
+                s.set_param(Pid::Osc1Warp2Amt, pd_amount_for_route(r));
+            }),
+            57,
+            6000,
+        );
+        let (rl, rr) = render(
+            &mut synth(|s| {
+                base(s);
+                s.set_param(Pid::Osc1FmMode, 0.0);
+                s.set_param(route, r);
+            }),
+            57,
+            6000,
+        );
+        assert!(peak(&rl) > 0.05);
+        let d = max_diff(&wl, &rl).max(max_diff(&wr, &rr));
+        assert!(d < tol, "pdsrc {pdsrc} vs {route:?} at quality {quality}: max diff {d}");
+    }
+}
+
+#[test]
+fn pd_from_sub_equals_the_scaled_pm_route() {
+    assert_pd_matches_route(4.0, Pid::FmSubTo1, |_| {}, 1e-3);
+}
+
+#[test]
+fn pd_from_osc2_equals_the_scaled_pm_route() {
+    assert_pd_matches_route(2.0, Pid::Fm2To1, |_| {}, 1e-3);
+}
+
+#[test]
+fn pd_from_noise_is_deterministic_and_changes_the_tone() {
+    // A random modulator: only the stream layout of the PM route differs, so no sample match.
+    let run = || {
+        render(
+            &mut synth(|s| {
+                s.set_param(Pid::Osc1Warp2Ext, 1.0);
+                s.set_param(Pid::Osc1Warp2PdSrc, 5.0);
+                s.set_param(Pid::Osc1Warp2Amt, 0.3);
+            }),
+            57,
+            4096,
+        )
+        .0
+    };
+    let (a, b) = (run(), run());
+    assert!(max_diff(&a, &b) == 0.0);
+    let (base, _) = render(&mut synth(|_| {}), 57, 4096);
+    assert!(rms_diff(&a, &base) > 1e-2);
+}
+
+#[test]
+fn pd_from_filter_equals_the_scaled_pm_route() {
+    assert_pd_matches_route(6.0, Pid::FmFlt1To1, |s| s.set_param(Pid::Flt1On, 1.0), 1e-3);
+}
+
+#[test]
+fn pd_source_is_ignored_unless_ext_is_pd() {
+    let (bl, br) = render(&mut synth(|_| {}), 60, 4096);
+    let (l, r) = render(
+        &mut synth(|s| {
+            s.set_param(Pid::Osc1Warp1PdSrc, 4.0);
+            s.set_param(Pid::Osc1Warp1Amt, 0.8); // Classic ext + Off mode: no effect
+            s.set_param(Pid::Osc2Warp2PdSrc, 2.0);
+        }),
+        60,
+        4096,
+    );
+    assert!(l.iter().zip(&bl).all(|(a, b)| a.to_bits() == b.to_bits()));
+    assert!(r.iter().zip(&br).all(|(a, b)| a.to_bits() == b.to_bits()));
+}
+
+#[test]
+fn pd_from_own_wave_is_unchanged_by_the_new_parameter() {
+    let setup = |s: &mut Synth| {
+        s.set_param(Pid::Osc1Warp1Ext, 1.0);
+        s.set_param(Pid::Osc1Warp1Amt, 0.7);
+    };
+    let (a, _) = render(&mut synth(setup), 60, 4096);
+    let (b, _) = render(
+        &mut synth(|s| {
+            setup(s);
+            s.set_param(Pid::Osc1Warp1PdSrc, 0.0);
+        }),
+        60,
+        4096,
+    );
+    assert!(a.iter().zip(&b).all(|(x, y)| x.to_bits() == y.to_bits()));
+}
+
+#[test]
+fn every_pd_source_is_finite_bounded_and_audible() {
+    let (dl, _) = render(&mut synth(|_| {}), 60, 4096);
+    for quality in [0.0, 1.0, 2.0] {
+        for src in 1..=7 {
+            let (l, r) = render(
+                &mut synth(|s| {
+                    s.set_param(Pid::Quality, quality);
+                    s.set_param(Pid::Osc1Unison, 3.0);
+                    s.set_param(Pid::Osc2Pos, 0.25);
+                    s.set_param(Pid::Osc3Pos, 0.75);
+                    s.set_param(Pid::Flt1On, 1.0);
+                    s.set_param(Pid::Flt2On, 1.0);
+                    s.set_param(Pid::Osc1Warp1Ext, 1.0);
+                    s.set_param(Pid::Osc1Warp1PdSrc, src as f32);
+                    s.set_param(Pid::Osc1Warp1Amt, 1.0);
+                }),
+                60,
+                4096,
+            );
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()), "src {src} q {quality}");
+            assert!(peak(&l) < 2.0, "src {src} q {quality}: peak {}", peak(&l));
+            assert!(peak(&l) > 0.05, "src {src} q {quality}: silent");
+            assert!(rms_diff(&l, &dl) > 1e-3, "src {src} q {quality}: no audible change");
+        }
+    }
+}

@@ -59,6 +59,20 @@ pub fn serum2_warp_ext(menu: &str) -> Option<f32> {
     })
 }
 
+/// Serum 2 phase-distortion warp menu string of oscillator `idx` (0-2) to our PD source
+/// (`osc*_warp*_pdsrc` choice index). `kPD_OSC` / `kPD_OSC2` are taken as the first / second
+/// *other* oscillator in A, B, C order (the menu lists the other oscillators, not the own one).
+/// `None` for every other name.
+pub fn serum2_warp_pd(menu: &str, idx: usize) -> Option<f32> {
+    let others: Vec<usize> = (0..3).filter(|&o| o != idx.min(2)).collect();
+    Some(match menu {
+        "kPD_OSC" => 1.0 + others[0] as f32,
+        "kPD_OSC2" => 1.0 + others[1] as f32,
+        "kPD_NOISE" => 5.0,
+        _ => return None,
+    })
+}
+
 /// Serum 2 `kParamDetuneMode` of Osc `idx` (0-2) to our `oscN_uni_mode`: the parameter and its
 /// value. Only `kDetuneRandom` has been seen in presets; any other name keeps Curve and reports
 /// an approximation.
@@ -531,7 +545,12 @@ pub fn import_serum2(
                         set_p!(&format!("{wt_key}.kParamTablePos"), p_pos, norm, MappingStatus::Mapped, "table pos");
                     }
                     if let Some(menu) = pp.get("kParamWarpMenu").and_then(CborValue::as_str) {
-                        if let Some(ext) = serum2_warp_ext(menu) {
+                        if let Some(src) = serum2_warp_pd(menu, idx) {
+                            let p_ext = [Pid::Osc1Warp1Ext, Pid::Osc2Warp1Ext, Pid::Osc3Warp1Ext][idx.min(2)];
+                            let p_src = [Pid::Osc1Warp1PdSrc, Pid::Osc2Warp1PdSrc, Pid::Osc3Warp1PdSrc][idx.min(2)];
+                            set_p!(&format!("{wt_key}.kParamWarpMenu"), p_ext, 1.0, MappingStatus::Mapped, menu);
+                            set_p!(&format!("{wt_key}.kParamWarpMenu"), p_src, src, MappingStatus::Mapped, menu);
+                        } else if let Some(ext) = serum2_warp_ext(menu) {
                             let p_ext = [Pid::Osc1Warp1Ext, Pid::Osc2Warp1Ext, Pid::Osc3Warp1Ext][idx.min(2)];
                             set_p!(&format!("{wt_key}.kParamWarpMenu"), p_ext, ext, MappingStatus::Mapped, menu);
                         } else {
@@ -543,7 +562,12 @@ pub fn import_serum2(
                         set_p!(&format!("{wt_key}.kParamWarp"), p_w1a, w, MappingStatus::Mapped, "warp1 amt");
                     }
                     if let Some(menu2) = pp.get("kParamWarpMenu2").and_then(CborValue::as_str) {
-                        if let Some(ext) = serum2_warp_ext(menu2) {
+                        if let Some(src) = serum2_warp_pd(menu2, idx) {
+                            let p_ext = [Pid::Osc1Warp2Ext, Pid::Osc2Warp2Ext, Pid::Osc3Warp2Ext][idx.min(2)];
+                            let p_src = [Pid::Osc1Warp2PdSrc, Pid::Osc2Warp2PdSrc, Pid::Osc3Warp2PdSrc][idx.min(2)];
+                            set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_ext, 1.0, MappingStatus::Mapped, menu2);
+                            set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_src, src, MappingStatus::Mapped, menu2);
+                        } else if let Some(ext) = serum2_warp_ext(menu2) {
                             let p_ext = [Pid::Osc1Warp2Ext, Pid::Osc2Warp2Ext, Pid::Osc3Warp2Ext][idx.min(2)];
                             set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_ext, ext, MappingStatus::Mapped, menu2);
                         } else {

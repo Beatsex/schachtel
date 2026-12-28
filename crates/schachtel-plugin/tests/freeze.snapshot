@@ -1920,3 +1920,9 @@ param osc2_scan = float min=-8.0 max=8.0 step=none skew=1.0 default=0.0
 param osc2_phase_mem = bool default=false
 param osc3_scan = float min=-8.0 max=8.0 step=none skew=1.0 default=0.0
 param osc3_phase_mem = bool default=false
+param osc1_warp1_pdsrc = enum options=["Own wave", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Filter 1", "Filter 2"] default=0
+param osc1_warp2_pdsrc = enum options=["Own wave", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Filter 1", "Filter 2"] default=0
+param osc2_warp1_pdsrc = enum options=["Own wave", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Filter 1", "Filter 2"] default=0
+param osc2_warp2_pdsrc = enum options=["Own wave", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Filter 1", "Filter 2"] default=0
+param osc3_warp1_pdsrc = enum options=["Own wave", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Filter 1", "Filter 2"] default=0
+param osc3_warp2_pdsrc = enum options=["Own wave", "Osc 1", "Osc 2", "Osc 3", "Sub", "Noise", "Filter 1", "Filter 2"] default=0

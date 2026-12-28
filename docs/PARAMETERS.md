@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1917 parameters.
+1923 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1927,3 +1927,9 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 2 Phase Memory | `osc2_phase_mem` | Off, On | Off | Osc 2 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |
 | Osc 3 Scan Rate | `osc3_scan` | -8.00 to 8.00 | 0.00 | Osc 3 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable). |
 | Osc 3 Phase Memory | `osc3_phase_mem` | Off, On | Off | Osc 3 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |
+| Osc 1 Warp 1 PD Source | `osc1_warp1_pdsrc` | Own wave, Osc 1, Osc 2, Osc 3, Sub, Noise, Filter 1, Filter 2 | Own wave | Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD. |
+| Osc 1 Warp 2 PD Source | `osc1_warp2_pdsrc` | Own wave, Osc 1, Osc 2, Osc 3, Sub, Noise, Filter 1, Filter 2 | Own wave | Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD. |
+| Osc 2 Warp 1 PD Source | `osc2_warp1_pdsrc` | Own wave, Osc 1, Osc 2, Osc 3, Sub, Noise, Filter 1, Filter 2 | Own wave | Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD. |
+| Osc 2 Warp 2 PD Source | `osc2_warp2_pdsrc` | Own wave, Osc 1, Osc 2, Osc 3, Sub, Noise, Filter 1, Filter 2 | Own wave | Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD. |
+| Osc 3 Warp 1 PD Source | `osc3_warp1_pdsrc` | Own wave, Osc 1, Osc 2, Osc 3, Sub, Noise, Filter 1, Filter 2 | Own wave | Wavetable: signal that drives the PD warp of slot 1: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD. |
+| Osc 3 Warp 2 PD Source | `osc3_warp2_pdsrc` | Own wave, Osc 1, Osc 2, Osc 3, Sub, Noise, Filter 1, Filter 2 | Own wave | Wavetable: signal that drives the PD warp of slot 2: the oscillator's own wave, another oscillator, Sub, Noise or a filter output. Only read while the slot's Ext mode is PD. |

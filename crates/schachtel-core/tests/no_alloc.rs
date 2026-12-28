@@ -1247,6 +1247,40 @@ fn warp_ext_process_allocates_nothing() {
 }
 
 #[test]
+fn pd_source_warp_process_allocates_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Quality, 2.0);
+    s.set_param(Pid::Osc1Unison, 4.0);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Pos, 0.3);
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Osc1Warp1Ext, 1.0);
+    s.set_param(Pid::Osc1Warp1Amt, 0.7);
+    s.set_param(Pid::Osc1Warp2Ext, 1.0);
+    s.set_param(Pid::Osc1Warp2Amt, 0.4);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..64u32 {
+            if block == 0 {
+                s.queue_midi(0, [0x90, 52, 110]);
+            }
+            // Walk every PD source, switching mid-note.
+            s.set_param(Pid::Osc1Warp1PdSrc, (block / 4 % 8) as f32);
+            s.set_param(Pid::Osc1Warp2PdSrc, (block / 3 % 8) as f32);
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+#[test]
 fn signature_fx_process_allocates_nothing() {
     let mut s = Synth::new();
     s.prepare(48_000.0, 128);

@@ -24,7 +24,7 @@ use schachtel_dsp::output::OutputLimiter;
 use schachtel_dsp::oversample::Decimator2x;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::paulstretch::StretchWindow;
-use schachtel_dsp::phase_warp::{ModWarpKind, ModWarpSrc};
+use schachtel_dsp::phase_warp::{ModWarpKind, ModWarpSrc, PD_RADIANS};
 use schachtel_dsp::rng::{hash_seed, XorShift32};
 use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::smooth::LinearSmoother;
@@ -784,12 +784,18 @@ impl Synth {
             PhaseWarpSlot {
                 mode: PhaseWarpMode::from_index(v(ids.warp1_mode) as u32),
                 amount: v(ids.warp1_amt),
-                ext: PhaseWarpExt::from_index(v(ids.warp1_ext) as u32),
+                ext: PhaseWarpExt::from_index(PhaseWarpExt::pd_index(
+                    v(ids.warp1_ext) as u32,
+                    v(ids.warp1_pdsrc) as u32,
+                )),
             },
             PhaseWarpSlot {
                 mode: PhaseWarpMode::from_index(v(ids.warp2_mode) as u32),
                 amount: v(ids.warp2_amt),
-                ext: PhaseWarpExt::from_index(v(ids.warp2_ext) as u32),
+                ext: PhaseWarpExt::from_index(PhaseWarpExt::pd_index(
+                    v(ids.warp2_ext) as u32,
+                    v(ids.warp2_pdsrc) as u32,
+                )),
             },
         ];
         let uni_settings = UnisonSettings {
@@ -1178,6 +1184,8 @@ impl Synth {
                 o.warp2_mode,
                 o.warp1_ext,
                 o.warp2_ext,
+                o.warp1_pdsrc,
+                o.warp2_pdsrc,
                 o.loop_ext,
                 o.loop_link,
                 o.end,
@@ -2026,12 +2034,18 @@ impl Synth {
                 PhaseWarpSlot {
                     mode: PhaseWarpMode::from_index(val(ids.warp1_mode) as u32),
                     amount: val(ids.warp1_amt),
-                    ext: PhaseWarpExt::from_index(val(ids.warp1_ext) as u32),
+                    ext: PhaseWarpExt::from_index(PhaseWarpExt::pd_index(
+                        val(ids.warp1_ext) as u32,
+                        val(ids.warp1_pdsrc) as u32,
+                    )),
                 },
                 PhaseWarpSlot {
                     mode: PhaseWarpMode::from_index(val(ids.warp2_mode) as u32),
                     amount: val(ids.warp2_amt),
-                    ext: PhaseWarpExt::from_index(val(ids.warp2_ext) as u32),
+                    ext: PhaseWarpExt::from_index(PhaseWarpExt::pd_index(
+                        val(ids.warp2_ext) as u32,
+                        val(ids.warp2_pdsrc) as u32,
+                    )),
                 },
             ];
             self.slots[i].wavetable_mut().set_phase_warps(phase_warps);
@@ -2294,10 +2308,13 @@ impl Synth {
         let mut warp_any = false;
         for (s, row) in warp_base.iter_mut().enumerate() {
             let ids = &OSC_PIDS[s];
-            for (k, (ext, amt)) in
-                [(ids.warp1_ext, ids.warp1_amt), (ids.warp2_ext, ids.warp2_amt)].into_iter().enumerate()
+            for (k, (ext, pd, amt)) in
+                [(ids.warp1_ext, ids.warp1_pdsrc, ids.warp1_amt), (ids.warp2_ext, ids.warp2_pdsrc, ids.warp2_amt)]
+                    .into_iter()
+                    .enumerate()
             {
-                if let Some((kind, src)) = PhaseWarpExt::from_index(val(ext) as u32).mod_driven() {
+                let ext = PhaseWarpExt::pd_index(val(ext) as u32, val(pd) as u32);
+                if let Some((kind, src)) = PhaseWarpExt::from_index(ext).mod_driven() {
                     row[k] = WarpRoute { kind: Some(kind), src: warp_src(src), amt: ramp(amt) };
                     warp_any = true;
                 }
@@ -3205,8 +3222,19 @@ impl Synth {
                             let ids = &OSC_PIDS[s];
                             slot_v[s].on
                                 && self.slots[s].kind() == OscKind::Wavetable
-                                && (warp_needs_os(&self.values[..], ids.warp1_mode, ids.warp1_ext, ids.warp1_amt)
-                                    || warp_needs_os(&self.values[..], ids.warp2_mode, ids.warp2_ext, ids.warp2_amt))
+                                && (warp_needs_os(
+                                    &self.values[..],
+                                    ids.warp1_mode,
+                                    ids.warp1_ext,
+                                    ids.warp1_pdsrc,
+                                    ids.warp1_amt,
+                                ) || warp_needs_os(
+                                    &self.values[..],
+                                    ids.warp2_mode,
+                                    ids.warp2_ext,
+                                    ids.warp2_pdsrc,
+                                    ids.warp2_amt,
+                                ))
                         });
                     if !d.rendered {
                         d.ultra_n = ultra_global;
@@ -4695,9 +4723,17 @@ const DC_FADE_S: f32 = 0.02;
 /// True when a phase-warp slot raises the oscillator's bandwidth enough to want 2× oversampling: an
 /// active legacy mode, or an extended phase / amp-shaping mode (not Downsample, filters or
 /// the modulator-driven modes).
-fn warp_needs_os(values: &[f32], mode: Pid, ext: Pid, amt: Pid) -> bool {
+fn warp_needs_os(values: &[f32], mode: Pid, ext: Pid, pdsrc: Pid, amt: Pid) -> bool {
     let e = values[ext as usize];
-    let on = if e >= 0.5 { e < 12.5 } else { values[mode as usize] >= 0.5 };
+    // PD from another signal is a modulator-driven warp: `needs_oversampling` judges its bandwidth.
+    let pd_ext = (0.5..1.5).contains(&e) && values[pdsrc as usize] >= 0.5;
+    let on = if pd_ext {
+        false
+    } else if e >= 0.5 {
+        e < 12.5
+    } else {
+        values[mode as usize] >= 0.5
+    };
     on && values[amt as usize] > 1e-4
 }
 
@@ -4767,6 +4803,7 @@ impl WarpRoute {
         let idx = route_index(self.src, dst);
         match self.kind {
             Some(ModWarpKind::Pm) => (idx, 0.0, 0.0, 0.0),
+            Some(ModWarpKind::Pd) => (PD_RADIANS, 0.0, 0.0, 0.0),
             Some(ModWarpKind::Tz) => (0.0, idx, 0.0, 0.0),
             Some(ModWarpKind::Am) => (0.0, 0.0, -0.5, 0.5),
             Some(ModWarpKind::Rm) => (0.0, 0.0, -1.0, 1.0),
@@ -4781,6 +4818,7 @@ const fn warp_src(src: ModWarpSrc) -> usize {
         ModWarpSrc::Sub => SRC_SUB,
         ModWarpSrc::Noise => SRC_NOISE,
         ModWarpSrc::Osc(k) => k as usize,
+        ModWarpSrc::Flt(f) => SRC_FLT[f as usize],
     }
 }
 
@@ -4896,7 +4934,7 @@ impl FmBlock {
     /// Highest fundamental of the modulators of `dst`'s PM / TZ FM warps.
     fn warp_fmax(&self, dst: usize, rate: impl Fn(usize) -> f32) -> f32 {
         self.warps(dst)
-            .filter(|r| matches!(r.kind, Some(ModWarpKind::Pm | ModWarpKind::Tz)))
+            .filter(|r| matches!(r.kind, Some(ModWarpKind::Pm | ModWarpKind::Pd | ModWarpKind::Tz)))
             .map(|r| rate(r.src))
             .fold(0.0, f32::max)
     }
@@ -5000,7 +5038,7 @@ fn needs_oversampling(
     };
     (0..3).any(|s| {
         let route = fm.has_input(s) && fm.mode[s] != FmMode::Am;
-        let warp = fm.has_warp_of(s, &[ModWarpKind::Pm, ModWarpKind::Tz]);
+        let warp = fm.has_warp_of(s, &[ModWarpKind::Pm, ModWarpKind::Pd, ModWarpKind::Tz]);
         if !route && !warp {
             return false;
         }
