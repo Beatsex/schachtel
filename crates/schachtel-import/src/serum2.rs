@@ -403,14 +403,8 @@ pub fn import_serum2(
                         _ => 0.0,
                     };
                     if kind == 3.0 {
-                        // The SpectralOsc settings (sample, scan, cut, loop) are not read yet.
-                        set_p!(
-                            &format!("{key}.kParamType"),
-                            p_ty,
-                            kind,
-                            MappingStatus::Approximated,
-                            "spectral osc: engine set, its sample and settings are not imported yet"
-                        );
+                        set_p!(&format!("{key}.kParamType"), p_ty, kind, MappingStatus::Mapped, ty);
+                        import_spectral_osc(osc, idx, &key, export_dir, preset_name, &mut patch, &mut report)?;
                     } else {
                         set_p!(&format!("{key}.kParamType"), p_ty, kind, MappingStatus::Mapped, ty);
                     }
@@ -1489,10 +1483,17 @@ fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, I
         .spawn()
         .map_err(|e| ImportError::Io(format!("failed to invoke zstd CLI: {e}")))?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(compressed).map_err(|e| ImportError::Io(format!("zstd stdin write failed: {e}")))?;
-    }
+    // Feed stdin from its own thread: a payload bigger than the pipe buffers (embedded audio)
+    // would otherwise block `zstd` on stdout while we block on stdin.
+    let writer = child.stdin.take().map(|mut stdin| {
+        let data = compressed.to_vec();
+        std::thread::spawn(move || stdin.write_all(&data))
+    });
     let output = child.wait_with_output().map_err(|e| ImportError::Io(format!("zstd wait failed: {e}")))?;
+    if let Some(w) = writer {
+        // A broken pipe just means zstd stopped early; its exit status says why.
+        let _ = w.join();
+    }
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         return Err(ImportError::InvalidContainer(format!("zstd decompression failed: {}", err.trim())));
@@ -1559,6 +1560,131 @@ pub fn md5_hex(data: &[u8]) -> String {
         }
     }
     out
+}
+
+/// Read `SpectralOsc<idx>` of an oscillator whose engine is `kOsc_Spectral`: the embedded audio
+/// becomes the osc's sample (a WAV in `export_dir`), `baseNote` its root, `kParamTransients` the
+/// transient switch. The oscillator-level scan, loop and start keys are listed as dropped: their
+/// scaling is not known from the files seen so far (`docs/formats/GAPS.md`).
+fn import_spectral_osc(
+    osc: &CborValue,
+    idx: usize,
+    key: &str,
+    export_dir: Option<&Path>,
+    preset_name: &str,
+    patch: &mut Patch,
+    report: &mut ImportReport,
+) -> Result<(), ImportError> {
+    let ids = &schachtel_core::params::OSC_PIDS[idx];
+    let sp_key = format!("SpectralOsc{idx}");
+    let Some(sp) = osc.get(&sp_key) else { return Ok(()) };
+    let mut put = |src: String, pid: Pid, v: f32, note: &str| {
+        let clamped = pid.spec().sanitize(v);
+        patch.params.insert(pid.spec().id.to_string(), clamped);
+        report.push(src, Some(pid.spec().id), MappingStatus::Mapped, note);
+    };
+    // The engine reads the osc's sample (default is its wavetable).
+    put(format!("{key}.kParamType"), ids.sp_src, 0.0, "spectral source: sample");
+    if let Some(note) = sp.get("baseNote").and_then(CborValue::as_f32) {
+        put(format!("{sp_key}.baseNote"), ids.root, note, "recorded pitch of the sample (MIDI note)");
+    }
+    if let Some(v) = sp.get("plainParams").and_then(|p| p.get("kParamTransients")).and_then(CborValue::as_f32) {
+        let t = ids.sp_ext[schachtel_core::params::SpExt::Transients as usize];
+        put(format!("{sp_key}.kParamTransients"), t, if v >= 0.5 { 1.0 } else { 0.0 }, "transient preservation");
+    }
+    if let Some(a) = sp.get("embedded_audio") {
+        let rate = a.get("sampleRate").and_then(CborValue::as_f32).unwrap_or(48_000.0);
+        let chans: Vec<Vec<f32>> = a
+            .get("data")
+            .and_then(CborValue::as_array)
+            .map(|c| {
+                c.iter()
+                    .take(2)
+                    .map(|ch| ch.as_array().unwrap_or(&[]).iter().map(|v| v.as_f32().unwrap_or(0.0)).collect())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let frames = chans.iter().map(Vec::len).min().unwrap_or(0);
+        if frames >= 16 && rate >= 8_000.0 {
+            if let Some(dir) = export_dir {
+                std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
+                let out_path = dir.join(format!("osc{}_serum2_spectral.wav", idx + 1));
+                write_float_wav(&out_path, &chans, frames, rate as u32)?;
+                patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::File(out_path));
+                report.push(
+                    format!("{sp_key}.embedded_audio"),
+                    Some(format!("osc{}_sample", idx + 1)),
+                    MappingStatus::Mapped,
+                    format!(
+                        "{} embedded audio, {frames} frames at {rate} Hz written as WAV (preset '{preset_name}')",
+                        if chans.len() == 2 { "stereo" } else { "mono" }
+                    ),
+                );
+            } else {
+                report.push(
+                    format!("{sp_key}.embedded_audio"),
+                    Some(format!("osc{}_sample", idx + 1)),
+                    MappingStatus::Approximated,
+                    "embedded audio found; import from a file so it can be written next to the preset",
+                );
+            }
+        }
+    }
+    // Keys read from the oscillator and spectral objects but not mapped yet (unknown scale).
+    if let Some(pp) = osc.get("plainParams") {
+        for k in [
+            "kParamScanRate",
+            "kParamLoopMode",
+            "kParamLoopStart",
+            "kParamLoopEnd",
+            "kParamLoopCrossfade",
+            "kParamStart",
+            "kParamRandomStart",
+        ] {
+            if pp.get(k).is_some() {
+                report.push(
+                    format!("{key}.{k}"),
+                    None::<&str>,
+                    MappingStatus::Dropped,
+                    "Spectral osc key whose scale is not known yet (see GAPS.md)",
+                );
+            }
+        }
+    }
+    if sp.get("flex").is_some() {
+        report.push(
+            format!("{sp_key}.flex"),
+            None::<&str>,
+            MappingStatus::Dropped,
+            "Spectral osc curve not mapped yet",
+        );
+    }
+    Ok(())
+}
+
+/// Write `chans` (1 or 2 equal-length channels) as a 32-bit float WAV file.
+fn write_float_wav(path: &Path, chans: &[Vec<f32>], frames: usize, rate: u32) -> Result<(), ImportError> {
+    let n = chans.len().clamp(1, 2) as u16;
+    let data_len = frames as u32 * n as u32 * 4;
+    let mut b = Vec::with_capacity(44 + data_len as usize);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data_len).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&3u16.to_le_bytes());
+    b.extend_from_slice(&n.to_le_bytes());
+    b.extend_from_slice(&rate.to_le_bytes());
+    b.extend_from_slice(&(rate * n as u32 * 4).to_le_bytes());
+    b.extend_from_slice(&(n * 4).to_le_bytes());
+    b.extend_from_slice(&32u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..frames {
+        for ch in chans.iter().take(n as usize) {
+            b.extend_from_slice(&ch[i].clamp(-4.0, 4.0).to_le_bytes());
+        }
+    }
+    std::fs::write(path, b).map_err(|e| ImportError::Io(e.to_string()))
 }
 
 #[cfg(test)]
