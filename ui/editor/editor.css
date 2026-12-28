@@ -999,6 +999,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .curve #env-fill { fill: var(--sg-accent, var(--osc-1)); fill-opacity: .16; stroke: none; }
 .curve #env-path { fill: none; stroke: var(--sg-accent, var(--osc-1)); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .curve .env-node { fill: var(--studio-well); stroke: var(--sg-accent, var(--osc-1)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.curve .env-bend { fill: var(--sg-accent, var(--osc-1)); }
+.curve .env-hit { fill: transparent; }
+#env-svg { touch-action: none; }
+.env-viz-wrap .viz-tl, .env-viz-wrap .viz-tr { pointer-events: none; }
+#env-total { text-transform: none; } /* "ms" and "s" are units, not labels */
 
 .env-pane {
   flex: none;

@@ -741,14 +741,17 @@ impl Lfo {
             self.out = tx;
             self.out_y = ty;
         } else {
-            // Exponential time constant from 1 ms (sm -> 0) to 120 ms (sm = 1).
-            let tau_s = 0.001 + sm * sm * 0.12;
-            let k = (-dt_s / tau_s).exp();
+            let k = (-dt_s / smooth_tau_s(sm)).exp();
             self.out = flush_tiny(tx + (self.out - tx) * k);
             self.out_y = flush_tiny(ty + (self.out_y - ty) * k);
         }
         (self.out, self.out_y)
     }
+}
+
+/// Time constant in seconds of the LFO output smoothing for `amount` 0..1 (1 ms .. 121 ms).
+pub fn smooth_tau_s(amount: f32) -> f32 {
+    0.001 + amount * amount * 0.12
 }
 
 #[cfg(test)]

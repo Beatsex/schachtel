@@ -158,6 +158,48 @@ try {
       const v = await page.evaluate(() => window.schachtel.param('osc1_pos').v);
       check(v > 0.2, `drag moved osc1_pos to ${v.toFixed(2)}`);
 
+      // Envelope graph: dragging a handle sets its parameter(s) and follows the pointer.
+      const envDrag = async (idX, idY, dx, dy) => {
+        const sel = `#env-svg .env-handle[data-x="${idX}"][data-y="${idY}"] .env-node`;
+        const from = await page.locator(sel).boundingBox();
+        const ids = [idX, idY].filter(Boolean);
+        const before = await page.evaluate((i) => i.map((id) => window.schachtel.param(id).v), ids);
+        await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 + dx, from.y + from.height / 2 + dy, { steps: 4 });
+        await page.mouse.up();
+        const to = await page.locator(sel).boundingBox();
+        const after = await page.evaluate((i) => i.map((id) => window.schachtel.param(id).v), ids);
+        const log = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.map((m) => `${m.t}:${m.id}`));
+        const gestures = ids.every((id) => log.filter((l) => l === `begin:${id}`).length === 1 && log.filter((l) => l === `end:${id}`).length === 1);
+        check(gestures && after.every((v, i) => v !== before[i]) && Math.abs(to.x - from.x - dx) < 2 && Math.abs(to.y - from.y - dy) < 2,
+          `envelope handle ${ids.join('+')} drags ${before.map((v) => v.toFixed(2))} → ${after.map((v) => v.toFixed(2))}`);
+      };
+      await envDrag('amp_attack', '', 30, 0);
+      await envDrag('env1_hold', '', 20, 0);
+      await envDrag('amp_decay', 'amp_sustain', 15, 10);
+      await envDrag('', 'amp_sustain', 0, -8);
+      await envDrag('amp_release', '', 20, 0);
+      await envDrag('env1_delay', '', 12, 0);
+      const times = await page.evaluate(() => ['env1_delay', 'amp_attack', 'env1_hold', 'amp_decay', 'amp_release'].map((id) => window.schachtel.param(id).text));
+      check(times.every((t) => / m?s$/.test(t)), `dragged envelope times read in ms or s (${times.join(', ')})`);
+      const bend = page.locator('#env-svg .env-handle[data-curve="env1_dec_curve"] .env-node');
+      const bb = await bend.boundingBox();
+      await page.mouse.move(bb.x + 3, bb.y + 3);
+      await page.mouse.down();
+      await page.mouse.move(bb.x + 3, bb.y - 20, { steps: 4 });
+      await page.mouse.up();
+      const decC = () => page.evaluate(() => { const p = window.schachtel.param('env1_dec_curve'); return [p.v, p.def]; });
+      const [bent, def] = await decC();
+      check(bent < def, `dragging the decay line up bends it (${def} → ${bent.toFixed(2)})`);
+      await bend.dblclick();
+      check((await decC())[0] === def, 'double-click on an envelope handle restores the default');
+      await page.click('[data-env-tab="3"]');
+      await envDrag('env4_attack', '', 30, 0);
+      await page.click('[data-env-tab="0"]');
+      if (shots) await page.locator('.bay-env').screenshot({ path: join(shots, 'env-handles.png') });
+
       // Mod ring: the mock's LFO 1 → OSC 1 POS route (45 %) shows on the Osc 1 Pos knob; Alt+drag
       // changes that route's amount, not the knob value.
       const ring = () => page.evaluate(() => {

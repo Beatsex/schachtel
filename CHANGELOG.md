@@ -7,6 +7,16 @@ marked **(sound)**.
 
 ## [Unreleased]
 
+### Changed
+
+- LFO Smooth shows its time in ms (0 to 121 ms) instead of percent.
+
+### Added
+
+- Envelopes can be edited in the graph (Env 1–6): drag the points for delay, attack, hold, decay,
+  sustain and release, and the filled midpoints to bend a segment. Shift = fine, double-click =
+  default.
+
 ### Fixed
 
 - **Editor:** switched-off toggles have an edge and brighter text, so they no longer look
