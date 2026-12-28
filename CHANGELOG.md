@@ -7,6 +7,13 @@ marked **(sound)**.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Editor:** switched-off toggles have an edge and brighter text, so they no longer look
+  disabled; the output level bar has a neutral colour instead of Filter 1's; envelope title,
+  envelope values and the Noise tab no longer collide; the smallest buttons (add and delete
+  route, wavetable arrows) take a 24 px click.
+
 ## [0.2.1] - unreleased
 
 ### Added
