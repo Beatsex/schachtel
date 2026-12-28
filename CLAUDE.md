@@ -55,6 +55,7 @@ Every audio change keeps or improves bench numbers; report before/after from alt
 - Commits: imperative, English, body says why, `Refs #N`/`Closes #N`, `git commit -s`.
 - Push only to the branch the user named; `git fetch` + rebase first. No PRs unless asked; PRs stay draft.
 - CI minutes are scarce: run fmt, clippy, tests, editor e2e (and `tsc`) locally; push in batches. Never start Windows, macOS or bench CI runs.
+- **Contributors:** only Beatsex appears as author, committer and sign-off. No `Co-Authored-By: Claude`, no `Claude-Session` trailer in commits, no "Generated with Claude Code" line in PR bodies (keep the "Requested by" line).
 - Keep issues current (`gh api`, `docs/agents/issue-tracker.md`); record closed milestones in `docs/STATUS.md`, user-facing changes in `CHANGELOG.md`.
 - **Save tokens:** short answers, no recaps; read only the files and line ranges you need.
 - Talk to Victor in **German**; code, docs, commits and issues in **English**.
