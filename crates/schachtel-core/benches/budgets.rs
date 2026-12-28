@@ -406,6 +406,44 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, warp FM (Sub) + RM (Noise)",
+        budget_pct: 18.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (e1, a1, e2, a2) in [
+                (Pid::Osc1Warp1Ext, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Ext, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Ext, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Ext, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Ext, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Ext, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(e1, 16.0); // FM (Sub)
+                s.set_param(a1, 0.3);
+                s.set_param(e2, 30.0); // RM (Noise)
+                s.set_param(a2, 0.5);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, warp TZ FM (Osc 1) + AM (Osc 1) (per-sample path)",
+        budget_pct: 30.0,
+        setup: |s| {
+            all_sources(s, 4.0);
+            for (e1, a1, e2, a2) in [
+                (Pid::Osc1Warp1Ext, Pid::Osc1Warp1Amt, Pid::Osc1Warp2Ext, Pid::Osc1Warp2Amt),
+                (Pid::Osc2Warp1Ext, Pid::Osc2Warp1Amt, Pid::Osc2Warp2Ext, Pid::Osc2Warp2Amt),
+                (Pid::Osc3Warp1Ext, Pid::Osc3Warp1Amt, Pid::Osc3Warp2Ext, Pid::Osc3Warp2Amt),
+            ] {
+                s.set_param(e1, 21.0); // TZ FM (Osc 1)
+                s.set_param(a1, 0.2);
+                s.set_param(e2, 26.0); // AM (Osc 1)
+                s.set_param(a2, 0.5);
+            }
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 1 wt osc, unison 16",
         budget_pct: 15.0,
         setup: |s| {

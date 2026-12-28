@@ -344,6 +344,44 @@ fn warp_high_quality_process_allocates_nothing() {
 }
 
 #[test]
+fn modulator_driven_warps_allocate_nothing() {
+    // PM from the sub, TZ FM upward from Osc 1 into Osc 2, AM from noise, RM self (per-sample path).
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Quality, 1.0);
+    s.set_param(Pid::Osc1Unison, 3.0);
+    s.set_param(Pid::Osc1Warp1Ext, 16.0);
+    s.set_param(Pid::Osc1Warp1Amt, 0.4);
+    s.set_param(Pid::Osc1Warp2Ext, 25.0);
+    s.set_param(Pid::Osc1Warp2Amt, 0.7);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Warp1Ext, 21.0);
+    s.set_param(Pid::Osc2Warp1Amt, 0.3);
+    s.set_param(Pid::Osc2Warp2Ext, 32.0);
+    s.set_param(Pid::Osc2Warp2Amt, 0.5);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..60u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 84, 110]),
+                20 => s.set_param(Pid::Quality, 2.0),
+                30 => s.queue_midi(0, [0x90, 60, 110]),
+                45 => s.set_param(Pid::Osc2Warp1Ext, 0.0),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+#[test]
 fn fx_rack_process_allocates_nothing() {
     let mut s = Synth::new();
     s.prepare(48_000.0, 128);
