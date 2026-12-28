@@ -16,6 +16,7 @@ interface Window {
   /** Host → page bridge plus a few helpers the e2e checks use. */
   schachtel: {
     receive(m: SchachtelMsg): void;
+    receiveBatch(list: SchachtelMsg[]): void;
     param(id: string): any;
     [key: string]: any;
   };
