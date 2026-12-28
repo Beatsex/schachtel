@@ -159,6 +159,8 @@ pub struct UnisonSettings {
     pub mode: UnisonMode,
     /// Independent slow pitch wander of every unison lane, `0..1` (0 = off, costs nothing).
     pub drift: f32,
+    /// Phase memory: a new note starts at the phase the last rendered note reached instead of `start_phase`.
+    pub phase_mem: bool,
 }
 
 impl Default for UnisonSettings {
@@ -171,6 +173,7 @@ impl Default for UnisonSettings {
             start_phase: 0.0,
             mode: UnisonMode::Curve,
             drift: 0.0,
+            phase_mem: false,
         }
     }
 }
@@ -278,20 +281,20 @@ fn choose_level(f: f32, sample_rate: f32, prev: u8) -> usize {
 
 /// Per-lane detune ratios and pan gains, rebuilt only when unison settings change.
 #[derive(Clone, Copy, Debug)]
-struct Lanes {
+pub(crate) struct Lanes {
     key: (u8, f32, f32, f32, UnisonStack, UnisonCurve, f32, UnisonMode),
-    count: usize,
-    ratio: [f32; MAX_UNISON],
+    pub(crate) count: usize,
+    pub(crate) ratio: [f32; MAX_UNISON],
     max_ratio: f32,
-    gl: [f32; MAX_UNISON],
-    gr: [f32; MAX_UNISON],
+    pub(crate) gl: [f32; MAX_UNISON],
+    pub(crate) gr: [f32; MAX_UNISON],
     /// Gain of every lane in the mono (modulator) sum: 1/count, pan-independent, so the
     /// modulator never exceeds the table's peak however the unison phases line up.
     gm: f32,
 }
 
 impl Lanes {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut l = Self {
             key: (0, f32::NAN, f32::NAN, f32::NAN, UnisonStack::Off, UnisonCurve::Linear, f32::NAN, UnisonMode::Curve),
             count: 1,
@@ -313,7 +316,7 @@ impl Lanes {
     }
 
     /// Control rate: recompute lanes if unison parameters changed.
-    fn update(&mut self, unison: u8, detune: f32, width: f32, pan: f32, extra: UnisonSettings) {
+    pub(crate) fn update(&mut self, unison: u8, detune: f32, width: f32, pan: f32, extra: UnisonSettings) {
         let blend = extra.blend.clamp(0.0, 1.0);
         let key = (unison, detune, width, pan, extra.stack, extra.curve, blend, extra.mode);
         if key == self.key {
@@ -372,6 +375,8 @@ pub struct WavetableEngine {
     voice_pw_mod: [[f32; 2]; MAX_VOICES],
     remap_lut: [f32; REMAP_POINTS],
     unison_settings: UnisonSettings,
+    /// Lane 0 phase (table samples) after the last rendered block of any voice, for phase memory.
+    mem_phase: f64,
     sample_rate: f32,
     voices: [WtVoice; MAX_VOICES],
     lanes: Lanes,
@@ -390,6 +395,7 @@ impl WavetableEngine {
             voice_pw_mod: [[0.0; 2]; MAX_VOICES],
             remap_lut: default_remap_lut(),
             unison_settings: UnisonSettings::default(),
+            mem_phase: 0.0,
             sample_rate: 48_000.0,
             voices: [WtVoice::default(); MAX_VOICES],
             lanes: Lanes::new(),
@@ -1342,6 +1348,9 @@ impl WavetableEngine {
         let v = &mut self.voices[st.voice];
         v.phase = st.new.phase;
         v.lane_st = st.new.lane_st;
+        if self.unison_settings.phase_mem {
+            self.mem_phase = self.voices[st.voice].phase[0];
+        }
     }
 }
 
@@ -1641,6 +1650,7 @@ impl Engine for WavetableEngine {
         let size = FRAME_SIZE as f64;
         let start = self.unison_settings.start_phase.clamp(0.0, 1.0) as f64 * size;
         let start = if start >= size { 0.0 } else { start };
+        let start = if self.unison_settings.phase_mem { self.mem_phase.clamp(0.0, size - 1e-6) } else { start };
         v.phase[0] = start;
         for p in v.phase.iter_mut().skip(1) {
             let ph = start + rng.next_unipolar() as f64 * spread * size;
@@ -1798,6 +1808,9 @@ impl Engine for WavetableEngine {
             *ol += l * g;
             *or += r * g;
             g += dg;
+        }
+        if self.unison_settings.phase_mem {
+            self.mem_phase = self.voices[voice].phase[0];
         }
     }
 

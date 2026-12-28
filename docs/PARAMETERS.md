@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1906 parameters.
+1958 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1886,13 +1886,13 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Filter Table Mix | `bus2_flttbl_mix` | 0 % to 100 % | 100 % | Bus 2: Filter Table mix. |
 | Bus 2 Filter Table Lane | `bus2_flttbl_lane` | Main, A, B, C | Main | Bus 2: Filter Table lane. |
 | Bus 2 Filter Table Level | `bus2_flttbl_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Filter Table level. |
-| Osc 1 Loop Ext | `osc1_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 1 Loop Ext | `osc1_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker). |
 | Osc 1 Loop Link | `osc1_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 1's loop end along, keeping the loop length. |
 | Osc 1 End | `osc1_end` | 0 % to 100 % | 100 % | Sampler: where Osc 1's sample ends; playback stops and loops stay before it. |
-| Osc 2 Loop Ext | `osc2_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 2 Loop Ext | `osc2_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker). |
 | Osc 2 Loop Link | `osc2_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 2's loop end along, keeping the loop length. |
 | Osc 2 End | `osc2_end` | 0 % to 100 % | 100 % | Sampler: where Osc 2's sample ends; playback stops and loops stay before it. |
-| Osc 3 Loop Ext | `osc3_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 3 Loop Ext | `osc3_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker). |
 | Osc 3 Loop Link | `osc3_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length. |
 | Osc 3 End | `osc3_end` | 0 % to 100 % | 100 % | Sampler: where Osc 3's sample ends; playback stops and loops stay before it. |
 | Noise Sample | `noise_smp` | Off, On | Off | Noise plays its loaded sample instead of a noise color (no sample loaded = the color). |
@@ -1915,4 +1915,56 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 9 High Rate | `lfo9_hi` | Off, On | Off | LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | LFO 10 High Rate | `lfo10_hi` | Off, On | Off | LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | Quality Ultra | `quality_ultra` | Off, 2x, 4x | Off | Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note. |
+| Osc 1 Pitch Quantizer | `osc1_pq_scale` | Off, Chromatic, Major, Minor, Harmonic Minor, Dorian, Mixolydian, Pentatonic Major, Pentatonic Minor, Whole Tone, Fifths, Octaves | Off | Osc 1 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing. |
+| Osc 1 Pitch Quantizer Amount | `osc1_pq_amt` | 0 % to 100 % | 100 % | Osc 1 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
+| Osc 2 Pitch Quantizer | `osc2_pq_scale` | Off, Chromatic, Major, Minor, Harmonic Minor, Dorian, Mixolydian, Pentatonic Major, Pentatonic Minor, Whole Tone, Fifths, Octaves | Off | Osc 2 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing. |
+| Osc 2 Pitch Quantizer Amount | `osc2_pq_amt` | 0 % to 100 % | 100 % | Osc 2 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
+| Osc 3 Pitch Quantizer | `osc3_pq_scale` | Off, Chromatic, Major, Minor, Harmonic Minor, Dorian, Mixolydian, Pentatonic Major, Pentatonic Minor, Whole Tone, Fifths, Octaves | Off | Osc 3 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing. |
+| Osc 3 Pitch Quantizer Amount | `osc3_pq_amt` | 0 % to 100 % | 100 % | Osc 3 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
+| Osc 1 Scan Rate | `osc1_scan` | -8.00 to 8.00 | 0.00 | Osc 1 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable). |
+| Osc 1 Phase Memory | `osc1_phase_mem` | Off, On | Off | Osc 1 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |
+| Osc 2 Scan Rate | `osc2_scan` | -8.00 to 8.00 | 0.00 | Osc 2 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable). |
+| Osc 2 Phase Memory | `osc2_phase_mem` | Off, On | Off | Osc 2 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |
+| Osc 3 Scan Rate | `osc3_scan` | -8.00 to 8.00 | 0.00 | Osc 3 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable). |
+| Osc 3 Phase Memory | `osc3_phase_mem` | Off, On | Off | Osc 3 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |
+| Osc 1 Grain Manual | `osc1_gr_manual` | Off, On | Off | Granular: Osc 1 doesn't scan; grains come from the position (automation or modulation). |
+| Osc 2 Grain Manual | `osc2_gr_manual` | Off, On | Off | Granular: Osc 2 doesn't scan; grains come from the position (automation or modulation). |
+| Osc 3 Grain Manual | `osc3_gr_manual` | Off, On | Off | Granular: Osc 3 doesn't scan; grains come from the position (automation or modulation). |
+| Osc 1 Grain Slices | `osc1_gr_slices` | 0 to 128 | 0 | Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position). |
+| Osc 2 Grain Slices | `osc2_gr_slices` | 0 to 128 | 0 | Granular: Osc 2 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position). |
+| Osc 3 Grain Slices | `osc3_gr_slices` | 0 to 128 | 0 | Granular: Osc 3 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position). |
+| Osc 1 Relative Loop | `osc1_loop_rel` | Off, On | Off | Sampler: Osc 1 loop start and end count from the start point to the sample end, so moving Start moves the loop with it. |
+| Osc 1 Exit Loop on Release | `osc1_loop_exit` | Off, On | Off | Sampler: Osc 1 leaves its loop when the note is released and plays on to the sample end. |
+| Osc 2 Relative Loop | `osc2_loop_rel` | Off, On | Off | Sampler: Osc 2 loop start and end count from the start point to the sample end, so moving Start moves the loop with it. |
+| Osc 2 Exit Loop on Release | `osc2_loop_exit` | Off, On | Off | Sampler: Osc 2 leaves its loop when the note is released and plays on to the sample end. |
+| Osc 3 Relative Loop | `osc3_loop_rel` | Off, On | Off | Sampler: Osc 3 loop start and end count from the start point to the sample end, so moving Start moves the loop with it. |
+| Osc 3 Exit Loop on Release | `osc3_loop_exit` | Off, On | Off | Sampler: Osc 3 leaves its loop when the note is released and plays on to the sample end. |
+| Clip | `clip_active` | 1 to 12 | 1 | Active arp / sequence clip (1..12). Clip 1 is the Arp and Sequencer settings shown in the editor; clips 2..12 are stored in the patch. |
+| Clip Switch | `clip_quant` | Off, Step, Bar | Off | When a clip change takes effect: at once, at the next step, or at the next bar. A new clip starts at its first step. |
+| Clip Key Switch | `clip_key_switch` | Off, On | Off | Notes from the key-switch base upward select clips 1..12 and do not sound. |
+| Clip Key Base | `clip_key_base` | 0 to 115 | 24 | MIDI note of the key switch for clip 1 (default 24 = C1); the next 11 keys select clips 2..12. |
+| Osc 1 Spectral Unison | `osc1_sp_uni_on` | Off, On | Off | Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice. |
+| Osc 1 Spectral Unison Span | `osc1_sp_uni_span` | 0 % to 100 % | 0 % | Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %). |
+| Osc 1 Spectral Unison Warp 1 | `osc1_sp_uni_w1` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 1 amount across the lanes. |
+| Osc 1 Spectral Unison Warp 2 | `osc1_sp_uni_w2` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 2 amount across the lanes. |
+| Osc 1 Spectral Warp 1 Mode | `osc1_sp_warp1_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 1 Spectral Warp 1 Amt | `osc1_sp_warp1_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps). |
+| Osc 1 Spectral Warp 2 Mode | `osc1_sp_warp2_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 1 Spectral Warp 2 Amt | `osc1_sp_warp2_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 2 amount. |
+| Osc 2 Spectral Unison | `osc2_sp_uni_on` | Off, On | Off | Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice. |
+| Osc 2 Spectral Unison Span | `osc2_sp_uni_span` | 0 % to 100 % | 0 % | Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %). |
+| Osc 2 Spectral Unison Warp 1 | `osc2_sp_uni_w1` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 1 amount across the lanes. |
+| Osc 2 Spectral Unison Warp 2 | `osc2_sp_uni_w2` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 2 amount across the lanes. |
+| Osc 2 Spectral Warp 1 Mode | `osc2_sp_warp1_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 2 Spectral Warp 1 Amt | `osc2_sp_warp1_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps). |
+| Osc 2 Spectral Warp 2 Mode | `osc2_sp_warp2_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 2 Spectral Warp 2 Amt | `osc2_sp_warp2_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 2 amount. |
+| Osc 3 Spectral Unison | `osc3_sp_uni_on` | Off, On | Off | Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice. |
+| Osc 3 Spectral Unison Span | `osc3_sp_uni_span` | 0 % to 100 % | 0 % | Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %). |
+| Osc 3 Spectral Unison Warp 1 | `osc3_sp_uni_w1` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 1 amount across the lanes. |
+| Osc 3 Spectral Unison Warp 2 | `osc3_sp_uni_w2` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 2 amount across the lanes. |
+| Osc 3 Spectral Warp 1 Mode | `osc3_sp_warp1_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 3 Spectral Warp 1 Amt | `osc3_sp_warp1_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps). |
+| Osc 3 Spectral Warp 2 Mode | `osc3_sp_warp2_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 3 Spectral Warp 2 Amt | `osc3_sp_warp2_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 2 amount. |
 | A4 Reference | `tune_a4` | 400.00 to 480.00 | 440.00 | Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference. |

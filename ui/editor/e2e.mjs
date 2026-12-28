@@ -307,8 +307,6 @@ try {
       await page.selectOption('select[data-param="sub_shape"]', '2');
       const shape = await page.evaluate(() => window.schachtel.param('sub_shape'));
       check(Math.round(shape.v * shape.steps) === 2, `select picks ${shape.labels[2]}`);
-      const ext = await page.locator('select[data-param="osc1_warp1_ext"]').evaluate((el) => [el.options.length, el.options[15].text]);
-      check(ext[0] === 16 && ext[1] === 'High Pass', 'Warp Ext lists only the modes that work');
 
       // Typed value.
       await page.dblclick('[data-param="osc1_level"] .val');
@@ -596,6 +594,29 @@ try {
       check((await page.locator('#wte-status').textContent()).startsWith('Applied'), 'APPLY is confirmed once the host lists the table');
       await page.click('#wte-close');
       check(!(await page.locator('#wte-box').isVisible()), 'the editor closes');
+      // Granular X/Y pad: choose Density as Y, then drag the display: X sets Pos, Y sets Density,
+      // each in its own begin/set…/end gesture.
+      await page.selectOption('select[data-param="osc1_type"]', '2');
+      await page.waitForTimeout(100);
+      await page.evaluate(() => {
+        const sel = document.querySelector('.gr-xy-sel[data-gr-xy="0"]');
+        sel.value = 'osc1_gr_density';
+        sel.dispatchEvent(new Event('change'));
+      });
+      await page.waitForTimeout(50);
+      const xySent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'gr-xy').at(-1));
+      check(xySent && xySent.slot === 0 && xySent.y === 'osc1_gr_density', 'choosing the pad Y axis reaches the host');
+      const pad = await page.locator('.osc-viz[data-slot="0"]').boundingBox();
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+      await page.mouse.move(pad.x + pad.width * 0.2, pad.y + pad.height * 0.5);
+      await page.mouse.down();
+      await page.mouse.move(pad.x + pad.width * 0.8, pad.y + 4, { steps: 5 });
+      await page.mouse.up();
+      const padLog = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.id === 'osc1_gr_pos' || m.id === 'osc1_gr_density').map((m) => m.t + ':' + m.id.slice(8)));
+      const padPos = await page.evaluate(() => window.schachtel.param('osc1_gr_pos').v);
+      const padY = await page.evaluate(() => window.schachtel.param('osc1_gr_density').v);
+      check(padLog[0] === 'begin:pos' && padLog.includes('begin:density') && padLog.includes('end:pos') && padLog.includes('end:density') && padPos > 0.7 && padY > 0.9,
+        `pad drag sets Pos and the Y parameter (${padPos.toFixed(2)}, ${padY.toFixed(2)}; ${padLog.slice(0, 4).join(' ')} …)`);
       await page.selectOption('select[data-param="osc1_type"]', '0');
       await page.waitForTimeout(100);
 
@@ -1104,6 +1125,47 @@ try {
   await page.waitForTimeout(100);
   check((await focused()).now === '0', 'a locked matrix ignores the keys');
   await page.click('#mxp-lock');
+
+  // Clips card: Paste and Clear need a clip 2..12, Copy then Paste sends one `clip` message and the
+  // host's answer marks the slot as stored.
+  await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+  const clipUi = async () => page.evaluate(() => ({
+    paste: /** @type {HTMLButtonElement} */ (document.querySelector('#clip-paste')).disabled,
+    clear: /** @type {HTMLButtonElement} */ (document.querySelector('#clip-clear')).disabled,
+    info: document.querySelector('#clip-info').textContent,
+  }));
+  await page.evaluate(() => document.querySelector('#clip-copy').click());
+  const c1 = await clipUi();
+  check(c1.paste && c1.clear && /Clip 1/.test(c1.info) && /copied: 1/.test(c1.info), 'clips: clip 1 can be copied but not pasted or cleared');
+  await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'clip_active', v: 2 / 11, text: '3' }));
+  const c3 = await clipUi();
+  check(!c3.paste && c3.clear && /Clip 3: empty/.test(c3.info), 'clips: an empty clip 3 can take a paste');
+  await page.evaluate(() => document.querySelector('#clip-paste').click());
+  const sent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'clip'));
+  check(sent.length === 1 && sent[0].op === 'copy' && sent[0].from === 1 && sent[0].to === 3, 'clips: Paste sends one copy 1 -> 3');
+  check(/Clip 3: stored · stored: 3/.test((await clipUi()).info), 'clips: the host reply marks clip 3 as stored');
+
+  // Note grid: a click on a cell sends the whole note list of the active clip; the reply is drawn.
+  await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; window.schachtel.receive({ t: 'param', id: 'clip_active', v: 0, text: '1' }); });
+  await page.evaluate(() => document.querySelector('#nc-grid rect[data-c="2"][data-r="1"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  const ncSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'note-clip'));
+  check(ncSent.length === 1 && ncSent[0].slot === 1 && ncSent[0].len === 4 && JSON.stringify(ncSent[0].notes) === '[[0.5,0.25,1,100,0]]', 'note clip: a cell click adds one note on that key');
+  check((await page.locator('#nc-grid rect[fill="var(--mod)"]').count()) === 1 && /notes: 1/.test((await clipUi()).info), 'note clip: the host reply draws the note and lists the slot');
+  // Chord mode and strum lane: the toggle and the lane cells send the new value and the reply is drawn.
+  await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; document.querySelector('#nc-chord').click(); });
+  const chordSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'note-clip'));
+  check(chordSent.length === 1 && chordSent[0].chord === true && chordSent[0].strums === undefined, 'note clip: the Chord button sends chord on and leaves the strums alone');
+  check((await page.getAttribute('#nc-chord', 'aria-pressed')) === 'true', 'note clip: the Chord button shows the host state');
+  const strumClick = () => page.evaluate(() => document.querySelector('#nc-strum rect[data-c="3"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await strumClick();
+  check((await page.locator('#nc-strum text').count()) === 1 && (await page.locator('#nc-strum text').textContent()) === '\u25B2', 'strum lane: a click sets strum up on that step');
+  await strumClick();
+  check((await page.locator('#nc-strum text').textContent()) === '\u25BC', 'strum lane: a second click sets strum down');
+  await strumClick();
+  check((await page.locator('#nc-strum text').count()) === 0, 'strum lane: a third click clears the step');
+  await page.evaluate(() => document.querySelector('#nc-chord').click());
+  await page.evaluate(() => document.querySelector('#nc-grid rect[data-c="2"][data-r="1"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  check((await page.locator('#nc-grid rect[fill="var(--mod)"]').count()) === 0, 'note clip: clicking the note removes it');
 
   await page.click('.tabs button[data-page="osc"]');
   for (const [opener, box] of [['#settings-btn', 'settings'], ['[data-wte="0"]', 'wte-box'], ['#preset-save', 'save-box']]) {

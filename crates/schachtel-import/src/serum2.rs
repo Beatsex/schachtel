@@ -13,6 +13,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use schachtel_core::params::GrExt;
 use schachtel_core::{
     FxModuleId, LfoPointSpec, ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, TableRef, DEFAULT_FX_ORDER,
     FX_SLOTS,
@@ -41,6 +42,22 @@ pub fn serum2_warp_mode(menu: &str) -> (f32, MappingStatus) {
         "kRemap_2" | "kRemap" => (9.0, MappingStatus::Approximated),
         _ => (0.0, MappingStatus::Dropped),
     }
+}
+
+/// Serum 2 warp menu string to our extended phase-warp mode (`osc*_warp{1,2}_ext` choice index).
+/// `None` for names the classic list or nothing covers.
+pub fn serum2_warp_ext(menu: &str) -> Option<f32> {
+    Some(match menu {
+        "kASYMPos" => 2.0,
+        "kDistHardClip" => 5.0,
+        "kDistDiode2" => 7.0,
+        "kDistTube" => 8.0,
+        "kDistSinFold" => 9.0,
+        "kFM_SUB" => 16.0,
+        "kAM_NOISE" => 25.0,
+        "kRM_SUB" => 29.0,
+        _ => return None,
+    })
 }
 
 /// Serum 2 `kParamDetuneMode` of Osc `idx` (0-2) to our `oscN_uni_mode`: the parameter and its
@@ -225,22 +242,52 @@ pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
 /// Map Serum 2 named modulation destination `(module_type, module_id, param_name)` to [`ModTarget`].
 pub fn serum2_mod_target(module: &str, id: i64, param: &str) -> Option<ModTarget> {
     match (module, id, param) {
+        ("GranularOsc", 0, "kParamRandomDir") => Some(ModTarget::Osc1GrReverse),
+        ("GranularOsc", 0, "kParamRandomOffset") => Some(ModTarget::Osc1GrSpray),
+        ("GranularOsc", 0, "kParamRandomPan") => Some(ModTarget::Osc1GrPanSpread),
+        ("GranularOsc", 0, "kParamRandomGrainLength") => Some(ModTarget::Osc1GrLenRand),
+        ("GranularOsc", 0, "kParamRandomGain") => Some(ModTarget::Osc1GrLevelRand),
+        ("GranularOsc", 0, "kParamRandomPitch") => Some(ModTarget::Osc1GrPitchSpread),
+        ("GranularOsc", 0, "kParamDensity") => Some(ModTarget::Osc1GrDensity),
+        ("GranularOsc", 0, "kParamGrainLength") => Some(ModTarget::Osc1GrSize),
+        ("GranularOsc", 0, "kParamWindowSkew") => Some(ModTarget::Osc1GrWinSkew),
+        ("GranularOsc", 1, "kParamRandomDir") => Some(ModTarget::Osc2GrReverse),
+        ("GranularOsc", 1, "kParamRandomOffset") => Some(ModTarget::Osc2GrSpray),
+        ("GranularOsc", 1, "kParamRandomPan") => Some(ModTarget::Osc2GrPanSpread),
+        ("GranularOsc", 1, "kParamRandomGrainLength") => Some(ModTarget::Osc2GrLenRand),
+        ("GranularOsc", 1, "kParamRandomGain") => Some(ModTarget::Osc2GrLevelRand),
+        ("GranularOsc", 1, "kParamRandomPitch") => Some(ModTarget::Osc2GrPitchSpread),
+        ("GranularOsc", 1, "kParamDensity") => Some(ModTarget::Osc2GrDensity),
+        ("GranularOsc", 1, "kParamGrainLength") => Some(ModTarget::Osc2GrSize),
+        ("GranularOsc", 1, "kParamWindowSkew") => Some(ModTarget::Osc2GrWinSkew),
+        ("GranularOsc", 2, "kParamRandomDir") => Some(ModTarget::Osc3GrReverse),
+        ("GranularOsc", 2, "kParamRandomOffset") => Some(ModTarget::Osc3GrSpray),
+        ("GranularOsc", 2, "kParamRandomPan") => Some(ModTarget::Osc3GrPanSpread),
+        ("GranularOsc", 2, "kParamRandomGrainLength") => Some(ModTarget::Osc3GrLenRand),
+        ("GranularOsc", 2, "kParamRandomGain") => Some(ModTarget::Osc3GrLevelRand),
+        ("GranularOsc", 2, "kParamRandomPitch") => Some(ModTarget::Osc3GrPitchSpread),
+        ("GranularOsc", 2, "kParamDensity") => Some(ModTarget::Osc3GrDensity),
+        ("GranularOsc", 2, "kParamGrainLength") => Some(ModTarget::Osc3GrSize),
+        ("GranularOsc", 2, "kParamWindowSkew") => Some(ModTarget::Osc3GrWinSkew),
         ("Oscillator" | "WTOsc", 0, "kParamTablePos") => Some(ModTarget::Osc1Pos),
         ("Oscillator", 0, "kParamVolume") => Some(ModTarget::Osc1Level),
         ("Oscillator", 0, "kParamPan") => Some(ModTarget::Osc1Pan),
         ("Oscillator", 0, "kParamDetune") => Some(ModTarget::Osc1Detune),
+        ("Oscillator" | "WTOsc", 0, "kParamScanRate") => Some(ModTarget::Osc1Scan),
         ("WTOsc", 0, "kParamWarp") => Some(ModTarget::Osc1Warp1Amt),
         ("WTOsc", 0, "kParamWarp2") => Some(ModTarget::Osc1Warp2Amt),
         ("Oscillator" | "WTOsc", 1, "kParamTablePos") => Some(ModTarget::Osc2Pos),
         ("Oscillator", 1, "kParamVolume") => Some(ModTarget::Osc2Level),
         ("Oscillator", 1, "kParamPan") => Some(ModTarget::Osc2Pan),
         ("Oscillator", 1, "kParamDetune") => Some(ModTarget::Osc2Detune),
+        ("Oscillator" | "WTOsc", 1, "kParamScanRate") => Some(ModTarget::Osc2Scan),
         ("WTOsc", 1, "kParamWarp") => Some(ModTarget::Osc2Warp1Amt),
         ("WTOsc", 1, "kParamWarp2") => Some(ModTarget::Osc2Warp2Amt),
         ("Oscillator" | "WTOsc", 2, "kParamTablePos") => Some(ModTarget::Osc3Pos),
         ("Oscillator", 2, "kParamVolume") => Some(ModTarget::Osc3Level),
         ("Oscillator", 2, "kParamPan") => Some(ModTarget::Osc3Pan),
         ("Oscillator", 2, "kParamDetune") => Some(ModTarget::Osc3Detune),
+        ("Oscillator" | "WTOsc", 2, "kParamScanRate") => Some(ModTarget::Osc3Scan),
         ("WTOsc", 2, "kParamWarp") => Some(ModTarget::Osc3Warp1Amt),
         ("WTOsc", 2, "kParamWarp2") => Some(ModTarget::Osc3Warp2Amt),
         ("VoiceFilter", 0, "kParamFreq") => Some(ModTarget::Flt1Cutoff),
@@ -403,14 +450,8 @@ pub fn import_serum2(
                         _ => 0.0,
                     };
                     if kind == 3.0 {
-                        // The SpectralOsc settings (sample, scan, cut, loop) are not read yet.
-                        set_p!(
-                            &format!("{key}.kParamType"),
-                            p_ty,
-                            kind,
-                            MappingStatus::Approximated,
-                            "spectral osc: engine set, its sample and settings are not imported yet"
-                        );
+                        set_p!(&format!("{key}.kParamType"), p_ty, kind, MappingStatus::Mapped, ty);
+                        import_spectral_osc(osc, idx, &key, export_dir, preset_name, &mut patch, &mut report)?;
                     } else {
                         set_p!(&format!("{key}.kParamType"), p_ty, kind, MappingStatus::Mapped, ty);
                     }
@@ -484,6 +525,12 @@ pub fn import_serum2(
                     let (mode_pid, mode, status) = serum2_detune_mode(idx, m);
                     set_p!(&format!("{key}.kParamDetuneMode"), mode_pid, mode, status, m);
                 }
+                if let Some(m) = pp.get("kParamPhaseMemory").and_then(CborValue::as_str) {
+                    // Only `kPerVoice` has been seen. Ours is shared by all voices of the osc.
+                    let p_mem = [Pid::Osc1PhaseMem, Pid::Osc2PhaseMem, Pid::Osc3PhaseMem][idx.min(2)];
+                    let on = if m.to_ascii_lowercase().contains("pervoice") { 1.0 } else { 0.0 };
+                    set_p!(&format!("{key}.kParamPhaseMemory"), p_mem, on, MappingStatus::Approximated, m);
+                }
                 if let Some(st) = pp.get("kParamUnisonStack").and_then(CborValue::as_str) {
                     let stk = match st {
                         "kOctave1" | "kOctave2" => 1.0,
@@ -506,15 +553,25 @@ pub fn import_serum2(
                         set_p!(&format!("{wt_key}.kParamTablePos"), p_pos, norm, MappingStatus::Mapped, "table pos");
                     }
                     if let Some(menu) = pp.get("kParamWarpMenu").and_then(CborValue::as_str) {
-                        let (wm, st) = serum2_warp_mode(menu);
-                        set_p!(&format!("{wt_key}.kParamWarpMenu"), p_w1m, wm, st, menu);
+                        if let Some(ext) = serum2_warp_ext(menu) {
+                            let p_ext = [Pid::Osc1Warp1Ext, Pid::Osc2Warp1Ext, Pid::Osc3Warp1Ext][idx.min(2)];
+                            set_p!(&format!("{wt_key}.kParamWarpMenu"), p_ext, ext, MappingStatus::Mapped, menu);
+                        } else {
+                            let (wm, st) = serum2_warp_mode(menu);
+                            set_p!(&format!("{wt_key}.kParamWarpMenu"), p_w1m, wm, st, menu);
+                        }
                     }
                     if let Some(w) = pp.get("kParamWarp").and_then(CborValue::as_f32) {
                         set_p!(&format!("{wt_key}.kParamWarp"), p_w1a, w, MappingStatus::Mapped, "warp1 amt");
                     }
                     if let Some(menu2) = pp.get("kParamWarpMenu2").and_then(CborValue::as_str) {
-                        let (wm, st) = serum2_warp_mode(menu2);
-                        set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_w2m, wm, st, menu2);
+                        if let Some(ext) = serum2_warp_ext(menu2) {
+                            let p_ext = [Pid::Osc1Warp2Ext, Pid::Osc2Warp2Ext, Pid::Osc3Warp2Ext][idx.min(2)];
+                            set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_ext, ext, MappingStatus::Mapped, menu2);
+                        } else {
+                            let (wm, st) = serum2_warp_mode(menu2);
+                            set_p!(&format!("{wt_key}.kParamWarpMenu2"), p_w2m, wm, st, menu2);
+                        }
                     }
                     if let Some(w2) = pp.get("kParamWarp2").and_then(CborValue::as_f32) {
                         set_p!(&format!("{wt_key}.kParamWarp2"), p_w2a, w2, MappingStatus::Mapped, "warp2 amt");
@@ -626,6 +683,194 @@ pub fn import_serum2(
             if let Some(v) = pp.get("kParamVolume").and_then(CborValue::as_f32) {
                 set_p!("NoiseOsc3.kParamVolume", Pid::NoiseLevel, v, MappingStatus::Mapped, "noise level");
             }
+        }
+        // Noise sample: `relativePathToNoiseSample` and `detuneFactor` sit in the NoiseOsc3 object
+        // (checked beside and inside its plainParams). The path is relative to Serum's own sample
+        // folders, which we cannot see, so the sample is linked by that relative name only: the
+        // editor shows it as missing until the user drops the file on the Noise sample box. The
+        // detune unit is not known from the bytes seen so far, so it stays unmapped.
+        let sub = nse.get("NoiseOsc3").unwrap_or(nse);
+        let find = |k: &str| sub.get(k).or_else(|| sub.get("plainParams").and_then(|p| p.get(k)));
+        if let Some(path) = find("relativePathToNoiseSample").and_then(CborValue::as_str).filter(|p| !p.is_empty()) {
+            patch.params.insert(Pid::NoiseSmp.spec().id.to_string(), 1.0);
+            patch.blobs.noise_sample = Some(schachtel_core::patch::SampleSource::File(path.into()));
+            report.push(
+                "NoiseOsc3.relativePathToNoiseSample",
+                Some(Pid::NoiseSmp.spec().id),
+                MappingStatus::Approximated,
+                format!("noise sample mode on; sample '{path}' is relative to Serum's folders: drop the file on the Noise sample box"),
+            );
+            if let Some(d) = find("detuneFactor").and_then(CborValue::as_f32) {
+                report.push(
+                    "NoiseOsc3.detuneFactor",
+                    None::<&str>,
+                    MappingStatus::Dropped,
+                    format!("noise sample detune {d}: unit not known yet, Noise Smp Pitch/Fine stay at their defaults"),
+                );
+            }
+        }
+    }
+
+    // --- GranularOsc0..2: scalars seen in user-saved presets; the rest is listed ---
+    for idx in 0..3usize {
+        let ids = &schachtel_core::params::OSC_PIDS[idx];
+        let Some(osc) = root.get(&format!("Oscillator{idx}")) else { continue };
+        let ty = osc.get("plainParams").and_then(|p| p.get("kParamType")).and_then(CborValue::as_str);
+        let Some(gr) = osc.get(&format!("GranularOsc{idx}")).filter(|_| ty == Some("kOsc_Granular")) else {
+            continue;
+        };
+        let src = format!("Oscillator{idx}.GranularOsc{idx}");
+        let pp = gr.get("plainParams");
+        let get = |k: &str| pp.and_then(|p| p.get(k)).and_then(CborValue::as_f32);
+        // Percent values (as in the mod amounts) become fractions.
+        if let Some(v) = get("kParamRandomPan") {
+            set_p!(
+                &format!("{src}.kParamRandomPan"),
+                ids.gr_pan_spread,
+                v / 100.0,
+                MappingStatus::Approximated,
+                "pan spread (percent)"
+            );
+        }
+        if let Some(v) = get("kParamWindowSkew") {
+            set_p!(
+                &format!("{src}.kParamWindowSkew"),
+                ids.gr_ext[GrExt::WinSkew as usize],
+                v / 100.0,
+                MappingStatus::Approximated,
+                "window skew (percent)"
+            );
+        }
+        if let Some(v) = get("kParamRandomPitch") {
+            set_p!(
+                &format!("{src}.kParamRandomPitch"),
+                ids.gr_pitch_spread,
+                v,
+                MappingStatus::Approximated,
+                "pitch spread (unit assumed semitones)"
+            );
+        }
+        // Slice markers (79 seen): equal slices of the same count, since ours snap to an even grid.
+        let marks = osc.get("sliceMarkers").and_then(CborValue::as_array).map_or(0, <[_]>::len);
+        let slicing = osc.get("plainParams").and_then(|p| p.get("kParamSlicingEnabled")).and_then(CborValue::as_str);
+        if marks >= 2 && slicing.is_some_and(|s| s != "Off") {
+            set_p!(
+                &format!("Oscillator{idx}.sliceMarkers"),
+                ids.gr_slices,
+                marks.min(128) as f32,
+                MappingStatus::Approximated,
+                format!("{marks} slice markers become {} equal slices", marks.min(128)),
+            );
+        }
+        // The embedded audio becomes the preset's own sample (16-bit, when it fits).
+        let (chans, rate) = embedded_audio(gr);
+        if !chans.is_empty() {
+            match schachtel_core::ir::embed_planar(&chans, rate, 6 << 20) {
+                Ok(data) => {
+                    patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::Embedded {
+                        name: "Serum 2 embedded sample".into(),
+                        data,
+                    });
+                    set_p!(
+                        &format!("{src}.embedded_audio"),
+                        ids.gr_src,
+                        0.0,
+                        MappingStatus::Mapped,
+                        "embedded audio kept in the preset as the grain sample"
+                    );
+                    if let Some(n) = gr.get("baseNote").and_then(CborValue::as_f32) {
+                        set_p!(&format!("{src}.baseNote"), ids.root, n, MappingStatus::Mapped, "root note");
+                    }
+                }
+                Err(e) => report.push(
+                    format!("{src}.embedded_audio"),
+                    None::<&str>,
+                    MappingStatus::Dropped,
+                    format!("sample not kept: {e}"),
+                ),
+            }
+        }
+        // Density and length are in BPM units in the bytes seen; their scaling is not known yet.
+        let rest: Vec<String> = match pp {
+            Some(CborValue::Map(m)) => m
+                .iter()
+                .map(|(k, _)| k.as_str())
+                .filter(|k| !matches!(*k, "kParamRandomPan" | "kParamWindowSkew" | "kParamRandomPitch"))
+                .map(str::to_string)
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !rest.is_empty() {
+            report.push(
+                format!("{src}.plainParams"),
+                None::<&str>,
+                MappingStatus::Dropped,
+                format!("not imported yet (units need a diff preset): {}", rest.join(", ")),
+            );
+        }
+    }
+
+    // --- SampleOsc0..2: embedded audio and root note (the other sample fields are not read yet) ---
+    for idx in 0..3usize {
+        let ids = &schachtel_core::params::OSC_PIDS[idx];
+        let Some(osc) = root.get(&format!("Oscillator{idx}")) else { continue };
+        let ty = osc.get("plainParams").and_then(|p| p.get("kParamType")).and_then(CborValue::as_str);
+        let Some(smp) = osc.get(&format!("SampleOsc{idx}")).filter(|_| ty == Some("kOsc_Sample")) else { continue };
+        let src = format!("Oscillator{idx}.SampleOsc{idx}");
+        let (chans, rate) = embedded_audio(smp);
+        if chans.is_empty() {
+            continue;
+        }
+        match schachtel_core::ir::embed_planar(&chans, rate, 6 << 20) {
+            Ok(data) => {
+                patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::Embedded {
+                    name: "Serum 2 embedded sample".into(),
+                    data,
+                });
+                report.push(
+                    format!("{src}.embedded_audio"),
+                    Some(format!("blobs.samples[{idx}]")),
+                    MappingStatus::Mapped,
+                    "embedded audio kept in the preset as the sample",
+                );
+                if let Some(n) = smp.get("baseNote").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{src}.baseNote"), ids.root, n, MappingStatus::Mapped, "root note");
+                }
+            }
+            Err(e) => report.push(
+                format!("{src}.embedded_audio"),
+                None::<&str>,
+                MappingStatus::Dropped,
+                format!("sample not kept: {e}"),
+            ),
+        }
+    }
+
+    // --- Sample loop mode (kTailed is the name it is saved under) ---
+    for idx in 0..3usize {
+        let ids = &schachtel_core::params::OSC_PIDS[idx];
+        let plain = root.get(&format!("Oscillator{idx}")).and_then(|o| o.get("plainParams"));
+        if let Some(rate) =
+            plain.and_then(|p| p.get("kParamScanRate")).and_then(CborValue::as_f32).filter(|r| *r != 0.0)
+        {
+            report.push(
+                format!("Oscillator{idx}.kParamScanRate"),
+                None::<&str>,
+                MappingStatus::Dropped,
+                format!("scan rate {rate}: unit not known yet, not imported"),
+            );
+        }
+        let Some(mode) = plain.and_then(|p| p.get("kParamLoopMode")).and_then(CborValue::as_str) else {
+            continue;
+        };
+        if mode == "kTailed" {
+            set_p!(
+                &format!("Oscillator{idx}.kParamLoopMode"),
+                ids.loop_ext,
+                2.0,
+                MappingStatus::Approximated,
+                "Tailed loop: loops the second half of the sample (our reading of the manual, APPROX)"
+            );
         }
     }
 
@@ -840,343 +1085,578 @@ pub fn import_serum2(
         }
     }
 
-    // --- FXRack0 (full per-FX parameter mapping + custom order) ---
-    if let Some(rack) = root.get("FXRack0") {
-        if let Some(fx_list) = rack.get("FX").and_then(CborValue::as_array) {
-            let mut order: Vec<FxModuleId> = Vec::new();
-            for fx in fx_list {
-                let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
-                let enabled = fx_f32(fx, "kParamEnable").map(|v| v >= 0.5).unwrap_or(true);
-                if !enabled {
-                    continue;
-                }
-                // A repeated type maps to its second instance (#71): map as usual, then move what
-                // this entry wrote over to the second instance's parameters (see below).
-                let before = patch.params.clone();
-                let mark = report.items.len();
-                let mix = fx_f32(fx, "kUIParamMixOrGain")
-                    .or_else(|| fx_f32(fx, "kParamWet"))
-                    .or_else(|| fx_f32(fx, "kParamMix"))
-                    .map(|x| if x > 1.0 { x / 100.0 } else { x });
-                let mapped_id = match ty {
-                    0 => {
-                        set_p!("FXRack0.FXDistortion", Pid::FxDistOn, 1.0, MappingStatus::Mapped, "FX Distortion");
-                        if let Some(m) = mix {
-                            set_p!("FXDistortion.mix", Pid::FxDistMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDrive") {
-                            let db = if d <= 1.0 { d * 36.0 } else { d };
-                            set_p!("FXDistortion.drive", Pid::FxDistDrive, db, MappingStatus::Mapped, "drive");
-                        }
-                        if let Some(mode_s) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamType")) {
-                            let (mode, shape, st) = serum2_dist_mode(mode_s);
-                            set_p!("FXDistortion.mode", Pid::FxDistMode, mode, st, mode_s);
-                            if shape > 0.0 {
-                                set_p!("FXDistortion.shape", Pid::FxDistShape, shape, st, mode_s);
+    // --- FXRack0 (main) and FXRack1/2 (buses): per-FX parameter mapping + custom order ---
+    // The bus racks use the same FX entries; each entry is mapped onto the main rack's
+    // parameters first, then moved to the bus's own copy (`fx_*` -> `bus<n>_*`).
+    for (rack_idx, rack_key) in ["FXRack0", "FXRack1", "FXRack2"].into_iter().enumerate() {
+        if let Some(rack) = root.get(rack_key) {
+            if let Some(fx_list) = rack.get("FX").and_then(CborValue::as_array) {
+                let mut order: Vec<FxModuleId> = Vec::new();
+                // Splitter (#95): the modules after an FXSplit/FXSplit3 entry are its band racks, in
+                // order, `kParamModuleCount<n>` modules each. (lane, modules left); `split_on` when
+                // the splitter entry is enabled.
+                let mut lanes: std::collections::VecDeque<(f32, usize)> = Default::default();
+                let (mut split_seen, mut split_on) = (false, false);
+                for fx in fx_list {
+                    let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
+                    FX_READ.with(|r| r.borrow_mut().clear());
+                    let enabled = fx_f32(fx, "kParamEnable").map(|v| v >= 0.5).unwrap_or(true);
+                    // Which band rack of an open splitter this entry belongs to (counted even when
+                    // the entry is switched off or unsupported).
+                    let mut entry_lane = None;
+                    let mut primary_split = false;
+                    if (ty == 13 || ty == 14) && !split_seen {
+                        split_seen = true;
+                        split_on = enabled;
+                        primary_split = true;
+                        let n = if ty == 14 { 3 } else { 2 };
+                        lanes = (0..n)
+                            .map(|k| {
+                                let c = fx_f32(fx, &format!("kParamModuleCount{}", k + 1)).unwrap_or(0.0);
+                                ((k + 1) as f32, c.max(0.0).round() as usize)
+                            })
+                            .filter(|&(_, c)| c > 0)
+                            .collect();
+                    } else if ty != 13 && ty != 14 {
+                        if let Some(front) = lanes.front_mut() {
+                            entry_lane = Some(front.0);
+                            front.1 -= 1;
+                            if front.1 == 0 {
+                                lanes.pop_front();
                             }
                         }
-                        Some(FxModuleId::Distortion)
                     }
-                    1 => {
-                        set_p!("FXRack0.FXFlanger", Pid::FxFlgOn, 1.0, MappingStatus::Mapped, "FX Flanger");
-                        if let Some(m) = mix {
-                            set_p!("FXFlanger.mix", Pid::FxFlgMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamRate") {
-                            set_p!("FXFlanger.rate", Pid::FxFlgRate, r, MappingStatus::Mapped, "rate");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDepth") {
-                            set_p!("FXFlanger.depth", Pid::FxFlgDepth, norm01(d), MappingStatus::Mapped, "depth");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXFlanger.fb", Pid::FxFlgFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        Some(FxModuleId::Flanger)
+                    if !enabled {
+                        continue;
                     }
-                    2 => {
-                        set_p!("FXRack0.FXPhaser", Pid::FxPhsOn, 1.0, MappingStatus::Mapped, "FX Phaser");
-                        if let Some(m) = mix {
-                            set_p!("FXPhaser.mix", Pid::FxPhsMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamRate") {
-                            set_p!("FXPhaser.rate", Pid::FxPhsRate, r, MappingStatus::Mapped, "rate");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDepth") {
-                            set_p!("FXPhaser.depth", Pid::FxPhsDepth, norm01(d), MappingStatus::Mapped, "depth");
-                        }
-                        if let Some(f) = fx_f32(fx, "kParamFreq") {
-                            set_p!("FXPhaser.freq", Pid::FxPhsFreq, f, MappingStatus::Mapped, "freq");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXPhaser.fb", Pid::FxPhsFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        Some(FxModuleId::Phaser)
-                    }
-                    3 => {
-                        set_p!("FXRack0.FXChorus", Pid::FxChrOn, 1.0, MappingStatus::Mapped, "FX Chorus");
-                        if let Some(m) = mix {
-                            set_p!("FXChorus.mix", Pid::FxChrMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamRate") {
-                            set_p!("FXChorus.rate", Pid::FxChrRate, r, MappingStatus::Mapped, "rate");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDepth") {
-                            set_p!("FXChorus.depth", Pid::FxChrDepth, norm01(d), MappingStatus::Mapped, "depth");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXChorus.fb", Pid::FxChrFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        Some(FxModuleId::Chorus)
-                    }
-                    4 => {
-                        set_p!("FXRack0.FXDelay", Pid::FxDlyOn, 1.0, MappingStatus::Mapped, "FX Delay");
-                        if let Some(m) = mix {
-                            set_p!("FXDelay.mix", Pid::FxDlyMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXDelay.fb", Pid::FxDlyFb, norm01(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        if let Some(mode_s) = fx_str(fx, "kParamMode") {
-                            let dm = match mode_s.to_ascii_lowercase().as_str() {
-                                s if s.contains("ping") => 1.0,
-                                s if s.contains("tape") => 2.0,
-                                s if s.contains("tap") => 3.0,
-                                _ => 0.0,
-                            };
-                            set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
-                        }
-                        if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
-                            set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
-                        }
-                        Some(FxModuleId::Delay)
-                    }
-                    5 => {
-                        set_p!("FXRack0.FXComp", Pid::FxMbOn, 1.0, MappingStatus::Mapped, "FX Multiband Comp (OTT)");
-                        if let Some(m) = mix {
-                            set_p!("FXComp.mix", Pid::FxMbMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(g) = fx_f32(fx, "kParamGain") {
-                            let amt = if g <= 1.0 { g } else { (g / 24.0).clamp(0.0, 1.0) };
-                            set_p!("FXComp.amt", Pid::FxMbAmt, amt, MappingStatus::Approximated, "OTT depth");
-                        }
-                        if let Some(lo) = fx_f32(fx, "kParamLowGain") {
-                            set_p!("FXComp.low", Pid::FxMbLow, lo, MappingStatus::Mapped, "low band gain");
-                        }
-                        if let Some(mid) = fx_f32(fx, "kParamMidGain") {
-                            set_p!("FXComp.mid", Pid::FxMbMid, mid, MappingStatus::Mapped, "mid band gain");
-                        }
-                        if let Some(hi) = fx_f32(fx, "kParamHighGain") {
-                            set_p!("FXComp.high", Pid::FxMbHigh, hi, MappingStatus::Mapped, "high band gain");
-                        }
-                        Some(FxModuleId::MultibandComp)
-                    }
-                    6 => {
-                        set_p!("FXRack0.FXReverb", Pid::FxRevOn, 1.0, MappingStatus::Mapped, "FX Reverb");
-                        if let Some(m) = mix {
-                            set_p!("FXReverb.mix", Pid::FxRevMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(sz) = fx_f32(fx, "kParamSize") {
-                            set_p!("FXReverb.size", Pid::FxRevSize, norm01(sz), MappingStatus::Mapped, "size");
-                        }
-                        if let Some(dc) = fx_f32(fx, "kParamDecay") {
-                            let sec = if dc <= 1.0 { 0.2 + dc * 12.0 } else { dc };
-                            set_p!("FXReverb.decay", Pid::FxRevDecay, sec, MappingStatus::Mapped, "decay");
-                        }
-                        if let Some(dm) = fx_f32(fx, "kParamDamp") {
-                            let hz = if dm <= 1.0 { 1000.0 + (1.0 - dm) * 15000.0 } else { dm };
-                            set_p!("FXReverb.damp", Pid::FxRevDamp, hz, MappingStatus::Mapped, "damp");
-                        }
-                        if let Some(t) = fx_str(fx, "kParamType") {
-                            let (ty, st) = serum2_reverb_type(t);
-                            set_p!("FXReverb.type", Pid::FxRevType, ty, st, t);
-                        }
-                        // Cut keys and units are unverified (no saved preset sets them yet).
-                        let cut_hz = |v: f32| if v > 1.0 { v } else { 20.0 * 1000.0f32.powf(v.clamp(0.0, 1.0)) };
-                        if let Some(lc) = fx_f32(fx, "kParamLowCut") {
-                            set_p!(
-                                "FXReverb.locut",
-                                Pid::FxRevLoCut,
-                                cut_hz(lc),
-                                MappingStatus::Approximated,
-                                "low cut"
-                            );
-                        }
-                        if let Some(hc) = fx_f32(fx, "kParamHighCut") {
-                            set_p!(
-                                "FXReverb.hicut",
-                                Pid::FxRevHiCut,
-                                cut_hz(hc),
-                                MappingStatus::Approximated,
-                                "high cut"
-                            );
-                        }
-                        if let Some(w) = fx_f32(fx, "kParamWidth") {
-                            set_p!("FXReverb.width", Pid::FxRevWidth, norm01(w), MappingStatus::Approximated, "width");
-                        }
-                        if let Some(pre) = fx_f32(fx, "kParamPreDelay") {
-                            let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
-                            set_p!("FXReverb.pre", Pid::FxRevPre, sec, MappingStatus::Mapped, "predelay");
-                        }
-                        Some(FxModuleId::Reverb)
-                    }
-                    7 => {
-                        set_p!("FXRack0.FXEQ", Pid::FxEqOn, 1.0, MappingStatus::Mapped, "FX EQ");
-                        if let Some(g) = fx_f32(fx, "kParamLowGain") {
-                            set_p!("FXEQ.lo_gain", Pid::FxEqLoGain, g, MappingStatus::Mapped, "low gain");
-                        }
-                        if let Some(f) = fx_f32(fx, "kParamLowFreq") {
-                            set_p!("FXEQ.lo_freq", Pid::FxEqLoFreq, f, MappingStatus::Mapped, "low freq");
-                        }
-                        if let Some(g) = fx_f32(fx, "kParamHighGain") {
-                            set_p!("FXEQ.hi_gain", Pid::FxEqHiGain, g, MappingStatus::Mapped, "high gain");
-                        }
-                        if let Some(f) = fx_f32(fx, "kParamHighFreq") {
-                            set_p!("FXEQ.hi_freq", Pid::FxEqHiFreq, f, MappingStatus::Mapped, "high freq");
-                        }
-                        // Q and band-type keys are unverified (no saved preset sets them yet).
-                        for (key, pid, what) in
-                            [("kParamLowQ", Pid::FxEqLoQ, "low Q"), ("kParamHighQ", Pid::FxEqHiQ, "high Q")]
-                        {
-                            if let Some(q) = fx_f32(fx, key) {
-                                set_p!("FXEQ.q", pid, q.clamp(0.1, 10.0), MappingStatus::Approximated, what);
+                    // A repeated type maps to its second instance (#71): map as usual, then move what
+                    // this entry wrote over to the second instance's parameters (see below).
+                    let before = patch.params.clone();
+                    let mark = report.items.len();
+                    // Wet is saved in percent. `kUIParamMixOrGain` is 0.0 on nearly every module
+                    // whatever its Wet is (a Mix/Gain display switch), so it is not read.
+                    let mix = fx_f32(fx, "kParamWet").map(|x| x / 100.0);
+                    let mapped_id = match ty {
+                        0 => {
+                            set_p!("FXRack0.FXDistortion", Pid::FxDistOn, 1.0, MappingStatus::Mapped, "FX Distortion");
+                            if let Some(m) = mix {
+                                set_p!("FXDistortion.mix", Pid::FxDistMix, m, MappingStatus::Mapped, "mix");
                             }
-                        }
-                        for (key, pid, high) in
-                            [("kParamLowType", Pid::FxEqLoType, false), ("kParamHighType", Pid::FxEqHiType, true)]
-                        {
-                            if let Some(t) = fx_str(fx, key) {
-                                match serum2_eq_band_type(t, high) {
-                                    Some(v) => set_p!("FXEQ.type", pid, v, MappingStatus::Approximated, t),
-                                    None => report.push(
-                                        "FXEQ.type",
-                                        None::<&str>,
-                                        MappingStatus::Dropped,
-                                        "pass direction the band can't do",
-                                    ),
+                            if let Some(d) = fx_f32(fx, "kParamDrive") {
+                                let db = if d <= 1.0 { d * 36.0 } else { d };
+                                set_p!("FXDistortion.drive", Pid::FxDistDrive, db, MappingStatus::Mapped, "drive");
+                            }
+                            if let Some(mode_s) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamType")) {
+                                let (mode, shape, st) = serum2_dist_mode(mode_s);
+                                set_p!("FXDistortion.mode", Pid::FxDistMode, mode, st, mode_s);
+                                if shape > 0.0 {
+                                    set_p!("FXDistortion.shape", Pid::FxDistShape, shape, st, mode_s);
                                 }
                             }
+                            Some(FxModuleId::Distortion)
                         }
-                        Some(FxModuleId::Eq4)
-                    }
-                    8 => {
-                        set_p!("FXRack0.FXFilter", Pid::FxFltOn, 1.0, MappingStatus::Mapped, "FX Filter");
-                        if let Some(m) = mix {
-                            set_p!("FXFilter.mix", Pid::FxFltMix, m, MappingStatus::Mapped, "mix");
+                        1 => {
+                            set_p!("FXRack0.FXFlanger", Pid::FxFlgOn, 1.0, MappingStatus::Mapped, "FX Flanger");
+                            if let Some(m) = mix {
+                                set_p!("FXFlanger.mix", Pid::FxFlgMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamRate") {
+                                set_p!("FXFlanger.rate", Pid::FxFlgRate, r, MappingStatus::Mapped, "rate");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDepth") {
+                                set_p!("FXFlanger.depth", Pid::FxFlgDepth, norm01(d), MappingStatus::Mapped, "depth");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!(
+                                    "FXFlanger.fb",
+                                    Pid::FxFlgFb,
+                                    norm_signed(fb),
+                                    MappingStatus::Mapped,
+                                    "feedback"
+                                );
+                            }
+                            Some(FxModuleId::Flanger)
                         }
-                        if let Some(code) = fx_str(fx, "kParamType") {
-                            let (ft, slope, st) = serum2_filter_type(code);
-                            // The FX filter has no slope control: a non-native slope is approximated.
-                            let st = if slope > 0.0 { MappingStatus::Approximated } else { st };
-                            set_p!("FXFilter.type", Pid::FxFltType, ft, st, code);
-                            if let Some(pair) = serum2_dual_pair(code) {
-                                set_p!("FXFilter.type (pair)", Pid::FxFltPair, pair, st, "dual filter pair");
+                        2 => {
+                            set_p!("FXRack0.FXPhaser", Pid::FxPhsOn, 1.0, MappingStatus::Mapped, "FX Phaser");
+                            if let Some(m) = mix {
+                                set_p!("FXPhaser.mix", Pid::FxPhsMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamRate") {
+                                set_p!("FXPhaser.rate", Pid::FxPhsRate, r, MappingStatus::Mapped, "rate");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDepth") {
+                                set_p!("FXPhaser.depth", Pid::FxPhsDepth, norm01(d), MappingStatus::Mapped, "depth");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamFreq") {
+                                set_p!("FXPhaser.freq", Pid::FxPhsFreq, f, MappingStatus::Mapped, "freq");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXPhaser.fb", Pid::FxPhsFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
+                            }
+                            Some(FxModuleId::Phaser)
+                        }
+                        3 => {
+                            set_p!("FXRack0.FXChorus", Pid::FxChrOn, 1.0, MappingStatus::Mapped, "FX Chorus");
+                            if let Some(m) = mix {
+                                set_p!("FXChorus.mix", Pid::FxChrMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamRate") {
+                                set_p!("FXChorus.rate", Pid::FxChrRate, r, MappingStatus::Mapped, "rate");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDepth") {
+                                set_p!("FXChorus.depth", Pid::FxChrDepth, norm01(d), MappingStatus::Mapped, "depth");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXChorus.fb", Pid::FxChrFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
+                            }
+                            Some(FxModuleId::Chorus)
+                        }
+                        4 => {
+                            set_p!("FXRack0.FXDelay", Pid::FxDlyOn, 1.0, MappingStatus::Mapped, "FX Delay");
+                            if let Some(m) = mix {
+                                set_p!("FXDelay.mix", Pid::FxDlyMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXDelay.fb", Pid::FxDlyFb, norm01(fb), MappingStatus::Mapped, "feedback");
+                            }
+                            if let Some(mode_s) = fx_str(fx, "kParamMode") {
+                                let dm = match mode_s.to_ascii_lowercase().as_str() {
+                                    s if s.contains("ping") => 1.0,
+                                    s if s.contains("tape") => 2.0,
+                                    s if s.contains("tap") => 3.0,
+                                    _ => 0.0,
+                                };
+                                set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
+                            }
+                            if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
+                                set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
+                            }
+                            Some(FxModuleId::Delay)
+                        }
+                        5 if !fx_comp_is_multiband(fx) => {
+                            // Single-band compressor / limiter. Attack and release are saved in ms,
+                            // ratio and makeup (dB) as plain values; Limit's encoding is unverified.
+                            set_p!(
+                                "FXRack0.FXComp",
+                                Pid::FxCompOn,
+                                1.0,
+                                MappingStatus::Mapped,
+                                "FX Compressor (single band)"
+                            );
+                            if let Some(m) = mix {
+                                set_p!("FXComp.mix", Pid::FxCompMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(t) = fx_f32(fx, "kParamThresh") {
+                                // Manual p.163: 0 % = 0 dB, 100 % = -120 dB, "around the middle (about -12 dB)"
+                                // is typical. The curve is not given; a power law through those points (x^3.32)
+                                // fits them and the saved values (0.46..0.64).
+                                let db = -120.0 * t.clamp(0.0, 1.0).powf(3.32);
+                                set_p!(
+                                    "FXComp.thresh",
+                                    Pid::FxCompThresh,
+                                    db,
+                                    MappingStatus::Approximated,
+                                    "threshold (curve estimated)"
+                                );
+                            }
+                            let limit = fx_str(fx, "kParamRatio")
+                                .map(|r| r.to_ascii_lowercase().contains("limit"))
+                                .unwrap_or(false)
+                                || fx_f32(fx, "kParamRatio").is_some_and(|r| r >= 100.0)
+                                || fx_str(fx, "kParamMode")
+                                    .map(|m| m.to_ascii_lowercase().contains("limit"))
+                                    .unwrap_or(false);
+                            if limit {
+                                set_p!(
+                                    "FXComp.limit",
+                                    Pid::FxCompMode,
+                                    1.0,
+                                    MappingStatus::Approximated,
+                                    "ratio max = Limit"
+                                );
+                            } else if let Some(r) = fx_f32(fx, "kParamRatio") {
+                                set_p!("FXComp.ratio", Pid::FxCompRatio, r, MappingStatus::Approximated, "ratio");
+                            }
+                            for (key, pid, name) in [
+                                ("kParamAttack", Pid::FxCompAttack, "attack"),
+                                ("kParamRelease", Pid::FxCompRelease, "release"),
+                            ] {
+                                if let Some(v) = fx_f32(fx, key) {
+                                    let sec = if v > 1.0 { v / 1000.0 } else { v };
+                                    set_p!(key, pid, sec, MappingStatus::Approximated, name);
+                                }
+                            }
+                            if let Some(g) = fx_f32(fx, "kParamMakeup") {
+                                set_p!(
+                                    "FXComp.gain",
+                                    Pid::FxCompGain,
+                                    g,
+                                    MappingStatus::Approximated,
+                                    "make-up gain (dB)"
+                                );
+                            }
+                            Some(FxModuleId::Comp)
+                        }
+                        5 => {
+                            set_p!(
+                                "FXRack0.FXComp",
+                                Pid::FxMbOn,
+                                1.0,
+                                MappingStatus::Mapped,
+                                "FX Multiband Comp (OTT)"
+                            );
+                            if let Some(m) = mix {
+                                set_p!("FXComp.mix", Pid::FxMbMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(g) = fx_f32(fx, "kParamGain") {
+                                let amt = if g <= 1.0 { g } else { (g / 24.0).clamp(0.0, 1.0) };
+                                set_p!("FXComp.amt", Pid::FxMbAmt, amt, MappingStatus::Approximated, "OTT depth");
+                            }
+                            if let Some(lo) = fx_f32(fx, "kParamLowGain") {
+                                set_p!("FXComp.low", Pid::FxMbLow, lo, MappingStatus::Mapped, "low band gain");
+                            }
+                            if let Some(mid) = fx_f32(fx, "kParamMidGain") {
+                                set_p!("FXComp.mid", Pid::FxMbMid, mid, MappingStatus::Mapped, "mid band gain");
+                            }
+                            if let Some(hi) = fx_f32(fx, "kParamHighGain") {
+                                set_p!("FXComp.high", Pid::FxMbHigh, hi, MappingStatus::Mapped, "high band gain");
+                            }
+                            Some(FxModuleId::MultibandComp)
+                        }
+                        6 => {
+                            set_p!("FXRack0.FXReverb", Pid::FxRevOn, 1.0, MappingStatus::Mapped, "FX Reverb");
+                            if let Some(m) = mix {
+                                set_p!("FXReverb.mix", Pid::FxRevMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(sz) = fx_f32(fx, "kParamSize") {
+                                set_p!("FXReverb.size", Pid::FxRevSize, norm01(sz), MappingStatus::Mapped, "size");
+                            }
+                            if let Some(dc) = fx_f32(fx, "kParamDecay") {
+                                let sec = if dc <= 1.0 { 0.2 + dc * 12.0 } else { dc };
+                                set_p!("FXReverb.decay", Pid::FxRevDecay, sec, MappingStatus::Mapped, "decay");
+                            }
+                            if let Some(dm) = fx_f32(fx, "kParamDamp") {
+                                let hz = if dm <= 1.0 { 1000.0 + (1.0 - dm) * 15000.0 } else { dm };
+                                set_p!("FXReverb.damp", Pid::FxRevDamp, hz, MappingStatus::Mapped, "damp");
+                            }
+                            if let Some(t) = fx_str(fx, "kParamType") {
+                                let (ty, st) = serum2_reverb_type(t);
+                                set_p!("FXReverb.type", Pid::FxRevType, ty, st, t);
+                            }
+                            // Cut keys and units are unverified (no saved preset sets them yet).
+                            let cut_hz = |v: f32| if v > 1.0 { v } else { 20.0 * 1000.0f32.powf(v.clamp(0.0, 1.0)) };
+                            if let Some(lc) = fx_f32(fx, "kParamLowCut") {
+                                set_p!(
+                                    "FXReverb.locut",
+                                    Pid::FxRevLoCut,
+                                    cut_hz(lc),
+                                    MappingStatus::Approximated,
+                                    "low cut"
+                                );
+                            }
+                            if let Some(hc) = fx_f32(fx, "kParamHighCut") {
+                                set_p!(
+                                    "FXReverb.hicut",
+                                    Pid::FxRevHiCut,
+                                    cut_hz(hc),
+                                    MappingStatus::Approximated,
+                                    "high cut"
+                                );
+                            }
+                            if let Some(w) = fx_f32(fx, "kParamWidth") {
+                                set_p!(
+                                    "FXReverb.width",
+                                    Pid::FxRevWidth,
+                                    norm01(w),
+                                    MappingStatus::Approximated,
+                                    "width"
+                                );
+                            }
+                            if let Some(pre) = fx_f32(fx, "kParamPreDelay") {
+                                let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
+                                set_p!("FXReverb.pre", Pid::FxRevPre, sec, MappingStatus::Mapped, "predelay");
+                            }
+                            Some(FxModuleId::Reverb)
+                        }
+                        7 => {
+                            set_p!("FXRack0.FXEQ", Pid::FxEqOn, 1.0, MappingStatus::Mapped, "FX EQ");
+                            if let Some(g) = fx_f32(fx, "kParamLowGain") {
+                                set_p!("FXEQ.lo_gain", Pid::FxEqLoGain, g, MappingStatus::Mapped, "low gain");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamLowFreq") {
+                                set_p!("FXEQ.lo_freq", Pid::FxEqLoFreq, f, MappingStatus::Mapped, "low freq");
+                            }
+                            if let Some(g) = fx_f32(fx, "kParamHighGain") {
+                                set_p!("FXEQ.hi_gain", Pid::FxEqHiGain, g, MappingStatus::Mapped, "high gain");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamHighFreq") {
+                                set_p!("FXEQ.hi_freq", Pid::FxEqHiFreq, f, MappingStatus::Mapped, "high freq");
+                            }
+                            // Q and band-type keys are unverified (no saved preset sets them yet).
+                            for (key, pid, what) in
+                                [("kParamLowQ", Pid::FxEqLoQ, "low Q"), ("kParamHighQ", Pid::FxEqHiQ, "high Q")]
+                            {
+                                if let Some(q) = fx_f32(fx, key) {
+                                    set_p!("FXEQ.q", pid, q.clamp(0.1, 10.0), MappingStatus::Approximated, what);
+                                }
+                            }
+                            for (key, pid, high) in
+                                [("kParamLowType", Pid::FxEqLoType, false), ("kParamHighType", Pid::FxEqHiType, true)]
+                            {
+                                if let Some(t) = fx_str(fx, key) {
+                                    match serum2_eq_band_type(t, high) {
+                                        Some(v) => set_p!("FXEQ.type", pid, v, MappingStatus::Approximated, t),
+                                        None => report.push(
+                                            "FXEQ.type",
+                                            None::<&str>,
+                                            MappingStatus::Dropped,
+                                            "pass direction the band can't do",
+                                        ),
+                                    }
+                                }
+                            }
+                            Some(FxModuleId::Eq4)
+                        }
+                        8 => {
+                            set_p!("FXRack0.FXFilter", Pid::FxFltOn, 1.0, MappingStatus::Mapped, "FX Filter");
+                            if let Some(m) = mix {
+                                set_p!("FXFilter.mix", Pid::FxFltMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(code) = fx_str(fx, "kParamType") {
+                                let (ft, slope, st) = serum2_filter_type(code);
+                                // The FX filter has no slope control: a non-native slope is approximated.
+                                let st = if slope > 0.0 { MappingStatus::Approximated } else { st };
+                                set_p!("FXFilter.type", Pid::FxFltType, ft, st, code);
+                                if let Some(pair) = serum2_dual_pair(code) {
+                                    set_p!("FXFilter.type (pair)", Pid::FxFltPair, pair, st, "dual filter pair");
+                                }
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamFreq") {
+                                let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
+                                set_p!("FXFilter.freq", Pid::FxFltCutoff, hz, MappingStatus::Approximated, "cutoff");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamReso") {
+                                let res = if r > 1.0 { r / 100.0 } else { r };
+                                set_p!("FXFilter.reso", Pid::FxFltRes, res, MappingStatus::Mapped, "resonance");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDrive") {
+                                set_p!(
+                                    "FXFilter.drive",
+                                    Pid::FxFltDrive,
+                                    d * 24.0,
+                                    MappingStatus::Approximated,
+                                    "drive"
+                                );
+                            }
+                            Some(FxModuleId::Filter)
+                        }
+                        9 => {
+                            set_p!(
+                                "FXRack0.FXHyperD",
+                                Pid::FxHypOn,
+                                1.0,
+                                MappingStatus::Mapped,
+                                "FX Hyper / Dimension"
+                            );
+                            if let Some(hmix) = fx_f32(fx, "kParamHyperMix").or(mix) {
+                                set_p!(
+                                    "FXHyperD.hyper_mix",
+                                    Pid::FxHypMix,
+                                    norm01(hmix),
+                                    MappingStatus::Mapped,
+                                    "Hyper mix"
+                                );
+                            }
+                            if let Some(dmix) = fx_f32(fx, "kParamDimMix") {
+                                set_p!(
+                                    "FXHyperD.dim_mix",
+                                    Pid::FxDimMix,
+                                    norm01(dmix),
+                                    MappingStatus::Mapped,
+                                    "Dim mix"
+                                );
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamHyperRate") {
+                                set_p!(
+                                    "FXHyperD.rate",
+                                    Pid::FxHypRate,
+                                    r.clamp(0.05, 10.0),
+                                    MappingStatus::Mapped,
+                                    "Hyper rate"
+                                );
+                            }
+                            if let Some(det) = fx_f32(fx, "kParamHyperDetune") {
+                                set_p!(
+                                    "FXHyperD.detune",
+                                    Pid::FxHypDetune,
+                                    norm01(det),
+                                    MappingStatus::Mapped,
+                                    "Hyper detune"
+                                );
+                            }
+                            if let Some(vc) = fx_f32(fx, "kParamHyperVoices") {
+                                set_p!(
+                                    "FXHyperD.voices",
+                                    Pid::FxHypVoices,
+                                    vc.clamp(1.0, 7.0),
+                                    MappingStatus::Mapped,
+                                    "Hyper voices"
+                                );
+                            }
+                            if let Some(sz) = fx_f32(fx, "kParamDimSize") {
+                                set_p!(
+                                    "FXHyperD.dim_size",
+                                    Pid::FxDimSize,
+                                    norm01(sz),
+                                    MappingStatus::Mapped,
+                                    "Dim size"
+                                );
+                            }
+                            Some(FxModuleId::HyperDim)
+                        }
+                        13 | 14 if primary_split => {
+                            // Splitter L/H (13) or L/M/H (14): crossover Hz from kParamFreq(2); the band racks
+                            // are the following modules (lane A/B/C). Manual p.177-181; per-band module
+                            // counts come from the presets.
+                            set_p!("FXRack0.FXSplit", Pid::FxSplitOn, 1.0, MappingStatus::Approximated, "FX Splitter");
+                            set_p!(
+                                "FXSplit.mode",
+                                Pid::FxSplitMode,
+                                if ty == 14 { 3.0 } else { 0.0 },
+                                MappingStatus::Mapped,
+                                "L/H or L/M/H"
+                            );
+                            if let Some(f) = fx_f32(fx, "kParamFreq") {
+                                set_p!("FXSplit.freq", Pid::FxSplitFreq, f, MappingStatus::Mapped, "crossover");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamFreq2") {
+                                set_p!(
+                                    "FXSplit.freq2",
+                                    Pid::FxSplitFreq2,
+                                    f,
+                                    MappingStatus::Mapped,
+                                    "second crossover"
+                                );
+                            }
+                            Some(FxModuleId::Splitter)
+                        }
+                        _ => {
+                            report.push(
+                                format!("FXRack0.type({ty})"),
+                                None::<&str>,
+                                MappingStatus::Dropped,
+                                "unsupported FX slot type",
+                            );
+                            None
+                        }
+                    };
+                    let mapped_id = match mapped_id {
+                        Some(id) if order.contains(&id) => {
+                            second_instance(&mut patch.params, &before, mark, id, &order, ty, &mut report)
+                        }
+                        other => other,
+                    };
+                    if let Some(id) = mapped_id {
+                        // Module output LEVEL. Key name and unit are unverified (no diff preset yet):
+                        // a value <= 1 is read as linear gain, a larger one as dB.
+                        if let Some(lv) = fx_f32(fx, "kParamLevel") {
+                            let db = if lv <= 1.0 { 20.0 * lv.max(1e-4).log10() } else { lv };
+                            let first = schachtel_core::params::FX_LEVEL_PIDS[id.first_instance() as usize];
+                            let level = if id.is_second() { fx2_pid(first) } else { Some(first) };
+                            if let Some(level) = level {
+                                set_p!(
+                                    "FX.kParamLevel",
+                                    level,
+                                    db.clamp(-36.0, 12.0),
+                                    MappingStatus::Approximated,
+                                    "FX level (key unverified)",
+                                );
                             }
                         }
-                        if let Some(f) = fx_f32(fx, "kParamFreq") {
-                            let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
-                            set_p!("FXFilter.freq", Pid::FxFltCutoff, hz, MappingStatus::Approximated, "cutoff");
+                        if let (true, Some(lane)) = (split_on, entry_lane) {
+                            let first = schachtel_core::params::FX_LEVEL_PIDS[id.first_instance() as usize];
+                            let lane_pid =
+                                first.spec().id.strip_suffix("_level").and_then(|b| Pid::from_id(&format!("{b}_lane")));
+                            let lane_pid = if id.is_second() { lane_pid.and_then(fx2_pid) } else { lane_pid };
+                            if let Some(lp) = lane_pid {
+                                set_p!(
+                                    "FXRack0.splitter",
+                                    lp,
+                                    lane,
+                                    MappingStatus::Approximated,
+                                    "band rack of the splitter"
+                                );
+                            }
                         }
-                        if let Some(r) = fx_f32(fx, "kParamReso") {
-                            let res = if r > 1.0 { r / 100.0 } else { r };
-                            set_p!("FXFilter.reso", Pid::FxFltRes, res, MappingStatus::Mapped, "resonance");
+                        if !order.contains(&id) && order.len() < FX_SLOTS {
+                            order.push(id);
                         }
-                        if let Some(d) = fx_f32(fx, "kParamDrive") {
-                            set_p!("FXFilter.drive", Pid::FxFltDrive, d * 24.0, MappingStatus::Approximated, "drive");
-                        }
-                        Some(FxModuleId::Filter)
                     }
-                    9 => {
-                        set_p!("FXRack0.FXHyperD", Pid::FxHypOn, 1.0, MappingStatus::Mapped, "FX Hyper / Dimension");
-                        if let Some(hmix) = fx_f32(fx, "kParamHyperMix").or(mix) {
-                            set_p!(
-                                "FXHyperD.hyper_mix",
-                                Pid::FxHypMix,
-                                norm01(hmix),
-                                MappingStatus::Mapped,
-                                "Hyper mix"
+                    if mapped_id.is_some() {
+                        for key in unread_fx_keys(fx) {
+                            report.push(
+                                format!("FXRack0.type({ty}).{key}"),
+                                None::<&str>,
+                                MappingStatus::Dropped,
+                                "FX parameter not mapped",
                             );
                         }
-                        if let Some(dmix) = fx_f32(fx, "kParamDimMix") {
-                            set_p!("FXHyperD.dim_mix", Pid::FxDimMix, norm01(dmix), MappingStatus::Mapped, "Dim mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamHyperRate") {
-                            set_p!(
-                                "FXHyperD.rate",
-                                Pid::FxHypRate,
-                                r.clamp(0.05, 10.0),
-                                MappingStatus::Mapped,
-                                "Hyper rate"
-                            );
-                        }
-                        if let Some(det) = fx_f32(fx, "kParamHyperDetune") {
-                            set_p!(
-                                "FXHyperD.detune",
-                                Pid::FxHypDetune,
-                                norm01(det),
-                                MappingStatus::Mapped,
-                                "Hyper detune"
-                            );
-                        }
-                        if let Some(vc) = fx_f32(fx, "kParamHyperVoices") {
-                            set_p!(
-                                "FXHyperD.voices",
-                                Pid::FxHypVoices,
-                                vc.clamp(1.0, 7.0),
-                                MappingStatus::Mapped,
-                                "Hyper voices"
-                            );
-                        }
-                        if let Some(sz) = fx_f32(fx, "kParamDimSize") {
-                            set_p!("FXHyperD.dim_size", Pid::FxDimSize, norm01(sz), MappingStatus::Mapped, "Dim size");
-                        }
-                        Some(FxModuleId::HyperDim)
                     }
-                    _ => {
+                    if rack_idx > 0 {
+                        to_bus(&mut patch.params, &before, mark, rack_idx, rack_key, &mut report);
+                    }
+                }
+                if !order.is_empty() {
+                    for &d in &DEFAULT_FX_ORDER {
+                        if !order.contains(&d) && order.len() < FX_SLOTS {
+                            order.push(d);
+                        }
+                    }
+                    let ids = order.iter().map(|m| m.id().to_string()).collect();
+                    if rack_idx == 0 {
+                        patch.blobs.fx_order = ids;
+                    } else {
+                        patch.blobs.bus_fx_order[rack_idx - 1] = ids;
+                    }
+                }
+                if rack_idx > 0 {
+                    // Rack-level keys (send amounts, bus level, filter, bias) are not identified yet.
+                    let plain_default = rack.get("plainParams").and_then(CborValue::as_str) == Some("default");
+                    for key in rack
+                        .keys()
+                        .into_iter()
+                        .filter(|k| k != "FX" && k != "displayName" && !(k == "plainParams" && plain_default))
+                    {
                         report.push(
-                            format!("FXRack0.type({ty})"),
+                            format!("{rack_key}.{key}"),
                             None::<&str>,
                             MappingStatus::Dropped,
-                            "unsupported FX slot type",
+                            "bus rack key not identified yet (needs a diff preset)",
                         );
-                        None
-                    }
-                };
-                let mapped_id = match mapped_id {
-                    Some(id) if order.contains(&id) => {
-                        second_instance(&mut patch.params, &before, mark, id, &order, ty, &mut report)
-                    }
-                    other => other,
-                };
-                if let Some(id) = mapped_id {
-                    // Module output LEVEL. Key name and unit are unverified (no diff preset yet):
-                    // a value <= 1 is read as linear gain, a larger one as dB.
-                    if let Some(lv) = fx_f32(fx, "kParamLevel") {
-                        let db = if lv <= 1.0 { 20.0 * lv.max(1e-4).log10() } else { lv };
-                        let first = schachtel_core::params::FX_LEVEL_PIDS[id.first_instance() as usize];
-                        let level = if id.is_second() { fx2_pid(first) } else { Some(first) };
-                        if let Some(level) = level {
-                            set_p!(
-                                "FX.kParamLevel",
-                                level,
-                                db.clamp(-36.0, 12.0),
-                                MappingStatus::Approximated,
-                                "FX level (key unverified)",
-                            );
-                        }
-                    }
-                    if !order.contains(&id) && order.len() < FX_SLOTS {
-                        order.push(id);
                     }
                 }
             }
-            if !order.is_empty() {
-                for &d in &DEFAULT_FX_ORDER {
-                    if !order.contains(&d) && order.len() < FX_SLOTS {
-                        order.push(d);
-                    }
-                }
-                patch.blobs.fx_order = order.iter().map(|m| m.id().to_string()).collect();
-            }
+        }
+    }
+
+    // --- FX bus sends: RoutingSlot<n>.kParamFXBus<b>Level (percent) ---
+    // Slot order follows the `Oscillator<n>` keys: A, B, C, Noise, Sub. `kParamFXBus1Level` is seen
+    // in a user-saved preset; Bus 2 is the same key with a 2 (not seen yet).
+    for (slot, src) in ["osc1", "osc2", "osc3", "noise", "sub"].into_iter().enumerate() {
+        let Some(pp) = root.get(&format!("RoutingSlot{slot}")).and_then(|r| r.get("plainParams")) else { continue };
+        for bus in 1..=2 {
+            let key = format!("kParamFXBus{bus}Level");
+            let Some(v) = pp.get(&key).and_then(CborValue::as_f32) else { continue };
+            let Some(pid) = Pid::from_id(&format!("bus{bus}_send_{src}")) else { continue };
+            let status = if bus == 1 { MappingStatus::Mapped } else { MappingStatus::Approximated };
+            set_p!(
+                &format!("RoutingSlot{slot}.{key}"),
+                pid,
+                v / 100.0,
+                status,
+                format!("{src} send into FX bus {bus}")
+            );
         }
     }
 
@@ -1202,7 +1682,125 @@ pub fn import_serum2(
         set_p!("mpePitchBendRange", Pid::MpeBendRange, br, MappingStatus::Mapped, "MPE bend range");
     }
 
+    import_arp_clips(&root, &mut patch, &mut report);
+
     Ok((patch, report))
+}
+
+/// Serum 2 `ArpClip0..11`: note lists in beats (`timeStamp`, `length`, `noteNum`, `attributes[0]` =
+/// velocity 0..1). A note number `>= 0` is the step number of the pattern editor, i.e. the held
+/// key it plays (0 = lowest). Negative numbers are skipped and reported: -26 with `strumType` Up or Down is a
+/// Strum lane area and is imported as one; -1 and other negatives are steps below the first key. Clip settings (step mode, wrap,
+/// gate, retrigger rate, velocity lanes) are not imported.
+pub fn import_arp_clips(root: &CborValue, patch: &mut Patch, report: &mut ImportReport) {
+    use schachtel_core::{NoteClipSpec, NoteSpec, StrumAreaSpec, MAX_CLIP_NOTES, MAX_STRUM_AREAS, NUM_CLIPS};
+    let mut any = false;
+    for slot in 1..=NUM_CLIPS {
+        let key = format!("ArpClip{}", slot - 1);
+        let Some(notes) = root.get(&key).and_then(|c| c.get("clip")).and_then(|c| c.get("notes")) else { continue };
+        let Some(list) = notes.as_array() else { continue };
+        let mut out: Vec<NoteSpec> = Vec::new();
+        let mut strums: Vec<StrumAreaSpec> = Vec::new();
+        let mut skipped = 0usize;
+        let mut end = 0.0f32;
+        for n in list {
+            let num = n.get("noteNum").and_then(CborValue::as_i64);
+            let start = n.get("timeStamp").and_then(CborValue::as_f32);
+            let len = n.get("length").and_then(CborValue::as_f32);
+            let (Some(num), Some(start), Some(len)) = (num, start, len) else {
+                skipped += 1;
+                continue;
+            };
+            if num == -26 {
+                // Strum lane entry: an area in which chords are strummed up or down.
+                let dir = match n.get("strumType").and_then(CborValue::as_str) {
+                    Some("Up") => 1,
+                    Some("Down") => 2,
+                    _ => 0,
+                };
+                if dir == 0
+                    || !start.is_finite()
+                    || !len.is_finite()
+                    || len <= 0.0
+                    || start < 0.0
+                    || strums.len() >= MAX_STRUM_AREAS
+                {
+                    skipped += 1;
+                } else {
+                    strums.push(StrumAreaSpec { start, len, dir });
+                }
+                continue;
+            }
+            if !(0..=127).contains(&num) || !start.is_finite() || !len.is_finite() || len <= 0.0 || start < 0.0 {
+                skipped += 1;
+                continue;
+            }
+            if out.len() >= MAX_CLIP_NOTES {
+                skipped += 1;
+                continue;
+            }
+            let vel = n
+                .get("attributes")
+                .and_then(CborValue::as_array)
+                .and_then(|a| a.first())
+                .and_then(CborValue::as_f32)
+                .map_or(100, |v| (v.clamp(0.0, 1.0) * 127.0).round() as u8)
+                .clamp(1, 127);
+            end = end.max(start + len);
+            out.push(NoteSpec { start, len, key: num as i8, vel, strum: 0 });
+        }
+        let region = root
+            .get(&key)
+            .and_then(|c| c.get("clip"))
+            .and_then(|c| c.get("regionEndBeats"))
+            .and_then(CborValue::as_f32)
+            .filter(|r| r.is_finite() && *r > 0.0);
+        let len = region.unwrap_or_else(|| ((end * 4.0).ceil() / 4.0).max(0.25));
+        let kept = out.len();
+        if kept > 0 {
+            patch.blobs.set_note_clip(slot, Some(NoteClipSpec { len, notes: out, chord: false, strums }));
+            any = true;
+        }
+        if kept > 0 || skipped > 0 {
+            report.push(
+                key,
+                Some(format!("note_clips[{}]", slot - 1)),
+                if skipped == 0 { MappingStatus::Mapped } else { MappingStatus::Approximated },
+                format!(
+                    "{kept} notes, {len} beats{}",
+                    if skipped > 0 {
+                        format!("; {skipped} notes skipped (steps below the first held key and other negative note numbers are not supported yet)")
+                    } else {
+                        String::new()
+                    }
+                ),
+            );
+        }
+    }
+    if any {
+        if let Some(on) = root.get("Arp0").and_then(|a| a.get("plainParams")).and_then(|p| p.get("kParamEnabled")) {
+            if let Some(v) = on.as_f32() {
+                let pid = Pid::ArpOn;
+                patch.params.insert(pid.spec().id.to_string(), pid.spec().sanitize(if v >= 0.5 { 1.0 } else { 0.0 }));
+                report.push("Arp0.kParamEnabled", Some(pid.spec().id), MappingStatus::Mapped, "arp on");
+            }
+        }
+        if let Some(id) = root
+            .get("Arp0")
+            .and_then(|a| a.get("plainParams"))
+            .and_then(|p| p.get("kParamActiveClipID"))
+            .and_then(CborValue::as_f32)
+        {
+            let pid = Pid::ClipActive;
+            patch.params.insert(pid.spec().id.to_string(), pid.spec().sanitize(id + 1.0));
+            report.push(
+                "Arp0.kParamActiveClipID",
+                Some(pid.spec().id),
+                MappingStatus::Approximated,
+                "active clip (the id is taken as 0-based)",
+            );
+        }
+    }
 }
 
 /// The second instance's copy of rack parameter `pid` (`fx_<tag>_x` → `fx_<tag>2_x`), if any.
@@ -1255,12 +1853,85 @@ fn second_instance(
     Some(id2)
 }
 
+/// `true` when an `FXComp` entry is in Multiband mode. Serum 2 stores `kParamMultiband` (1.0) only
+/// when it differs from the default, so an entry without the key is the Single-band compressor
+/// (key seen in a user-saved preset, [S2F]).
+fn fx_comp_is_multiband(fx: &CborValue) -> bool {
+    fx_f32(fx, "kParamMultiband").is_some_and(|v| v >= 0.5)
+}
+
+/// Moves what one FX entry wrote to the main rack's parameters (`fx_*`, report items from
+/// `mark` on) to bus `bus`'s copy (`bus<bus>_*`) and restores the main rack from `before`.
+fn to_bus(
+    params: &mut std::collections::BTreeMap<String, f32>,
+    before: &std::collections::BTreeMap<String, f32>,
+    mark: usize,
+    bus: usize,
+    rack_key: &str,
+    report: &mut ImportReport,
+) {
+    let written: Vec<String> = report.items[mark..].iter().filter_map(|it| it.target.clone()).collect();
+    for key in written {
+        let Some(rest) = key.strip_prefix("fx_") else { continue };
+        let bus_key = format!("bus{bus}_{rest}");
+        let (Some(_), Some(&v)) = (Pid::from_id(&bus_key), params.get(&key)) else { continue };
+        params.insert(bus_key.clone(), v);
+        match before.get(&key) {
+            Some(&old) => params.insert(key.clone(), old),
+            None => params.remove(&key),
+        };
+        if let Some(it) = report.items[mark..].iter_mut().find(|it| it.target.as_deref() == Some(key.as_str())) {
+            it.target = Some(bus_key);
+        }
+    }
+    for it in &mut report.items[mark..] {
+        if let Some(rest) = it.source.strip_prefix("FXRack0") {
+            it.source = format!("{rack_key}{rest}");
+        }
+    }
+}
+
+thread_local! {
+    /// Keys the importer asked for since the last [`unread_fx_keys`] (to report the rest).
+    static FX_READ: std::cell::RefCell<std::collections::HashSet<String>> = Default::default();
+}
+
+/// Parameter keys of an FX entry (`FX<Name>.plainParams`, or a flat `plainParams`) that the
+/// importer did not read since the entry started, sorted.
+fn unread_fx_keys(fx: &CborValue) -> Vec<String> {
+    let nested = match fx {
+        CborValue::Map(e) => {
+            e.iter().find(|(k, v)| k.starts_with("FX") && matches!(v, CborValue::Map(_))).map(|(_, v)| v)
+        }
+        _ => None,
+    };
+    let params = nested.and_then(|n| n.get("plainParams")).or_else(|| fx.get("plainParams"));
+    let mut keys: Vec<String> = params.map(CborValue::keys).unwrap_or_default();
+    FX_READ.with(|r| keys.retain(|k| !r.borrow().contains(k)));
+    keys.sort();
+    keys
+}
+
+/// One FX parameter of a rack entry. Serum 2 nests them as `FX<Name>.plainParams.<key>`
+/// (`FXComp`, `FXHyperD`, …); flat `plainParams` / entry-level keys are read too.
+fn fx_param<'a>(fx: &'a CborValue, key: &str) -> Option<&'a CborValue> {
+    FX_READ.with(|r| r.borrow_mut().insert(key.to_string()));
+    if let Some(v) = fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)) {
+        return Some(v);
+    }
+    let CborValue::Map(entries) = fx else { return None };
+    entries
+        .iter()
+        .filter(|(k, v)| k.starts_with("FX") && matches!(v, CborValue::Map(_)))
+        .find_map(|(_, v)| v.get("plainParams").and_then(|p| p.get(key)).or_else(|| v.get(key)))
+}
+
 fn fx_f32(fx: &CborValue, key: &str) -> Option<f32> {
-    fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)).and_then(CborValue::as_f32)
+    fx_param(fx, key).and_then(CborValue::as_f32)
 }
 
 fn fx_str<'a>(fx: &'a CborValue, key: &str) -> Option<&'a str> {
-    fx.get("plainParams").and_then(|p| p.get(key)).or_else(|| fx.get(key)).and_then(CborValue::as_str)
+    fx_param(fx, key).and_then(CborValue::as_str)
 }
 
 fn norm01(v: f32) -> f32 {
@@ -1473,6 +2144,24 @@ pub fn match_cleanroom_builtin_wavetable(rel: &str) -> &'static str {
     }
 }
 
+/// The `embedded_audio` of a sample or granular section as one float array per channel plus its
+/// sample rate in Hz (empty when there is none).
+fn embedded_audio(section: &CborValue) -> (Vec<Vec<f32>>, u32) {
+    let audio = section.get("embedded_audio");
+    let rate = audio.and_then(|a| a.get("sampleRate")).and_then(CborValue::as_f32).unwrap_or(0.0).max(0.0) as u32;
+    let chans = audio
+        .and_then(|a| a.get("data"))
+        .and_then(CborValue::as_array)
+        .map(|c| {
+            c.iter()
+                .filter_map(CborValue::as_array)
+                .map(|ch| ch.iter().filter_map(CborValue::as_f32).collect())
+                .collect()
+        })
+        .unwrap_or_default();
+    (chans, rate)
+}
+
 /// Decompress a zstd frame using the system `zstd` CLI (off the audio thread).
 fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, ImportError> {
     if compressed.len() < 4 || compressed[0..4] != ZSTD_MAGIC {
@@ -1489,10 +2178,20 @@ fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, I
         .spawn()
         .map_err(|e| ImportError::Io(format!("failed to invoke zstd CLI: {e}")))?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(compressed).map_err(|e| ImportError::Io(format!("zstd stdin write failed: {e}")))?;
-    }
+    // Feed stdin from a thread: a payload larger than the pipe buffers (embedded audio) would
+    // otherwise block here while zstd blocks writing its output.
+    let writer = child.stdin.take().map(|mut stdin| {
+        let data = compressed.to_vec();
+        std::thread::spawn(move || stdin.write_all(&data))
+    });
     let output = child.wait_with_output().map_err(|e| ImportError::Io(format!("zstd wait failed: {e}")))?;
+    if let Some(w) = writer {
+        if let Ok(Err(e)) = w.join() {
+            if output.status.success() {
+                return Err(ImportError::Io(format!("zstd stdin write failed: {e}")));
+            }
+        }
+    }
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         return Err(ImportError::InvalidContainer(format!("zstd decompression failed: {}", err.trim())));
@@ -1559,6 +2258,131 @@ pub fn md5_hex(data: &[u8]) -> String {
         }
     }
     out
+}
+
+/// Read `SpectralOsc<idx>` of an oscillator whose engine is `kOsc_Spectral`: the embedded audio
+/// becomes the osc's sample (a WAV in `export_dir`), `baseNote` its root, `kParamTransients` the
+/// transient switch. The oscillator-level scan, loop and start keys are listed as dropped: their
+/// scaling is not known from the files seen so far (`docs/formats/GAPS.md`).
+fn import_spectral_osc(
+    osc: &CborValue,
+    idx: usize,
+    key: &str,
+    export_dir: Option<&Path>,
+    preset_name: &str,
+    patch: &mut Patch,
+    report: &mut ImportReport,
+) -> Result<(), ImportError> {
+    let ids = &schachtel_core::params::OSC_PIDS[idx];
+    let sp_key = format!("SpectralOsc{idx}");
+    let Some(sp) = osc.get(&sp_key) else { return Ok(()) };
+    let mut put = |src: String, pid: Pid, v: f32, note: &str| {
+        let clamped = pid.spec().sanitize(v);
+        patch.params.insert(pid.spec().id.to_string(), clamped);
+        report.push(src, Some(pid.spec().id), MappingStatus::Mapped, note);
+    };
+    // The engine reads the osc's sample (default is its wavetable).
+    put(format!("{key}.kParamType"), ids.sp_src, 0.0, "spectral source: sample");
+    if let Some(note) = sp.get("baseNote").and_then(CborValue::as_f32) {
+        put(format!("{sp_key}.baseNote"), ids.root, note, "recorded pitch of the sample (MIDI note)");
+    }
+    if let Some(v) = sp.get("plainParams").and_then(|p| p.get("kParamTransients")).and_then(CborValue::as_f32) {
+        let t = ids.sp_ext[schachtel_core::params::SpExt::Transients as usize];
+        put(format!("{sp_key}.kParamTransients"), t, if v >= 0.5 { 1.0 } else { 0.0 }, "transient preservation");
+    }
+    if let Some(a) = sp.get("embedded_audio") {
+        let rate = a.get("sampleRate").and_then(CborValue::as_f32).unwrap_or(48_000.0);
+        let chans: Vec<Vec<f32>> = a
+            .get("data")
+            .and_then(CborValue::as_array)
+            .map(|c| {
+                c.iter()
+                    .take(2)
+                    .map(|ch| ch.as_array().unwrap_or(&[]).iter().map(|v| v.as_f32().unwrap_or(0.0)).collect())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let frames = chans.iter().map(Vec::len).min().unwrap_or(0);
+        if frames >= 16 && rate >= 8_000.0 {
+            if let Some(dir) = export_dir {
+                std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
+                let out_path = dir.join(format!("osc{}_serum2_spectral.wav", idx + 1));
+                write_float_wav(&out_path, &chans, frames, rate as u32)?;
+                patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::File(out_path));
+                report.push(
+                    format!("{sp_key}.embedded_audio"),
+                    Some(format!("osc{}_sample", idx + 1)),
+                    MappingStatus::Mapped,
+                    format!(
+                        "{} embedded audio, {frames} frames at {rate} Hz written as WAV (preset '{preset_name}')",
+                        if chans.len() == 2 { "stereo" } else { "mono" }
+                    ),
+                );
+            } else {
+                report.push(
+                    format!("{sp_key}.embedded_audio"),
+                    Some(format!("osc{}_sample", idx + 1)),
+                    MappingStatus::Approximated,
+                    "embedded audio found; import from a file so it can be written next to the preset",
+                );
+            }
+        }
+    }
+    // Keys read from the oscillator and spectral objects but not mapped yet (unknown scale).
+    if let Some(pp) = osc.get("plainParams") {
+        for k in [
+            "kParamScanRate",
+            "kParamLoopMode",
+            "kParamLoopStart",
+            "kParamLoopEnd",
+            "kParamLoopCrossfade",
+            "kParamStart",
+            "kParamRandomStart",
+        ] {
+            if pp.get(k).is_some() {
+                report.push(
+                    format!("{key}.{k}"),
+                    None::<&str>,
+                    MappingStatus::Dropped,
+                    "Spectral osc key whose scale is not known yet (see GAPS.md)",
+                );
+            }
+        }
+    }
+    if sp.get("flex").is_some() {
+        report.push(
+            format!("{sp_key}.flex"),
+            None::<&str>,
+            MappingStatus::Dropped,
+            "Spectral osc curve not mapped yet",
+        );
+    }
+    Ok(())
+}
+
+/// Write `chans` (1 or 2 equal-length channels) as a 32-bit float WAV file.
+fn write_float_wav(path: &Path, chans: &[Vec<f32>], frames: usize, rate: u32) -> Result<(), ImportError> {
+    let n = chans.len().clamp(1, 2) as u16;
+    let data_len = frames as u32 * n as u32 * 4;
+    let mut b = Vec::with_capacity(44 + data_len as usize);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data_len).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&3u16.to_le_bytes());
+    b.extend_from_slice(&n.to_le_bytes());
+    b.extend_from_slice(&rate.to_le_bytes());
+    b.extend_from_slice(&(rate * n as u32 * 4).to_le_bytes());
+    b.extend_from_slice(&(n * 4).to_le_bytes());
+    b.extend_from_slice(&32u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..frames {
+        for ch in chans.iter().take(n as usize) {
+            b.extend_from_slice(&ch[i].clamp(-4.0, 4.0).to_le_bytes());
+        }
+    }
+    std::fs::write(path, b).map_err(|e| ImportError::Io(e.to_string()))
 }
 
 #[cfg(test)]
@@ -1649,5 +2473,60 @@ mod filter_type_tests {
         assert_eq!(serum2_dual_pair("BN"), Some(8.0));
         assert_eq!(serum2_dual_pair("NN"), Some(11.0));
         assert_eq!(serum2_dual_pair("N12"), None);
+    }
+
+    #[test]
+    fn arp_clips_import_notes_and_skip_what_is_not_understood() {
+        use schachtel_core::Patch;
+        let note = |num: i64, start: f64, len: f64, vel: f64| {
+            CborValue::Map(vec![
+                ("noteNum".into(), CborValue::Int(num)),
+                ("timeStamp".into(), CborValue::Float(start)),
+                ("length".into(), CborValue::Float(len)),
+                ("attributes".into(), CborValue::Array(vec![CborValue::Float(vel)])),
+                ("strumType".into(), CborValue::Text("Up".into())),
+            ])
+        };
+        let clip = |region: Option<f64>, notes: Vec<CborValue>| {
+            let mut c = vec![("notes".to_string(), CborValue::Array(notes))];
+            if let Some(r) = region {
+                c.push(("regionEndBeats".into(), CborValue::Float(r)));
+            }
+            CborValue::Map(vec![("clip".into(), CborValue::Map(c))])
+        };
+        let root = CborValue::Map(vec![
+            (
+                "ArpClip0".into(),
+                clip(Some(2.0), vec![note(0, 0.0, 0.25, 1.0), note(-26, 0.5, 0.25, 0.5), note(3, 1.0, 0.5, 0.5)]),
+            ),
+            ("ArpClip1".into(), clip(None, vec![note(1, 0.0, 0.75, 0.25)])),
+            ("ArpClip2".into(), CborValue::Map(vec![("clip".into(), CborValue::Map(vec![]))])),
+            (
+                "Arp0".into(),
+                CborValue::Map(vec![(
+                    "plainParams".into(),
+                    CborValue::Map(vec![
+                        ("kParamEnabled".into(), CborValue::Float(1.0)),
+                        ("kParamActiveClipID".into(), CborValue::Float(1.0)),
+                    ]),
+                )]),
+            ),
+        ]);
+        let mut patch = Patch::default();
+        let mut report = ImportReport::new(ImportFormat::Serum2, "t");
+        import_arp_clips(&root, &mut patch, &mut report);
+        let c1 = patch.blobs.note_clip(1).unwrap();
+        assert_eq!((c1.len, c1.notes.len()), (2.0, 2), "the -26 row is a strum area, not a note");
+        assert_eq!(c1.strums.len(), 1);
+        assert_eq!((c1.strums[0].start, c1.strums[0].len, c1.strums[0].dir), (0.5, 0.25, 1));
+        assert!(!c1.chord);
+        assert_eq!((c1.notes[0].key, c1.notes[0].vel), (0, 127));
+        assert_eq!((c1.notes[1].key, c1.notes[1].start, c1.notes[1].vel), (3, 1.0, 64));
+        let c2 = patch.blobs.note_clip(2).unwrap();
+        assert_eq!(c2.len, 0.75, "no regionEndBeats: the end of the last note");
+        assert!(patch.blobs.note_clip(3).is_none());
+        assert_eq!(patch.params.get("arp_on"), Some(&1.0));
+        assert_eq!(patch.params.get("clip_active"), Some(&2.0));
+        assert!(report.items.iter().any(|i| i.source == "ArpClip0"));
     }
 }

@@ -61,13 +61,25 @@ const EMBED_MAX_BYTES: usize = 6 << 20;
 /// the preset. Fails when the file can't be read or the result would exceed ~6 MB; the caller then
 /// keeps the path only. Call off the audio thread.
 pub fn embed(path: &std::path::Path) -> Result<String, String> {
+    embed_audio(path, 4, EMBED_MAX_SECONDS, EMBED_MAX_BYTES)
+}
+
+/// `path` as a base64 16-bit WAV with at most `max_channels` (1, 2 or 4) channels and `max_seconds`,
+/// failing when the WAV would exceed `max_bytes`. Call off the audio thread.
+pub fn embed_audio(
+    path: &std::path::Path,
+    max_channels: usize,
+    max_seconds: usize,
+    max_bytes: usize,
+) -> Result<String, String> {
     let audio = crate::audio::read(path)?;
     let ch = match audio.channels {
         1 => 1,
         2 | 3 => 2,
         _ => 4,
-    };
-    let frames = audio.frames().min(EMBED_MAX_SECONDS * audio.sample_rate as usize);
+    }
+    .min(max_channels);
+    let frames = audio.frames().min(max_seconds * audio.sample_rate as usize);
     let spec = hound::WavSpec {
         channels: ch as u16,
         sample_rate: audio.sample_rate,
@@ -86,10 +98,41 @@ pub fn embed(path: &std::path::Path) -> Result<String, String> {
         w.finalize().map_err(|e| e.to_string())?;
     }
     let bytes = buf.into_inner();
-    if bytes.len() > EMBED_MAX_BYTES {
+    if bytes.len() > max_bytes {
         return Err(format!("{}: too large to embed ({} MB)", path.display(), bytes.len() >> 20));
     }
     Ok(crate::b64::encode(&bytes))
+}
+
+/// Planar `channels` (1 or 2, equal length) at `rate` Hz as a base64 16-bit WAV, for a preset;
+/// fails above `max_bytes`. Call off the audio thread.
+pub fn embed_planar(channels: &[Vec<f32>], rate: u32, max_bytes: usize) -> Result<String, String> {
+    let ch = channels.len().clamp(1, 2);
+    let frames = channels.iter().take(ch).map(Vec::len).min().unwrap_or(0);
+    if channels.is_empty() || frames == 0 || rate == 0 {
+        return Err("no audio".into());
+    }
+    if frames * ch * 2 + 44 > max_bytes {
+        return Err("too large to embed".into());
+    }
+    let spec = hound::WavSpec {
+        channels: ch as u16,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = hound::WavWriter::new(&mut buf, spec).map_err(|e| e.to_string())?;
+        for f in 0..frames {
+            for c in channels.iter().take(ch) {
+                let v = if c[f].is_finite() { c[f].clamp(-1.0, 1.0) } else { 0.0 };
+                w.write_sample((v * 32767.0).round() as i16).map_err(|e| e.to_string())?;
+            }
+        }
+        w.finalize().map_err(|e| e.to_string())?;
+    }
+    Ok(crate::b64::encode(&buf.into_inner()))
 }
 
 /// Decode `source` and prepare it for a synth running at `sample_rate`: 1 channel = mono, 2 =

@@ -93,7 +93,8 @@ pub enum PhaseWarpExt {
     LowPass,
     /// Key-tracked one-pole high pass per unison lane (`|y| <= 1` steady-state sinusoid; `< 2` on step transients).
     HighPass,
-    /// Driven by another oscillator (registry index 16..=33); implemented in 2A-1b, identity until then.
+    /// Driven by another signal (registry index 16..=33, see [`PhaseWarpExt::mod_driven`]). The voice
+    /// applies it (phase offset or gain around the oscillator); the wavetable kernel treats it as identity.
     ModDriven(u8),
 }
 
@@ -121,6 +122,61 @@ impl PhaseWarpExt {
             _ => Self::Classic,
         }
     }
+}
+
+impl PhaseWarpExt {
+    /// What a modulator-driven mode does and which signal drives it; `None` for every other mode.
+    #[inline]
+    pub const fn mod_driven(self) -> Option<(ModWarpKind, ModWarpSrc)> {
+        const fn src(k: u8) -> ModWarpSrc {
+            match k {
+                0 => ModWarpSrc::Sub,
+                1 => ModWarpSrc::Noise,
+                k => ModWarpSrc::Osc(k - 2),
+            }
+        }
+        let Self::ModDriven(i) = self else { return None };
+        Some(match i {
+            16..=20 => (ModWarpKind::Pm, src(i - 16)),
+            21..=23 => (ModWarpKind::Tz, ModWarpSrc::Osc(i - 21)),
+            24..=28 => (ModWarpKind::Am, src(i - 24)),
+            _ => (ModWarpKind::Rm, src(i - 29)),
+        })
+    }
+}
+
+/// Effect of a modulator-driven warp (`a` = slot amount in `[0, 1]`, `m` = modulator sample).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModWarpKind {
+    /// "FM": phase modulation, offset `a·I·m` radians (`I` = the FM route index).
+    Pm,
+    /// "TZ FM": linear through-zero FM, instantaneous frequency `f·(1 + a·I·m)` (may run backwards).
+    Tz,
+    /// Unipolar amplitude modulation, gain [`am_gain`].
+    Am,
+    /// Ring modulation, gain [`rm_gain`].
+    Rm,
+}
+
+/// Signal driving a modulator-driven warp.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModWarpSrc {
+    Sub,
+    Noise,
+    /// Oscillator `0..=2` (its mono output before level and pan).
+    Osc(u8),
+}
+
+/// AM warp gain `1 - a·(1 - m)/2` for amount `a` in `[0, 1]`, modulator clamped to `[-1, 1]`: gain in `[1 - a, 1]`.
+#[inline]
+pub fn am_gain(a: f32, m: f32) -> f32 {
+    1.0 - a * 0.5 * (1.0 - m.clamp(-1.0, 1.0))
+}
+
+/// RM warp gain `1 - a + a·m` for amount `a` in `[0, 1]`, modulator clamped to `[-1, 1]`: gain in `[-1, 1]`.
+#[inline]
+pub fn rm_gain(a: f32, m: f32) -> f32 {
+    1.0 - a + a * m.clamp(-1.0, 1.0)
 }
 
 /// One phase-warp slot (`mode` + `amount` in `[0, 1]`, plus the extended mode that overrides `mode`).
@@ -652,6 +708,41 @@ pub fn effective_freq_scale(slot1: PhaseWarpSlot, slot2: PhaseWarpSlot) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mod_driven_map_covers_16_to_33() {
+        use ModWarpKind::*;
+        use ModWarpSrc::*;
+        let m = |i| PhaseWarpExt::from_index(i).mod_driven();
+        assert_eq!(m(15), None);
+        assert_eq!(m(0), None);
+        assert_eq!(m(16), Some((Pm, Sub)));
+        assert_eq!(m(17), Some((Pm, Noise)));
+        assert_eq!(m(20), Some((Pm, Osc(2))));
+        assert_eq!(m(21), Some((Tz, Osc(0))));
+        assert_eq!(m(23), Some((Tz, Osc(2))));
+        assert_eq!(m(24), Some((Am, Sub)));
+        assert_eq!(m(26), Some((Am, Osc(0))));
+        assert_eq!(m(29), Some((Rm, Sub)));
+        assert_eq!(m(30), Some((Rm, Noise)));
+        assert_eq!(m(33), Some((Rm, Osc(2))));
+    }
+
+    #[test]
+    fn am_rm_gains_are_identity_at_zero_and_bounded() {
+        for i in 0..=40 {
+            let m = -2.0 + i as f32 * 0.1;
+            assert_eq!(am_gain(0.0, m), 1.0);
+            assert_eq!(rm_gain(0.0, m), 1.0);
+            for a in [0.25f32, 0.5, 1.0] {
+                let g = am_gain(a, m);
+                assert!((1.0 - a - 1e-6..=1.0 + 1e-6).contains(&g));
+                assert!(rm_gain(a, m).abs() <= 1.0 + 1e-6);
+            }
+        }
+        assert_eq!(rm_gain(1.0, 0.3), 0.3);
+        assert_eq!(am_gain(1.0, -1.0), 0.0);
+    }
+
     use super::*;
 
     #[test]

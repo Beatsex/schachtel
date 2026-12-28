@@ -80,6 +80,8 @@ pub struct SchachtelParams {
     pub g28: Arc<ParamGroup28>,
     #[nested]
     pub g29: Arc<ParamGroup29>,
+    #[nested]
+    pub g30: Arc<ParamGroup30>,
 }
 
 impl Default for SchachtelParams {
@@ -117,6 +119,7 @@ impl Default for SchachtelParams {
             g27: Arc::default(),
             g28: Arc::default(),
             g29: Arc::default(),
+            g30: Arc::default(),
         }
     }
 }
@@ -11061,7 +11064,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1906 of the registry.
+/// Parameters 1856..1920 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11124,7 +11127,7 @@ pub struct ParamGroup29 {
     /// Bus 2: Filter Table level.
     #[id = "bus2_flttbl_level"]
     pub bus2_flttbl_level: FloatParam,
-    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker).
     #[id = "osc1_loop_ext"]
     pub osc1_loop_ext: IntParam,
     /// Sampler: loop-start modulation moves Osc 1's loop end along, keeping the loop length.
@@ -11133,7 +11136,7 @@ pub struct ParamGroup29 {
     /// Sampler: where Osc 1's sample ends; playback stops and loops stay before it.
     #[id = "osc1_end"]
     pub osc1_end: FloatParam,
-    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker).
     #[id = "osc2_loop_ext"]
     pub osc2_loop_ext: IntParam,
     /// Sampler: loop-start modulation moves Osc 2's loop end along, keeping the loop length.
@@ -11142,7 +11145,7 @@ pub struct ParamGroup29 {
     /// Sampler: where Osc 2's sample ends; playback stops and loops stay before it.
     #[id = "osc2_end"]
     pub osc2_end: FloatParam,
-    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker).
     #[id = "osc3_loop_ext"]
     pub osc3_loop_ext: IntParam,
     /// Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length.
@@ -11211,9 +11214,51 @@ pub struct ParamGroup29 {
     /// Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note.
     #[id = "quality_ultra"]
     pub quality_ultra: IntParam,
-    /// Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference.
-    #[id = "tune_a4"]
-    pub tune_a4: FloatParam,
+    /// Osc 1 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing.
+    #[id = "osc1_pq_scale"]
+    pub osc1_pq_scale: IntParam,
+    /// Osc 1 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale.
+    #[id = "osc1_pq_amt"]
+    pub osc1_pq_amt: FloatParam,
+    /// Osc 2 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing.
+    #[id = "osc2_pq_scale"]
+    pub osc2_pq_scale: IntParam,
+    /// Osc 2 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale.
+    #[id = "osc2_pq_amt"]
+    pub osc2_pq_amt: FloatParam,
+    /// Osc 3 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing.
+    #[id = "osc3_pq_scale"]
+    pub osc3_pq_scale: IntParam,
+    /// Osc 3 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale.
+    #[id = "osc3_pq_amt"]
+    pub osc3_pq_amt: FloatParam,
+    /// Osc 1 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable).
+    #[id = "osc1_scan"]
+    pub osc1_scan: FloatParam,
+    /// Osc 1 phase memory: a new note starts where the previous note's phase stopped instead of at Phase.
+    #[id = "osc1_phase_mem"]
+    pub osc1_phase_mem: BoolParam,
+    /// Osc 2 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable).
+    #[id = "osc2_scan"]
+    pub osc2_scan: FloatParam,
+    /// Osc 2 phase memory: a new note starts where the previous note's phase stopped instead of at Phase.
+    #[id = "osc2_phase_mem"]
+    pub osc2_phase_mem: BoolParam,
+    /// Osc 3 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable).
+    #[id = "osc3_scan"]
+    pub osc3_scan: FloatParam,
+    /// Osc 3 phase memory: a new note starts where the previous note's phase stopped instead of at Phase.
+    #[id = "osc3_phase_mem"]
+    pub osc3_phase_mem: BoolParam,
+    /// Granular: Osc 1 doesn't scan; grains come from the position (automation or modulation).
+    #[id = "osc1_gr_manual"]
+    pub osc1_gr_manual: BoolParam,
+    /// Granular: Osc 2 doesn't scan; grains come from the position (automation or modulation).
+    #[id = "osc2_gr_manual"]
+    pub osc2_gr_manual: BoolParam,
+    /// Granular: Osc 3 doesn't scan; grains come from the position (automation or modulation).
+    #[id = "osc3_gr_manual"]
+    pub osc3_gr_manual: BoolParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11328,9 +11373,259 @@ impl Default for ParamGroup29 {
             quality_ultra: IntParam::new("Quality Ultra", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(1904))
                 .with_string_to_value(s2v_int(1904)),
+            osc1_pq_scale: IntParam::new("Osc 1 Pitch Quantizer", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(1905))
+                .with_string_to_value(s2v_int(1905)),
+            osc1_pq_amt: FloatParam::new("Osc 1 Pitch Quantizer Amount", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1906))
+                .with_string_to_value(s2v(1906)),
+            osc2_pq_scale: IntParam::new("Osc 2 Pitch Quantizer", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(1907))
+                .with_string_to_value(s2v_int(1907)),
+            osc2_pq_amt: FloatParam::new("Osc 2 Pitch Quantizer Amount", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1908))
+                .with_string_to_value(s2v(1908)),
+            osc3_pq_scale: IntParam::new("Osc 3 Pitch Quantizer", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(1909))
+                .with_string_to_value(s2v_int(1909)),
+            osc3_pq_amt: FloatParam::new("Osc 3 Pitch Quantizer Amount", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1910))
+                .with_string_to_value(s2v(1910)),
+            osc1_scan: FloatParam::new("Osc 1 Scan Rate", 0.0_f32, FloatRange::Linear { min: -8.0_f32, max: 8.0_f32 })
+                .with_value_to_string(v2s(1911))
+                .with_string_to_value(s2v(1911)),
+            osc1_phase_mem: BoolParam::new("Osc 1 Phase Memory", false),
+            osc2_scan: FloatParam::new("Osc 2 Scan Rate", 0.0_f32, FloatRange::Linear { min: -8.0_f32, max: 8.0_f32 })
+                .with_value_to_string(v2s(1913))
+                .with_string_to_value(s2v(1913)),
+            osc2_phase_mem: BoolParam::new("Osc 2 Phase Memory", false),
+            osc3_scan: FloatParam::new("Osc 3 Scan Rate", 0.0_f32, FloatRange::Linear { min: -8.0_f32, max: 8.0_f32 })
+                .with_value_to_string(v2s(1915))
+                .with_string_to_value(s2v(1915)),
+            osc3_phase_mem: BoolParam::new("Osc 3 Phase Memory", false),
+            osc1_gr_manual: BoolParam::new("Osc 1 Grain Manual", false),
+            osc2_gr_manual: BoolParam::new("Osc 2 Grain Manual", false),
+            osc3_gr_manual: BoolParam::new("Osc 3 Grain Manual", false),
+        }
+    }
+}
+
+/// Parameters 1920..1958 of the registry.
+#[derive(Params)]
+pub struct ParamGroup30 {
+    /// Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
+    #[id = "osc1_gr_slices"]
+    pub osc1_gr_slices: IntParam,
+    /// Granular: Osc 2 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
+    #[id = "osc2_gr_slices"]
+    pub osc2_gr_slices: IntParam,
+    /// Granular: Osc 3 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
+    #[id = "osc3_gr_slices"]
+    pub osc3_gr_slices: IntParam,
+    /// Sampler: Osc 1 loop start and end count from the start point to the sample end, so moving Start moves the loop with it.
+    #[id = "osc1_loop_rel"]
+    pub osc1_loop_rel: BoolParam,
+    /// Sampler: Osc 1 leaves its loop when the note is released and plays on to the sample end.
+    #[id = "osc1_loop_exit"]
+    pub osc1_loop_exit: BoolParam,
+    /// Sampler: Osc 2 loop start and end count from the start point to the sample end, so moving Start moves the loop with it.
+    #[id = "osc2_loop_rel"]
+    pub osc2_loop_rel: BoolParam,
+    /// Sampler: Osc 2 leaves its loop when the note is released and plays on to the sample end.
+    #[id = "osc2_loop_exit"]
+    pub osc2_loop_exit: BoolParam,
+    /// Sampler: Osc 3 loop start and end count from the start point to the sample end, so moving Start moves the loop with it.
+    #[id = "osc3_loop_rel"]
+    pub osc3_loop_rel: BoolParam,
+    /// Sampler: Osc 3 leaves its loop when the note is released and plays on to the sample end.
+    #[id = "osc3_loop_exit"]
+    pub osc3_loop_exit: BoolParam,
+    /// Active arp / sequence clip (1..12). Clip 1 is the Arp and Sequencer settings shown in the editor; clips 2..12 are stored in the patch.
+    #[id = "clip_active"]
+    pub clip_active: IntParam,
+    /// When a clip change takes effect: at once, at the next step, or at the next bar. A new clip starts at its first step.
+    #[id = "clip_quant"]
+    pub clip_quant: IntParam,
+    /// Notes from the key-switch base upward select clips 1..12 and do not sound.
+    #[id = "clip_key_switch"]
+    pub clip_key_switch: BoolParam,
+    /// MIDI note of the key switch for clip 1 (default 24 = C1); the next 11 keys select clips 2..12.
+    #[id = "clip_key_base"]
+    pub clip_key_base: IntParam,
+    /// Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice.
+    #[id = "osc1_sp_uni_on"]
+    pub osc1_sp_uni_on: BoolParam,
+    /// Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %).
+    #[id = "osc1_sp_uni_span"]
+    pub osc1_sp_uni_span: FloatParam,
+    /// Spectral unison: spread of the Warp 1 amount across the lanes.
+    #[id = "osc1_sp_uni_w1"]
+    pub osc1_sp_uni_w1: FloatParam,
+    /// Spectral unison: spread of the Warp 2 amount across the lanes.
+    #[id = "osc1_sp_uni_w2"]
+    pub osc1_sp_uni_w2: FloatParam,
+    /// Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc1_sp_warp1_mode"]
+    pub osc1_sp_warp1_mode: IntParam,
+    /// Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps).
+    #[id = "osc1_sp_warp1_amt"]
+    pub osc1_sp_warp1_amt: FloatParam,
+    /// Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc1_sp_warp2_mode"]
+    pub osc1_sp_warp2_mode: IntParam,
+    /// Spectral: warp slot 2 amount.
+    #[id = "osc1_sp_warp2_amt"]
+    pub osc1_sp_warp2_amt: FloatParam,
+    /// Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice.
+    #[id = "osc2_sp_uni_on"]
+    pub osc2_sp_uni_on: BoolParam,
+    /// Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %).
+    #[id = "osc2_sp_uni_span"]
+    pub osc2_sp_uni_span: FloatParam,
+    /// Spectral unison: spread of the Warp 1 amount across the lanes.
+    #[id = "osc2_sp_uni_w1"]
+    pub osc2_sp_uni_w1: FloatParam,
+    /// Spectral unison: spread of the Warp 2 amount across the lanes.
+    #[id = "osc2_sp_uni_w2"]
+    pub osc2_sp_uni_w2: FloatParam,
+    /// Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc2_sp_warp1_mode"]
+    pub osc2_sp_warp1_mode: IntParam,
+    /// Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps).
+    #[id = "osc2_sp_warp1_amt"]
+    pub osc2_sp_warp1_amt: FloatParam,
+    /// Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc2_sp_warp2_mode"]
+    pub osc2_sp_warp2_mode: IntParam,
+    /// Spectral: warp slot 2 amount.
+    #[id = "osc2_sp_warp2_amt"]
+    pub osc2_sp_warp2_amt: FloatParam,
+    /// Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice.
+    #[id = "osc3_sp_uni_on"]
+    pub osc3_sp_uni_on: BoolParam,
+    /// Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %).
+    #[id = "osc3_sp_uni_span"]
+    pub osc3_sp_uni_span: FloatParam,
+    /// Spectral unison: spread of the Warp 1 amount across the lanes.
+    #[id = "osc3_sp_uni_w1"]
+    pub osc3_sp_uni_w1: FloatParam,
+    /// Spectral unison: spread of the Warp 2 amount across the lanes.
+    #[id = "osc3_sp_uni_w2"]
+    pub osc3_sp_uni_w2: FloatParam,
+    /// Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc3_sp_warp1_mode"]
+    pub osc3_sp_warp1_mode: IntParam,
+    /// Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps).
+    #[id = "osc3_sp_warp1_amt"]
+    pub osc3_sp_warp1_amt: FloatParam,
+    /// Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc3_sp_warp2_mode"]
+    pub osc3_sp_warp2_mode: IntParam,
+    /// Spectral: warp slot 2 amount.
+    #[id = "osc3_sp_warp2_amt"]
+    pub osc3_sp_warp2_amt: FloatParam,
+    /// Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference.
+    #[id = "tune_a4"]
+    pub tune_a4: FloatParam,
+}
+
+impl Default for ParamGroup30 {
+    fn default() -> Self {
+        Self {
+            osc1_gr_slices: IntParam::new("Osc 1 Grain Slices", 0, IntRange::Linear { min: 0, max: 128 })
+                .with_value_to_string(v2s_int(1920))
+                .with_string_to_value(s2v_int(1920)),
+            osc2_gr_slices: IntParam::new("Osc 2 Grain Slices", 0, IntRange::Linear { min: 0, max: 128 })
+                .with_value_to_string(v2s_int(1921))
+                .with_string_to_value(s2v_int(1921)),
+            osc3_gr_slices: IntParam::new("Osc 3 Grain Slices", 0, IntRange::Linear { min: 0, max: 128 })
+                .with_value_to_string(v2s_int(1922))
+                .with_string_to_value(s2v_int(1922)),
+            osc1_loop_rel: BoolParam::new("Osc 1 Relative Loop", false),
+            osc1_loop_exit: BoolParam::new("Osc 1 Exit Loop on Release", false),
+            osc2_loop_rel: BoolParam::new("Osc 2 Relative Loop", false),
+            osc2_loop_exit: BoolParam::new("Osc 2 Exit Loop on Release", false),
+            osc3_loop_rel: BoolParam::new("Osc 3 Relative Loop", false),
+            osc3_loop_exit: BoolParam::new("Osc 3 Exit Loop on Release", false),
+            clip_active: IntParam::new("Clip", 1, IntRange::Linear { min: 1, max: 12 })
+                .with_value_to_string(v2s_int(1929))
+                .with_string_to_value(s2v_int(1929)),
+            clip_quant: IntParam::new("Clip Switch", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1930))
+                .with_string_to_value(s2v_int(1930)),
+            clip_key_switch: BoolParam::new("Clip Key Switch", false),
+            clip_key_base: IntParam::new("Clip Key Base", 24, IntRange::Linear { min: 0, max: 115 })
+                .with_value_to_string(v2s_int(1932))
+                .with_string_to_value(s2v_int(1932)),
+            osc1_sp_uni_on: BoolParam::new("Osc 1 Spectral Unison", false),
+            osc1_sp_uni_span: FloatParam::new("Osc 1 Spectral Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1934))
+                .with_string_to_value(s2v(1934)),
+            osc1_sp_uni_w1: FloatParam::new("Osc 1 Spectral Unison Warp 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1935))
+                .with_string_to_value(s2v(1935)),
+            osc1_sp_uni_w2: FloatParam::new("Osc 1 Spectral Unison Warp 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1936))
+                .with_string_to_value(s2v(1936)),
+            osc1_sp_warp1_mode: IntParam::new("Osc 1 Spectral Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1937))
+                .with_string_to_value(s2v_int(1937)),
+            osc1_sp_warp1_amt: FloatParam::new("Osc 1 Spectral Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1938))
+                .with_string_to_value(s2v(1938)),
+            osc1_sp_warp2_mode: IntParam::new("Osc 1 Spectral Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1939))
+                .with_string_to_value(s2v_int(1939)),
+            osc1_sp_warp2_amt: FloatParam::new("Osc 1 Spectral Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1940))
+                .with_string_to_value(s2v(1940)),
+            osc2_sp_uni_on: BoolParam::new("Osc 2 Spectral Unison", false),
+            osc2_sp_uni_span: FloatParam::new("Osc 2 Spectral Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1942))
+                .with_string_to_value(s2v(1942)),
+            osc2_sp_uni_w1: FloatParam::new("Osc 2 Spectral Unison Warp 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1943))
+                .with_string_to_value(s2v(1943)),
+            osc2_sp_uni_w2: FloatParam::new("Osc 2 Spectral Unison Warp 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1944))
+                .with_string_to_value(s2v(1944)),
+            osc2_sp_warp1_mode: IntParam::new("Osc 2 Spectral Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1945))
+                .with_string_to_value(s2v_int(1945)),
+            osc2_sp_warp1_amt: FloatParam::new("Osc 2 Spectral Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1946))
+                .with_string_to_value(s2v(1946)),
+            osc2_sp_warp2_mode: IntParam::new("Osc 2 Spectral Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1947))
+                .with_string_to_value(s2v_int(1947)),
+            osc2_sp_warp2_amt: FloatParam::new("Osc 2 Spectral Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1948))
+                .with_string_to_value(s2v(1948)),
+            osc3_sp_uni_on: BoolParam::new("Osc 3 Spectral Unison", false),
+            osc3_sp_uni_span: FloatParam::new("Osc 3 Spectral Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1950))
+                .with_string_to_value(s2v(1950)),
+            osc3_sp_uni_w1: FloatParam::new("Osc 3 Spectral Unison Warp 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1951))
+                .with_string_to_value(s2v(1951)),
+            osc3_sp_uni_w2: FloatParam::new("Osc 3 Spectral Unison Warp 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1952))
+                .with_string_to_value(s2v(1952)),
+            osc3_sp_warp1_mode: IntParam::new("Osc 3 Spectral Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1953))
+                .with_string_to_value(s2v_int(1953)),
+            osc3_sp_warp1_amt: FloatParam::new("Osc 3 Spectral Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1954))
+                .with_string_to_value(s2v(1954)),
+            osc3_sp_warp2_mode: IntParam::new("Osc 3 Spectral Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1955))
+                .with_string_to_value(s2v_int(1955)),
+            osc3_sp_warp2_amt: FloatParam::new("Osc 3 Spectral Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1956))
+                .with_string_to_value(s2v(1956)),
             tune_a4: FloatParam::new("A4 Reference", 440.0_f32, FloatRange::Linear { min: 400.0_f32, max: 480.0_f32 })
-                .with_value_to_string(v2s(1905))
-                .with_string_to_value(s2v(1905)),
+                .with_value_to_string(v2s(1957))
+                .with_string_to_value(s2v(1957)),
         }
     }
 }
@@ -13243,6 +13538,58 @@ impl SchachtelParams {
         out[1902] = if self.g29.lfo9_hi.value() { 1.0 } else { 0.0 };
         out[1903] = if self.g29.lfo10_hi.value() { 1.0 } else { 0.0 };
         out[1904] = self.g29.quality_ultra.value() as f32;
-        out[1905] = self.g29.tune_a4.value();
+        out[1905] = self.g29.osc1_pq_scale.value() as f32;
+        out[1906] = self.g29.osc1_pq_amt.value();
+        out[1907] = self.g29.osc2_pq_scale.value() as f32;
+        out[1908] = self.g29.osc2_pq_amt.value();
+        out[1909] = self.g29.osc3_pq_scale.value() as f32;
+        out[1910] = self.g29.osc3_pq_amt.value();
+        out[1911] = self.g29.osc1_scan.value();
+        out[1912] = if self.g29.osc1_phase_mem.value() { 1.0 } else { 0.0 };
+        out[1913] = self.g29.osc2_scan.value();
+        out[1914] = if self.g29.osc2_phase_mem.value() { 1.0 } else { 0.0 };
+        out[1915] = self.g29.osc3_scan.value();
+        out[1916] = if self.g29.osc3_phase_mem.value() { 1.0 } else { 0.0 };
+        out[1917] = if self.g29.osc1_gr_manual.value() { 1.0 } else { 0.0 };
+        out[1918] = if self.g29.osc2_gr_manual.value() { 1.0 } else { 0.0 };
+        out[1919] = if self.g29.osc3_gr_manual.value() { 1.0 } else { 0.0 };
+        out[1920] = self.g30.osc1_gr_slices.value() as f32;
+        out[1921] = self.g30.osc2_gr_slices.value() as f32;
+        out[1922] = self.g30.osc3_gr_slices.value() as f32;
+        out[1923] = if self.g30.osc1_loop_rel.value() { 1.0 } else { 0.0 };
+        out[1924] = if self.g30.osc1_loop_exit.value() { 1.0 } else { 0.0 };
+        out[1925] = if self.g30.osc2_loop_rel.value() { 1.0 } else { 0.0 };
+        out[1926] = if self.g30.osc2_loop_exit.value() { 1.0 } else { 0.0 };
+        out[1927] = if self.g30.osc3_loop_rel.value() { 1.0 } else { 0.0 };
+        out[1928] = if self.g30.osc3_loop_exit.value() { 1.0 } else { 0.0 };
+        out[1929] = self.g30.clip_active.value() as f32;
+        out[1930] = self.g30.clip_quant.value() as f32;
+        out[1931] = if self.g30.clip_key_switch.value() { 1.0 } else { 0.0 };
+        out[1932] = self.g30.clip_key_base.value() as f32;
+        out[1933] = if self.g30.osc1_sp_uni_on.value() { 1.0 } else { 0.0 };
+        out[1934] = self.g30.osc1_sp_uni_span.value();
+        out[1935] = self.g30.osc1_sp_uni_w1.value();
+        out[1936] = self.g30.osc1_sp_uni_w2.value();
+        out[1937] = self.g30.osc1_sp_warp1_mode.value() as f32;
+        out[1938] = self.g30.osc1_sp_warp1_amt.value();
+        out[1939] = self.g30.osc1_sp_warp2_mode.value() as f32;
+        out[1940] = self.g30.osc1_sp_warp2_amt.value();
+        out[1941] = if self.g30.osc2_sp_uni_on.value() { 1.0 } else { 0.0 };
+        out[1942] = self.g30.osc2_sp_uni_span.value();
+        out[1943] = self.g30.osc2_sp_uni_w1.value();
+        out[1944] = self.g30.osc2_sp_uni_w2.value();
+        out[1945] = self.g30.osc2_sp_warp1_mode.value() as f32;
+        out[1946] = self.g30.osc2_sp_warp1_amt.value();
+        out[1947] = self.g30.osc2_sp_warp2_mode.value() as f32;
+        out[1948] = self.g30.osc2_sp_warp2_amt.value();
+        out[1949] = if self.g30.osc3_sp_uni_on.value() { 1.0 } else { 0.0 };
+        out[1950] = self.g30.osc3_sp_uni_span.value();
+        out[1951] = self.g30.osc3_sp_uni_w1.value();
+        out[1952] = self.g30.osc3_sp_uni_w2.value();
+        out[1953] = self.g30.osc3_sp_warp1_mode.value() as f32;
+        out[1954] = self.g30.osc3_sp_warp1_amt.value();
+        out[1955] = self.g30.osc3_sp_warp2_mode.value() as f32;
+        out[1956] = self.g30.osc3_sp_warp2_amt.value();
+        out[1957] = self.g30.tune_a4.value();
     }
 }

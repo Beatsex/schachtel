@@ -451,6 +451,14 @@
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc1_uni_drift" data-label="Uni Drift"></div>
                 </div>
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc1_pq_scale" aria-label="Osc 1 pitch quantizer scale"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_pq_amt" data-label="Quantize"></div>
+                  <div data-knob tabindex="0" data-param="osc1_scan" data-label="Scan"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_phase_mem" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Ph Mem</span></div>
+                </div>
               </div>
               <div data-engine="osc1_type" data-when="1" hidden>
                 <div class="more-seg more-seg-2">
@@ -466,6 +474,8 @@
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc1_end" data-label="End"></div>
                   <div class="cell-tog"><button class="tog" data-param="osc1_loop_link" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Link</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_loop_rel" data-on-text="ON" data-off-text="OFF" title="Relative loop: loop points count from the start point">Off</button><span class="cell-lbl">Rel</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_loop_exit" data-on-text="ON" data-off-text="OFF" title="Exit loop on release: a released note plays on to the sample end">Off</button><span class="cell-lbl">Exit</span></div>
                 </div>
               </div>
               <div data-engine="osc1_type" data-when="2" hidden>
@@ -481,10 +491,12 @@
                   <div data-knob tabindex="0" data-param="osc1_oct" data-label="Oct"></div>
                   <div data-knob tabindex="0" data-param="osc1_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc1_fine" data-label="Fine"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_gr_manual" data-on-text="ON" data-off-text="OFF" title="Manual: grains come from Pos only (drag the display, automate or modulate it)">Off</button><span class="cell-lbl">Manual</span></div>
                 </div>
                 <!-- Window, randomization, density, length, scan, loop, unison (Serum 2 parity) -->
                 <div class="more-seg more-seg-2">
                   <select class="st-win-sel" data-select data-param="osc1_gr_shape" aria-label="Osc 1 grain window shape"></select>
+                  <select class="st-win-sel gr-xy-sel" data-gr-xy="0" aria-label="Osc 1 X/Y pad: parameter on the Y axis" title="Drag the display: X = Pos, Y = this parameter"></select>
                 </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc1_gr_win_amt" data-label="Window"></div>
@@ -508,6 +520,7 @@
                   <div data-knob tabindex="0" data-param="osc1_gr_grains" data-label="Grains"></div>
                   <div data-knob tabindex="0" data-param="osc1_gr_max" data-label="Max"></div>
                   <div data-knob tabindex="0" data-param="osc1_gr_len_pct" data-label="Len %"></div>
+                  <div data-knob tabindex="0" data-param="osc1_gr_slices" data-label="Slices"></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc1_gr_scan_mode" aria-label="Osc 1 scan mode"></div>
@@ -577,6 +590,19 @@
                   <div data-knob tabindex="0" data-param="osc1_loop_start" data-label="In"></div>
                   <div data-knob tabindex="0" data-param="osc1_loop_end" data-label="Out"></div>
                   <div data-knob tabindex="0" data-param="osc1_xfade" data-label="Fade"></div>
+                </div>
+                <!-- Warps and unison (Serum 2 parity Wave 4) -->
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc1_sp_warp1_mode" aria-label="Osc 1 spectral warp 1 mode"></select>
+                  <select class="st-win-sel" data-select data-param="osc1_sp_warp2_mode" aria-label="Osc 1 spectral warp 2 mode"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_sp_warp1_amt" data-label="Warp 1"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_warp2_amt" data-label="Warp 2"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc1_sp_uni_on" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Unison</span></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_uni_span" data-label="Span"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_uni_w1" data-label="U.W1"></div>
+                  <div data-knob tabindex="0" data-param="osc1_sp_uni_w2" data-label="U.W2"></div>
                 </div>
               </div>
               <div data-engine="osc1_type" data-when="4" hidden>
@@ -723,6 +749,14 @@
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc2_uni_drift" data-label="Uni Drift"></div>
                 </div>
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc2_pq_scale" aria-label="Osc 2 pitch quantizer scale"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_pq_amt" data-label="Quantize"></div>
+                  <div data-knob tabindex="0" data-param="osc2_scan" data-label="Scan"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_phase_mem" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Ph Mem</span></div>
+                </div>
               </div>
               <div data-engine="osc2_type" data-when="1" hidden>
                 <div class="more-seg more-seg-2">
@@ -738,6 +772,8 @@
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc2_end" data-label="End"></div>
                   <div class="cell-tog"><button class="tog" data-param="osc2_loop_link" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Link</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_loop_rel" data-on-text="ON" data-off-text="OFF" title="Relative loop: loop points count from the start point">Off</button><span class="cell-lbl">Rel</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_loop_exit" data-on-text="ON" data-off-text="OFF" title="Exit loop on release: a released note plays on to the sample end">Off</button><span class="cell-lbl">Exit</span></div>
                 </div>
               </div>
               <div data-engine="osc2_type" data-when="2" hidden>
@@ -753,10 +789,12 @@
                   <div data-knob tabindex="0" data-param="osc2_oct" data-label="Oct"></div>
                   <div data-knob tabindex="0" data-param="osc2_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc2_fine" data-label="Fine"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_gr_manual" data-on-text="ON" data-off-text="OFF" title="Manual: grains come from Pos only (drag the display, automate or modulate it)">Off</button><span class="cell-lbl">Manual</span></div>
                 </div>
                 <!-- Window, randomization, density, length, scan, loop, unison (Serum 2 parity) -->
                 <div class="more-seg more-seg-2">
                   <select class="st-win-sel" data-select data-param="osc2_gr_shape" aria-label="Osc 2 grain window shape"></select>
+                  <select class="st-win-sel gr-xy-sel" data-gr-xy="1" aria-label="Osc 2 X/Y pad: parameter on the Y axis" title="Drag the display: X = Pos, Y = this parameter"></select>
                 </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc2_gr_win_amt" data-label="Window"></div>
@@ -780,6 +818,7 @@
                   <div data-knob tabindex="0" data-param="osc2_gr_grains" data-label="Grains"></div>
                   <div data-knob tabindex="0" data-param="osc2_gr_max" data-label="Max"></div>
                   <div data-knob tabindex="0" data-param="osc2_gr_len_pct" data-label="Len %"></div>
+                  <div data-knob tabindex="0" data-param="osc2_gr_slices" data-label="Slices"></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc2_gr_scan_mode" aria-label="Osc 2 scan mode"></div>
@@ -849,6 +888,19 @@
                   <div data-knob tabindex="0" data-param="osc2_loop_start" data-label="In"></div>
                   <div data-knob tabindex="0" data-param="osc2_loop_end" data-label="Out"></div>
                   <div data-knob tabindex="0" data-param="osc2_xfade" data-label="Fade"></div>
+                </div>
+                <!-- Warps and unison (Serum 2 parity Wave 4) -->
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc2_sp_warp1_mode" aria-label="Osc 2 spectral warp 1 mode"></select>
+                  <select class="st-win-sel" data-select data-param="osc2_sp_warp2_mode" aria-label="Osc 2 spectral warp 2 mode"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_sp_warp1_amt" data-label="Warp 1"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_warp2_amt" data-label="Warp 2"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc2_sp_uni_on" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Unison</span></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_uni_span" data-label="Span"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_uni_w1" data-label="U.W1"></div>
+                  <div data-knob tabindex="0" data-param="osc2_sp_uni_w2" data-label="U.W2"></div>
                 </div>
               </div>
               <div data-engine="osc2_type" data-when="4" hidden>
@@ -995,6 +1047,14 @@
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc3_uni_drift" data-label="Uni Drift"></div>
                 </div>
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc3_pq_scale" aria-label="Osc 3 pitch quantizer scale"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_pq_amt" data-label="Quantize"></div>
+                  <div data-knob tabindex="0" data-param="osc3_scan" data-label="Scan"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_phase_mem" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Ph Mem</span></div>
+                </div>
               </div>
               <div data-engine="osc3_type" data-when="1" hidden>
                 <div class="more-seg more-seg-2">
@@ -1010,6 +1070,8 @@
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc3_end" data-label="End"></div>
                   <div class="cell-tog"><button class="tog" data-param="osc3_loop_link" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Link</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_loop_rel" data-on-text="ON" data-off-text="OFF" title="Relative loop: loop points count from the start point">Off</button><span class="cell-lbl">Rel</span></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_loop_exit" data-on-text="ON" data-off-text="OFF" title="Exit loop on release: a released note plays on to the sample end">Off</button><span class="cell-lbl">Exit</span></div>
                 </div>
               </div>
               <div data-engine="osc3_type" data-when="2" hidden>
@@ -1025,10 +1087,12 @@
                   <div data-knob tabindex="0" data-param="osc3_oct" data-label="Oct"></div>
                   <div data-knob tabindex="0" data-param="osc3_semi" data-label="Semi"></div>
                   <div data-knob tabindex="0" data-param="osc3_fine" data-label="Fine"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_gr_manual" data-on-text="ON" data-off-text="OFF" title="Manual: grains come from Pos only (drag the display, automate or modulate it)">Off</button><span class="cell-lbl">Manual</span></div>
                 </div>
                 <!-- Window, randomization, density, length, scan, loop, unison (Serum 2 parity) -->
                 <div class="more-seg more-seg-2">
                   <select class="st-win-sel" data-select data-param="osc3_gr_shape" aria-label="Osc 3 grain window shape"></select>
+                  <select class="st-win-sel gr-xy-sel" data-gr-xy="2" aria-label="Osc 3 X/Y pad: parameter on the Y axis" title="Drag the display: X = Pos, Y = this parameter"></select>
                 </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc3_gr_win_amt" data-label="Window"></div>
@@ -1052,6 +1116,7 @@
                   <div data-knob tabindex="0" data-param="osc3_gr_grains" data-label="Grains"></div>
                   <div data-knob tabindex="0" data-param="osc3_gr_max" data-label="Max"></div>
                   <div data-knob tabindex="0" data-param="osc3_gr_len_pct" data-label="Len %"></div>
+                  <div data-knob tabindex="0" data-param="osc3_gr_slices" data-label="Slices"></div>
                 </div>
                 <div class="more-seg more-seg-2">
                   <div class="sg-seg is-flat" data-seg data-param="osc3_gr_scan_mode" aria-label="Osc 3 scan mode"></div>
@@ -1121,6 +1186,19 @@
                   <div data-knob tabindex="0" data-param="osc3_loop_start" data-label="In"></div>
                   <div data-knob tabindex="0" data-param="osc3_loop_end" data-label="Out"></div>
                   <div data-knob tabindex="0" data-param="osc3_xfade" data-label="Fade"></div>
+                </div>
+                <!-- Warps and unison (Serum 2 parity Wave 4) -->
+                <div class="more-seg more-seg-2">
+                  <select class="st-win-sel" data-select data-param="osc3_sp_warp1_mode" aria-label="Osc 3 spectral warp 1 mode"></select>
+                  <select class="st-win-sel" data-select data-param="osc3_sp_warp2_mode" aria-label="Osc 3 spectral warp 2 mode"></select>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_sp_warp1_amt" data-label="Warp 1"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_warp2_amt" data-label="Warp 2"></div>
+                  <div class="cell-tog"><button class="tog" data-param="osc3_sp_uni_on" data-on-text="ON" data-off-text="OFF">Off</button><span class="cell-lbl">Unison</span></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_uni_span" data-label="Span"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_uni_w1" data-label="U.W1"></div>
+                  <div data-knob tabindex="0" data-param="osc3_sp_uni_w2" data-label="U.W2"></div>
                 </div>
               </div>
               <div data-engine="osc3_type" data-when="4" hidden>
@@ -2984,6 +3062,16 @@
           <h3>Arp &amp; Seq<span class="grow"></span><button class="tog" data-param="seq_on" data-on-text="Seq" data-off-text="Seq">Seq</button><button class="tog" data-param="arp_latch" data-on-text="Latch" data-off-text="Latch">Latch</button><button class="tog" data-param="arp_retrig" data-on-text="Retrig" data-off-text="Retrig">Retrig</button><button class="tog" data-param="arp_on">On</button></h3>
           <div class="gl-knobs"><div data-knob tabindex="0" data-param="arp_octaves" data-label="Oct"></div><div data-knob tabindex="0" data-param="arp_gate" data-label="Gate"></div><div data-knob tabindex="0" data-param="arp_swing" data-label="Swing"></div><div data-knob tabindex="0" data-param="seq_len" data-label="Steps"></div></div>
           <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Pattern</span><select class="st-win-sel" data-select data-param="arp_mode" aria-label="Arp mode"></select></div><div class="ctl-field"><span class="ctl-field-lbl">Rate</span><select class="st-win-sel" data-select data-param="arp_rate" aria-label="Arp rate"></select></div></div>
+        </section>
+        <section class="panel gl-card" data-on="arp_on" aria-label="Arp and sequence clips">
+          <h3>Clips<span class="grow"></span><button class="tog" data-param="clip_key_switch" data-on-text="Keys" data-off-text="Keys">Keys</button></h3>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Clip</span><select class="st-win-sel" data-select data-param="clip_active" aria-label="Active clip"></select></div><div class="ctl-field"><span class="ctl-field-lbl">Switch</span><div class="sg-seg is-flat" data-seg data-param="clip_quant" aria-label="Clip switch timing"></div></div></div>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="clip_key_base" data-label="Key base"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Slot</span><span><button type="button" id="clip-copy" title="Remember the active clip as the source">Copy</button> <button type="button" id="clip-paste" title="Replace the active clip with the copied one">Paste</button> <button type="button" id="clip-clear" title="Reset the active clip to the default">Clear</button></span></div></div>
+          <div id="clip-info" class="ctl-field-lbl" aria-live="polite"></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Notes</span><span><select class="st-win-sel" id="nc-len" aria-label="Note clip length in beats"><option value="1">1 beat</option><option value="2">2 beats</option><option value="4" selected>4 beats</option><option value="8">8 beats</option></select> <button type="button" id="nc-clear" title="Remove all notes: the slot plays its steps again">No notes</button> <button type="button" id="nc-chord" aria-pressed="false" title="Chord mode: every note plays all held keys">Chord</button></span></div></div>
+          <svg id="nc-grid" viewBox="0 0 320 96" role="group" aria-label="Note clip: click a cell to add or remove a note on that held key" style="width:100%;height:auto;display:block"></svg>
+          <svg id="nc-strum" viewBox="0 0 320 16" role="group" aria-label="Strum lane: click a step to cycle off, strum up, strum down" style="width:100%;height:auto;display:block"></svg>
         </section>
         <section class="panel gl-card" data-on="mpe" aria-label="MPE">
           <h3>MPE<span class="grow"></span><button class="tog" data-param="mpe">On</button></h3>

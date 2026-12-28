@@ -352,3 +352,32 @@ fn granular_mod_targets_reach_the_engine_per_voice() {
     let (plain, fewer) = (cloud(0.0), cloud(-1.0));
     assert!(plain > 1.0 && fewer < 0.3 * plain, "density mod: {plain} → {fewer} grains");
 }
+
+#[test]
+fn manual_mode_keeps_grains_at_the_position_while_scan_runs() {
+    // Scan at full speed moves grains away from Pos; Manual keeps them at Pos (spray 0).
+    let farthest = |manual: bool| {
+        let mut s = synth();
+        s.set_param(Pid::Osc1Type, 2.0);
+        s.set_param(Pid::Osc1GrScan, 2.0);
+        s.set_param(Pid::Osc1GrSpray, 0.0);
+        s.set_param(Pid::Osc1GrPos, 0.5);
+        s.set_param(Pid::Osc1GrManual, if manual { 1.0 } else { 0.0 });
+        render_stereo(&mut s, 9_600);
+        s.queue_midi(0, [0x90, 60, 100]);
+        let mut pts = [0u32; 64];
+        let mut far = 0.0f32;
+        for _ in 0..300 {
+            render_stereo(&mut s, BLOCK);
+            let (_, _, n) = s.granular_cloud(0, &mut pts);
+            for &p in &pts[..n] {
+                let pos = (p & 1023) as f32 / 1023.0;
+                far = far.max((pos - 0.5).abs());
+            }
+        }
+        far
+    };
+    let (scanning, manual) = (farthest(false), farthest(true));
+    assert!(scanning > 0.1, "scan should move grains: {scanning}");
+    assert!(manual < 0.02, "manual grains strayed from Pos: {manual}");
+}

@@ -337,6 +337,117 @@ pub fn lfo_curves_msg(curves: &[Vec<schachtel_core::LfoPointSpec>; 10]) -> Value
     json!({"t": "lfo-curves", "curves": list})
 }
 
+/// `{t:"clips", used:[11 bools]}`: which of clips 2..=12 hold something, for the Clips card.
+pub fn clips_msg(b: &schachtel_core::PatchBlobs) -> Value {
+    let used: Vec<bool> = (2..=schachtel_core::NUM_CLIPS).map(|s| b.clip_used(s)).collect();
+    let notes: Vec<bool> = (1..=schachtel_core::NUM_CLIPS).map(|s| b.note_clip(s).is_some()).collect();
+    json!({"t": "clips", "used": used, "notes": notes})
+}
+
+/// `{t:"note-clips", clips:[{len, notes:[[start, len, key, vel, strum], ...], chord, strums:[[start, len, dir], ...]} x 12]}`:
+/// the note clip of every slot (an empty `notes` = the slot plays its steps).
+pub fn note_clips_msg(b: &schachtel_core::PatchBlobs) -> Value {
+    let r = |v: f32| (v * 1000.0).round() / 1000.0;
+    let clips: Vec<Value> = (1..=schachtel_core::NUM_CLIPS)
+        .map(|slot| match b.note_clip(slot) {
+            Some(c) => {
+                let notes: Vec<Value> =
+                    c.notes.iter().map(|n| json!([r(n.start), r(n.len), n.key, n.vel, n.strum])).collect();
+                let strums: Vec<Value> = c.strums.iter().map(|a| json!([r(a.start), r(a.len), a.dir])).collect();
+                json!({"len": r(c.len), "notes": notes, "chord": c.chord, "strums": strums})
+            }
+            None => json!({"len": 4.0, "notes": [], "chord": false, "strums": []}),
+        })
+        .collect();
+    json!({"t": "note-clips", "clips": clips})
+}
+
+/// Apply `{t:"note-clip", slot:1..=12, len, notes:[[start, len, key, vel], ...]}`: clamps every
+/// value (length 0.25..=64 beats, at most 128 notes, key 0..=63) and removes the note clip when
+/// `notes` is empty. Returns `false` (nothing changes) for a malformed message.
+pub fn apply_note_clip_msg(b: &mut schachtel_core::PatchBlobs, m: &Value) -> bool {
+    use schachtel_core::{NoteClipSpec, NoteSpec, MAX_CLIP_NOTES};
+    let Some(slot) = m.get("slot").and_then(Value::as_u64).map(|s| s as usize).filter(|s| (1..=12).contains(s)) else {
+        return false;
+    };
+    let Some(arr) = m.get("notes").and_then(Value::as_array) else { return false };
+    let len = match m.get("len") {
+        None => 4.0,
+        Some(l) => match l.as_f64().filter(|l| l.is_finite()) {
+            Some(l) => l as f32,
+            None => return false,
+        },
+    };
+    let len = len.clamp(0.25, 64.0);
+    let mut notes = Vec::new();
+    for n in arr.iter().take(MAX_CLIP_NOTES) {
+        let Some(f) = n.as_array() else { return false };
+        let num = |i: usize| f.get(i).and_then(Value::as_f64).filter(|v| v.is_finite());
+        let (Some(start), Some(l), Some(key)) = (num(0), num(1), num(2)) else { return false };
+        notes.push(NoteSpec {
+            start: (start as f32).clamp(0.0, len),
+            len: (l as f32).clamp(0.0625, 64.0),
+            key: (key as i64).clamp(0, 63) as i8,
+            vel: num(3).map_or(100.0, |v| v).clamp(1.0, 127.0) as u8,
+            strum: 0,
+        });
+    }
+    // `chord` and `strums` are optional: left out, the clip keeps its own.
+    let (old_chord, old_strums) = b.note_clip(slot).map_or((false, Vec::new()), |c| (c.chord, c.strums.clone()));
+    let chord = match m.get("chord") {
+        None => old_chord,
+        Some(v) => match v.as_bool() {
+            Some(v) => v,
+            None => return false,
+        },
+    };
+    let strums = match m.get("strums") {
+        None => old_strums,
+        Some(v) => {
+            let Some(arr) = v.as_array() else { return false };
+            let mut out = Vec::new();
+            for a in arr.iter().take(schachtel_core::MAX_STRUM_AREAS) {
+                let Some(f) = a.as_array() else { return false };
+                let num = |i: usize| f.get(i).and_then(Value::as_f64).filter(|v| v.is_finite());
+                let (Some(start), Some(l), Some(dir)) = (num(0), num(1), num(2)) else { return false };
+                if !(1.0..=2.0).contains(&dir) {
+                    continue;
+                }
+                out.push(schachtel_core::StrumAreaSpec {
+                    start: (start as f32).clamp(0.0, len),
+                    len: (l as f32).clamp(0.0625, 64.0),
+                    dir: dir as u8,
+                });
+            }
+            out
+        }
+    };
+    b.set_note_clip(slot, if notes.is_empty() { None } else { Some(NoteClipSpec { len, notes, chord, strums }) })
+}
+
+/// Apply `{t:"clip", op:"copy", from:1..=12, to:2..=12}` or `{t:"clip", op:"clear", to:1..=12}`.
+/// Clip 1 is read from the live parameters in `values` (indexed by `Pid`) and the stored
+/// sequencer steps; it cannot be a copy target. A copy brings the note clip along. Returns `false` (nothing changes) for anything else.
+pub fn apply_clip_msg(b: &mut schachtel_core::PatchBlobs, values: &[f32], m: &Value) -> bool {
+    use schachtel_core::ClipSpec;
+    let slot = |k: &str| m.get(k).and_then(Value::as_u64).map(|s| s as usize).filter(|s| (1..=12).contains(s));
+    let Some(to) = slot("to") else { return false };
+    match m.get("op").and_then(Value::as_str) {
+        // Clip 1 keeps its live parameters; clearing it only removes its note clip.
+        Some("clear") => {
+            let ok = to == 1 || b.set_clip(to, ClipSpec::default());
+            ok && b.set_note_clip(to, None)
+        }
+        Some("copy") if to >= 2 => {
+            let Some(from) = slot("from").filter(|f| *f != to) else { return false };
+            let src = if from == 1 { ClipSpec::from_live(values, &b.seq_steps) } else { b.clip(from) };
+            let notes = b.note_clip(from).cloned();
+            b.set_clip(to, src) && b.set_note_clip(to, notes)
+        }
+        _ => false,
+    }
+}
+
 /// `{t:"fx-order", rack, order:[10 module ids]}` for the editor, top slot first; rack 0 is the
 /// main rack, 1 and 2 the FX buses. An empty stored order means the core's default.
 pub fn fx_order_msg(rack: usize, order: &[String]) -> Value {
@@ -809,5 +920,112 @@ mod route_msg_tests {
         assert_eq!(vel_note_curves_msg(&vel, &note)["vel"].as_array().map(Vec::len), Some(2));
         assert!(apply_vel_note_curve_msg(&mut vel, &mut note, &json!({"which": "vel", "points": []})));
         assert!(vel.is_empty());
+    }
+
+    #[test]
+    fn clip_messages_copy_clear_and_reject_garbage() {
+        use schachtel_core::{PatchBlobs, Pid, NUM_PARAMS};
+        let mut values = vec![0.0f32; NUM_PARAMS];
+        values[Pid::ArpMode as usize] = 2.0;
+        values[Pid::ArpRate as usize] = 5.0;
+        values[Pid::ArpOctaves as usize] = 3.0;
+        values[Pid::SeqLen as usize] = 9.0;
+        let mut b = PatchBlobs::default();
+        assert!(!b.clip_used(4));
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "copy", "from": 1, "to": 4})));
+        assert!(b.clip_used(4) && !b.clip_used(2));
+        assert_eq!((b.clip(4).mode, b.clip(4).rate, b.clip(4).octaves, b.clip(4).len), (2, 5, 3, 9));
+        assert_eq!(b.clips.len(), 3, "list is only as long as the last used clip");
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "copy", "from": 4, "to": 7})));
+        assert_eq!(b.clip(7), b.clip(4));
+        assert_eq!(clips_msg(&b)["used"].as_array().unwrap().iter().filter(|v| v.as_bool() == Some(true)).count(), 2);
+        // A note clip travels with a copy, and clearing the target removes it again.
+        assert!(b.set_note_clip(4, Some(schachtel_core::NoteClipSpec { len: 2.0, ..Default::default() })));
+        assert!(b.note_clip(4).is_none(), "a note clip without notes is no note clip");
+        b.set_note_clip(
+            4,
+            Some(schachtel_core::NoteClipSpec {
+                len: 2.0,
+                notes: vec![schachtel_core::NoteSpec { start: 0.0, len: 1.0, key: 0, vel: 100, strum: 0 }],
+                ..Default::default()
+            }),
+        );
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "copy", "from": 4, "to": 8})));
+        assert!(b.note_clip(8).is_some());
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "clear", "to": 8})));
+        assert!(b.note_clip(8).is_none() && b.note_clip(4).is_some());
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "clear", "to": 7})));
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "clear", "to": 4})));
+        assert!(b.clips.is_empty() && b.note_clips.is_empty(), "back to a patch that writes no clips");
+        for bad in [
+            json!({"op": "copy", "from": 4, "to": 1}),
+            json!({"op": "copy", "from": 4, "to": 4}),
+            json!({"op": "copy", "from": 0, "to": 4}),
+            json!({"op": "copy", "from": 3, "to": 13}),
+            json!({"op": "wipe", "to": 3}),
+            json!({"to": 3}),
+        ] {
+            assert!(!apply_clip_msg(&mut b, &values, &bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn note_clip_chord_and_strums_are_set_kept_and_reported() {
+        use schachtel_core::PatchBlobs;
+        let mut b = PatchBlobs::default();
+        let notes = json!([[0.0, 0.25, 0, 90]]);
+        assert!(apply_note_clip_msg(
+            &mut b,
+            &json!({"slot": 2, "len": 4.0, "notes": notes, "chord": true, "strums": [[1.0, 0.25, 2], [9.0, 0.25, 7], [2.0, 0.25, 1]]}),
+        ));
+        let c = b.note_clip(2).unwrap();
+        assert!(c.chord);
+        assert_eq!(c.strums.len(), 2, "a direction outside 1..=2 is dropped");
+        // A message without the fields keeps them.
+        assert!(apply_note_clip_msg(&mut b, &json!({"slot": 2, "len": 4.0, "notes": [[0.0, 0.5, 1, 90]]})));
+        let c = b.note_clip(2).unwrap();
+        assert!(c.chord && c.strums.len() == 2);
+        let m = note_clips_msg(&b);
+        assert_eq!(m["clips"][1]["chord"], json!(true));
+        assert_eq!(m["clips"][1]["strums"][0], json!([1.0, 0.25, 2]));
+        assert_eq!(m["clips"][0]["chord"], json!(false));
+        for bad in [
+            json!({"slot": 2, "notes": [], "chord": "yes"}),
+            json!({"slot": 2, "notes": [], "strums": 3}),
+            json!({"slot": 2, "notes": [], "strums": [[1.0]]}),
+        ] {
+            assert!(!apply_note_clip_msg(&mut b, &bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn note_clip_messages_clamp_and_reject_garbage() {
+        use schachtel_core::PatchBlobs;
+        let mut b = PatchBlobs::default();
+        let ok = apply_note_clip_msg(
+            &mut b,
+            &json!({"slot": 3, "len": 100.0, "notes": [[0.0, 0.25, 0, 90], [9.0, 1.0, 99, 500], [1.0, 0.0, 1]]}),
+        );
+        assert!(ok);
+        let c = b.note_clip(3).unwrap();
+        assert_eq!(c.len, 64.0);
+        assert_eq!((c.notes[1].key, c.notes[1].vel), (63, 127));
+        assert_eq!(c.notes[2].len, 0.0625);
+        let m = note_clips_msg(&b);
+        assert_eq!(m["clips"][2]["notes"].as_array().unwrap().len(), 3);
+        assert_eq!(m["clips"][0]["notes"].as_array().unwrap().len(), 0);
+        assert!(apply_note_clip_msg(&mut b, &json!({"slot": 3, "len": 4.0, "notes": []})));
+        assert!(b.note_clip(3).is_none() && b.note_clips.is_empty());
+        for bad in [
+            json!({"slot": 0, "notes": []}),
+            json!({"slot": 13, "notes": []}),
+            json!({"slot": 2}),
+            json!({"slot": 2, "notes": [[0.0]]}),
+            json!({"slot": 2, "notes": ["x"]}),
+            json!({"slot": 2, "len": "a", "notes": []}),
+        ] {
+            assert!(!apply_note_clip_msg(&mut b, &bad), "{bad}");
+        }
+        assert!(b.note_clips.is_empty());
     }
 }

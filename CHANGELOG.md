@@ -9,6 +9,15 @@ marked **(sound)**.
 
 ### Changed
 
+- **(sound)** Serum 2 import: `FXRack1/2` now fill the two FX buses (FX list, order, per-FX settings)
+  and the Osc sends come from `RoutingSlot<n>.kParamFXBus<b>Level`. An `FXComp` without
+  `kParamMultiband` is a single-band compressor (Serum stores only non-defaults), so presets that
+  were imported with an OTT multiband in its place now get the Compressor. FX parameters are read
+  from their real place (`FX<Name>.plainParams`), so switched-off modules arrive switched off.
+  Splitter L/H and L/M/H entries import with their crossovers, and the modules that follow are put
+  on lanes A/B/C by their per-band counts. Compressor threshold uses the manual's 0 %…100 % =
+  0…−120 dB scale (curve estimated). Parameters we cannot map yet are listed in the import report (#95).
+- Serum 2 import no longer hangs on presets that decompress to more than the pipe buffer (64 KB).
 - Reverb models: all eight delay lines now move with their own slow LFO and Hermite-interpolated
   reads (smoother tail, no ticks), depth follows Size and glides when Spin changes. Classic at
   Spin 50 % is unchanged. Costs about 4 % more CPU in the reverb Swirl bench row.
@@ -22,6 +31,31 @@ marked **(sound)**.
   The sound is unchanged.
 
 ### Added
+
+- **Arp and sequence clips (Serum 2 parity, Wave 6):** 12 clips per patch. Clip 1 is the existing
+  Arp and Sequencer; clips 2 to 12 each store their own mode, rate, octaves, gate, swing, latch,
+  retrigger, length and 32 steps in the preset. Switch with the new `clip_active` automation
+  parameter or with key-switch notes (`clip_key_switch`, from `clip_key_base`, default C1; they do
+  not sound). `clip_quant` makes a switch land at once, on the next step or on the next bar; a new
+  clip starts at its first step. Presets without clips play as before.
+- **Note clips:** every clip slot can instead hold a note list in beats (`note_clips` in the
+  preset): each note has a start, a length and the held key it plays (0 = the lowest held key, the
+  next keys follow, past the last key it wraps up an octave). The loop length is 1 to 64 beats; the
+  clip restarts when a chord starts and follows the host tempo. A small grid in the Clips card adds
+  and removes notes (16th steps, 1 to 8 beats); Copy, Paste and Clear take the notes along.
+  A note clip can also run in Chord mode (every note plays all held keys; notes that start together
+  make one chord) and carry strum areas: a chord that starts inside an area is spread over the held
+  keys, up (lowest first) or down (highest first), 1/32 beat apart. Both are stored in the preset.
+  In the Clips card a Chord button and a Strum lane under the note grid set them: click a step to
+  cycle off, strum up, strum down. Importing a Serum 2 preset fills the slots from `ArpClip0` to
+  `ArpClip11` including the Strum lane; steps below the first key are not imported and show up in
+  the import report.
+- Spectral oscillator: two warp slots per oscillator (Off, Shift, Stretch, Smear, Comb, each with an
+  amount), spectral unison (Spectral Unison switch, Span, Warp 1/2 spread; up to 8 lanes, 4 in
+  Eco quality) and 12 new mod targets (both warp amounts, spectral filter cut and mix). Unison is
+  off by default, so existing presets sound the same. New controls are on the Spectral More page.
+- Serum 2 import reads the audio, root note and transients of Spectral oscillators. Oscillator-level
+  scan and loop settings are still reported as dropped.
 
 - Per-point LFO modulation: new targets LFO 1 to 10 POINT move one breakpoint of a custom LFO
   curve (the route's point number picks it). Global sources only (macros, mod wheel, bend, CC,
@@ -81,6 +115,18 @@ marked **(sound)**.
   - **Shaper Table:** 2× polyphase oversampled 1st-order ADAA waveshaper (`f64`) across 8 built-in multi-frame 2048-point transfer banks, `Clamp`/`Wrap` edge modes, drive, bias, and DC blocking.
   - **Tape Stop:** Deceleration and spin-up tape resampler using a 4.5 s stereo ring buffer, 16-tap Hann-windowed sinc interpolation, adjustable curve, and live catch-up crossfade.
   - **Filter Table:** Zero-latency 64-tap direct FIR + 7-partition 128-FFT overlap-add spectral filter across 8 built-in 2D log-frequency response banks with real-cepstrum `Minimum` and internal-aligned `Linear` phase modes.
+- **Serum 2 Parity Wave 2 — extended phase warps** (`osc*_warp{1,2}_ext`, overrides the
+  slot's legacy warp mode; amount and its mod target as before):
+  - Self-contained modes: PD (Self), Asym +/−/±, Hard/Soft Clip, Diode, Tube, Sine/Linear Fold,
+    Rectify, Zero-Square, Downsample, and key-tracked per-lane Low/High Pass.
+  - Modulator-driven modes: FM (phase modulation) from Sub, Noise or Osc 1–3; TZ FM (linear
+    through-zero) from Osc 1–3; AM (unipolar) and RM from Sub, Noise or Osc 1–3. They follow the
+    FM matrix's index, oversampling and DC blocking, and stack with its routes.
+- **Serum 2 Parity Wave 2 — oscillator section (#92):**
+  - **Pitch Quantizer** (`oscN_pq_scale`, `oscN_pq_amt`): snaps the pitch modulation to 11 scales rooted on the played note. Off costs nothing.
+  - **Scan Rate** (`oscN_scan`, target `Osc N Scan`): the wavetable position runs on from its set value and bounces at both ends.
+  - **Phase Memory** (`oscN_phase_mem`) and the **Init Phase** mod target: a note starts where the last one stopped, or shifted by a modulator once at note-on.
+  - Serum 2 import maps the warp menus `kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, distortion and asymmetric warps, phase memory and the scan-rate destination.
 - **Serum 2 Parity Wave 1, LFOs, DAHDSR Envelopes, Mod Matrix & Extended Filters:**
   - **LFOs 1–10 (Wave 1A):** Expanded LFO count to 10 (`lfo9`/`lfo10` + `Lfo9Rate`/`Lfo10Rate` targets + `L1`–`L10` bay tabs and Serum 2 importer mapping), added 2D Rössler chaos attractor and interactive 2D XY Path trajectory mode (with `Lfo{1..10}Y` secondary modulation sources), `Forward` / `Reverse` / `Ping-Pong` phase direction, `Mono` voice-shared mode, and `Anchor` DAW clock phase locking. Existing patches remain bit-identical.
   - **DAHDSR Envelopes & Mod Matrix (Wave 1B):** Added pre-attack `Delay`, peak `Hold`, Attack/Decay/Release curvature, Tempo Sync (`env*_sync`), and per-envelope `Legato` across Env 1–6; per-route independent `Rise` / `Fall` slew (`0–2000 ms`), auxiliary source `Aux Curve`, `Lock Matrix` UI toggle, global drawable `Velocity` and `Note` response curves, plus `Env{1..6}{Attack,Decay,Release}` targets and `Active Voices`, `Alt 1/2`, `Random 2`, `Discrete Random`, `Voice Index`, and `Fixed` sources.
@@ -88,7 +134,7 @@ marked **(sound)**.
 - **Serum 2 Parity Wave 3, sampler loops (3A-1, #93):** `Reverse` loop mode (plays to the loop
   end, then loops backwards; the loop-start seam crossfades into the audio after the loop end),
   chosen in the new `Loop Ext` menu on the sampler More page (`Classic` keeps the Loop menu;
-  `Tailed` is reserved and plays as Classic until it is built). New sample `End` marker, `Link`
+  `Tailed` loops the second half, see below). New sample `End` marker, `Link`
   (loop-start modulation moves the loop end along and dragging Loop In moves Loop Out) and
   `Osc{1..3}LoopStart` mod-matrix targets (±the sample length). Existing presets render the same.
 - **Serum 2 Parity Wave 3, noise plays a sample (3C, #93):** the Noise panel's `Smp` button
@@ -100,6 +146,31 @@ marked **(sound)**.
   for the granular engine: Density (±3 octaves), Size (±2 octaves), Spray, Reverse, Pitch Spread
   (±12 st), Pan Spread, Window Amount, Window Skew, and Length / Level / Window Amount / Window
   Skew randomness. Each voice gets its own values; they apply to the grains it starts next.
+- **Serum 2 Parity Wave 3 — granular Manual mode and X/Y pad (3E-1, #93):** `Manual` on the
+  granular More page stops the scan, so grains come only from Pos (automation, modulation or the
+  pad). Dragging the granular display sets Pos (X) and, if chosen in the `Pad Y` menu, one more
+  granular parameter (Y); the Y choice is saved with the preset.
+- **Granular Slices** (`osc*_gr_slices`, 0 or 1 = off, up to 128): the source is cut into equal
+  slices and the grain position snaps to the start of its slice, so Pos (or a modulation) steps
+  through the slices.
+- **Sampler Tailed loop mode** (Loop Ext = Tailed): the sample plays on and loops its second half
+  (up to the End marker); the Loop Start / End knobs are ignored. This follows the public manual's
+  description; the details it leaves open (seam crossfade, direction) are our choice.
+- **Sampler Relative Loop and Exit Loop on Release** (`osc*_loop_rel`, `osc*_loop_exit`): Relative
+  counts the loop points from the Start point to the sample end, so moving Start moves the loop;
+  Exit lets a released note play on to the sample end instead of looping.
+- The noise sample is saved inside the preset (stereo, up to 10 s and 3 MB as 16-bit), so the
+  preset plays without the file. Longer files stay path-only.
+- Serum 2 import: a granular oscillator's embedded audio (kept in the preset as 16-bit), root note,
+  slice markers (as equal slices), pan spread, window skew and pitch spread; the granular mod-matrix
+  destinations (Random Dir / Offset / Pan / Grain Length / Gain / Pitch, Density, Grain Length,
+  Window Skew); the noise oscillator's sample name; `kTailed` imports as the Tailed loop mode.
+  Density and grain length (BPM units), and the noise detune are listed in the report as not imported.
+
+### Fixed
+
+- Importing a large Serum 2 preset (embedded audio) no longer hangs: the zstd input is fed from a
+  separate thread.
 - Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
   route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
   touching the knob's value.
