@@ -11,6 +11,7 @@ use std::sync::Arc;
 use realfft::num_complex::Complex;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
 
+use crate::lfo::SYNC_DIV_BEATS;
 use crate::rng::XorShift32;
 
 /// Partition block size in samples (also the convolution latency in samples).
@@ -63,6 +64,12 @@ pub struct ConvolveParams {
     pub mix: f32,
     /// Pre-delay before the convolution in seconds (`0..MAX_PREDELAY_S`).
     pub predelay_s: f32,
+    /// Sync pre-delay to host tempo when `true`.
+    pub pre_sync: bool,
+    /// Tempo-sync musical division index into [`SYNC_DIV_BEATS`] when `pre_sync` is `true`.
+    pub pre_div: usize,
+    /// Host tempo in BPM (`20..300`).
+    pub bpm: f32,
     /// IR fade-in time in seconds (`0..1`).
     pub attack_s: f32,
     /// IR fade-out (`0.05..1`): -60 dB after `decay / (1 - decay)` seconds, 1 = no fade.
@@ -80,6 +87,9 @@ impl Default for ConvolveParams {
             tone_hz: 14_000.0,
             mix: 0.35,
             predelay_s: 0.0,
+            pre_sync: false,
+            pre_div: 8,
+            bpm: 120.0,
             attack_s: 0.0,
             decay: 1.0,
             damp: 0.0,
@@ -137,6 +147,65 @@ pub struct PreparedIr {
     layout: IrLayout,
     /// Partition spectra, path-major (`paths × num_parts × BINS`), pre-scaled by `1 / FFT_SIZE`.
     spec: Vec<Complex<f32>>,
+}
+
+/// Convert an impulse response in place to its minimum-phase equivalent via the real cepstrum
+/// (preserves the magnitude spectrum while pulling energy as early as possible). Call off the
+/// audio thread.
+pub fn minimum_phase(ir: &mut [f32]) {
+    let n = ir.len();
+    if n < 2 || ir.iter().all(|&x| x == 0.0) {
+        return;
+    }
+    // 2x zero-padding prevents time-aliasing in the cepstrum.
+    let m = (n * 2).next_power_of_two().max(64);
+    let bins = m / 2 + 1;
+    let mut planner = RealFftPlanner::<f32>::new();
+    let r2c = planner.plan_fft_forward(m);
+    let c2r = planner.plan_fft_inverse(m);
+    let mut scratch = vec![Complex::new(0.0, 0.0); r2c.get_scratch_len().max(c2r.get_scratch_len())];
+    let mut time = vec![0.0f32; m];
+    let mut freq = vec![Complex::new(0.0, 0.0); bins];
+
+    time[..n].copy_from_slice(ir);
+    let _ = r2c.process_with_scratch(&mut time, &mut freq, &mut scratch);
+
+    // Log-magnitude spectrum with a -140 dB floor relative to peak so spectral zeros stay finite.
+    let peak = freq.iter().map(|c| c.norm()).fold(0.0f32, f32::max);
+    if !peak.is_finite() || peak <= 1e-12 {
+        return;
+    }
+    let floor = (peak * 1e-7).max(1e-12);
+    for c in &mut freq {
+        *c = Complex::new(c.norm().max(floor).ln(), 0.0);
+    }
+
+    // Real cepstrum: IFFT(log|H|), then causal folding (1 at DC & Nyquist, 2 on positive quefrencies).
+    let _ = c2r.process_with_scratch(&mut freq, &mut time, &mut scratch);
+    let inv_m = 1.0 / m as f32;
+    time[0] *= inv_m;
+    let half = m / 2;
+    for x in &mut time[1..half] {
+        *x *= 2.0 * inv_m;
+    }
+    time[half] *= inv_m;
+    time[half + 1..].fill(0.0);
+
+    // Minimum-phase spectrum: exp(FFT(folded cepstrum)), then IFFT back to time domain.
+    let _ = r2c.process_with_scratch(&mut time, &mut freq, &mut scratch);
+    for (k, c) in freq.iter_mut().enumerate() {
+        let mag = c.re.clamp(-30.0, 30.0).exp();
+        if k == 0 || k == half {
+            *c = Complex::new(mag, 0.0);
+        } else {
+            let (s, cs) = c.im.sin_cos();
+            *c = Complex::new(mag * cs, mag * s);
+        }
+    }
+    let _ = c2r.process_with_scratch(&mut freq, &mut time, &mut scratch);
+    for (dst, &src) in ir.iter_mut().zip(&time[..n]) {
+        *dst = if src.is_finite() { src * inv_m } else { 0.0 };
+    }
 }
 
 impl PreparedIr {
@@ -484,7 +553,14 @@ impl Convolve {
         self.shape_want = (p.attack_s, p.decay, p.damp);
         let pre_len = self.pre[0].len();
         let max_d = (pre_len - 2) as f32;
-        let target = (p.predelay_s.clamp(0.0, MAX_PREDELAY_S) * self.sr).min(max_d);
+        let pre_s = if p.pre_sync {
+            let bpm = p.bpm.clamp(20.0, 300.0);
+            let beats = SYNC_DIV_BEATS[p.pre_div.min(SYNC_DIV_BEATS.len() - 1)] as f32;
+            (beats * 60.0 / bpm).clamp(0.0, MAX_PREDELAY_S)
+        } else {
+            p.predelay_s.clamp(0.0, MAX_PREDELAY_S)
+        };
+        let target = (pre_s * self.sr).min(max_d);
         if self.pre_snap {
             self.pre_snap = false;
             (self.pre_pos, self.pre_vel, self.pre_glide) = (target, 0.0, false);
@@ -833,6 +909,109 @@ mod shape_tests {
         check(true, d, late, &|blk| if blk < 3000 { d } else { late });
         let ramp = |blk: usize| ConvolveParams { predelay_s: blk.saturating_sub(3000).min(300) as f32 * 1e-4, ..d };
         check(true, d, late, &ramp);
+    }
+
+    #[test]
+    fn minimum_phase_preserves_magnitude_and_front_loads_energy() {
+        // Delayed unit impulse must be pulled to sample 0 with h[0] ≈ 1.0.
+        let mut delayed = vec![0.0f32; 64];
+        delayed[23] = 1.0;
+        minimum_phase(&mut delayed);
+        assert!((delayed[0] - 1.0).abs() < 1e-4, "expected h[0] ≈ 1.0, got {}", delayed[0]);
+        let tail_max = delayed[1..].iter().map(|v| v.abs()).fold(0.0f32, f32::max);
+        assert!(tail_max < 1e-4, "expected impulse tail near 0, got {tail_max}");
+
+        // Non-minimum-phase multi-tap IR: late-heavy taps.
+        let mut orig = vec![0.0f32; 64];
+        orig[4] = 0.2;
+        orig[11] = -0.35;
+        orig[19] = 0.9;
+        orig[27] = 0.5;
+        orig[35] = -0.25;
+        let mut mp = orig.clone();
+        minimum_phase(&mut mp);
+        assert!(mp.iter().all(|v| v.is_finite()), "minimum_phase produced non-finite values");
+
+        // Total RMS energy is preserved.
+        let rms_ratio = (energy(&mp) / energy(&orig)).sqrt();
+        assert!((rms_ratio - 1.0).abs() < 1e-2, "RMS energy ratio {rms_ratio}");
+
+        // Magnitude spectrum is preserved across frequency bins.
+        let fft_n = 256;
+        let mut planner = RealFftPlanner::<f32>::new();
+        let r2c = planner.plan_fft_forward(fft_n);
+        let mut scratch = r2c.make_scratch_vec();
+        let mag_spec = |x: &[f32], scratch: &mut [Complex<f32>]| {
+            let mut t = vec![0.0f32; fft_n];
+            t[..x.len()].copy_from_slice(x);
+            let mut f = vec![Complex::new(0.0, 0.0); fft_n / 2 + 1];
+            let _ = r2c.process_with_scratch(&mut t, &mut f, scratch);
+            f.into_iter().map(|c| c.norm()).collect::<Vec<_>>()
+        };
+        let mag_orig = mag_spec(&orig, &mut scratch);
+        let mag_mp = mag_spec(&mp, &mut scratch);
+        let peak_mag = mag_orig.iter().copied().fold(0.0f32, f32::max);
+        let max_mag_err = mag_orig.iter().zip(&mag_mp).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(max_mag_err < 0.03 * peak_mag, "magnitude spectrum drift {max_mag_err} (peak {peak_mag})");
+
+        // Energy is concentrated earlier (higher early energy and smaller energy centroid).
+        let centroid = |x: &[f32]| {
+            let e = energy(x);
+            x.iter().enumerate().map(|(i, v)| i as f32 * v * v).sum::<f32>() / e
+        };
+        assert!(
+            energy(&mp[..8]) > energy(&orig[..8]),
+            "expected more early energy: mp={} vs orig={}",
+            energy(&mp[..8]),
+            energy(&orig[..8])
+        );
+        assert!(
+            centroid(&mp) < centroid(&orig) * 0.5,
+            "expected earlier energy centroid: mp={} vs orig={}",
+            centroid(&mp),
+            centroid(&orig)
+        );
+
+        // Silent and 1-sample IRs remain finite and unchanged.
+        let mut silent = vec![0.0f32; 64];
+        minimum_phase(&mut silent);
+        assert!(silent.iter().all(|&v| v == 0.0 && v.is_finite()));
+
+        let mut single = vec![0.75f32];
+        minimum_phase(&mut single);
+        assert_eq!(single, vec![0.75]);
+    }
+
+    #[test]
+    fn predelay_bpm_sync_matches_division_and_glides_cleanly() {
+        let imp = |t: usize| if t == 0 { 1.0 } else { 0.0 };
+        let first = |x: &[f32]| x.iter().position(|v| v.abs() > 1e-6).unwrap_or(x.len());
+
+        let base = render(ConvolveParams::default(), 1600, imp);
+        // 1/16 note is index 2 (0.25 beats); at 120 BPM that is 0.125 s = 6000 samples at 48 kHz.
+        assert_eq!(SYNC_DIV_BEATS[2], 0.25);
+        let sync_16th = ConvolveParams { pre_sync: true, pre_div: 2, bpm: 120.0, ..Default::default() };
+        let out_16th = render(sync_16th, 1600, imp);
+        assert_eq!(first(&out_16th), first(&base) + (0.125 * SR) as usize);
+
+        // 1 Bar (index 11, 4.0 beats) at 120 BPM is 2.0 s, which must clamp to MAX_PREDELAY_S (0.25 s).
+        assert_eq!(SYNC_DIV_BEATS[11], 4.0);
+        let sync_bar = ConvolveParams { pre_sync: true, pre_div: 11, bpm: 120.0, ..Default::default() };
+        let out_bar = render(sync_bar, 1600, imp);
+        assert_eq!(first(&out_bar), first(&base) + (MAX_PREDELAY_S * SR) as usize);
+
+        // Switching pre_sync on and off mid-sine glides without clicks.
+        let d = ConvolveParams::default();
+        let steady =
+            max_step(&run_sine(true, |_| d)[2000 * 32..]).max(max_step(&run_sine(true, |_| sync_16th)[2000 * 32..]));
+        // Off -> On (0 -> 0.125 s, lengthening glide: pitch drops, so second diff stays near steady).
+        let on_out = run_sine(true, |blk| if blk < 2000 { d } else { sync_16th });
+        let on_step = max_step(&on_out[1990 * 32..2600 * 32]);
+        assert!(on_step < 1.3 * steady, "click enabling pre_sync: {on_step} vs steady {steady}");
+        // On -> Off (0.125 s -> 0, shortening glide: tape speed up to 2x => 2nd diff up to ~4x steady, no click).
+        let off_out = run_sine(true, |blk| if blk < 2000 { sync_16th } else { d });
+        let off_step = max_step(&off_out[1990 * 32..2600 * 32]);
+        assert!(off_step < 4.5 * steady, "click disabling pre_sync: {off_step} vs steady {steady}");
     }
 }
 

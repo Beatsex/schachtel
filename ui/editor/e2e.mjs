@@ -1037,7 +1037,8 @@ try {
         const n0 = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.length);
         await page.locator('[data-knob][data-param="osc2_level"] .dial').dispatchEvent('wheel', { deltaY: -100 });
         await page.waitForTimeout(400);
-        return page.evaluate((n) => window.SCHACHTEL_MOCK_LOG.slice(n).map((m) => m.t + (m.id ? ':' + m.id : '')), n0);
+        // focus-host is the click's delayed hand-back and can land mid-gesture.
+        return page.evaluate((n) => window.SCHACHTEL_MOCK_LOG.slice(n).filter((m) => m.t !== 'focus-host').map((m) => m.t + (m.id ? ':' + m.id : '')), n0);
       };
       check((await wheelOnce()).length === 0, 'the mouse wheel does nothing until it is switched on');
       await page.check('[data-pref-check="wheel"]');

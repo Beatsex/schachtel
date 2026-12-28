@@ -222,12 +222,18 @@ struct Handler {
     params: Arc<SchachtelParams>,
     frame: u32,
     viz_seq: u32,
+    grains_active: bool,
+    spectrum_active: bool,
 }
 
 impl Handler {
-    fn send(&self, msg: &Value) {
+    fn send_batch(&self, msgs: Vec<Value>) {
+        if msgs.is_empty() {
+            return;
+        }
         if let Some(w) = &self.webview {
-            let _ = w.evaluate_script(&format!("window.schachtel&&window.schachtel.receive({msg})"));
+            let arr = Value::Array(msgs);
+            let _ = w.evaluate_script(&format!("window.schachtel&&window.schachtel.receiveBatch({arr})"));
         }
     }
 
@@ -315,18 +321,17 @@ impl WindowHandler for Handler {
             self.outbox.borrow_mut().push_back(msg);
         }
         // Replies and the parameter list requested by the page.
-        let queued: Vec<Value> = self.outbox.borrow_mut().drain(..).collect();
-        for m in &queued {
-            self.send(m);
-        }
+        let mut batch: Vec<Value> = self.outbox.borrow_mut().drain(..).collect();
         // Host-side parameter changes (automation, host undo, presets).
         let all = self.shared.all_dirty.swap(false, Ordering::AcqRel);
         for (i, d) in self.shared.dirty.iter().enumerate() {
             if d.swap(false, Ordering::AcqRel) || all {
-                self.send(&self.param_msg(i));
+                batch.push(self.param_msg(i));
             }
         }
-        // Output scope + grain clouds at ≤ 30 Hz (baseview frames at ~60 Hz), only when audio wrote.
+        // Output scope + grain clouds + spectrum at ≤ 30 Hz (baseview frames at ~60 Hz), only when
+        // audio wrote. Grain and spectrum payloads are only sent while the Synth tab is shown and
+        // active (plus one trailing clear frame on transition to idle).
         self.frame = self.frame.wrapping_add(1);
         let seq = self.viz.seq.load(Ordering::Acquire);
         if self.frame.is_multiple_of(2) && seq != self.viz_seq {
@@ -334,19 +339,30 @@ impl WindowHandler for Handler {
             let mut pts = [0.0f32; VIZ_POINTS];
             self.viz.read(&mut pts);
             let pts: Vec<f32> = pts.iter().map(|x| (x * 1000.0).round() / 1000.0).collect();
-            self.send(&json!({"t": "viz", "pts": pts}));
-            self.send(&page::grains_msg(&self.viz));
-            self.send(&page::spectrum_msg(&self.viz));
+            batch.push(json!({"t": "viz", "pts": pts}));
+            if self.viz.synth_on() {
+                let has_grains = self.viz.has_grains();
+                if has_grains || self.grains_active {
+                    self.grains_active = has_grains;
+                    batch.push(page::grains_msg(&self.viz));
+                }
+                let has_spectrum = self.viz.has_spectrum();
+                if has_spectrum || self.spectrum_active {
+                    self.spectrum_active = has_spectrum;
+                    batch.push(page::spectrum_msg(&self.viz));
+                }
+            }
         }
         // Mix-page level meters at ~30 Hz, only while the page is shown.
         if self.frame.is_multiple_of(2) && self.viz.levels_on() {
-            self.send(&page::levels_msg(&self.viz));
+            batch.push(page::levels_msg(&self.viz));
         }
         // Voice and CPU readouts at ~10 Hz.
         if self.frame.is_multiple_of(6) {
             let (voices, cpu) = self.viz.meters();
-            self.send(&json!({"t": "meters", "voices": voices, "cpu": (cpu * 10.0).round() / 10.0, "sr": self.viz.sample_rate()}));
+            batch.push(json!({"t": "meters", "voices": voices, "cpu": (cpu * 10.0).round() / 10.0, "sr": self.viz.sample_rate()}));
         }
+        self.send_batch(batch);
         // Last: baseview runs the queued resize from any window message, and the WebView2 calls
         // above dispatch messages; that would re-enter this handler and abort the host.
         if let Some(size) = resize {
@@ -391,6 +407,7 @@ fn samples_msg(params: &SchachtelParams) -> Value {
                             if ir.data.is_some() { " (embedded in the preset)" } else { " (path only)" }
                         ),
                         "size": ir.size,
+                        "min_phase": ir.min_phase,
                     }),
                     None => Value::Null,
                 })
@@ -742,7 +759,7 @@ impl Editor for WebEditor {
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }
                         // Convolve impulse response of rack `rack` (0 main, 1/2 bus): the first dropped file, or
-                        // clear, or a new SIZE (`size`, percent) for the file it already has.
+                        // clear, or a new SIZE (`size`, percent) or minimum-phase (`min_phase`) for the file it already has.
                         Some("ir") => {
                             let Some(rack) = msg["rack"].as_u64().map(|r| r as usize).filter(|r| *r < 3) else {
                                 return;
@@ -755,6 +772,10 @@ impl Editor for WebEditor {
                                 cur.size = (size as u16)
                                     .clamp(schachtel_core::ir::IR_SIZE_MIN, schachtel_core::ir::IR_SIZE_MAX);
                                 Some(cur)
+                            } else if let Some(min_phase) = msg["min_phase"].as_bool() {
+                                let Some(mut cur) = current else { return };
+                                cur.min_phase = min_phase;
+                                Some(cur)
                             } else {
                                 let Some(paths) = dropped.borrow_mut().take() else { return };
                                 let Some(first) = paths.first() else { return };
@@ -763,7 +784,8 @@ impl Editor for WebEditor {
                                 let data = schachtel_core::ir::embed(first).ok();
                                 Some(schachtel_core::IrSource {
                                     path: first.clone(),
-                                    size: current.map_or(100, |c| c.size),
+                                    size: current.as_ref().map_or(100, |c| c.size),
+                                    min_phase: current.as_ref().map_or(false, |c| c.min_phase),
                                     data,
                                 })
                             };
@@ -883,6 +905,8 @@ impl Editor for WebEditor {
                         }
                         // The Mix page opened or closed: its level meters run only while shown.
                         Some("mix-meters") => viz.set_levels_on(msg["on"].as_bool().unwrap_or(false)),
+                        // The Synth page opened or closed: grain/spectrum payloads run only while shown.
+                        Some("synth-viz") => viz.set_synth_on(msg["on"].as_bool().unwrap_or(true)),
                         Some("theme") => {
                             if let Ok(mut ed) = params.editor.write() {
                                 ed.theme = match msg["name"].as_str() {
@@ -1139,6 +1163,8 @@ impl Editor for WebEditor {
                 params: params_h,
                 frame: 0,
                 viz_seq: 0,
+                grains_active: false,
+                spectrum_active: false,
             }
         });
         Box::new(EditorHandle { window, viz })

@@ -11410,7 +11410,7 @@ impl Default for ParamGroup29 {
     }
 }
 
-/// Parameters 1920..1958 of the registry.
+/// Parameters 1920..1964 of the registry.
 #[derive(Params)]
 pub struct ParamGroup30 {
     /// Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
@@ -11524,6 +11524,24 @@ pub struct ParamGroup30 {
     /// Spectral: warp slot 2 amount.
     #[id = "osc3_sp_warp2_amt"]
     pub osc3_sp_warp2_amt: FloatParam,
+    /// Sync Convolve pre-delay to host tempo.
+    #[id = "fx_conv_pre_sync"]
+    pub fx_conv_pre_sync: BoolParam,
+    /// Tempo-synced Convolve pre-delay (clamped to 250 ms).
+    #[id = "fx_conv_pre_div"]
+    pub fx_conv_pre_div: IntParam,
+    /// FX bus 1: sync Convolve pre-delay to host tempo.
+    #[id = "bus1_conv_pre_sync"]
+    pub bus1_conv_pre_sync: BoolParam,
+    /// FX bus 1: tempo-synced Convolve pre-delay (clamped to 250 ms).
+    #[id = "bus1_conv_pre_div"]
+    pub bus1_conv_pre_div: IntParam,
+    /// FX bus 2: sync Convolve pre-delay to host tempo.
+    #[id = "bus2_conv_pre_sync"]
+    pub bus2_conv_pre_sync: BoolParam,
+    /// FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms).
+    #[id = "bus2_conv_pre_div"]
+    pub bus2_conv_pre_div: IntParam,
     /// Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference.
     #[id = "tune_a4"]
     pub tune_a4: FloatParam,
@@ -11623,9 +11641,21 @@ impl Default for ParamGroup30 {
             osc3_sp_warp2_amt: FloatParam::new("Osc 3 Spectral Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1956))
                 .with_string_to_value(s2v(1956)),
+            fx_conv_pre_sync: BoolParam::new("FX Convolve Pre-Delay Sync", false),
+            fx_conv_pre_div: IntParam::new("FX Convolve Pre-Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1958))
+                .with_string_to_value(s2v_int(1958)),
+            bus1_conv_pre_sync: BoolParam::new("Bus 1 Convolve Pre-Delay Sync", false),
+            bus1_conv_pre_div: IntParam::new("Bus 1 Convolve Pre-Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1960))
+                .with_string_to_value(s2v_int(1960)),
+            bus2_conv_pre_sync: BoolParam::new("Bus 2 Convolve Pre-Delay Sync", false),
+            bus2_conv_pre_div: IntParam::new("Bus 2 Convolve Pre-Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1962))
+                .with_string_to_value(s2v_int(1962)),
             tune_a4: FloatParam::new("A4 Reference", 440.0_f32, FloatRange::Linear { min: 400.0_f32, max: 480.0_f32 })
-                .with_value_to_string(v2s(1957))
-                .with_string_to_value(s2v(1957)),
+                .with_value_to_string(v2s(1963))
+                .with_string_to_value(s2v(1963)),
         }
     }
 }
@@ -13590,6 +13620,12 @@ impl SchachtelParams {
         out[1954] = self.g30.osc3_sp_warp1_amt.value();
         out[1955] = self.g30.osc3_sp_warp2_mode.value() as f32;
         out[1956] = self.g30.osc3_sp_warp2_amt.value();
-        out[1957] = self.g30.tune_a4.value();
+        out[1957] = if self.g30.fx_conv_pre_sync.value() { 1.0 } else { 0.0 };
+        out[1958] = self.g30.fx_conv_pre_div.value() as f32;
+        out[1959] = if self.g30.bus1_conv_pre_sync.value() { 1.0 } else { 0.0 };
+        out[1960] = self.g30.bus1_conv_pre_div.value() as f32;
+        out[1961] = if self.g30.bus2_conv_pre_sync.value() { 1.0 } else { 0.0 };
+        out[1962] = self.g30.bus2_conv_pre_div.value() as f32;
+        out[1963] = self.g30.tune_a4.value();
     }
 }

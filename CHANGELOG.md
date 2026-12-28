@@ -57,6 +57,7 @@ marked **(sound)**.
 - Serum 2 import reads the audio, root note and transients of Spectral oscillators. Oscillator-level
   scan and loop settings are still reported as dropped.
 
+- **Convolve:** user impulse responses can be converted to minimum phase (`ϕ Min`, real cepstrum off the audio thread, stored in the preset alongside SIZE); Pre-Delay can now sync to host tempo (`Sync` + division, main rack and both buses, clamped to 250 ms).
 - Per-point LFO modulation: new targets LFO 1 to 10 POINT move one breakpoint of a custom LFO
   curve (the route's point number picks it). Global sources only (macros, mod wheel, bend, CC,
   voices). Costs nothing without such routes. Old presets are unaffected.

@@ -52,9 +52,9 @@ use crate::mod_matrix::{
 };
 use crate::params::{
     GrExt, Pid, SpExt, BUS_FLT_SENDS, BUS_FX2_BASE, BUS_FX_BASE, BUS_LEVELS, BUS_OUTS, BUS_SENDS, CC_NUM_PIDS,
-    ENV_EXT_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE, FM_SRC_SUB,
-    FX2_NONE, FX2_RACK_PARAMS, FX_FLT2_EXT_PIDS, FX_FLT_EXT_PIDS, FX_LEVEL_PIDS, FX_RACK_LEN, FX_RACK_PARAMS,
-    LFO_HI_PIDS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
+    CONV_SYNC_PIDS, ENV_EXT_PIDS, FLT_PIDS, FM_MODE_PIDS, FM_ROUTES, FM_SRCS, FM_SRC_FLT1, FM_SRC_FLT2, FM_SRC_NOISE,
+    FM_SRC_SUB, FX2_NONE, FX2_RACK_PARAMS, FX_FLT2_EXT_PIDS, FX_FLT_EXT_PIDS, FX_LEVEL_PIDS, FX_RACK_LEN,
+    FX_RACK_PARAMS, LFO_HI_PIDS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
 };
 use crate::patch::{default_values, Patch};
 use crate::pitch_quant::PitchQuant;
@@ -4487,15 +4487,21 @@ fn rack_params(
             hi_cut_hz: v(Pid::FxRevHiCut),
             width: v(Pid::FxRevWidth),
         },
-        convolve: ConvolveParams {
-            preset: IrPreset::from_index(v(Pid::FxConvIr) as u32),
-            tone_hz: v(Pid::FxConvTone),
-            mix: (v(Pid::FxConvMix) + m.get(ModTarget::FxConvMix)).clamp(0.0, 1.0),
-            predelay_s: v(Pid::FxConvPre),
-            attack_s: v(Pid::FxConvAttack),
-            decay: v(Pid::FxConvDecay),
-            damp: v(Pid::FxConvDamp),
-            ir_gain_db: v(Pid::FxConvGain),
+        convolve: {
+            let (pre_sync_pid, pre_div_pid) = CONV_SYNC_PIDS[rack_index(off)];
+            ConvolveParams {
+                preset: IrPreset::from_index(v(Pid::FxConvIr) as u32),
+                tone_hz: v(Pid::FxConvTone),
+                mix: (v(Pid::FxConvMix) + m.get(ModTarget::FxConvMix)).clamp(0.0, 1.0),
+                predelay_s: v(Pid::FxConvPre),
+                pre_sync: s(pre_sync_pid) >= 0.5,
+                pre_div: s(pre_div_pid) as usize,
+                bpm,
+                attack_s: v(Pid::FxConvAttack),
+                decay: v(Pid::FxConvDecay),
+                damp: v(Pid::FxConvDamp),
+                ir_gain_db: v(Pid::FxConvGain),
+            }
         },
         freq_shift: FreqShiftParams {
             shift_hz: (v(Pid::FxFshHz) + m.get(ModTarget::FxFshHz) * 500.0).clamp(-1000.0, 1000.0),
