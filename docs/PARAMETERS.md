@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1911 parameters.
+1917 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1921,3 +1921,9 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 2 Pitch Quantizer Amount | `osc2_pq_amt` | 0 % to 100 % | 100 % | Osc 2 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
 | Osc 3 Pitch Quantizer | `osc3_pq_scale` | Off, Chromatic, Major, Minor, Harmonic Minor, Dorian, Mixolydian, Pentatonic Major, Pentatonic Minor, Whole Tone, Fifths, Octaves | Off | Osc 3 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing. |
 | Osc 3 Pitch Quantizer Amount | `osc3_pq_amt` | 0 % to 100 % | 100 % | Osc 3 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
+| Osc 1 Scan Rate | `osc1_scan` | -8.00 to 8.00 | 0.00 | Osc 1 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable). |
+| Osc 1 Phase Memory | `osc1_phase_mem` | Off, On | Off | Osc 1 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |
+| Osc 2 Scan Rate | `osc2_scan` | -8.00 to 8.00 | 0.00 | Osc 2 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable). |
+| Osc 2 Phase Memory | `osc2_phase_mem` | Off, On | Off | Osc 2 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |
+| Osc 3 Scan Rate | `osc3_scan` | -8.00 to 8.00 | 0.00 | Osc 3 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable). |
+| Osc 3 Phase Memory | `osc3_phase_mem` | Off, On | Off | Osc 3 phase memory: a new note starts where the previous note's phase stopped instead of at Phase. |

@@ -833,6 +833,18 @@ pub enum ModTarget {
     Osc3GrWinAmtRand = 205,
     /// Osc 3 granular window skew randomness (±1).
     Osc3GrWinSkewRand = 206,
+    /// Osc 1 wavetable scan rate (`±8` table passes per second added to the Scan Rate parameter).
+    Osc1Scan = 207,
+    /// Osc 2 wavetable scan rate (`±8` table passes per second).
+    Osc2Scan = 208,
+    /// Osc 3 wavetable scan rate (`±8` table passes per second).
+    Osc3Scan = 209,
+    /// Osc 1 initial phase, read at note-on (`±1.0` = one full cycle).
+    Osc1InitPhase = 210,
+    /// Osc 2 initial phase, read at note-on (`±1.0` = one full cycle).
+    Osc2InitPhase = 211,
+    /// Osc 3 initial phase, read at note-on (`±1.0` = one full cycle).
+    Osc3InitPhase = 212,
 }
 
 /// `[Attack, Decay, Release]` modulation targets for Env 1..6.
@@ -847,7 +859,7 @@ pub const ENV_TIME_TARGETS: [[ModTarget; 3]; 6] = [
 
 impl ModTarget {
     /// Total number of target variants.
-    pub const COUNT: usize = 207;
+    pub const COUNT: usize = 213;
 
     /// All target variants in UI dropdown order.
     pub const ALL: [ModTarget; Self::COUNT] = [
@@ -1058,6 +1070,12 @@ impl ModTarget {
         Self::Osc3GrLevelRand,
         Self::Osc3GrWinAmtRand,
         Self::Osc3GrWinSkewRand,
+        Self::Osc1Scan,
+        Self::Osc2Scan,
+        Self::Osc3Scan,
+        Self::Osc1InitPhase,
+        Self::Osc2InitPhase,
+        Self::Osc3InitPhase,
     ];
 
     /// Display label for the Studio Grid Matrix UI.
@@ -1270,6 +1288,12 @@ impl ModTarget {
             Self::Osc3GrLevelRand => "O3 GR LVL RND",
             Self::Osc3GrWinAmtRand => "O3 GR WAMT RND",
             Self::Osc3GrWinSkewRand => "O3 GR WSKW RND",
+            Self::Osc1Scan => "OSC 1 SCAN",
+            Self::Osc2Scan => "OSC 2 SCAN",
+            Self::Osc3Scan => "OSC 3 SCAN",
+            Self::Osc1InitPhase => "OSC 1 INIT PHS",
+            Self::Osc2InitPhase => "OSC 2 INIT PHS",
+            Self::Osc3InitPhase => "OSC 3 INIT PHS",
         }
     }
 
@@ -1483,6 +1507,12 @@ impl ModTarget {
             Self::Osc3GrLevelRand => Pid::Osc3GrLevelRand,
             Self::Osc3GrWinAmtRand => Pid::Osc3GrWinAmtRand,
             Self::Osc3GrWinSkewRand => Pid::Osc3GrWinSkewRand,
+            Self::Osc1Scan => Pid::Osc1Scan,
+            Self::Osc2Scan => Pid::Osc2Scan,
+            Self::Osc3Scan => Pid::Osc3Scan,
+            Self::Osc1InitPhase => Pid::Osc1Phase,
+            Self::Osc2InitPhase => Pid::Osc2Phase,
+            Self::Osc3InitPhase => Pid::Osc3Phase,
         })
     }
 
@@ -1495,6 +1525,8 @@ impl ModTarget {
             | Self::Osc1Pitch
             | Self::Osc1Detune
             | Self::Osc1GrPos
+            | Self::Osc1Scan
+            | Self::Osc1InitPhase
             | Self::Osc1WtWarpAmt
             | Self::Osc1Warp1Amt
             | Self::Osc1Warp2Amt
@@ -1537,6 +1569,8 @@ impl ModTarget {
             | Self::Osc2Pitch
             | Self::Osc2Detune
             | Self::Osc2GrPos
+            | Self::Osc2Scan
+            | Self::Osc2InitPhase
             | Self::Osc2WtWarpAmt
             | Self::Osc2Warp1Amt
             | Self::Osc2Warp2Amt
@@ -1579,6 +1613,8 @@ impl ModTarget {
             | Self::Osc3Pitch
             | Self::Osc3Detune
             | Self::Osc3GrPos
+            | Self::Osc3Scan
+            | Self::Osc3InitPhase
             | Self::Osc3WtWarpAmt
             | Self::Osc3Warp1Amt
             | Self::Osc3Warp2Amt

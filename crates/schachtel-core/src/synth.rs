@@ -254,6 +254,8 @@ struct VoiceDsp {
     sync_phase: f64,
     /// PolyBLEP correction for the next sample of a synced osc (left, right, mono).
     sync_pend: [[f32; 3]; 3],
+    /// Wavetable scan position offset per osc, `[0, 2)` (a triangle fold gives the bounce).
+    scan_acc: [f32; 3],
     /// Oscs render 2× oversampled (sticky until the next note: no switching back mid-note).
     os: bool,
     /// At 2×, the oscs feed the FX-bus sends on their own decimators. Latched when the voice
@@ -337,6 +339,7 @@ impl Default for VoiceDsp {
             fb_lp: [0.0; 3],
             sync_phase: 0.0,
             sync_pend: [[0.0; 3]; 3],
+            scan_acc: [0.0; 3],
             os: false,
             os_send_split: false,
             rendered: false,
@@ -797,6 +800,7 @@ impl Synth {
             start_phase: v(ids.phase),
             mode: UnisonMode::from_index(v(ids.uni_mode) as u32),
             drift: v(ids.uni_drift),
+            phase_mem: v(ids.phase_mem) >= 0.5,
         };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
@@ -1184,6 +1188,7 @@ impl Synth {
                 o.uni_blend,
                 o.uni_phase,
                 o.phase,
+                o.phase_mem,
             ]
             .contains(&pid)
                 || o.gr_ext.contains(&pid)
@@ -1880,6 +1885,7 @@ impl Synth {
         d.fb_lp = [0.0; 3];
         d.sync_phase = 0.0;
         d.sync_pend = [[0.0; 3]; 3];
+        d.scan_acc = [0.0; 3];
         d.os = false;
         d.os_send_split = false;
         d.rendered = false;
@@ -2269,6 +2275,7 @@ impl Synth {
             }
         }
         // Pitch quantizer (#92): snaps each osc's pitch modulation; inactive when Off or amount 0.
+        let scan_rate = [Pid::Osc1Scan, Pid::Osc2Scan, Pid::Osc3Scan].map(val);
         let pq: [PitchQuant; 3] = [
             PitchQuant::new(val(Pid::Osc1PqScale) as u32, val(Pid::Osc1PqAmt)),
             PitchQuant::new(val(Pid::Osc2PqScale) as u32, val(Pid::Osc2PqAmt)),
@@ -2707,6 +2714,32 @@ impl Synth {
                         if g0 != 1.0 || g1 != 1.0 {
                             sb.level = [sb.level[0] * g0, sb.level[1] * g1];
                             sb.on = sb.level[0] > 0.0 || sb.level[1] > 0.0;
+                        }
+                    }
+                    // Wavetable scan (#92): the position runs on from its set value at `rate` table
+                    // passes per second and bounces at both ends; idle (rate 0, nothing accumulated) costs nothing.
+                    // Initial-phase target: read once, in the voice's first block, as a phase shift.
+                    for s in 0..3 {
+                        let r0 = scan_rate[s] + m0.get(SCAN_TGTS[s]) * 8.0;
+                        let r1 = scan_rate[s] + m1.get(SCAN_TGTS[s]) * 8.0;
+                        if r0 != 0.0 || r1 != 0.0 || d.scan_acc[s] != 0.0 {
+                            let acc = (d.scan_acc[s] + 0.5 * (r0 + r1) * len as f32 / sr).rem_euclid(2.0);
+                            d.scan_acc[s] = acc;
+                            let pos = |p: f32| {
+                                let x = (p + acc).rem_euclid(2.0);
+                                if x > 1.0 {
+                                    2.0 - x
+                                } else {
+                                    x
+                                }
+                            };
+                            slot_v[s].pos = [pos(slot_v[s].pos[0]), pos(slot_v[s].pos[1])];
+                        }
+                        if !d.rendered {
+                            let ph = m0.get(INIT_PHASE_TGTS[s]);
+                            if ph != 0.0 {
+                                self.slots[s].shift_phase(v, ph as f64 * std::f64::consts::TAU);
+                            }
                         }
                     }
                     if mod_active {
@@ -4758,6 +4791,10 @@ const PW_AMT_TGTS: [[ModTarget; 2]; 3] = [
     [ModTarget::Osc3Warp1Amt, ModTarget::Osc3Warp2Amt],
 ];
 
+/// Scan-rate mod targets per osc.
+const SCAN_TGTS: [ModTarget; 3] = [ModTarget::Osc1Scan, ModTarget::Osc2Scan, ModTarget::Osc3Scan];
+/// Initial-phase mod targets per osc (read in a voice's first block).
+const INIT_PHASE_TGTS: [ModTarget; 3] = [ModTarget::Osc1InitPhase, ModTarget::Osc2InitPhase, ModTarget::Osc3InitPhase];
 /// Mod-matrix targets that add to an FM route amount: (target, modulator, carrier).
 const FM_MOD_TARGETS: [(ModTarget, usize, usize); 4] =
     [(ModTarget::Fm2To1, 1, 0), (ModTarget::Fm3To1, 2, 0), (ModTarget::Fm3To2, 2, 1), (ModTarget::Fm1Fb, 0, 0)];

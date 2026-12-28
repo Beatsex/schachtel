@@ -1914,3 +1914,9 @@ param osc2_pq_scale = enum options=["Off", "Chromatic", "Major", "Minor", "Harmo
 param osc2_pq_amt = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param osc3_pq_scale = enum options=["Off", "Chromatic", "Major", "Minor", "Harmonic Minor", "Dorian", "Mixolydian", "Pentatonic Major", "Pentatonic Minor", "Whole Tone", "Fifths", "Octaves"] default=0
 param osc3_pq_amt = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param osc1_scan = float min=-8.0 max=8.0 step=none skew=1.0 default=0.0
+param osc1_phase_mem = bool default=false
+param osc2_scan = float min=-8.0 max=8.0 step=none skew=1.0 default=0.0
+param osc2_phase_mem = bool default=false
+param osc3_scan = float min=-8.0 max=8.0 step=none skew=1.0 default=0.0
+param osc3_phase_mem = bool default=false

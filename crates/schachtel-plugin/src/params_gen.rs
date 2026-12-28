@@ -11061,7 +11061,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1911 of the registry.
+/// Parameters 1856..1917 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11229,6 +11229,24 @@ pub struct ParamGroup29 {
     /// Osc 3 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale.
     #[id = "osc3_pq_amt"]
     pub osc3_pq_amt: FloatParam,
+    /// Osc 1 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable).
+    #[id = "osc1_scan"]
+    pub osc1_scan: FloatParam,
+    /// Osc 1 phase memory: a new note starts where the previous note's phase stopped instead of at Phase.
+    #[id = "osc1_phase_mem"]
+    pub osc1_phase_mem: BoolParam,
+    /// Osc 2 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable).
+    #[id = "osc2_scan"]
+    pub osc2_scan: FloatParam,
+    /// Osc 2 phase memory: a new note starts where the previous note's phase stopped instead of at Phase.
+    #[id = "osc2_phase_mem"]
+    pub osc2_phase_mem: BoolParam,
+    /// Osc 3 wavetable scan rate in table passes per second: the position runs on from its set value and bounces at both ends. 0 costs nothing (modulatable).
+    #[id = "osc3_scan"]
+    pub osc3_scan: FloatParam,
+    /// Osc 3 phase memory: a new note starts where the previous note's phase stopped instead of at Phase.
+    #[id = "osc3_phase_mem"]
+    pub osc3_phase_mem: BoolParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11361,6 +11379,18 @@ impl Default for ParamGroup29 {
             osc3_pq_amt: FloatParam::new("Osc 3 Pitch Quantizer Amount", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1910))
                 .with_string_to_value(s2v(1910)),
+            osc1_scan: FloatParam::new("Osc 1 Scan Rate", 0.0_f32, FloatRange::Linear { min: -8.0_f32, max: 8.0_f32 })
+                .with_value_to_string(v2s(1911))
+                .with_string_to_value(s2v(1911)),
+            osc1_phase_mem: BoolParam::new("Osc 1 Phase Memory", false),
+            osc2_scan: FloatParam::new("Osc 2 Scan Rate", 0.0_f32, FloatRange::Linear { min: -8.0_f32, max: 8.0_f32 })
+                .with_value_to_string(v2s(1913))
+                .with_string_to_value(s2v(1913)),
+            osc2_phase_mem: BoolParam::new("Osc 2 Phase Memory", false),
+            osc3_scan: FloatParam::new("Osc 3 Scan Rate", 0.0_f32, FloatRange::Linear { min: -8.0_f32, max: 8.0_f32 })
+                .with_value_to_string(v2s(1915))
+                .with_string_to_value(s2v(1915)),
+            osc3_phase_mem: BoolParam::new("Osc 3 Phase Memory", false),
         }
     }
 }
@@ -13279,5 +13309,11 @@ impl SchachtelParams {
         out[1908] = self.g29.osc2_pq_amt.value();
         out[1909] = self.g29.osc3_pq_scale.value() as f32;
         out[1910] = self.g29.osc3_pq_amt.value();
+        out[1911] = self.g29.osc1_scan.value();
+        out[1912] = if self.g29.osc1_phase_mem.value() { 1.0 } else { 0.0 };
+        out[1913] = self.g29.osc2_scan.value();
+        out[1914] = if self.g29.osc2_phase_mem.value() { 1.0 } else { 0.0 };
+        out[1915] = self.g29.osc3_scan.value();
+        out[1916] = if self.g29.osc3_phase_mem.value() { 1.0 } else { 0.0 };
     }
 }
