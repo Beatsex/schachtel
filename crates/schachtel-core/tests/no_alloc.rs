@@ -1487,7 +1487,7 @@ fn convolve_user_ir_install_allocates_nothing() {
         }
     });
     // Replacing and clearing them while playing: the old Arcs go back to the worker.
-    s.table_loader().load_ir_blocking(0, Some(IrSource { path: path.clone(), size: 200 })).unwrap();
+    s.table_loader().load_ir_blocking(0, Some(IrSource { size: 200, ..IrSource::new(&path) })).unwrap();
     s.table_loader().load_ir_blocking(1, None).unwrap();
     assert_no_alloc(|| {
         for _ in 0..10 {

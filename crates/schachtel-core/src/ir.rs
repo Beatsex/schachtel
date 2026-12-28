@@ -52,11 +52,57 @@ pub fn resample_to_len(src: &[f32], new_len: usize) -> Vec<f32> {
         .collect()
 }
 
+/// Longest stretch of a file kept when embedding, in seconds (SIZE 25 % of a 4 s IR).
+const EMBED_MAX_SECONDS: usize = 16;
+/// Largest embedded WAV in bytes; bigger IRs stay path-only.
+const EMBED_MAX_BYTES: usize = 6 << 20;
+
+/// The IR in `path` as a base64 16-bit WAV (at most 4 channels, [`EMBED_MAX_SECONDS`]) to store in
+/// the preset. Fails when the file can't be read or the result would exceed ~6 MB; the caller then
+/// keeps the path only. Call off the audio thread.
+pub fn embed(path: &std::path::Path) -> Result<String, String> {
+    let audio = crate::audio::read(path)?;
+    let ch = match audio.channels {
+        1 => 1,
+        2 | 3 => 2,
+        _ => 4,
+    };
+    let frames = audio.frames().min(EMBED_MAX_SECONDS * audio.sample_rate as usize);
+    let spec = hound::WavSpec {
+        channels: ch as u16,
+        sample_rate: audio.sample_rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut w = hound::WavWriter::new(&mut buf, spec).map_err(|e| e.to_string())?;
+        for f in 0..frames {
+            for c in 0..ch {
+                let v = audio.samples[f * audio.channels + c].clamp(-1.0, 1.0);
+                w.write_sample((v * 32767.0).round() as i16).map_err(|e| e.to_string())?;
+            }
+        }
+        w.finalize().map_err(|e| e.to_string())?;
+    }
+    let bytes = buf.into_inner();
+    if bytes.len() > EMBED_MAX_BYTES {
+        return Err(format!("{}: too large to embed ({} MB)", path.display(), bytes.len() >> 20));
+    }
+    Ok(crate::b64::encode(&bytes))
+}
+
 /// Decode `source` and prepare it for a synth running at `sample_rate`: 1 channel = mono, 2 =
 /// stereo, 4 or more = true stereo `[LL, LR, RL, RR]`; SIZE rescales the length (tape-style),
 /// the energy is normalised like the built-in IRs. Call off the audio thread.
 pub fn prepare_user_ir(source: &IrSource, sample_rate: f32) -> Result<Arc<PreparedIr>, String> {
-    let audio = crate::audio::read(&source.path)?;
+    let audio = match &source.data {
+        Some(text) => {
+            let bytes = crate::b64::decode(text).ok_or("the embedded impulse response is damaged")?;
+            crate::wav::decode(&bytes)?
+        }
+        None => crate::audio::read(&source.path)?,
+    };
     let frames = audio.frames();
     if frames == 0 {
         return Err(format!("{}: the file holds no audio", source.path.display()));

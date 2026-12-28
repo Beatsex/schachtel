@@ -137,7 +137,7 @@ impl From<PathBuf> for SampleSource {
     }
 }
 
-/// A user impulse response for a rack's Convolve (file path, like samples; SIZE in percent).
+/// A user impulse response for a rack's Convolve (embedded audio and its file path; SIZE in percent).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IrSource {
     /// Audio file (WAV, FLAC, AIFF, …): 1 channel mono, 2 stereo, 4 true stereo `LL LR RL RR`.
@@ -145,6 +145,10 @@ pub struct IrSource {
     /// Length scale in percent (25..=400, tape-style: also shifts pitch). Omitted when 100.
     #[serde(default = "full_size", skip_serializing_if = "is_full_size")]
     pub size: u16,
+    /// The IR itself as a 16-bit WAV in base64 (see [`crate::ir::embed`]), so the preset plays
+    /// without the file. `None` = read `path`. Omitted when not embedded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
 }
 
 fn full_size() -> u16 {
@@ -158,7 +162,7 @@ fn is_full_size(s: &u16) -> bool {
 impl IrSource {
     /// A file at its natural length.
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self { path: path.into(), size: 100 }
+        Self { path: path.into(), size: 100, data: None }
     }
 }
 

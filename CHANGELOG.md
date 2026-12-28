@@ -108,7 +108,8 @@ marked **(sound)**.
   pre-delay glides, so changes don't click. Existing presets sound the same.
 - Convolve: drop your own impulse response (WAV, FLAC or AIFF; mono, stereo or four-channel
   true stereo) onto a Convolve panel, in the main rack or either bus. A size menu (25 to 400 %)
-  stretches the IR like a tape. The preset stores the file's path, so keep the file where it is.
+  stretches the IR like a tape. The preset carries a copy of the IR (16-bit, up to 6 MB), so it
+  plays on another computer without the file.
   Without an IR the built-in ones play as before.
 - FX racks: a second instance of Distortion, Multiband, EQ, Chorus, Flanger, Phaser, Delay,
   Reverb, Frequency Shifter, Utility and Filter, in the main rack and both buses (for example two

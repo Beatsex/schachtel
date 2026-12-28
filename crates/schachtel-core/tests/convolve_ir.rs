@@ -59,9 +59,9 @@ fn rate_and_size_decide_the_prepared_length() {
     assert_eq!(at_rate.sample_rate(), SR);
     // 1 s at 44.1 kHz is 48 000 samples at 48 kHz = 188 partitions of 256.
     assert_eq!(at_rate.num_parts(), 48_000usize.div_ceil(256));
-    let double = prepare_user_ir(&IrSource { path: p.clone(), size: 200 }, SR).unwrap();
+    let double = prepare_user_ir(&IrSource { size: 200, ..IrSource::new(&p) }, SR).unwrap();
     assert_eq!(double.num_parts(), 96_000usize.div_ceil(256));
-    let half = prepare_user_ir(&IrSource { path: p, size: 50 }, SR).unwrap();
+    let half = prepare_user_ir(&IrSource { size: 50, ..IrSource::new(p) }, SR).unwrap();
     assert_eq!(half.num_parts(), 24_000usize.div_ceil(256));
 }
 
@@ -140,7 +140,7 @@ fn blob_round_trips_and_is_left_out_when_unused() {
     let mut patch = Patch::default();
     let plain = serde_json::to_string(&patch.blobs).unwrap();
     assert!(!plain.contains("convolve_ir"), "{plain}");
-    patch.blobs.convolve_ir[1] = Some(IrSource { path: "/x/church.flac".into(), size: 150 });
+    patch.blobs.convolve_ir[1] = Some(IrSource { size: 150, ..IrSource::new("/x/church.flac") });
     patch.blobs.convolve_ir[2] = Some(IrSource::new("/x/plate.flac"));
     let json = serde_json::to_string(&patch.blobs).unwrap();
     assert!(json.contains("\"size\":150") && json.matches("\"size\"").count() == 1, "{json}");
@@ -149,4 +149,27 @@ fn blob_round_trips_and_is_left_out_when_unused() {
     // Older files without the key read as "built-in IR".
     let old: PatchBlobs = serde_json::from_str("{}").unwrap();
     assert!(old.convolve_ir.iter().all(Option::is_none));
+}
+
+#[test]
+fn embedded_ir_plays_without_the_file_and_survives_the_preset() {
+    let p = write_wav("embed_me.wav", 44_100, &[noise(9000, 21), noise(9000, 22)]);
+    let mut src = IrSource::new(&p);
+    src.data = Some(schachtel_core::ir::embed(&p).unwrap());
+    let from_file = prepare_user_ir(&IrSource::new(&p), SR).unwrap();
+    std::fs::remove_file(&p).unwrap();
+    // The file is gone: only the embedded copy can load.
+    assert!(prepare_user_ir(&IrSource::new(&p), SR).is_err());
+    let from_blob = prepare_user_ir(&src, SR).unwrap();
+    assert_eq!(from_blob.num_parts(), from_file.num_parts());
+    assert_eq!(from_blob.layout(), from_file.layout());
+    let mut blobs = PatchBlobs::default();
+    blobs.convolve_ir[0] = Some(src);
+    let json = serde_json::to_string(&blobs).unwrap();
+    let back: PatchBlobs = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, blobs);
+    assert!(prepare_user_ir(back.convolve_ir[0].as_ref().unwrap(), SR).is_ok());
+    // A damaged blob is an error, not a panic.
+    let bad = IrSource { data: Some("!!".into()), ..IrSource::new(&p) };
+    assert!(prepare_user_ir(&bad, SR).is_err());
 }

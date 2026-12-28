@@ -381,7 +381,11 @@ fn samples_msg(params: &SchachtelParams) -> Value {
                 .map(|ir| match ir {
                     Some(ir) => json!({
                         "name": ir.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                        "info": ir.path.display().to_string(),
+                        "info": format!(
+                            "{}{}",
+                            ir.path.display(),
+                            if ir.data.is_some() { " (embedded in the preset)" } else { " (path only)" }
+                        ),
                         "size": ir.size,
                     }),
                     None => Value::Null,
@@ -722,9 +726,13 @@ impl Editor for WebEditor {
                             } else {
                                 let Some(paths) = dropped.borrow_mut().take() else { return };
                                 let Some(first) = paths.first() else { return };
+                                // Embedded in the preset when it fits; else the path alone (the worker
+                                // then reports an unreadable file).
+                                let data = schachtel_core::ir::embed(first).ok();
                                 Some(schachtel_core::IrSource {
                                     path: first.clone(),
                                     size: current.map_or(100, |c| c.size),
+                                    data,
                                 })
                             };
                             loader.load_ir_detached(rack, source.clone());
