@@ -840,342 +840,467 @@ pub fn import_serum2(
         }
     }
 
-    // --- FXRack0 (full per-FX parameter mapping + custom order) ---
-    if let Some(rack) = root.get("FXRack0") {
-        if let Some(fx_list) = rack.get("FX").and_then(CborValue::as_array) {
-            let mut order: Vec<FxModuleId> = Vec::new();
-            for fx in fx_list {
-                let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
-                let enabled = fx_f32(fx, "kParamEnable").map(|v| v >= 0.5).unwrap_or(true);
-                if !enabled {
-                    continue;
-                }
-                // A repeated type maps to its second instance (#71): map as usual, then move what
-                // this entry wrote over to the second instance's parameters (see below).
-                let before = patch.params.clone();
-                let mark = report.items.len();
-                let mix = fx_f32(fx, "kUIParamMixOrGain")
-                    .or_else(|| fx_f32(fx, "kParamWet"))
-                    .or_else(|| fx_f32(fx, "kParamMix"))
-                    .map(|x| if x > 1.0 { x / 100.0 } else { x });
-                let mapped_id = match ty {
-                    0 => {
-                        set_p!("FXRack0.FXDistortion", Pid::FxDistOn, 1.0, MappingStatus::Mapped, "FX Distortion");
-                        if let Some(m) = mix {
-                            set_p!("FXDistortion.mix", Pid::FxDistMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDrive") {
-                            let db = if d <= 1.0 { d * 36.0 } else { d };
-                            set_p!("FXDistortion.drive", Pid::FxDistDrive, db, MappingStatus::Mapped, "drive");
-                        }
-                        if let Some(mode_s) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamType")) {
-                            let (mode, shape, st) = serum2_dist_mode(mode_s);
-                            set_p!("FXDistortion.mode", Pid::FxDistMode, mode, st, mode_s);
-                            if shape > 0.0 {
-                                set_p!("FXDistortion.shape", Pid::FxDistShape, shape, st, mode_s);
+    // --- FXRack0 (main) and FXRack1/2 (buses): per-FX parameter mapping + custom order ---
+    // The bus racks use the same FX entries; each entry is mapped onto the main rack's
+    // parameters first, then moved to the bus's own copy (`fx_*` -> `bus<n>_*`).
+    for (rack_idx, rack_key) in ["FXRack0", "FXRack1", "FXRack2"].into_iter().enumerate() {
+        if let Some(rack) = root.get(rack_key) {
+            if let Some(fx_list) = rack.get("FX").and_then(CborValue::as_array) {
+                let mut order: Vec<FxModuleId> = Vec::new();
+                for fx in fx_list {
+                    let ty = fx.get("type").and_then(CborValue::as_i64).unwrap_or(-1);
+                    let enabled = fx_f32(fx, "kParamEnable").map(|v| v >= 0.5).unwrap_or(true);
+                    if !enabled {
+                        continue;
+                    }
+                    // A repeated type maps to its second instance (#71): map as usual, then move what
+                    // this entry wrote over to the second instance's parameters (see below).
+                    let before = patch.params.clone();
+                    let mark = report.items.len();
+                    let mix = fx_f32(fx, "kUIParamMixOrGain")
+                        .or_else(|| fx_f32(fx, "kParamWet"))
+                        .or_else(|| fx_f32(fx, "kParamMix"))
+                        .map(|x| if x > 1.0 { x / 100.0 } else { x });
+                    let mapped_id = match ty {
+                        0 => {
+                            set_p!("FXRack0.FXDistortion", Pid::FxDistOn, 1.0, MappingStatus::Mapped, "FX Distortion");
+                            if let Some(m) = mix {
+                                set_p!("FXDistortion.mix", Pid::FxDistMix, m, MappingStatus::Mapped, "mix");
                             }
-                        }
-                        Some(FxModuleId::Distortion)
-                    }
-                    1 => {
-                        set_p!("FXRack0.FXFlanger", Pid::FxFlgOn, 1.0, MappingStatus::Mapped, "FX Flanger");
-                        if let Some(m) = mix {
-                            set_p!("FXFlanger.mix", Pid::FxFlgMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamRate") {
-                            set_p!("FXFlanger.rate", Pid::FxFlgRate, r, MappingStatus::Mapped, "rate");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDepth") {
-                            set_p!("FXFlanger.depth", Pid::FxFlgDepth, norm01(d), MappingStatus::Mapped, "depth");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXFlanger.fb", Pid::FxFlgFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        Some(FxModuleId::Flanger)
-                    }
-                    2 => {
-                        set_p!("FXRack0.FXPhaser", Pid::FxPhsOn, 1.0, MappingStatus::Mapped, "FX Phaser");
-                        if let Some(m) = mix {
-                            set_p!("FXPhaser.mix", Pid::FxPhsMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamRate") {
-                            set_p!("FXPhaser.rate", Pid::FxPhsRate, r, MappingStatus::Mapped, "rate");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDepth") {
-                            set_p!("FXPhaser.depth", Pid::FxPhsDepth, norm01(d), MappingStatus::Mapped, "depth");
-                        }
-                        if let Some(f) = fx_f32(fx, "kParamFreq") {
-                            set_p!("FXPhaser.freq", Pid::FxPhsFreq, f, MappingStatus::Mapped, "freq");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXPhaser.fb", Pid::FxPhsFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        Some(FxModuleId::Phaser)
-                    }
-                    3 => {
-                        set_p!("FXRack0.FXChorus", Pid::FxChrOn, 1.0, MappingStatus::Mapped, "FX Chorus");
-                        if let Some(m) = mix {
-                            set_p!("FXChorus.mix", Pid::FxChrMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamRate") {
-                            set_p!("FXChorus.rate", Pid::FxChrRate, r, MappingStatus::Mapped, "rate");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDepth") {
-                            set_p!("FXChorus.depth", Pid::FxChrDepth, norm01(d), MappingStatus::Mapped, "depth");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXChorus.fb", Pid::FxChrFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        Some(FxModuleId::Chorus)
-                    }
-                    4 => {
-                        set_p!("FXRack0.FXDelay", Pid::FxDlyOn, 1.0, MappingStatus::Mapped, "FX Delay");
-                        if let Some(m) = mix {
-                            set_p!("FXDelay.mix", Pid::FxDlyMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(fb) = fx_f32(fx, "kParamFeedback") {
-                            set_p!("FXDelay.fb", Pid::FxDlyFb, norm01(fb), MappingStatus::Mapped, "feedback");
-                        }
-                        if let Some(mode_s) = fx_str(fx, "kParamMode") {
-                            let dm = match mode_s.to_ascii_lowercase().as_str() {
-                                s if s.contains("ping") => 1.0,
-                                s if s.contains("tape") => 2.0,
-                                s if s.contains("tap") => 3.0,
-                                _ => 0.0,
-                            };
-                            set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
-                        }
-                        if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
-                            set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
-                        }
-                        Some(FxModuleId::Delay)
-                    }
-                    5 => {
-                        set_p!("FXRack0.FXComp", Pid::FxMbOn, 1.0, MappingStatus::Mapped, "FX Multiband Comp (OTT)");
-                        if let Some(m) = mix {
-                            set_p!("FXComp.mix", Pid::FxMbMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(g) = fx_f32(fx, "kParamGain") {
-                            let amt = if g <= 1.0 { g } else { (g / 24.0).clamp(0.0, 1.0) };
-                            set_p!("FXComp.amt", Pid::FxMbAmt, amt, MappingStatus::Approximated, "OTT depth");
-                        }
-                        if let Some(lo) = fx_f32(fx, "kParamLowGain") {
-                            set_p!("FXComp.low", Pid::FxMbLow, lo, MappingStatus::Mapped, "low band gain");
-                        }
-                        if let Some(mid) = fx_f32(fx, "kParamMidGain") {
-                            set_p!("FXComp.mid", Pid::FxMbMid, mid, MappingStatus::Mapped, "mid band gain");
-                        }
-                        if let Some(hi) = fx_f32(fx, "kParamHighGain") {
-                            set_p!("FXComp.high", Pid::FxMbHigh, hi, MappingStatus::Mapped, "high band gain");
-                        }
-                        Some(FxModuleId::MultibandComp)
-                    }
-                    6 => {
-                        set_p!("FXRack0.FXReverb", Pid::FxRevOn, 1.0, MappingStatus::Mapped, "FX Reverb");
-                        if let Some(m) = mix {
-                            set_p!("FXReverb.mix", Pid::FxRevMix, m, MappingStatus::Mapped, "mix");
-                        }
-                        if let Some(sz) = fx_f32(fx, "kParamSize") {
-                            set_p!("FXReverb.size", Pid::FxRevSize, norm01(sz), MappingStatus::Mapped, "size");
-                        }
-                        if let Some(dc) = fx_f32(fx, "kParamDecay") {
-                            let sec = if dc <= 1.0 { 0.2 + dc * 12.0 } else { dc };
-                            set_p!("FXReverb.decay", Pid::FxRevDecay, sec, MappingStatus::Mapped, "decay");
-                        }
-                        if let Some(dm) = fx_f32(fx, "kParamDamp") {
-                            let hz = if dm <= 1.0 { 1000.0 + (1.0 - dm) * 15000.0 } else { dm };
-                            set_p!("FXReverb.damp", Pid::FxRevDamp, hz, MappingStatus::Mapped, "damp");
-                        }
-                        if let Some(t) = fx_str(fx, "kParamType") {
-                            let (ty, st) = serum2_reverb_type(t);
-                            set_p!("FXReverb.type", Pid::FxRevType, ty, st, t);
-                        }
-                        // Cut keys and units are unverified (no saved preset sets them yet).
-                        let cut_hz = |v: f32| if v > 1.0 { v } else { 20.0 * 1000.0f32.powf(v.clamp(0.0, 1.0)) };
-                        if let Some(lc) = fx_f32(fx, "kParamLowCut") {
-                            set_p!(
-                                "FXReverb.locut",
-                                Pid::FxRevLoCut,
-                                cut_hz(lc),
-                                MappingStatus::Approximated,
-                                "low cut"
-                            );
-                        }
-                        if let Some(hc) = fx_f32(fx, "kParamHighCut") {
-                            set_p!(
-                                "FXReverb.hicut",
-                                Pid::FxRevHiCut,
-                                cut_hz(hc),
-                                MappingStatus::Approximated,
-                                "high cut"
-                            );
-                        }
-                        if let Some(w) = fx_f32(fx, "kParamWidth") {
-                            set_p!("FXReverb.width", Pid::FxRevWidth, norm01(w), MappingStatus::Approximated, "width");
-                        }
-                        if let Some(pre) = fx_f32(fx, "kParamPreDelay") {
-                            let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
-                            set_p!("FXReverb.pre", Pid::FxRevPre, sec, MappingStatus::Mapped, "predelay");
-                        }
-                        Some(FxModuleId::Reverb)
-                    }
-                    7 => {
-                        set_p!("FXRack0.FXEQ", Pid::FxEqOn, 1.0, MappingStatus::Mapped, "FX EQ");
-                        if let Some(g) = fx_f32(fx, "kParamLowGain") {
-                            set_p!("FXEQ.lo_gain", Pid::FxEqLoGain, g, MappingStatus::Mapped, "low gain");
-                        }
-                        if let Some(f) = fx_f32(fx, "kParamLowFreq") {
-                            set_p!("FXEQ.lo_freq", Pid::FxEqLoFreq, f, MappingStatus::Mapped, "low freq");
-                        }
-                        if let Some(g) = fx_f32(fx, "kParamHighGain") {
-                            set_p!("FXEQ.hi_gain", Pid::FxEqHiGain, g, MappingStatus::Mapped, "high gain");
-                        }
-                        if let Some(f) = fx_f32(fx, "kParamHighFreq") {
-                            set_p!("FXEQ.hi_freq", Pid::FxEqHiFreq, f, MappingStatus::Mapped, "high freq");
-                        }
-                        // Q and band-type keys are unverified (no saved preset sets them yet).
-                        for (key, pid, what) in
-                            [("kParamLowQ", Pid::FxEqLoQ, "low Q"), ("kParamHighQ", Pid::FxEqHiQ, "high Q")]
-                        {
-                            if let Some(q) = fx_f32(fx, key) {
-                                set_p!("FXEQ.q", pid, q.clamp(0.1, 10.0), MappingStatus::Approximated, what);
+                            if let Some(d) = fx_f32(fx, "kParamDrive") {
+                                let db = if d <= 1.0 { d * 36.0 } else { d };
+                                set_p!("FXDistortion.drive", Pid::FxDistDrive, db, MappingStatus::Mapped, "drive");
                             }
-                        }
-                        for (key, pid, high) in
-                            [("kParamLowType", Pid::FxEqLoType, false), ("kParamHighType", Pid::FxEqHiType, true)]
-                        {
-                            if let Some(t) = fx_str(fx, key) {
-                                match serum2_eq_band_type(t, high) {
-                                    Some(v) => set_p!("FXEQ.type", pid, v, MappingStatus::Approximated, t),
-                                    None => report.push(
-                                        "FXEQ.type",
-                                        None::<&str>,
-                                        MappingStatus::Dropped,
-                                        "pass direction the band can't do",
-                                    ),
+                            if let Some(mode_s) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamType")) {
+                                let (mode, shape, st) = serum2_dist_mode(mode_s);
+                                set_p!("FXDistortion.mode", Pid::FxDistMode, mode, st, mode_s);
+                                if shape > 0.0 {
+                                    set_p!("FXDistortion.shape", Pid::FxDistShape, shape, st, mode_s);
                                 }
                             }
+                            Some(FxModuleId::Distortion)
                         }
-                        Some(FxModuleId::Eq4)
-                    }
-                    8 => {
-                        set_p!("FXRack0.FXFilter", Pid::FxFltOn, 1.0, MappingStatus::Mapped, "FX Filter");
-                        if let Some(m) = mix {
-                            set_p!("FXFilter.mix", Pid::FxFltMix, m, MappingStatus::Mapped, "mix");
+                        1 => {
+                            set_p!("FXRack0.FXFlanger", Pid::FxFlgOn, 1.0, MappingStatus::Mapped, "FX Flanger");
+                            if let Some(m) = mix {
+                                set_p!("FXFlanger.mix", Pid::FxFlgMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamRate") {
+                                set_p!("FXFlanger.rate", Pid::FxFlgRate, r, MappingStatus::Mapped, "rate");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDepth") {
+                                set_p!("FXFlanger.depth", Pid::FxFlgDepth, norm01(d), MappingStatus::Mapped, "depth");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!(
+                                    "FXFlanger.fb",
+                                    Pid::FxFlgFb,
+                                    norm_signed(fb),
+                                    MappingStatus::Mapped,
+                                    "feedback"
+                                );
+                            }
+                            Some(FxModuleId::Flanger)
                         }
-                        if let Some(code) = fx_str(fx, "kParamType") {
-                            let (ft, slope, st) = serum2_filter_type(code);
-                            // The FX filter has no slope control: a non-native slope is approximated.
-                            let st = if slope > 0.0 { MappingStatus::Approximated } else { st };
-                            set_p!("FXFilter.type", Pid::FxFltType, ft, st, code);
-                            if let Some(pair) = serum2_dual_pair(code) {
-                                set_p!("FXFilter.type (pair)", Pid::FxFltPair, pair, st, "dual filter pair");
+                        2 => {
+                            set_p!("FXRack0.FXPhaser", Pid::FxPhsOn, 1.0, MappingStatus::Mapped, "FX Phaser");
+                            if let Some(m) = mix {
+                                set_p!("FXPhaser.mix", Pid::FxPhsMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamRate") {
+                                set_p!("FXPhaser.rate", Pid::FxPhsRate, r, MappingStatus::Mapped, "rate");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDepth") {
+                                set_p!("FXPhaser.depth", Pid::FxPhsDepth, norm01(d), MappingStatus::Mapped, "depth");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamFreq") {
+                                set_p!("FXPhaser.freq", Pid::FxPhsFreq, f, MappingStatus::Mapped, "freq");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXPhaser.fb", Pid::FxPhsFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
+                            }
+                            Some(FxModuleId::Phaser)
+                        }
+                        3 => {
+                            set_p!("FXRack0.FXChorus", Pid::FxChrOn, 1.0, MappingStatus::Mapped, "FX Chorus");
+                            if let Some(m) = mix {
+                                set_p!("FXChorus.mix", Pid::FxChrMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamRate") {
+                                set_p!("FXChorus.rate", Pid::FxChrRate, r, MappingStatus::Mapped, "rate");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDepth") {
+                                set_p!("FXChorus.depth", Pid::FxChrDepth, norm01(d), MappingStatus::Mapped, "depth");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXChorus.fb", Pid::FxChrFb, norm_signed(fb), MappingStatus::Mapped, "feedback");
+                            }
+                            Some(FxModuleId::Chorus)
+                        }
+                        4 => {
+                            set_p!("FXRack0.FXDelay", Pid::FxDlyOn, 1.0, MappingStatus::Mapped, "FX Delay");
+                            if let Some(m) = mix {
+                                set_p!("FXDelay.mix", Pid::FxDlyMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXDelay.fb", Pid::FxDlyFb, norm01(fb), MappingStatus::Mapped, "feedback");
+                            }
+                            if let Some(mode_s) = fx_str(fx, "kParamMode") {
+                                let dm = match mode_s.to_ascii_lowercase().as_str() {
+                                    s if s.contains("ping") => 1.0,
+                                    s if s.contains("tape") => 2.0,
+                                    s if s.contains("tap") => 3.0,
+                                    _ => 0.0,
+                                };
+                                set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
+                            }
+                            if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
+                                set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
+                            }
+                            Some(FxModuleId::Delay)
+                        }
+                        5 if !fx_comp_is_multiband(fx) => {
+                            // Single-band compressor / limiter. Key names and units are unverified
+                            // (no diff preset yet): attack/release > 1 are read as ms.
+                            set_p!(
+                                "FXRack0.FXComp",
+                                Pid::FxCompOn,
+                                1.0,
+                                MappingStatus::Mapped,
+                                "FX Compressor (single band)"
+                            );
+                            if let Some(m) = mix {
+                                set_p!("FXComp.mix", Pid::FxCompMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(t) = fx_f32(fx, "kParamThreshold").or_else(|| fx_f32(fx, "kParamThresh")) {
+                                set_p!(
+                                    "FXComp.thresh",
+                                    Pid::FxCompThresh,
+                                    t,
+                                    MappingStatus::Approximated,
+                                    "threshold (dB)"
+                                );
+                            }
+                            let limit = fx_str(fx, "kParamRatio")
+                                .map(|r| r.to_ascii_lowercase().contains("limit"))
+                                .unwrap_or(false)
+                                || fx_f32(fx, "kParamRatio").is_some_and(|r| r >= 100.0)
+                                || fx_str(fx, "kParamMode")
+                                    .map(|m| m.to_ascii_lowercase().contains("limit"))
+                                    .unwrap_or(false);
+                            if limit {
+                                set_p!(
+                                    "FXComp.limit",
+                                    Pid::FxCompMode,
+                                    1.0,
+                                    MappingStatus::Approximated,
+                                    "ratio max = Limit"
+                                );
+                            } else if let Some(r) = fx_f32(fx, "kParamRatio") {
+                                set_p!("FXComp.ratio", Pid::FxCompRatio, r, MappingStatus::Approximated, "ratio");
+                            }
+                            for (key, pid, name) in [
+                                ("kParamAttack", Pid::FxCompAttack, "attack"),
+                                ("kParamRelease", Pid::FxCompRelease, "release"),
+                            ] {
+                                if let Some(v) = fx_f32(fx, key) {
+                                    let sec = if v > 1.0 { v / 1000.0 } else { v };
+                                    set_p!(key, pid, sec, MappingStatus::Approximated, name);
+                                }
+                            }
+                            if let Some(g) = fx_f32(fx, "kParamGain") {
+                                set_p!(
+                                    "FXComp.gain",
+                                    Pid::FxCompGain,
+                                    g,
+                                    MappingStatus::Approximated,
+                                    "make-up gain (dB)"
+                                );
+                            }
+                            Some(FxModuleId::Comp)
+                        }
+                        5 => {
+                            set_p!(
+                                "FXRack0.FXComp",
+                                Pid::FxMbOn,
+                                1.0,
+                                MappingStatus::Mapped,
+                                "FX Multiband Comp (OTT)"
+                            );
+                            if let Some(m) = mix {
+                                set_p!("FXComp.mix", Pid::FxMbMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(g) = fx_f32(fx, "kParamGain") {
+                                let amt = if g <= 1.0 { g } else { (g / 24.0).clamp(0.0, 1.0) };
+                                set_p!("FXComp.amt", Pid::FxMbAmt, amt, MappingStatus::Approximated, "OTT depth");
+                            }
+                            if let Some(lo) = fx_f32(fx, "kParamLowGain") {
+                                set_p!("FXComp.low", Pid::FxMbLow, lo, MappingStatus::Mapped, "low band gain");
+                            }
+                            if let Some(mid) = fx_f32(fx, "kParamMidGain") {
+                                set_p!("FXComp.mid", Pid::FxMbMid, mid, MappingStatus::Mapped, "mid band gain");
+                            }
+                            if let Some(hi) = fx_f32(fx, "kParamHighGain") {
+                                set_p!("FXComp.high", Pid::FxMbHigh, hi, MappingStatus::Mapped, "high band gain");
+                            }
+                            Some(FxModuleId::MultibandComp)
+                        }
+                        6 => {
+                            set_p!("FXRack0.FXReverb", Pid::FxRevOn, 1.0, MappingStatus::Mapped, "FX Reverb");
+                            if let Some(m) = mix {
+                                set_p!("FXReverb.mix", Pid::FxRevMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(sz) = fx_f32(fx, "kParamSize") {
+                                set_p!("FXReverb.size", Pid::FxRevSize, norm01(sz), MappingStatus::Mapped, "size");
+                            }
+                            if let Some(dc) = fx_f32(fx, "kParamDecay") {
+                                let sec = if dc <= 1.0 { 0.2 + dc * 12.0 } else { dc };
+                                set_p!("FXReverb.decay", Pid::FxRevDecay, sec, MappingStatus::Mapped, "decay");
+                            }
+                            if let Some(dm) = fx_f32(fx, "kParamDamp") {
+                                let hz = if dm <= 1.0 { 1000.0 + (1.0 - dm) * 15000.0 } else { dm };
+                                set_p!("FXReverb.damp", Pid::FxRevDamp, hz, MappingStatus::Mapped, "damp");
+                            }
+                            if let Some(t) = fx_str(fx, "kParamType") {
+                                let (ty, st) = serum2_reverb_type(t);
+                                set_p!("FXReverb.type", Pid::FxRevType, ty, st, t);
+                            }
+                            // Cut keys and units are unverified (no saved preset sets them yet).
+                            let cut_hz = |v: f32| if v > 1.0 { v } else { 20.0 * 1000.0f32.powf(v.clamp(0.0, 1.0)) };
+                            if let Some(lc) = fx_f32(fx, "kParamLowCut") {
+                                set_p!(
+                                    "FXReverb.locut",
+                                    Pid::FxRevLoCut,
+                                    cut_hz(lc),
+                                    MappingStatus::Approximated,
+                                    "low cut"
+                                );
+                            }
+                            if let Some(hc) = fx_f32(fx, "kParamHighCut") {
+                                set_p!(
+                                    "FXReverb.hicut",
+                                    Pid::FxRevHiCut,
+                                    cut_hz(hc),
+                                    MappingStatus::Approximated,
+                                    "high cut"
+                                );
+                            }
+                            if let Some(w) = fx_f32(fx, "kParamWidth") {
+                                set_p!(
+                                    "FXReverb.width",
+                                    Pid::FxRevWidth,
+                                    norm01(w),
+                                    MappingStatus::Approximated,
+                                    "width"
+                                );
+                            }
+                            if let Some(pre) = fx_f32(fx, "kParamPreDelay") {
+                                let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
+                                set_p!("FXReverb.pre", Pid::FxRevPre, sec, MappingStatus::Mapped, "predelay");
+                            }
+                            Some(FxModuleId::Reverb)
+                        }
+                        7 => {
+                            set_p!("FXRack0.FXEQ", Pid::FxEqOn, 1.0, MappingStatus::Mapped, "FX EQ");
+                            if let Some(g) = fx_f32(fx, "kParamLowGain") {
+                                set_p!("FXEQ.lo_gain", Pid::FxEqLoGain, g, MappingStatus::Mapped, "low gain");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamLowFreq") {
+                                set_p!("FXEQ.lo_freq", Pid::FxEqLoFreq, f, MappingStatus::Mapped, "low freq");
+                            }
+                            if let Some(g) = fx_f32(fx, "kParamHighGain") {
+                                set_p!("FXEQ.hi_gain", Pid::FxEqHiGain, g, MappingStatus::Mapped, "high gain");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamHighFreq") {
+                                set_p!("FXEQ.hi_freq", Pid::FxEqHiFreq, f, MappingStatus::Mapped, "high freq");
+                            }
+                            // Q and band-type keys are unverified (no saved preset sets them yet).
+                            for (key, pid, what) in
+                                [("kParamLowQ", Pid::FxEqLoQ, "low Q"), ("kParamHighQ", Pid::FxEqHiQ, "high Q")]
+                            {
+                                if let Some(q) = fx_f32(fx, key) {
+                                    set_p!("FXEQ.q", pid, q.clamp(0.1, 10.0), MappingStatus::Approximated, what);
+                                }
+                            }
+                            for (key, pid, high) in
+                                [("kParamLowType", Pid::FxEqLoType, false), ("kParamHighType", Pid::FxEqHiType, true)]
+                            {
+                                if let Some(t) = fx_str(fx, key) {
+                                    match serum2_eq_band_type(t, high) {
+                                        Some(v) => set_p!("FXEQ.type", pid, v, MappingStatus::Approximated, t),
+                                        None => report.push(
+                                            "FXEQ.type",
+                                            None::<&str>,
+                                            MappingStatus::Dropped,
+                                            "pass direction the band can't do",
+                                        ),
+                                    }
+                                }
+                            }
+                            Some(FxModuleId::Eq4)
+                        }
+                        8 => {
+                            set_p!("FXRack0.FXFilter", Pid::FxFltOn, 1.0, MappingStatus::Mapped, "FX Filter");
+                            if let Some(m) = mix {
+                                set_p!("FXFilter.mix", Pid::FxFltMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            if let Some(code) = fx_str(fx, "kParamType") {
+                                let (ft, slope, st) = serum2_filter_type(code);
+                                // The FX filter has no slope control: a non-native slope is approximated.
+                                let st = if slope > 0.0 { MappingStatus::Approximated } else { st };
+                                set_p!("FXFilter.type", Pid::FxFltType, ft, st, code);
+                                if let Some(pair) = serum2_dual_pair(code) {
+                                    set_p!("FXFilter.type (pair)", Pid::FxFltPair, pair, st, "dual filter pair");
+                                }
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamFreq") {
+                                let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
+                                set_p!("FXFilter.freq", Pid::FxFltCutoff, hz, MappingStatus::Approximated, "cutoff");
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamReso") {
+                                let res = if r > 1.0 { r / 100.0 } else { r };
+                                set_p!("FXFilter.reso", Pid::FxFltRes, res, MappingStatus::Mapped, "resonance");
+                            }
+                            if let Some(d) = fx_f32(fx, "kParamDrive") {
+                                set_p!(
+                                    "FXFilter.drive",
+                                    Pid::FxFltDrive,
+                                    d * 24.0,
+                                    MappingStatus::Approximated,
+                                    "drive"
+                                );
+                            }
+                            Some(FxModuleId::Filter)
+                        }
+                        9 => {
+                            set_p!(
+                                "FXRack0.FXHyperD",
+                                Pid::FxHypOn,
+                                1.0,
+                                MappingStatus::Mapped,
+                                "FX Hyper / Dimension"
+                            );
+                            if let Some(hmix) = fx_f32(fx, "kParamHyperMix").or(mix) {
+                                set_p!(
+                                    "FXHyperD.hyper_mix",
+                                    Pid::FxHypMix,
+                                    norm01(hmix),
+                                    MappingStatus::Mapped,
+                                    "Hyper mix"
+                                );
+                            }
+                            if let Some(dmix) = fx_f32(fx, "kParamDimMix") {
+                                set_p!(
+                                    "FXHyperD.dim_mix",
+                                    Pid::FxDimMix,
+                                    norm01(dmix),
+                                    MappingStatus::Mapped,
+                                    "Dim mix"
+                                );
+                            }
+                            if let Some(r) = fx_f32(fx, "kParamHyperRate") {
+                                set_p!(
+                                    "FXHyperD.rate",
+                                    Pid::FxHypRate,
+                                    r.clamp(0.05, 10.0),
+                                    MappingStatus::Mapped,
+                                    "Hyper rate"
+                                );
+                            }
+                            if let Some(det) = fx_f32(fx, "kParamHyperDetune") {
+                                set_p!(
+                                    "FXHyperD.detune",
+                                    Pid::FxHypDetune,
+                                    norm01(det),
+                                    MappingStatus::Mapped,
+                                    "Hyper detune"
+                                );
+                            }
+                            if let Some(vc) = fx_f32(fx, "kParamHyperVoices") {
+                                set_p!(
+                                    "FXHyperD.voices",
+                                    Pid::FxHypVoices,
+                                    vc.clamp(1.0, 7.0),
+                                    MappingStatus::Mapped,
+                                    "Hyper voices"
+                                );
+                            }
+                            if let Some(sz) = fx_f32(fx, "kParamDimSize") {
+                                set_p!(
+                                    "FXHyperD.dim_size",
+                                    Pid::FxDimSize,
+                                    norm01(sz),
+                                    MappingStatus::Mapped,
+                                    "Dim size"
+                                );
+                            }
+                            Some(FxModuleId::HyperDim)
+                        }
+                        _ => {
+                            report.push(
+                                format!("FXRack0.type({ty})"),
+                                None::<&str>,
+                                MappingStatus::Dropped,
+                                "unsupported FX slot type",
+                            );
+                            None
+                        }
+                    };
+                    let mapped_id = match mapped_id {
+                        Some(id) if order.contains(&id) => {
+                            second_instance(&mut patch.params, &before, mark, id, &order, ty, &mut report)
+                        }
+                        other => other,
+                    };
+                    if let Some(id) = mapped_id {
+                        // Module output LEVEL. Key name and unit are unverified (no diff preset yet):
+                        // a value <= 1 is read as linear gain, a larger one as dB.
+                        if let Some(lv) = fx_f32(fx, "kParamLevel") {
+                            let db = if lv <= 1.0 { 20.0 * lv.max(1e-4).log10() } else { lv };
+                            let first = schachtel_core::params::FX_LEVEL_PIDS[id.first_instance() as usize];
+                            let level = if id.is_second() { fx2_pid(first) } else { Some(first) };
+                            if let Some(level) = level {
+                                set_p!(
+                                    "FX.kParamLevel",
+                                    level,
+                                    db.clamp(-36.0, 12.0),
+                                    MappingStatus::Approximated,
+                                    "FX level (key unverified)",
+                                );
                             }
                         }
-                        if let Some(f) = fx_f32(fx, "kParamFreq") {
-                            let hz = if f <= 1.0 { 20.0 * 1000.0f32.powf(f.clamp(0.0, 1.0)) } else { f };
-                            set_p!("FXFilter.freq", Pid::FxFltCutoff, hz, MappingStatus::Approximated, "cutoff");
+                        if !order.contains(&id) && order.len() < FX_SLOTS {
+                            order.push(id);
                         }
-                        if let Some(r) = fx_f32(fx, "kParamReso") {
-                            let res = if r > 1.0 { r / 100.0 } else { r };
-                            set_p!("FXFilter.reso", Pid::FxFltRes, res, MappingStatus::Mapped, "resonance");
-                        }
-                        if let Some(d) = fx_f32(fx, "kParamDrive") {
-                            set_p!("FXFilter.drive", Pid::FxFltDrive, d * 24.0, MappingStatus::Approximated, "drive");
-                        }
-                        Some(FxModuleId::Filter)
                     }
-                    9 => {
-                        set_p!("FXRack0.FXHyperD", Pid::FxHypOn, 1.0, MappingStatus::Mapped, "FX Hyper / Dimension");
-                        if let Some(hmix) = fx_f32(fx, "kParamHyperMix").or(mix) {
-                            set_p!(
-                                "FXHyperD.hyper_mix",
-                                Pid::FxHypMix,
-                                norm01(hmix),
-                                MappingStatus::Mapped,
-                                "Hyper mix"
-                            );
-                        }
-                        if let Some(dmix) = fx_f32(fx, "kParamDimMix") {
-                            set_p!("FXHyperD.dim_mix", Pid::FxDimMix, norm01(dmix), MappingStatus::Mapped, "Dim mix");
-                        }
-                        if let Some(r) = fx_f32(fx, "kParamHyperRate") {
-                            set_p!(
-                                "FXHyperD.rate",
-                                Pid::FxHypRate,
-                                r.clamp(0.05, 10.0),
-                                MappingStatus::Mapped,
-                                "Hyper rate"
-                            );
-                        }
-                        if let Some(det) = fx_f32(fx, "kParamHyperDetune") {
-                            set_p!(
-                                "FXHyperD.detune",
-                                Pid::FxHypDetune,
-                                norm01(det),
-                                MappingStatus::Mapped,
-                                "Hyper detune"
-                            );
-                        }
-                        if let Some(vc) = fx_f32(fx, "kParamHyperVoices") {
-                            set_p!(
-                                "FXHyperD.voices",
-                                Pid::FxHypVoices,
-                                vc.clamp(1.0, 7.0),
-                                MappingStatus::Mapped,
-                                "Hyper voices"
-                            );
-                        }
-                        if let Some(sz) = fx_f32(fx, "kParamDimSize") {
-                            set_p!("FXHyperD.dim_size", Pid::FxDimSize, norm01(sz), MappingStatus::Mapped, "Dim size");
-                        }
-                        Some(FxModuleId::HyperDim)
+                    if rack_idx > 0 {
+                        to_bus(&mut patch.params, &before, mark, rack_idx, rack_key, &mut report);
                     }
-                    _ => {
+                }
+                if !order.is_empty() {
+                    for &d in &DEFAULT_FX_ORDER {
+                        if !order.contains(&d) && order.len() < FX_SLOTS {
+                            order.push(d);
+                        }
+                    }
+                    let ids = order.iter().map(|m| m.id().to_string()).collect();
+                    if rack_idx == 0 {
+                        patch.blobs.fx_order = ids;
+                    } else {
+                        patch.blobs.bus_fx_order[rack_idx - 1] = ids;
+                    }
+                }
+                if rack_idx > 0 {
+                    // Rack-level keys (send amounts, bus level, filter, bias) are not identified yet.
+                    for key in rack.keys().into_iter().filter(|k| k != "FX") {
                         report.push(
-                            format!("FXRack0.type({ty})"),
+                            format!("{rack_key}.{key}"),
                             None::<&str>,
                             MappingStatus::Dropped,
-                            "unsupported FX slot type",
+                            "bus rack key not identified yet (needs a diff preset)",
                         );
-                        None
-                    }
-                };
-                let mapped_id = match mapped_id {
-                    Some(id) if order.contains(&id) => {
-                        second_instance(&mut patch.params, &before, mark, id, &order, ty, &mut report)
-                    }
-                    other => other,
-                };
-                if let Some(id) = mapped_id {
-                    // Module output LEVEL. Key name and unit are unverified (no diff preset yet):
-                    // a value <= 1 is read as linear gain, a larger one as dB.
-                    if let Some(lv) = fx_f32(fx, "kParamLevel") {
-                        let db = if lv <= 1.0 { 20.0 * lv.max(1e-4).log10() } else { lv };
-                        let first = schachtel_core::params::FX_LEVEL_PIDS[id.first_instance() as usize];
-                        let level = if id.is_second() { fx2_pid(first) } else { Some(first) };
-                        if let Some(level) = level {
-                            set_p!(
-                                "FX.kParamLevel",
-                                level,
-                                db.clamp(-36.0, 12.0),
-                                MappingStatus::Approximated,
-                                "FX level (key unverified)",
-                            );
-                        }
-                    }
-                    if !order.contains(&id) && order.len() < FX_SLOTS {
-                        order.push(id);
                     }
                 }
-            }
-            if !order.is_empty() {
-                for &d in &DEFAULT_FX_ORDER {
-                    if !order.contains(&d) && order.len() < FX_SLOTS {
-                        order.push(d);
-                    }
-                }
-                patch.blobs.fx_order = order.iter().map(|m| m.id().to_string()).collect();
             }
         }
     }
@@ -1253,6 +1378,50 @@ fn second_instance(
         "second instance of this FX type",
     );
     Some(id2)
+}
+
+/// `true` unless an `FXComp` entry says Single: the compressor mode key is unverified, so
+/// `kParamMode` / `kParamMultiband` are read leniently and an unknown entry stays the OTT
+/// multiband (what every `FXComp` mapped to before).
+fn fx_comp_is_multiband(fx: &CborValue) -> bool {
+    if let Some(m) = fx_str(fx, "kParamMode").or_else(|| fx_str(fx, "kParamCompMode")) {
+        return !m.to_ascii_lowercase().contains("single");
+    }
+    if let Some(v) = fx_f32(fx, "kParamMultiband").or_else(|| fx_f32(fx, "kParamMode")) {
+        return v >= 0.5;
+    }
+    true
+}
+
+/// Moves what one FX entry wrote to the main rack's parameters (`fx_*`, report items from
+/// `mark` on) to bus `bus`'s copy (`bus<bus>_*`) and restores the main rack from `before`.
+fn to_bus(
+    params: &mut std::collections::BTreeMap<String, f32>,
+    before: &std::collections::BTreeMap<String, f32>,
+    mark: usize,
+    bus: usize,
+    rack_key: &str,
+    report: &mut ImportReport,
+) {
+    let written: Vec<String> = report.items[mark..].iter().filter_map(|it| it.target.clone()).collect();
+    for key in written {
+        let Some(rest) = key.strip_prefix("fx_") else { continue };
+        let bus_key = format!("bus{bus}_{rest}");
+        let (Some(_), Some(&v)) = (Pid::from_id(&bus_key), params.get(&key)) else { continue };
+        params.insert(bus_key.clone(), v);
+        match before.get(&key) {
+            Some(&old) => params.insert(key.clone(), old),
+            None => params.remove(&key),
+        };
+        if let Some(it) = report.items[mark..].iter_mut().find(|it| it.target.as_deref() == Some(key.as_str())) {
+            it.target = Some(bus_key);
+        }
+    }
+    for it in &mut report.items[mark..] {
+        if let Some(rest) = it.source.strip_prefix("FXRack0") {
+            it.source = format!("{rack_key}{rest}");
+        }
+    }
 }
 
 fn fx_f32(fx: &CborValue, key: &str) -> Option<f32> {

@@ -9,6 +9,9 @@ marked **(sound)**.
 
 ### Changed
 
+- Serum 2 import: `FXRack1/2` now fill the two FX buses (FX list, order, per-FX settings), and an
+  `FXComp` in Single mode maps to the Compressor instead of the OTT multiband. Bus send/level keys
+  and the compressor mode key are unverified and shown in the import report (#95).
 - Reverb models: all eight delay lines now move with their own slow LFO and Hermite-interpolated
   reads (smoother tail, no ticks), depth follows Size and glides when Spin changes. Classic at
   Spin 50 % is unchanged. Costs about 4 % more CPU in the reverb Swirl bench row.

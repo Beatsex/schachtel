@@ -556,3 +556,129 @@ fn exported_tables_carry_a_clm_chunk() {
     // hound (and so most other readers) still opens it.
     assert_eq!(hound::WavReader::new(Cursor::new(&bytes)).unwrap().duration(), 3 * 2048);
 }
+
+/// Wraps a CBOR payload in a Serum 2 container (zstd CLI, same as the test above).
+fn serum2_container(payload: &schachtel_import::cbor::CborValue) -> Vec<u8> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let cbor_bytes = schachtel_import::cbor::encode(payload);
+    let mut child = Command::new("zstd")
+        .args(["-c", "-1", "--no-progress"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("zstd CLI required for Serum 2 test");
+    child.stdin.take().unwrap().write_all(&cbor_bytes).unwrap();
+    let compressed = child.wait_with_output().unwrap().stdout;
+    let hash = schachtel_import::serum2::md5_hex(&compressed);
+    let header = format!(
+        r#"{{"fileType":"SerumPreset","product":"Serum2","presetName":"Bus Racks","presetAuthor":"test","presetDescription":"Synthetic","hash":"{hash}"}}"#
+    );
+    let mut c = Vec::new();
+    c.extend_from_slice(b"XferJson\0");
+    c.extend_from_slice(&(header.len() as u64).to_le_bytes());
+    c.extend_from_slice(header.as_bytes());
+    c.extend_from_slice(&(cbor_bytes.len() as u32).to_le_bytes());
+    c.extend_from_slice(&2u32.to_le_bytes());
+    c.extend_from_slice(&compressed);
+    c
+}
+
+#[test]
+fn serum2_bus_racks_and_compressor_kinds_import() {
+    use schachtel_import::cbor::CborValue as V;
+
+    let fx = |entries: Vec<(&str, V)>| V::Map(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let rack = |list: Vec<V>, extra: Vec<(&str, V)>| {
+        let mut e = vec![("FX".to_string(), V::Array(list))];
+        e.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
+        V::Map(e)
+    };
+    let payload = V::Map(vec![
+        (
+            "FXRack0".into(),
+            rack(
+                vec![
+                    // No mode key: stays the OTT multiband (v0.2.0 behaviour).
+                    fx(vec![
+                        ("type", V::Int(5)),
+                        ("kUIParamMixOrGain", V::Float(60.0)),
+                        ("kParamHighGain", V::Float(4.0)),
+                    ]),
+                    fx(vec![("type", V::Int(0)), ("kParamDrive", V::Float(18.0))]),
+                ],
+                vec![],
+            ),
+        ),
+        (
+            "FXRack1".into(),
+            rack(
+                vec![
+                    fx(vec![("type", V::Int(6)), ("kUIParamMixOrGain", V::Float(40.0)), ("kParamSize", V::Float(0.8))]),
+                    fx(vec![
+                        ("type", V::Int(5)),
+                        ("kParamMode", V::Text("Single".into())),
+                        ("kParamThreshold", V::Float(-24.0)),
+                        ("kParamRatio", V::Float(6.0)),
+                        ("kParamAttack", V::Float(10.0)),
+                        ("kParamGain", V::Float(3.0)),
+                    ]),
+                ],
+                vec![("kParamSendLevel", V::Float(0.5))],
+            ),
+        ),
+        (
+            "FXRack2".into(),
+            rack(
+                vec![
+                    fx(vec![
+                        ("type", V::Int(5)),
+                        ("kParamMode", V::Text("Multiband".into())),
+                        ("kParamHighGain", V::Float(2.0)),
+                    ]),
+                    fx(vec![
+                        ("type", V::Int(5)),
+                        ("kParamMode", V::Text("Single".into())),
+                        ("kParamRatio", V::Text("Limit".into())),
+                    ]),
+                ],
+                vec![],
+            ),
+        ),
+    ]);
+    let (patch, report) = import_with_dir(&serum2_container(&payload), "bus.SerumPreset", None).unwrap();
+    let p = &patch.params;
+
+    // Main rack unchanged: multiband, no bus leakage.
+    assert_eq!(p.get("fx_mb_on"), Some(&1.0));
+    assert_eq!(p.get("fx_mb_high"), Some(&4.0));
+    assert!(p.get("fx_comp_on").is_none_or(|&v| v == 0.0 || v == -18.0), "fx_comp_on stays at its default");
+    assert_eq!(patch.blobs.fx_order[0], "multiband");
+
+    // Bus 1: reverb first, then a single-band compressor with its own settings.
+    assert_eq!(patch.blobs.bus_fx_order[0][0], "reverb");
+    assert_eq!(patch.blobs.bus_fx_order[0][1], "comp");
+    assert_eq!(p.get("bus1_rev_on"), Some(&1.0));
+    assert_eq!(p.get("bus1_rev_mix"), Some(&0.4));
+    assert_eq!(p.get("bus1_comp_on"), Some(&1.0));
+    assert_eq!(p.get("bus1_comp_thresh"), Some(&-24.0));
+    assert_eq!(p.get("bus1_comp_ratio"), Some(&6.0));
+    assert_eq!(p.get("bus1_comp_attack"), Some(&0.01));
+    assert_eq!(p.get("bus1_comp_gain"), Some(&3.0));
+    assert!(p.get("bus1_comp_mode").is_none_or(|&v| v == 0.0), "Compress is the default");
+    assert!(p.get("fx_rev_on").is_none_or(|&v| v == 0.0 || v == -18.0), "fx_rev_on stays at its default");
+    assert!(p.get("fx_comp_thresh").is_none_or(|&v| v == 0.0 || v == -18.0), "fx_comp_thresh stays at its default");
+
+    // Bus 2: multiband in the first slot, the second Comp entry is a single-band limiter.
+    assert_eq!(patch.blobs.bus_fx_order[1][0], "multiband");
+    assert_eq!(p.get("bus2_mb_on"), Some(&1.0));
+    assert_eq!(p.get("bus2_mb_high"), Some(&2.0));
+    assert_eq!(p.get("bus2_comp_on"), Some(&1.0));
+    assert_eq!(p.get("bus2_comp_mode"), Some(&1.0), "ratio Limit selects Limit mode");
+
+    // Unmapped keys are reported, and bus entries are named after their rack.
+    assert!(report.items.iter().any(|e| e.source == "FXRack1.kParamSendLevel" && e.status == MappingStatus::Dropped));
+    assert!(report.items.iter().any(|e| e.source.starts_with("FXRack1.FXReverb")));
+    assert!(!report.items.iter().any(|e| e.source == "FXRack0.FXReverb"));
+}

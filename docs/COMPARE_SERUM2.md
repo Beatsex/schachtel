@@ -87,6 +87,6 @@ planned yet; the user decides).
 2. **Wave 2 — Oscillator Warp Modes, Scan Rate & Pitch Quantizer (PLANNED):** Extra warp modes (`kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, distortion warps, `Smear`, `Addharmonics`, asymmetric bend, `kDLM`), modulatable `Scan Rate`, `Detune Random` + Phase Memory + initial phase mod target, per-osc Pitch Quantizer.
 3. **Wave 3 — Sampler, Noise Sample Engine & Granular Expansion (PLANNED):** Tailed/linked sample loops & FLAC zones, Sample-based Noise oscillator with detune/keytrack, Granular X/Y pad + Manual/Slicing + full mod-matrix targets.
 4. **Wave 4 — Spectral Engine Parity (PLANNED):** Serum-2 Spectral osc import, per-osc Spectral morph/warps (`kSpectralShift`, warp 1/2), spectral unison & expanded mod targets.
-5. **Wave 5 — FX Rack Parity & Import Coverage (PLANNED):** Serum-2 `FXRack1/2` bus send/order/filter/bias key mapping + compressor Single/Multiband import disambiguation.
+5. **Wave 5 — FX Rack Parity & Import Coverage (DONE in the importer, #95; key names unverified):** Serum-2 `FXRack1/2` bus send/order/filter/bias key mapping + compressor Single/Multiband import disambiguation.
 6. **Wave 6 — 12-Slot Clip & Pattern Sequencer (PLANNED):** 12 switchable Arp/Sequence clips with note/automation triggers and Serum 2 clip import.
 7. **Wave 7 — Workflow, Tuning & Global Polish (PLANNED):** Scala/MTS-ESP tuning, per-point LFO modulation (`LFOPointModBus`), drag-source-to-knob creation, multi-tag/favorites/audition in Preset Browser, zoom/grid view controls & UI preferences.
