@@ -174,8 +174,6 @@
   // ---- native dropdown selects (Engine selector, Sub shape, Noise color) ----------------------
   function bindSelect(el, p) {
     var labels = p.labels || [];
-    // Warp Ext 16+ (FM/AM/RM) does nothing until #92 2A-1b; they end the list, so indices stay valid.
-    if (/_warp[12]_ext$/.test(el.dataset.param)) labels = labels.slice(0, 16);
     el.title = p.info || p.name;
     el.innerHTML = '';
     labels.forEach(function (l, i) {
@@ -426,9 +424,83 @@
       box.classList.toggle('err', false);
       $$('.sample-zones, .sample-to-wt, .sample-clear', box).forEach(function (b) { b.hidden = !s; });
     });
+    fillGrXy();
     for (var s = 0; s < 3; s++) drawOscViz(s);
     drawNoise();
     if (zonesSlot !== null) renderZones();
+  }
+
+  // ---- granular X/Y pad -----------------------------------------------------------------------
+  // Dragging the granular display sets Pos (X) and, if chosen, one more granular parameter (Y,
+  // top = maximum). The Y choice lives in the patch (plugin message `gr-xy`).
+  /** @type {(string|null)[]} */
+  var grXy = [null, null, null];
+
+  /** Fill each osc's Y-axis select with that osc's continuous granular parameters. */
+  function fillGrXy() {
+    $$('.gr-xy-sel').forEach(function (sel) {
+      var slot = +sel.dataset.grXy, pre = 'osc' + (slot + 1) + '_gr_';
+      if (!sel.options.length) {
+        var opts = '<option value="">Pad Y: off</option>';
+        Object.keys(params).forEach(function (id) {
+          var p = params[id];
+          if (id.indexOf(pre) === 0 && id !== pre + 'pos' && p.steps === null) {
+            opts += '<option value="' + id + '">Pad Y: ' + p.name.replace(/^Osc \d+ (Grain )?/, '') + '</option>';
+          }
+        });
+        sel.innerHTML = opts;
+      }
+      sel.value = grXy[slot] || '';
+    });
+  }
+
+  function bindGrainPad() {
+    $$('.gr-xy-sel').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var slot = +sel.dataset.grXy;
+        grXy[slot] = sel.value || null;
+        send({ t: 'gr-xy', slot: slot, y: grXy[slot] });
+        drawOscViz(slot);
+      });
+    });
+    $$('.osc-viz').forEach(function (svg) {
+      var slot = +svg.dataset.slot, n = slot + 1;
+      /** @type {{y: (string|null)}|null} */
+      var drag = null;
+      /** @param {PointerEvent} e */
+      var move = function (e) {
+        if (!drag) return;
+        var r = svg.getBoundingClientRect();
+        var hasBar = !$('.sample[data-sample-vis="' + slot + '"]').hidden;
+        var hh = r.height * (hasBar ? 88 / 112 : 1);
+        var x = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+        var y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / Math.max(1, hh)));
+        set('osc' + n + '_gr_pos', x);
+        if (drag.y && params[drag.y]) {
+          params[drag.y].v = y;
+          send({ t: 'set', id: drag.y, v: y });
+        }
+        drawOscViz(slot);
+      };
+      svg.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || paramIdx('osc' + n + '_type') !== 2) return;
+        drag = { y: grXy[slot] };
+        begin('osc' + n + '_gr_pos');
+        if (drag.y && params[drag.y]) send({ t: 'begin', id: drag.y });
+        svg.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        move(e);
+      });
+      svg.addEventListener('pointermove', move);
+      var stop = function () {
+        if (!drag) return;
+        end('osc' + n + '_gr_pos');
+        if (drag.y && params[drag.y]) send({ t: 'end', id: drag.y });
+        drag = null;
+      };
+      svg.addEventListener('pointerup', stop);
+      svg.addEventListener('pointercancel', stop);
+    });
   }
 
   /**
@@ -756,8 +828,10 @@
       var l0 = paramVal('osc' + n + '_loop_start', 0);
       var l1 = paramVal('osc' + n + '_loop_end', 1);
       var lpMode = paramIdx('osc' + n + '_loop');
-      // Ext Reverse (1) overrides the legacy menu; Tailed (2) is not built yet and plays as it.
-      if (paramIdx('osc' + n + '_loop_ext') === 1) lpMode = 3;
+      // Ext Reverse (1) and Tailed (2, the second half looped) override the legacy menu.
+      var lpExt = paramIdx('osc' + n + '_loop_ext');
+      if (lpExt === 1) lpMode = 3;
+      if (lpExt === 2) { lpMode = 1; l0 = 0.5; l1 = paramVal('osc' + n + '_end', 1); }
       var sm = sampleSlots[slot];
       if (tag) tag.textContent = 'Sampler';
       if (vtl) vtl.textContent = sm ? sm.name : 'No sample';
@@ -823,6 +897,11 @@
         out += '<circle class="v-dot" cx="' + cx.toFixed(1) + '" cy="' + cy2.toFixed(1) + '" r="' + (1.6 + a * 2).toFixed(1) + '" fill-opacity="' + (0.35 + a * 0.65).toFixed(2) + '"/>';
       }
       out += '<line class="v-playhead-solid" x1="' + (gpos * W).toFixed(1) + '" y1="' + capY0 + '" x2="' + (gpos * W).toFixed(1) + '" y2="' + capY1 + '"/>';
+      var yId = grXy[slot];
+      if (yId && params[yId]) {
+        var py = ((1 - params[yId].v) * hh).toFixed(1);
+        out += '<circle class="v-dot gr-pad-dot" cx="' + (gpos * W).toFixed(1) + '" cy="' + py + '" r="4"/>';
+      }
     } else if (ty === 3) {
       // SPECTRAL: crisp 64-band vertical bar spectrum (matching OSC 3 in IMG_4253.jpeg) + Lo/Hi Cut & Tilt.
       var sp = spectrumSlots[slot] || { active: false, bands: [] };
@@ -1097,6 +1176,152 @@
     }
     return pts[pts.length - 1].y;
   }
+  // ---- arp / sequence clips (Wave 6) ------------------------------------------------------
+  /** Stored state of clips 2..12 as the host reports it. @type {boolean[]} */
+  var clipUsed = [];
+  /** Clip (1..12) remembered by Copy, or 0. */
+  var clipSource = 0;
+  /** The active clip, 1..12. */
+  function activeClip() {
+    var p = params.clip_active;
+    return p && p.steps ? Math.round(p.v * p.steps) + 1 : 1;
+  }
+  function renderClips() {
+    var info = $('#clip-info');
+    if (!info) return;
+    var c = activeClip();
+    var stored = [];
+    clipUsed.forEach(function (u, i) { if (u) stored.push(i + 2); });
+    var editable = c >= 2;
+    /** @type {HTMLButtonElement} */ ($('#clip-paste')).disabled = !editable || !clipSource || clipSource === c;
+    /** @type {HTMLButtonElement} */ ($('#clip-clear')).disabled = !editable || !clipUsed[c - 2];
+    drawNoteGrid();
+    var withNotes = [];
+    noteClips.forEach(function (n, i) { if (n.notes.length) withNotes.push(i + 1); });
+    info.textContent = 'Clip ' + c + (c === 1 ? ': the Arp & Seq settings' : clipUsed[c - 2] ? ': stored' : ': empty') +
+      ' · stored: ' + (stored.length ? stored.join(', ') : 'none') + (withNotes.length ? ' · notes: ' + withNotes.join(', ') : '') + (clipSource ? ' · copied: ' + clipSource : '');
+  }
+  /** Note clips of slots 1..12 as the host reports them. @type {Array<{len: number, notes: number[][], chord?: boolean, strums?: number[][]}>} */
+  var noteClips = [];
+  var NC_STEP = 0.25;
+  /** @returns {{len: number, notes: number[][], chord?: boolean, strums?: number[][]}} */
+  function activeNoteClip() {
+    return noteClips[activeClip() - 1] || { len: 4, notes: [], chord: false, strums: [] };
+  }
+  /**
+   * @param {number} len
+   * @param {number[][]} notes
+   * @param {{chord?: boolean, strums?: number[][]}} [extra] sent as is; left out, the host keeps the clip's own
+   */
+  function sendNoteClip(len, notes, extra) {
+    var m = { t: 'note-clip', slot: activeClip(), len: len, notes: notes };
+    if (extra) Object.assign(m, extra);
+    send(m);
+  }
+  /** Strum direction at a step of the active note clip: 0 none, 1 up, 2 down. @param {number} start */
+  function strumAt(start) {
+    var hit = (activeNoteClip().strums || []).find(function (a) { return start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6; });
+    return hit ? hit[2] : 0;
+  }
+  function drawStrumLane() {
+    var svg = $('#nc-strum');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP), cw = 320 / cols, out = '';
+    for (var c = 0; c < cols; c++) {
+      var d = strumAt(c * NC_STEP);
+      out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="0.5" width="' + (cw - 1).toFixed(1) + '" height="15" fill="' + (d ? 'var(--mod)' : 'var(--line)') +
+        '" opacity="' + (d ? 1 : 0.5) + '" data-c="' + c + '"/>';
+      if (d) out += '<text x="' + ((c + 0.5) * cw).toFixed(1) + '" y="12" font-size="10" text-anchor="middle" fill="var(--bg)" pointer-events="none">' + (d === 1 ? '\u25B2' : '\u25BC') + '</text>';
+    }
+    svg.innerHTML = out;
+    var chord = $('#nc-chord');
+    if (chord) {
+      chord.setAttribute('aria-pressed', nc.chord ? 'true' : 'false');
+      chord.classList.toggle('on', !!nc.chord);
+    }
+  }
+  function drawNoteGrid() {
+    var svg = $('#nc-grid');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP);
+    var maxKey = 7;
+    nc.notes.forEach(function (n) { maxKey = Math.max(maxKey, n[2]); });
+    var rows = Math.min(16, maxKey + 1);
+    var W = 320, cw = W / cols, rh = 96 / rows;
+    var out = '';
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - r) * rh + 0.5).toFixed(1) + '" width="' + (cw - 1).toFixed(1) +
+          '" height="' + (rh - 1).toFixed(1) + '" fill="var(--line)" opacity="' + (c % 4 === 0 ? 0.9 : 0.5) + '" data-c="' + c + '" data-r="' + r + '"/>';
+      }
+    }
+    nc.notes.forEach(function (n) {
+      if (n[2] >= rows) return;
+      out += '<rect x="' + (n[0] / NC_STEP * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - n[2]) * rh + 0.5).toFixed(1) + '" width="' +
+        Math.max(2, n[1] / NC_STEP * cw - 1).toFixed(1) + '" height="' + (rh - 1).toFixed(1) + '" fill="var(--mod)" pointer-events="none"/>';
+    });
+    svg.innerHTML = out;
+    var sel = /** @type {HTMLSelectElement} */ ($('#nc-len'));
+    if (sel) sel.value = String(nc.len);
+    drawStrumLane();
+  }
+  function bindNoteGrid() {
+    var svg = $('#nc-grid'), sel = $('#nc-len'), clr = $('#nc-clear');
+    if (!svg || !sel || !clr) return;
+    svg.addEventListener('click', function (e) {
+      var t = /** @type {Element} */ (e.target);
+      if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+      var start = +(t.getAttribute('data-c') || 0) * NC_STEP, key = +(t.getAttribute('data-r') || 0);
+      var nc = activeNoteClip();
+      var hit = nc.notes.findIndex(function (n) { return n[2] === key && start >= n[0] - 1e-6 && start < n[0] + n[1] - 1e-6; });
+      var notes = nc.notes.map(function (n) { return n.slice(); });
+      if (hit >= 0) notes.splice(hit, 1);
+      else notes.push([start, NC_STEP, key, 100, 0]);
+      sendNoteClip(nc.len, notes);
+    });
+    sel.addEventListener('change', function () {
+      var nc = activeNoteClip(), len = +/** @type {HTMLSelectElement} */ (sel).value;
+      sendNoteClip(len, nc.notes.filter(function (n) { return n[0] < len; }));
+    });
+    clr.addEventListener('click', function () { sendNoteClip(activeNoteClip().len, []); });
+    var chordBtn = $('#nc-chord'), strum = $('#nc-strum');
+    if (chordBtn) {
+      chordBtn.addEventListener('click', function () {
+        var nc = activeNoteClip();
+        sendNoteClip(nc.len, nc.notes, { chord: !nc.chord });
+      });
+    }
+    if (strum) {
+      strum.addEventListener('click', function (e) {
+        var t = /** @type {Element} */ (e.target);
+        if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+        var start = +(t.getAttribute('data-c') || 0) * NC_STEP;
+        var nc = activeNoteClip();
+        // Each step is its own area of one step; a click cycles none -> up -> down -> none.
+        var next = (strumAt(start) + 1) % 3;
+        var areas = (nc.strums || []).filter(function (a) { return !(start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6); });
+        if (next) areas.push([start, NC_STEP, next]);
+        sendNoteClip(nc.len, nc.notes, { strums: areas.slice(0, 16) });
+      });
+    }
+    drawNoteGrid();
+  }
+  function bindClips() {
+    var copy = $('#clip-copy'), paste = $('#clip-paste'), clr = $('#clip-clear');
+    if (!copy || !paste || !clr) return;
+    copy.addEventListener('click', function () { clipSource = activeClip(); renderClips(); });
+    paste.addEventListener('click', function () {
+      if (clipSource && activeClip() >= 2) send({ t: 'clip', op: 'copy', from: clipSource, to: activeClip() });
+    });
+    clr.addEventListener('click', function () {
+      if (activeClip() >= 2) send({ t: 'clip', op: 'clear', to: activeClip() });
+    });
+    renderClips();
+    bindNoteGrid();
+  }
+  bindClips();
   function sendCurve(pts) {
     lfoCurves[activeLfo] = pts;
     send({ t: 'lfo-curve', slot: activeLfo, points: pts });
@@ -2144,6 +2369,7 @@
       else if (el.hasAttribute('data-vfader')) bindFader(el, p);
     });
     bindSubCombos();
+    fillGrXy();
     Object.keys(params).forEach(render);
     drawSub();
     drawNoise();
@@ -3505,7 +3731,15 @@
   window.schachtel = {
     receive: function (m) {
       switch (m.t) {
-        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
+        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); renderClips(); break;
+        case 'clips':
+          clipUsed = m.used || [];
+          renderClips();
+          break;
+        case 'note-clips':
+          noteClips = m.clips || [];
+          renderClips();
+          break;
         case 'lfo-curves':
           if (m.curves) { for (var ci = 0; ci < 10; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
           break;
@@ -3532,6 +3766,7 @@
           if (active !== m.id) p.v = m.v;
           p.text = m.text;
           render(m.id);
+          if (m.id === 'clip_active') renderClips();
           break;
         }
         case 'saved':
@@ -3558,7 +3793,7 @@
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
-        case 'samples': samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
+        case 'samples': if (m.gr_xy) grXy = [m.gr_xy[0] || null, m.gr_xy[1] || null, m.gr_xy[2] || null]; samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
           $$('#wte-frames canvas.is-drop').forEach(function (el) { el.classList.remove('is-drop'); });
@@ -4667,6 +4902,7 @@
 
   initChrome();
   initSamples();
+  bindGrainPad();
   initFx();
   initPages();
   initSteppers();

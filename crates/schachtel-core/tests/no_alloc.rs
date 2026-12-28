@@ -344,6 +344,44 @@ fn warp_high_quality_process_allocates_nothing() {
 }
 
 #[test]
+fn modulator_driven_warps_allocate_nothing() {
+    // PM from the sub, TZ FM upward from Osc 1 into Osc 2, AM from noise, RM self (per-sample path).
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Quality, 1.0);
+    s.set_param(Pid::Osc1Unison, 3.0);
+    s.set_param(Pid::Osc1Warp1Ext, 16.0);
+    s.set_param(Pid::Osc1Warp1Amt, 0.4);
+    s.set_param(Pid::Osc1Warp2Ext, 25.0);
+    s.set_param(Pid::Osc1Warp2Amt, 0.7);
+    s.set_param(Pid::Osc2On, 1.0);
+    s.set_param(Pid::Osc2Warp1Ext, 21.0);
+    s.set_param(Pid::Osc2Warp1Amt, 0.3);
+    s.set_param(Pid::Osc2Warp2Ext, 32.0);
+    s.set_param(Pid::Osc2Warp2Amt, 0.5);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..60u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 84, 110]),
+                20 => s.set_param(Pid::Quality, 2.0),
+                30 => s.queue_midi(0, [0x90, 60, 110]),
+                45 => s.set_param(Pid::Osc2Warp1Ext, 0.0),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+#[test]
 fn fx_rack_process_allocates_nothing() {
     let mut s = Synth::new();
     s.prepare(48_000.0, 128);
@@ -1569,4 +1607,118 @@ fn audio_rate_lfo_process_allocates_nothing() {
         }
     });
     assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+#[test]
+fn clip_switching_allocates_nothing() {
+    let mut s = Synth::new();
+    s.set_param(Pid::ArpOn, 1.0);
+    s.set_param(Pid::SeqOn, 1.0);
+    s.set_param(Pid::ClipKeySwitch, 1.0);
+    s.set_param(Pid::ClipKeyBase, 24.0);
+    s.prepare(48_000.0, 128);
+    let mut patch = schachtel_core::Patch::default();
+    for i in 0..11u8 {
+        patch.blobs.clips.push(schachtel_core::ClipSpec {
+            mode: i % 6,
+            rate: 1 + i % 5,
+            len: 3 + i,
+            ..Default::default()
+        });
+    }
+    for slot in [1usize, 4, 9] {
+        let notes = (0..40)
+            .map(|i| schachtel_core::NoteSpec {
+                start: i as f32 * 0.25,
+                len: 0.2,
+                key: if i % 5 == 0 { -1 } else { (i % 4) as i8 },
+                vel: 90,
+                strum: (i % 3) as u8,
+            })
+            .collect();
+        patch.blobs.set_note_clip(
+            slot,
+            Some(schachtel_core::NoteClipSpec {
+                len: 8.0,
+                notes,
+                chord: slot % 2 == 0,
+                strums: vec![schachtel_core::StrumAreaSpec { start: 1.0, len: 2.0, dir: 1 + (slot % 2) as u8 }],
+            }),
+        );
+    }
+    s.apply_blobs(&patch.blobs);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 100]);
+    s.queue_midi(0, [0x90, 64, 100]);
+    s.queue_midi(0, [0x90, 67, 100]);
+    assert_no_alloc(|| {
+        for block in 0..600u32 {
+            s.set_param(Pid::ClipQuant, (block / 100 % 3) as f32);
+            if block % 7 == 0 {
+                s.set_param(Pid::ClipActive, 1.0 + (block / 7 % 12) as f32);
+            }
+            if block % 11 == 0 {
+                let note = 24 + (block / 11 % 12) as u8;
+                s.queue_midi(block % 100, [0x90, note, 100]);
+                s.queue_midi(block % 100 + 3, [0x80, note, 0]);
+            }
+            s.process(&mut l, &mut r);
+        }
+    });
+}
+
+/// Spectral unison (lanes start and stop mid-note), warps and their mod targets: the lane
+/// slots, the filter mask rebuild and the warp scratch allocate nothing.
+#[test]
+fn spectral_unison_warps_and_mod_targets_allocate_nothing() {
+    use schachtel_core::{ModRoute, ModSource, ModTarget};
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Type, 3.0);
+    s.set_param(Pid::Osc1SpUniOn, 1.0);
+    s.set_param(Pid::Osc1Unison, 6.0);
+    s.set_param(Pid::Osc1Detune, 30.0);
+    s.set_param(Pid::Osc1SpUniSpan, 0.5);
+    s.set_param(Pid::Osc1SpUniW1, 0.5);
+    s.set_param(Pid::Osc1SpWarp1Mode, 2.0);
+    s.set_param(Pid::Osc1SpWarp2Mode, 4.0);
+    s.set_param(Pid::Osc1SpFltMode, 1.0);
+    s.set_param(Pid::Osc1SpFltCut, 2_000.0);
+    s.set_param(Pid::Lfo1Rate, 3.0);
+    s.set_mod_routes(&[
+        ModRoute::new(ModSource::Lfo1, ModTarget::Osc1SpWarp1, 0.8),
+        ModRoute::new(ModSource::Lfo2, ModTarget::Osc1SpWarp2, 0.8),
+        ModRoute::new(ModSource::Lfo1, ModTarget::Osc1SpFltCut, 0.5),
+        ModRoute::new(ModSource::Lfo2, ModTarget::Osc1SpFltMix, 0.5),
+    ]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut late = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..900u32 {
+            if block == 0 {
+                for k in 0..4u8 {
+                    s.queue_midi(0, [0x90, 48 + 7 * k, 100]);
+                }
+            }
+            if block == 300 {
+                s.set_param(Pid::Osc1Unison, 2.0); // lanes stop
+            }
+            if block == 450 {
+                s.set_param(Pid::Osc1Unison, 8.0); // lanes start mid-note
+            }
+            if block == 600 {
+                s.set_param(Pid::Osc1SpUniOn, 0.0);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                if block >= 800 {
+                    late = late.max(x.abs());
+                }
+            }
+        }
+    });
+    assert!(late > 0.01, "expected audible output, late peak={late}");
 }

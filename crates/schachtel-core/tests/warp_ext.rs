@@ -63,21 +63,146 @@ fn classic_ext_is_bit_identical_to_the_legacy_path() {
     }
 }
 
+fn max_diff(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()))
+}
+
 #[test]
-fn modulator_driven_modes_are_identity_for_now() {
+fn every_modulator_driven_mode_is_finite_and_audible() {
     let (dl, _) = render(&mut synth(|_| {}), 60, 4096);
-    for ext in 16..=33 {
-        let (l, _) = render(
-            &mut synth(|s| {
-                s.set_param(Pid::Osc1Warp1Mode, 1.0); // ignored: ext overrides the legacy mode
-                s.set_param(Pid::Osc1Warp1Ext, ext as f32);
-                s.set_param(Pid::Osc1Warp1Amt, 0.8);
-            }),
-            60,
-            4096,
-        );
-        assert!(l.iter().zip(&dl).all(|(a, b)| a.to_bits() == b.to_bits()), "ext {ext}");
+    for quality in [0.0, 1.0, 2.0] {
+        for ext in 16..=33 {
+            let (l, r) = render(
+                &mut synth(|s| {
+                    s.set_param(Pid::Quality, quality);
+                    s.set_param(Pid::Osc1Unison, 3.0);
+                    s.set_param(Pid::Osc2Pos, 0.25);
+                    s.set_param(Pid::Osc3Pos, 0.75);
+                    s.set_param(Pid::Osc3Oct, 1.0);
+                    s.set_param(Pid::Osc1Warp1Mode, 1.0); // ignored: ext overrides the legacy mode
+                    s.set_param(Pid::Osc1Warp1Ext, ext as f32);
+                    s.set_param(Pid::Osc1Warp1Amt, 0.6);
+                }),
+                60,
+                4096,
+            );
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()), "ext {ext} q {quality}");
+            assert!(peak(&l) < 2.0, "ext {ext} q {quality}: peak {}", peak(&l));
+            if quality == 1.0 {
+                assert!(rms_diff(&l, &dl) > 1e-3, "ext {ext}: no audible change");
+            }
+        }
     }
+}
+
+/// A warp and the matching FM route (same modulator, amount and index) sound the same.
+fn assert_matches_route(ext: f32, amt: f32, route: Pid, mode: f32, extra: impl Fn(&mut Synth), tol: f32) {
+    for quality in [0.0, 1.0, 2.0] {
+        let base = |s: &mut Synth| {
+            s.set_param(Pid::Quality, quality);
+            s.set_param(Pid::Osc1Unison, 2.0);
+            s.set_param(Pid::Osc2Pos, 0.2);
+            extra(s);
+        };
+        let (wl, wr) = render(
+            &mut synth(|s| {
+                base(s);
+                s.set_param(Pid::Osc1Warp2Ext, ext);
+                s.set_param(Pid::Osc1Warp2Amt, amt);
+            }),
+            57,
+            6000,
+        );
+        let (rl, rr) = render(
+            &mut synth(|s| {
+                base(s);
+                s.set_param(Pid::Osc1FmMode, mode);
+                s.set_param(route, amt);
+            }),
+            57,
+            6000,
+        );
+        assert!(peak(&rl) > 0.05);
+        let d = max_diff(&wl, &rl).max(max_diff(&wr, &rr));
+        assert!(d < tol, "ext {ext} vs {route:?} at quality {quality}: max diff {d}");
+    }
+}
+
+#[test]
+fn fm_sub_warp_equals_the_pm_route() {
+    assert_matches_route(16.0, 0.3, Pid::FmSubTo1, 0.0, |_| {}, 1e-4);
+}
+
+#[test]
+fn fm_osc2_warp_equals_the_pm_route() {
+    assert_matches_route(19.0, 0.25, Pid::Fm2To1, 0.0, |_| {}, 1e-4);
+}
+
+#[test]
+fn fm_self_warp_equals_feedback() {
+    assert_matches_route(18.0, 0.4, Pid::Fb1, 0.0, |_| {}, 1e-4);
+}
+
+#[test]
+fn tz_fm_warp_equals_the_linear_fm_route() {
+    // Osc 2 modulates Osc 1 (downward: block path; at High quality: per-sample 2× path).
+    assert_matches_route(22.0, 0.2, Pid::Fm2To1, 1.0, |_| {}, 1e-3);
+}
+
+#[test]
+fn rm_warp_equals_the_am_route() {
+    assert_matches_route(29.0, 1.0, Pid::FmSubTo1, 2.0, |_| {}, 1e-5);
+    assert_matches_route(32.0, 0.7, Pid::Fm2To1, 2.0, |_| {}, 1e-5);
+}
+
+#[test]
+fn am_warp_at_full_amount_follows_the_unipolar_modulator() {
+    // AM gain at amount 1 is (1 + m)/2, the RM gain at amount 0.5.
+    let run = |ext: f32, amt: f32| {
+        render(
+            &mut synth(|s| {
+                s.set_param(Pid::Quality, 0.0);
+                s.set_param(Pid::Osc2Pos, 0.2);
+                if ext > 0.0 {
+                    s.set_param(Pid::Osc1Warp1Ext, ext);
+                    s.set_param(Pid::Osc1Warp1Amt, amt);
+                }
+            }),
+            57,
+            6000,
+        )
+        .0
+    };
+    let am = run(27.0, 1.0);
+    let rm = run(32.0, 1.0);
+    let half = run(32.0, 0.5);
+    // am_gain(1, m) = (1 + m)/2 = rm_gain(0.5, m).
+    assert!(max_diff(&am, &half) < 1e-5, "{}", max_diff(&am, &half));
+    assert!(rms_diff(&am, &rm) > 1e-3);
+}
+
+#[test]
+fn tz_fm_warp_switching_off_keeps_the_phase_continuous() {
+    // Ext switches from TZ FM back to Classic mid-note: the integrated offset moves into the
+    // oscillator phase, so the first sample after the switch continues the waveform.
+    let mut s = synth(|s| {
+        s.set_param(Pid::Quality, 0.0);
+        s.set_param(Pid::Osc1Pos, 0.0); // sine-like frame keeps the sample-to-sample step small
+        s.set_param(Pid::Osc1Warp1Ext, 22.0);
+        s.set_param(Pid::Osc1Warp1Amt, 0.05);
+    });
+    let (mut l, mut r) = (vec![0.0; 8192], vec![0.0; 8192]);
+    s.queue_midi(0, [0x90, 48, 110]);
+    for start in (0..8192).step_by(BLOCK) {
+        if start == 4096 {
+            s.set_param(Pid::Osc1Warp1Ext, 0.0);
+        }
+        s.process(&mut l[start..start + BLOCK], &mut r[start..start + BLOCK]);
+    }
+    let max_step = |x: &[f32]| x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+    let before = max_step(&l[3000..4096]);
+    let at = (l[4096] - l[4095]).abs();
+    assert!(at < 2.0 * before + 1e-3, "step at switch {at} vs typical {before}");
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use crate::ImportError;
 
 const MAX_DEPTH: usize = 32;
-const MAX_ITEMS: usize = 600_000; // Allows 256-frame × 2048-sample embedded float32 wavetables.
+const MAX_ITEMS: usize = 3_000_000; // 256-frame × 2048-sample wavetables, or ~30 s of embedded stereo audio at 48 kHz.
 
 /// Decoded CBOR value.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +25,14 @@ impl CborValue {
             entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
         } else {
             None
+        }
+    }
+
+    /// The text keys of a CBOR map (empty for any other value).
+    pub fn keys(&self) -> Vec<String> {
+        match self {
+            Self::Map(entries) => entries.iter().map(|(k, _)| k.clone()).collect(),
+            _ => Vec::new(),
         }
     }
 

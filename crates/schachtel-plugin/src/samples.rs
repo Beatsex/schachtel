@@ -115,6 +115,10 @@ pub fn sample_entry(source: Option<&SampleSource>) -> Value {
             let zones = vec![zone_json(&ZoneSpec::full(path.clone()))];
             json!({"name": name, "info": info, "zones": zones})
         }
+        SampleSource::Embedded { name, data } => {
+            let kb = data.len() * 3 / 4 / 1024;
+            json!({"name": name, "info": format!("{name} (embedded in the preset, {kb} KB)"), "zones": []})
+        }
         SampleSource::Zones(z) => {
             let lines: Vec<String> = z
                 .iter()
