@@ -40,6 +40,8 @@ pub struct VizTap {
     spec_bands: [[AtomicU32; SPEC_WORDS]; 3],
     /// Generation counter bumped whenever the editor edits `blobs.mod_routes`.
     routes_gen: AtomicU32,
+    /// The editor shows the Synth page (grain cloud and spectrum displays want data).
+    synth_on: AtomicU32,
     /// The editor shows the Mix page (its level meters want data).
     levels_on: AtomicU32,
     /// Peak per level channel since the editor last read it (f32 bits; a non-negative float's bits
@@ -63,6 +65,7 @@ impl Default for VizTap {
             spec_active: std::array::from_fn(|_| AtomicU32::new(0)),
             spec_bands: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
             routes_gen: AtomicU32::new(0),
+            synth_on: AtomicU32::new(1),
             levels_on: AtomicU32::new(0),
             levels: std::array::from_fn(|_| AtomicU32::new(0)),
         }
@@ -85,7 +88,8 @@ impl VizTap {
     /// Editor: a window opened. Meters restart from zero.
     pub fn open(&self) {
         self.cpu.store(0, Ordering::Relaxed);
-        // A new page starts on whichever tab it opens; it says when the Mix page is shown.
+        // A new page starts on the Synth tab; it notifies when switching to or from Mix/Synth.
+        self.synth_on.store(1, Ordering::Relaxed);
         self.levels_on.store(0, Ordering::Relaxed);
         self.open.fetch_add(1, Ordering::Relaxed);
     }
@@ -199,6 +203,34 @@ impl VizTap {
         self.cpu.store((old + k * (now - old)).to_bits(), Ordering::Relaxed);
     }
 
+    /// Editor: the Synth page opened (`true`) or closed (grain/spectrum IPC runs only while shown).
+    #[allow(dead_code)]
+    pub fn set_synth_on(&self, on: bool) {
+        self.synth_on.store(on as u32, Ordering::Relaxed);
+    }
+
+    /// Editor: whether to serialize grain cloud and spectrum updates (editor open on Synth page).
+    #[allow(dead_code)]
+    #[inline]
+    pub fn synth_on(&self) -> bool {
+        self.enabled() && self.synth_on.load(Ordering::Relaxed) != 0
+    }
+
+    /// Editor: whether any oscillator slot currently has active granular grains or cloud points.
+    #[allow(dead_code)]
+    #[inline]
+    pub fn has_grains(&self) -> bool {
+        (0..3)
+            .any(|s| self.grain_active[s].load(Ordering::Relaxed) > 0 || self.cloud_len[s].load(Ordering::Relaxed) > 0)
+    }
+
+    /// Editor: whether any oscillator slot currently has an active spectral display.
+    #[allow(dead_code)]
+    #[inline]
+    pub fn has_spectrum(&self) -> bool {
+        (0..3).any(|s| self.spec_active[s].load(Ordering::Acquire) != 0)
+    }
+
     /// Editor: the Mix page opened (`true`) or closed.
     #[allow(dead_code)]
     pub fn set_levels_on(&self, on: bool) {
@@ -306,6 +338,34 @@ mod tests {
         assert_eq!(out, bands);
         tap.write_spectrum(2, false, &bands);
         assert!(!tap.read_spectrum(2, &mut out));
+        tap.close();
+    }
+
+    #[test]
+    fn synth_viz_gating_and_activity_flags() {
+        let tap = VizTap::default();
+        assert!(!tap.synth_on(), "closed editor gates synth viz off");
+        assert!(!tap.has_grains());
+        assert!(!tap.has_spectrum());
+
+        tap.open();
+        assert!(tap.synth_on(), "new window starts on Synth tab");
+        tap.set_synth_on(false);
+        assert!(!tap.synth_on());
+        tap.set_synth_on(true);
+        assert!(tap.synth_on());
+
+        let p = schachtel_core::pack_grain_point(0.5, 0.0, 1.0);
+        tap.write_grains(0, 3, 96, &[p]);
+        assert!(tap.has_grains());
+        tap.write_grains(0, 0, 96, &[]);
+        assert!(!tap.has_grains());
+
+        let bands = [42u8; schachtel_core::SPECTRUM_BANDS];
+        tap.write_spectrum(1, true, &bands);
+        assert!(tap.has_spectrum());
+        tap.write_spectrum(1, false, &bands);
+        assert!(!tap.has_spectrum());
         tap.close();
     }
 }
