@@ -222,6 +222,21 @@ try {
       check((await page.textContent('#preset-name')) === presets[1], `next loads ${presets[1]}`);
       const sent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset').at(-1));
       check(sent && sent.key === (await page.evaluate(() => window.SCHACHTEL_MOCK_PRESETS[1].key)), 'preset request reaches the host');
+      // The mouse hands the keyboard back to the host (computer MIDI keyboard), text fields keep it.
+      const handBacks = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'focus-host').length);
+      let handed = await handBacks();
+      await page.click('[data-param="amp_release"]');
+      await page.waitForTimeout(50);
+      check((await handBacks()) === handed + 1, 'a click hands the keyboard back to the host');
+      await page.click('#preset-save');
+      await page.waitForTimeout(50);
+      handed = await handBacks();
+      await page.click('#save-name');
+      await page.waitForTimeout(50);
+      check((await handBacks()) === handed, 'a text field keeps the keyboard');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(50);
+      check((await handBacks()) === handed + 1, 'closing the text field hands the keyboard back');
       await page.locator('[data-param="amp_release"]').focus();
       await page.keyboard.press('ArrowUp');
       await page.waitForTimeout(100);

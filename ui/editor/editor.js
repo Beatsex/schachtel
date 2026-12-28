@@ -1,7 +1,7 @@
 // @ts-check
 // schachtel Studio Grid editor: binds controls (bundle.js) and live displays to host parameters.
 // Bridge protocol:
-//   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} ·
+//   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} · {t:"focus-host"} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
 //                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
@@ -15,6 +15,25 @@
   var controls = {};    // id → [element]
   var active = null;    // id under an open gesture
   var send = function (m) { if (window.ipc) window.ipc.postMessage(JSON.stringify(m)); };
+  // A clicked webview holds the OS keyboard, so the host's computer MIDI keyboard goes silent:
+  // hand it back after every mouse action, unless the user is in a text field or an open list.
+  var TYPING = 'textarea, select, input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button])';
+  var handBack = function () {
+    setTimeout(function () { // after the click handlers, which may focus a field
+      var a = document.activeElement;
+      // No hasFocus(): the user is in another window already, don't pull them back.
+      if (document.hasFocus() && !(a && a.matches(TYPING))) send({ t: 'focus-host' });
+    }, 0);
+  };
+  var byMouse = false; // keyboard users stay in the editor
+  window.addEventListener('pointerdown', function () { byMouse = true; }, true);
+  window.addEventListener('keydown', function () { byMouse = false; }, true);
+  window.addEventListener('pointerup', handBack, true);
+  window.addEventListener('focusout', function (e) { if (/** @type {Element} */ (e.target).matches(TYPING)) handBack(); }, true);
+  window.addEventListener('change', function (e) {
+    var el = /** @type {HTMLElement} */ (e.target);
+    if (byMouse && el.tagName === 'SELECT') el.blur(); // the list closes outside the page: no pointerup follows
+  }, true);
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
 

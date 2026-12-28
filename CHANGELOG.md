@@ -16,6 +16,10 @@ marked **(sound)**.
 
 ## [0.2.1] - unreleased
 
+### Fixed
+
+- Windows: playing with the computer keyboard (Ableton's computer MIDI keyboard, host shortcuts) keeps working after clicking in the plugin window. Text fields still take the keyboard.
+
 ### Added
 
 - **Signature FX Suite (Main, Bus 1 & Bus 2):**

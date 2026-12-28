@@ -8,7 +8,7 @@
 //!   one gesture), `{t:"theme", name}`, `{t:"sample", slot, clear?}` (give osc `slot` the files
 //!   dropped last, or remove its sample), `{t:"wavetable-file", slot, mode}` (load them as its
 //!   wavetable, cut into frames per drop zone), `{t:"zone", slot, index, ...}` (edit or remove one
-//!   sampler zone), `{t:"ping", n, at}`;
+//!   sampler zone), `{t:"focus-host"}` (give the keyboard back to the host, Windows only), `{t:"ping", n, at}`;
 //! - plugin → page (`window.schachtel.receive`): `{t:"params", list, theme}`,
 //!   `{t:"param", id, v, text}`, `{t:"samples", list}`, `{t:"dropped"}` (files were dropped on the
 //!   window), `{t:"sample-error", text, slot?}` (shown on that osc's sample box, else on the one
@@ -151,6 +151,25 @@ fn report_webview_error(e: &wry::Error) {
     nih_error!("schachtel editor: webview could not be created: {e}");
     if let Some(dir) = webview_data_dir().as_deref().and_then(|d| d.parent()) {
         let _ = std::fs::write(dir.join("editor-error.txt"), format!("webview could not be created: {e}\n"));
+    }
+}
+
+/// Gives the keyboard back to the host's plugin window: a clicked webview keeps it otherwise, and
+/// the host's computer MIDI keyboard and shortcuts stop working.
+#[cfg(target_os = "windows")]
+fn focus_host(hwnd: isize) {
+    const GA_ROOT: u32 = 2;
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetAncestor(hwnd: isize, flags: u32) -> isize;
+        fn SetFocus(hwnd: isize) -> isize;
+    }
+    // SAFETY: plain user32 calls on the GUI thread; a stale or zero handle just returns null.
+    unsafe {
+        let root = GetAncestor(hwnd, GA_ROOT);
+        if root != 0 {
+            SetFocus(root);
+        }
     }
 }
 
@@ -378,6 +397,11 @@ impl Editor for WebEditor {
         let ptrs: Vec<ParamPtr> = self.params.param_map().into_iter().map(|(_, p, _)| p).collect();
         let params = self.params.clone();
         let loader = self.loader.clone();
+        #[cfg(target_os = "windows")]
+        let host_hwnd = match parent {
+            ParentWindowHandle::Win32Hwnd(h) => h as isize,
+            _ => 0,
+        };
         let scale = f32::from_bits(shared.scale.load(Ordering::Relaxed));
         let zoom = f32::from_bits(shared.zoom.load(Ordering::Relaxed));
         let (win_w, win_h) = scaled(zoom);
@@ -440,6 +464,8 @@ impl Editor for WebEditor {
                     let Ok(msg) = serde_json::from_str::<Value>(req.body()) else { return };
                     let param = || msg["id"].as_str().and_then(|id| shared.index.get(id)).map(|&i| ptrs[i]);
                     match msg["t"].as_str() {
+                        #[cfg(target_os = "windows")]
+                        Some("focus-host") => focus_host(host_hwnd),
                         Some("hello") => {
                             let list: Vec<Value> = ptrs
                                 .iter()
