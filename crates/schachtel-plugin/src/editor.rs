@@ -324,7 +324,7 @@ impl WindowHandler for Handler {
         // Voice and CPU readouts at ~10 Hz.
         if self.frame.is_multiple_of(6) {
             let (voices, cpu) = self.viz.meters();
-            self.send(&json!({"t": "meters", "voices": voices, "cpu": (cpu * 10.0).round() / 10.0}));
+            self.send(&json!({"t": "meters", "voices": voices, "cpu": (cpu * 10.0).round() / 10.0, "sr": self.viz.sample_rate()}));
         }
     }
 

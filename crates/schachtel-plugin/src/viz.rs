@@ -25,6 +25,7 @@ pub struct VizTap {
     voices: AtomicU32,
     /// Audio-thread load of this instance in percent of real time (f32 bits, smoothed).
     cpu: AtomicU32,
+    sample_rate: AtomicU32,
     /// Active granular grains per osc slot (0..3).
     grain_active: [AtomicU32; 3],
     /// Current grain pool cap per osc slot (32 / 96 / 128).
@@ -54,6 +55,7 @@ impl Default for VizTap {
             points: std::array::from_fn(|_| AtomicU32::new(0)),
             voices: AtomicU32::new(0),
             cpu: AtomicU32::new(0),
+            sample_rate: AtomicU32::new(48_000),
             grain_active: std::array::from_fn(|_| AtomicU32::new(0)),
             grain_cap: std::array::from_fn(|_| AtomicU32::new(96)),
             cloud_len: std::array::from_fn(|_| AtomicU32::new(0)),
@@ -222,6 +224,17 @@ impl VizTap {
     /// Editor: peaks (linear) since the last read; resets them.
     pub fn take_levels(&self) -> [f32; LEVELS] {
         std::array::from_fn(|i| f32::from_bits(self.levels[i].swap(0, Ordering::Relaxed)))
+    }
+
+    /// Host sample rate in Hz, set on initialize, shown in the editor footer.
+    pub fn set_sample_rate(&self, hz: f32) {
+        self.sample_rate.store(hz as u32, Ordering::Relaxed);
+    }
+
+    /// Editor: the host sample rate in Hz.
+    #[allow(dead_code)]
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate.load(Ordering::Relaxed)
     }
 
     /// Editor: `(voices, cpu %)`.

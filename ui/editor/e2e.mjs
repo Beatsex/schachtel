@@ -162,6 +162,9 @@ try {
       const after = await page.evaluate(() => window.schachtel.param('osc2_detune').v);
       check(Math.abs(after - before - 0.01) < 1e-6, 'arrow key steps 1 %');
 
+      await page.evaluate(() => window.schachtel.receive({ t: 'meters', voices: 0, cpu: 0, sr: 44100 }));
+      check((await page.locator('#foot-sr').textContent()).startsWith('44.1 kHz'), 'footer shows the host sample rate');
+
       // Toggle and dropdown control.
       await page.click('.tog[data-param="osc2_on"]');
       check(await page.evaluate(() => window.schachtel.param('osc2_on').v === 1), 'toggle turns Osc 2 on');
