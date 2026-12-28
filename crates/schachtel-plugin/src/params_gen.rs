@@ -11061,7 +11061,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1905 of the registry.
+/// Parameters 1856..1911 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11211,6 +11211,24 @@ pub struct ParamGroup29 {
     /// Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note.
     #[id = "quality_ultra"]
     pub quality_ultra: IntParam,
+    /// Osc 1 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing.
+    #[id = "osc1_pq_scale"]
+    pub osc1_pq_scale: IntParam,
+    /// Osc 1 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale.
+    #[id = "osc1_pq_amt"]
+    pub osc1_pq_amt: FloatParam,
+    /// Osc 2 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing.
+    #[id = "osc2_pq_scale"]
+    pub osc2_pq_scale: IntParam,
+    /// Osc 2 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale.
+    #[id = "osc2_pq_amt"]
+    pub osc2_pq_amt: FloatParam,
+    /// Osc 3 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing.
+    #[id = "osc3_pq_scale"]
+    pub osc3_pq_scale: IntParam,
+    /// Osc 3 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale.
+    #[id = "osc3_pq_amt"]
+    pub osc3_pq_amt: FloatParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11325,6 +11343,24 @@ impl Default for ParamGroup29 {
             quality_ultra: IntParam::new("Quality Ultra", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(1904))
                 .with_string_to_value(s2v_int(1904)),
+            osc1_pq_scale: IntParam::new("Osc 1 Pitch Quantizer", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(1905))
+                .with_string_to_value(s2v_int(1905)),
+            osc1_pq_amt: FloatParam::new("Osc 1 Pitch Quantizer Amount", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1906))
+                .with_string_to_value(s2v(1906)),
+            osc2_pq_scale: IntParam::new("Osc 2 Pitch Quantizer", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(1907))
+                .with_string_to_value(s2v_int(1907)),
+            osc2_pq_amt: FloatParam::new("Osc 2 Pitch Quantizer Amount", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1908))
+                .with_string_to_value(s2v(1908)),
+            osc3_pq_scale: IntParam::new("Osc 3 Pitch Quantizer", 0, IntRange::Linear { min: 0, max: 11 })
+                .with_value_to_string(v2s_int(1909))
+                .with_string_to_value(s2v_int(1909)),
+            osc3_pq_amt: FloatParam::new("Osc 3 Pitch Quantizer Amount", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1910))
+                .with_string_to_value(s2v(1910)),
         }
     }
 }
@@ -13237,5 +13273,11 @@ impl SchachtelParams {
         out[1902] = if self.g29.lfo9_hi.value() { 1.0 } else { 0.0 };
         out[1903] = if self.g29.lfo10_hi.value() { 1.0 } else { 0.0 };
         out[1904] = self.g29.quality_ultra.value() as f32;
+        out[1905] = self.g29.osc1_pq_scale.value() as f32;
+        out[1906] = self.g29.osc1_pq_amt.value();
+        out[1907] = self.g29.osc2_pq_scale.value() as f32;
+        out[1908] = self.g29.osc2_pq_amt.value();
+        out[1909] = self.g29.osc3_pq_scale.value() as f32;
+        out[1910] = self.g29.osc3_pq_amt.value();
     }
 }

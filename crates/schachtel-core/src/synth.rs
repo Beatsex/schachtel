@@ -56,6 +56,7 @@ use crate::params::{
     LFO_HI_PIDS, LFO_PIDS, MACRO_PIDS, MOD_ENV_PIDS, NUM_PARAMS, OSC_PIDS, PARAMS, SIG_FX_PIDS,
 };
 use crate::patch::{default_values, Patch};
+use crate::pitch_quant::PitchQuant;
 use crate::tables::{self, AudioSide, Payload, TableLoader, Worker};
 use crate::transport::Transport;
 
@@ -2267,6 +2268,12 @@ impl Synth {
                 fm.interleave |= r.src < 3 && r.src <= r.dst;
             }
         }
+        // Pitch quantizer (#92): snaps each osc's pitch modulation; inactive when Off or amount 0.
+        let pq: [PitchQuant; 3] = [
+            PitchQuant::new(val(Pid::Osc1PqScale) as u32, val(Pid::Osc1PqAmt)),
+            PitchQuant::new(val(Pid::Osc2PqScale) as u32, val(Pid::Osc2PqAmt)),
+            PitchQuant::new(val(Pid::Osc3PqScale) as u32, val(Pid::Osc3PqAmt)),
+        ];
         fm.mode = self.fm_mode;
         fm.dip = mode_dip;
         fm.sync = sync;
@@ -2741,8 +2748,8 @@ impl Synth {
                             sb.level = [l0, l1];
                             sb.on = l0 > 0.0 || l1 > 0.0;
                             sb.pan = (sb.pan + m1.get(t_pan)).clamp(-1.0, 1.0);
-                            sb.offset_semis[0] += m0.get(t_pit) * 24.0;
-                            sb.offset_semis[1] += m1.get(t_pit) * 24.0;
+                            sb.offset_semis[0] += pq[s].apply(m0.get(t_pit) * 24.0);
+                            sb.offset_semis[1] += pq[s].apply(m1.get(t_pit) * 24.0);
                             sb.detune = (sb.detune + m1.get(t_det) * 50.0).clamp(0.0, 100.0);
                             sb.flt_blend = (sb.flt_blend + m1.get(OSC_BLEND_TGTS[s])).clamp(0.0, 1.0);
                         }

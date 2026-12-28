@@ -10,6 +10,7 @@ pub mod ir;
 pub mod mod_matrix;
 pub mod params;
 pub mod patch;
+pub mod pitch_quant;
 pub mod synth;
 pub mod tables;
 pub mod transport;

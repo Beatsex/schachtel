@@ -516,6 +516,21 @@ pub const PHASE_WARP_EXT_OPTIONS: &[&str] = &[
     "RM (Osc 2)",
     "RM (Osc 3)",
 ];
+/// Options of `osc*_pq_scale`: scale the pitch quantizer snaps modulated pitch to (degrees relative to the played note).
+pub const PITCH_QUANT_OPTIONS: &[&str] = &[
+    "Off",
+    "Chromatic",
+    "Major",
+    "Minor",
+    "Harmonic Minor",
+    "Dorian",
+    "Mixolydian",
+    "Pentatonic Major",
+    "Pentatonic Minor",
+    "Whole Tone",
+    "Fifths",
+    "Octaves",
+];
 /// Options of `osc*_uni_stack`.
 pub const UNI_STACK_OPTIONS: &[&str] = &["Off", "Octave", "Fifth", "Oct +/-", "Power"];
 /// Options of `osc*_uni_curve`.
@@ -3093,6 +3108,21 @@ registry! {
     // Whole-voice oversampling (appended after the v0.2.0 freeze).
     QualityUltra => choice("quality_ultra", "Quality Ultra", "Ultra", QUALITY_ULTRA_OPTIONS, 0,
         "Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note."),
+    // Wave 2 (#92): per-osc pitch quantizer, appended after the v0.2.0 freeze.
+    Osc1PqScale => choice("osc1_pq_scale", "Osc 1 Pitch Quantizer", "O1 PQSc", PITCH_QUANT_OPTIONS, 0,
+        "Osc 1 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing."),
+    Osc1PqAmt => float("osc1_pq_amt", "Osc 1 Pitch Quantizer Amount", "O1 PQAm", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH,
+        "Osc 1 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale."),
+    // Wave 2 (#92): per-osc pitch quantizer, appended after the v0.2.0 freeze.
+    Osc2PqScale => choice("osc2_pq_scale", "Osc 2 Pitch Quantizer", "O2 PQSc", PITCH_QUANT_OPTIONS, 0,
+        "Osc 2 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing."),
+    Osc2PqAmt => float("osc2_pq_amt", "Osc 2 Pitch Quantizer Amount", "O2 PQAm", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH,
+        "Osc 2 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale."),
+    // Wave 2 (#92): per-osc pitch quantizer, appended after the v0.2.0 freeze.
+    Osc3PqScale => choice("osc3_pq_scale", "Osc 3 Pitch Quantizer", "O3 PQSc", PITCH_QUANT_OPTIONS, 0,
+        "Osc 3 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing."),
+    Osc3PqAmt => float("osc3_pq_amt", "Osc 3 Pitch Quantizer Amount", "O3 PQAm", Unit::Percent, (0.0, 1.0, 1.0, 1.0), SMOOTH,
+        "Osc 3 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.

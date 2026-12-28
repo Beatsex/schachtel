@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1905 parameters.
+1911 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1915,3 +1915,9 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 9 High Rate | `lfo9_hi` | Off, On | Off | LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | LFO 10 High Rate | `lfo10_hi` | Off, On | Off | LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | Quality Ultra | `quality_ultra` | Off, 2x, 4x | Off | Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note. |
+| Osc 1 Pitch Quantizer | `osc1_pq_scale` | Off, Chromatic, Major, Minor, Harmonic Minor, Dorian, Mixolydian, Pentatonic Major, Pentatonic Minor, Whole Tone, Fifths, Octaves | Off | Osc 1 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing. |
+| Osc 1 Pitch Quantizer Amount | `osc1_pq_amt` | 0 % to 100 % | 100 % | Osc 1 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
+| Osc 2 Pitch Quantizer | `osc2_pq_scale` | Off, Chromatic, Major, Minor, Harmonic Minor, Dorian, Mixolydian, Pentatonic Major, Pentatonic Minor, Whole Tone, Fifths, Octaves | Off | Osc 2 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing. |
+| Osc 2 Pitch Quantizer Amount | `osc2_pq_amt` | 0 % to 100 % | 100 % | Osc 2 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
+| Osc 3 Pitch Quantizer | `osc3_pq_scale` | Off, Chromatic, Major, Minor, Harmonic Minor, Dorian, Mixolydian, Pentatonic Major, Pentatonic Minor, Whole Tone, Fifths, Octaves | Off | Osc 3 pitch quantizer: snaps pitch modulation (mod matrix, in semitones from the played note) to the steps of this scale. Off costs nothing. |
+| Osc 3 Pitch Quantizer Amount | `osc3_pq_amt` | 0 % to 100 % | 100 % | Osc 3 pitch quantizer: 0 % leaves the modulation smooth, 100 % snaps it fully to the scale. |
