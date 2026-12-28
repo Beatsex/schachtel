@@ -51,6 +51,7 @@ pub fn serum2_warp_ext(menu: &str) -> Option<f32> {
         "kDistHardClip" => 5.0,
         "kDistDiode2" => 7.0,
         "kDistTube" => 8.0,
+        "kDistSinFold" => 9.0,
         "kFM_SUB" => 16.0,
         "kAM_NOISE" => 25.0,
         "kRM_SUB" => 29.0,
