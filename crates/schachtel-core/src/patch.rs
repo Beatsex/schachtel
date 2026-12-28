@@ -314,6 +314,60 @@ impl From<&ClipSpec> for schachtel_engines::ClipData {
     }
 }
 
+impl ClipSpec {
+    /// Clip 1 as the live parameters describe it: `values` indexed by `Pid`, `steps` the stored
+    /// 32-step pattern (empty = the built-in default pattern).
+    pub fn from_live(values: &[f32], steps: &[SeqStepSpec]) -> Self {
+        use crate::params::Pid;
+        let v = |p: Pid| values.get(p as usize).copied().unwrap_or(0.0);
+        let mut all: Vec<SeqStepSpec> = schachtel_engines::default_steps().iter().copied().map(Into::into).collect();
+        for (dst, src) in all.iter_mut().zip(steps.iter()) {
+            *dst = *src;
+        }
+        Self {
+            mode: v(Pid::ArpMode) as u8,
+            rate: v(Pid::ArpRate) as u8,
+            octaves: (v(Pid::ArpOctaves) as u8).clamp(1, 4),
+            gate: v(Pid::ArpGate),
+            swing: v(Pid::ArpSwing),
+            latch: v(Pid::ArpLatch) >= 0.5,
+            retrigger: v(Pid::ArpRetrig) >= 0.5,
+            len: (v(Pid::SeqLen) as u8).clamp(1, 32),
+            steps: all,
+        }
+    }
+}
+
+impl PatchBlobs {
+    /// Stored clip `slot` (`2..=12`); clips never written read as the default clip.
+    pub fn clip(&self, slot: usize) -> ClipSpec {
+        slot.checked_sub(2).and_then(|i| self.clips.get(i)).cloned().unwrap_or_default()
+    }
+
+    /// Replace stored clip `slot` (`2..=12`); returns `false` for any other slot. A list that ends
+    /// in default clips is shortened, so a patch that uses only clip 1 writes no `clips`.
+    pub fn set_clip(&mut self, slot: usize, clip: ClipSpec) -> bool {
+        if !(2..=crate::NUM_CLIPS).contains(&slot) {
+            return false;
+        }
+        let i = slot - 2;
+        if self.clips.len() <= i {
+            self.clips.resize_with(i + 1, ClipSpec::default);
+        }
+        self.clips[i] = clip;
+        let default = ClipSpec::default();
+        while self.clips.last() == Some(&default) {
+            self.clips.pop();
+        }
+        true
+    }
+
+    /// Whether clip `slot` (`2..=12`) holds anything but the default clip.
+    pub fn clip_used(&self, slot: usize) -> bool {
+        slot >= 2 && self.clip(slot) != ClipSpec::default()
+    }
+}
+
 /// Serializable breakpoint of a custom MSEG LFO curve (x in [0,1], y in [0,1], curve in [-1,1]).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LfoPointSpec {

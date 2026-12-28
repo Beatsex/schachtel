@@ -1382,8 +1382,6 @@ impl Synth {
         for (rack, ids) in self.bus_racks.iter_mut().zip(&blobs.bus_fx_order) {
             rack.set_order(parse_fx_order(ids).unwrap_or(DEFAULT_FX_ORDER));
         }
-        self.arp.reset_clip();
-        self.clip_param = u8::MAX;
         for clip in 2..=NUM_CLIPS {
             let data = blobs.clips.get(clip - 2).map(ClipData::from).unwrap_or_default();
             self.arp.set_clip(clip, &data);

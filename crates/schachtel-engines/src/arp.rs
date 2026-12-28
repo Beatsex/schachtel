@@ -242,6 +242,16 @@ pub struct ArpEngine {
     rng: XorShift32,
 }
 
+/// The built-in 32-step pattern of clip 1 (all steps on, sawtooth mod lane 1, accented mod lane 2).
+pub fn default_steps() -> [SeqStep; SEQ_STEPS] {
+    let mut steps = [SeqStep::default(); SEQ_STEPS];
+    for (i, s) in steps.iter_mut().enumerate() {
+        s.mod1 = (i % 16) as f32 / 15.0;
+        s.mod2 = if i % 4 == 0 { 1.0 } else { 0.25 };
+    }
+    steps
+}
+
 impl Default for ArpEngine {
     fn default() -> Self {
         Self::new()
@@ -251,11 +261,7 @@ impl Default for ArpEngine {
 impl ArpEngine {
     /// Create a new Arpeggiator & Step Sequencer with default 32-step pattern.
     pub fn new() -> Self {
-        let mut steps = [SeqStep::default(); SEQ_STEPS];
-        for (i, s) in steps.iter_mut().enumerate() {
-            s.mod1 = (i % 16) as f32 / 15.0;
-            s.mod2 = if i % 4 == 0 { 1.0 } else { 0.25 };
-        }
+        let steps = default_steps();
         Self {
             held: [HeldNote::default(); MAX_ARP_NOTES],
             held_len: 0,

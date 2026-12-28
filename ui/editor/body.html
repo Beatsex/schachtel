@@ -2970,6 +2970,8 @@
           <h3>Clips<span class="grow"></span><button class="tog" data-param="clip_key_switch" data-on-text="Keys" data-off-text="Keys">Keys</button></h3>
           <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Clip</span><select class="st-win-sel" data-select data-param="clip_active" aria-label="Active clip"></select></div><div class="ctl-field"><span class="ctl-field-lbl">Switch</span><div class="sg-seg is-flat" data-seg data-param="clip_quant" aria-label="Clip switch timing"></div></div></div>
           <div class="gl-knobs"><div data-knob tabindex="0" data-param="clip_key_base" data-label="Key base"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Slot</span><span><button type="button" id="clip-copy" title="Remember the active clip as the source">Copy</button> <button type="button" id="clip-paste" title="Replace the active clip with the copied one">Paste</button> <button type="button" id="clip-clear" title="Reset the active clip to the default">Clear</button></span></div></div>
+          <div id="clip-info" class="ctl-field-lbl" aria-live="polite"></div>
         </section>
         <section class="panel gl-card" data-on="mpe" aria-label="MPE">
           <h3>MPE<span class="grow"></span><button class="tog" data-param="mpe">On</button></h3>

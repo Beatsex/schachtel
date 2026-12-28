@@ -1097,6 +1097,41 @@
     }
     return pts[pts.length - 1].y;
   }
+  // ---- arp / sequence clips (Wave 6) ------------------------------------------------------
+  /** Stored state of clips 2..12 as the host reports it. @type {boolean[]} */
+  var clipUsed = [];
+  /** Clip (1..12) remembered by Copy, or 0. */
+  var clipSource = 0;
+  /** The active clip, 1..12. */
+  function activeClip() {
+    var p = params.clip_active;
+    return p && p.steps ? Math.round(p.v * p.steps) + 1 : 1;
+  }
+  function renderClips() {
+    var info = $('#clip-info');
+    if (!info) return;
+    var c = activeClip();
+    var stored = [];
+    clipUsed.forEach(function (u, i) { if (u) stored.push(i + 2); });
+    var editable = c >= 2;
+    /** @type {HTMLButtonElement} */ ($('#clip-paste')).disabled = !editable || !clipSource || clipSource === c;
+    /** @type {HTMLButtonElement} */ ($('#clip-clear')).disabled = !editable || !clipUsed[c - 2];
+    info.textContent = 'Clip ' + c + (c === 1 ? ': the Arp & Seq settings' : clipUsed[c - 2] ? ': stored' : ': empty') +
+      ' · stored: ' + (stored.length ? stored.join(', ') : 'none') + (clipSource ? ' · copied: ' + clipSource : '');
+  }
+  function bindClips() {
+    var copy = $('#clip-copy'), paste = $('#clip-paste'), clr = $('#clip-clear');
+    if (!copy || !paste || !clr) return;
+    copy.addEventListener('click', function () { clipSource = activeClip(); renderClips(); });
+    paste.addEventListener('click', function () {
+      if (clipSource && activeClip() >= 2) send({ t: 'clip', op: 'copy', from: clipSource, to: activeClip() });
+    });
+    clr.addEventListener('click', function () {
+      if (activeClip() >= 2) send({ t: 'clip', op: 'clear', to: activeClip() });
+    });
+    renderClips();
+  }
+  bindClips();
   function sendCurve(pts) {
     lfoCurves[activeLfo] = pts;
     send({ t: 'lfo-curve', slot: activeLfo, points: pts });
@@ -3505,7 +3540,11 @@
   window.schachtel = {
     receive: function (m) {
       switch (m.t) {
-        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); break;
+        case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); renderClips(); break;
+        case 'clips':
+          clipUsed = m.used || [];
+          renderClips();
+          break;
         case 'lfo-curves':
           if (m.curves) { for (var ci = 0; ci < 10; ci++) lfoCurves[ci] = m.curves[ci] || []; drawLfo(); }
           break;
@@ -3532,6 +3571,7 @@
           if (active !== m.id) p.v = m.v;
           p.text = m.text;
           render(m.id);
+          if (m.id === 'clip_active') renderClips();
           break;
         }
         case 'saved':

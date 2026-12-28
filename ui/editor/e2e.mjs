@@ -986,6 +986,25 @@ try {
   check((await focused()).now === '0', 'a locked matrix ignores the keys');
   await page.click('#mxp-lock');
 
+  // Clips card: Paste and Clear need a clip 2..12, Copy then Paste sends one `clip` message and the
+  // host's answer marks the slot as stored.
+  await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+  const clipUi = async () => page.evaluate(() => ({
+    paste: /** @type {HTMLButtonElement} */ (document.querySelector('#clip-paste')).disabled,
+    clear: /** @type {HTMLButtonElement} */ (document.querySelector('#clip-clear')).disabled,
+    info: document.querySelector('#clip-info').textContent,
+  }));
+  await page.evaluate(() => document.querySelector('#clip-copy').click());
+  const c1 = await clipUi();
+  check(c1.paste && c1.clear && /Clip 1/.test(c1.info) && /copied: 1/.test(c1.info), 'clips: clip 1 can be copied but not pasted or cleared');
+  await page.evaluate(() => window.schachtel.receive({ t: 'param', id: 'clip_active', v: 2 / 11, text: '3' }));
+  const c3 = await clipUi();
+  check(!c3.paste && c3.clear && /Clip 3: empty/.test(c3.info), 'clips: an empty clip 3 can take a paste');
+  await page.evaluate(() => document.querySelector('#clip-paste').click());
+  const sent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'clip'));
+  check(sent.length === 1 && sent[0].op === 'copy' && sent[0].from === 1 && sent[0].to === 3, 'clips: Paste sends one copy 1 -> 3');
+  check(/Clip 3: stored · stored: 3/.test((await clipUi()).info), 'clips: the host reply marks clip 3 as stored');
+
   await page.click('.tabs button[data-page="osc"]');
   for (const [opener, box] of [['#settings-btn', 'settings'], ['[data-wte="0"]', 'wte-box'], ['#preset-save', 'save-box']]) {
     await page.locator(opener).first().focus();

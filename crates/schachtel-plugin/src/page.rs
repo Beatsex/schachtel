@@ -328,6 +328,30 @@ pub fn lfo_curves_msg(curves: &[Vec<schachtel_core::LfoPointSpec>; 10]) -> Value
     json!({"t": "lfo-curves", "curves": list})
 }
 
+/// `{t:"clips", used:[11 bools]}`: which of clips 2..=12 hold something, for the Clips card.
+pub fn clips_msg(b: &schachtel_core::PatchBlobs) -> Value {
+    let used: Vec<bool> = (2..=schachtel_core::NUM_CLIPS).map(|s| b.clip_used(s)).collect();
+    json!({"t": "clips", "used": used})
+}
+
+/// Apply `{t:"clip", op:"copy", from:1..=12, to:2..=12}` or `{t:"clip", op:"clear", to:2..=12}`.
+/// Clip 1 is read from the live parameters in `values` (indexed by `Pid`) and the stored
+/// sequencer steps; it cannot be a target. Returns `false` (nothing changes) for anything else.
+pub fn apply_clip_msg(b: &mut schachtel_core::PatchBlobs, values: &[f32], m: &Value) -> bool {
+    use schachtel_core::ClipSpec;
+    let slot = |k: &str| m.get(k).and_then(Value::as_u64).map(|s| s as usize).filter(|s| (1..=12).contains(s));
+    let Some(to) = slot("to").filter(|t| *t >= 2) else { return false };
+    match m.get("op").and_then(Value::as_str) {
+        Some("clear") => b.set_clip(to, ClipSpec::default()),
+        Some("copy") => {
+            let Some(from) = slot("from").filter(|f| *f != to) else { return false };
+            let src = if from == 1 { ClipSpec::from_live(values, &b.seq_steps) } else { b.clip(from) };
+            b.set_clip(to, src)
+        }
+        _ => false,
+    }
+}
+
 /// `{t:"fx-order", rack, order:[10 module ids]}` for the editor, top slot first; rack 0 is the
 /// main rack, 1 and 2 the FX buses. An empty stored order means the core's default.
 pub fn fx_order_msg(rack: usize, order: &[String]) -> Value {
@@ -800,5 +824,38 @@ mod route_msg_tests {
         assert_eq!(vel_note_curves_msg(&vel, &note)["vel"].as_array().map(Vec::len), Some(2));
         assert!(apply_vel_note_curve_msg(&mut vel, &mut note, &json!({"which": "vel", "points": []})));
         assert!(vel.is_empty());
+    }
+
+    #[test]
+    fn clip_messages_copy_clear_and_reject_garbage() {
+        use schachtel_core::{PatchBlobs, Pid, NUM_PARAMS};
+        let mut values = vec![0.0f32; NUM_PARAMS];
+        values[Pid::ArpMode as usize] = 2.0;
+        values[Pid::ArpRate as usize] = 5.0;
+        values[Pid::ArpOctaves as usize] = 3.0;
+        values[Pid::SeqLen as usize] = 9.0;
+        let mut b = PatchBlobs::default();
+        assert!(!b.clip_used(4));
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "copy", "from": 1, "to": 4})));
+        assert!(b.clip_used(4) && !b.clip_used(2));
+        assert_eq!((b.clip(4).mode, b.clip(4).rate, b.clip(4).octaves, b.clip(4).len), (2, 5, 3, 9));
+        assert_eq!(b.clips.len(), 3, "list is only as long as the last used clip");
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "copy", "from": 4, "to": 7})));
+        assert_eq!(b.clip(7), b.clip(4));
+        assert_eq!(clips_msg(&b)["used"].as_array().unwrap().iter().filter(|v| v.as_bool() == Some(true)).count(), 2);
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "clear", "to": 7})));
+        assert!(apply_clip_msg(&mut b, &values, &json!({"op": "clear", "to": 4})));
+        assert!(b.clips.is_empty(), "back to a patch that writes no clips");
+        for bad in [
+            json!({"op": "copy", "from": 4, "to": 1}),
+            json!({"op": "copy", "from": 4, "to": 4}),
+            json!({"op": "copy", "from": 0, "to": 4}),
+            json!({"op": "copy", "from": 3, "to": 13}),
+            json!({"op": "clear", "to": 1}),
+            json!({"op": "wipe", "to": 3}),
+            json!({"to": 3}),
+        ] {
+            assert!(!apply_clip_msg(&mut b, &values, &bad), "{bad}");
+        }
     }
 }
