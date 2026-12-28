@@ -137,6 +137,35 @@ impl From<PathBuf> for SampleSource {
     }
 }
 
+/// A user impulse response for a rack's Convolve (embedded audio and its file path; SIZE in percent).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IrSource {
+    /// Audio file (WAV, FLAC, AIFF, …): 1 channel mono, 2 stereo, 4 true stereo `LL LR RL RR`.
+    pub path: PathBuf,
+    /// Length scale in percent (25..=400, tape-style: also shifts pitch). Omitted when 100.
+    #[serde(default = "full_size", skip_serializing_if = "is_full_size")]
+    pub size: u16,
+    /// The IR itself as a 16-bit WAV in base64 (see [`crate::ir::embed`]), so the preset plays
+    /// without the file. `None` = read `path`. Omitted when not embedded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+}
+
+fn full_size() -> u16 {
+    100
+}
+
+fn is_full_size(s: &u16) -> bool {
+    *s == 100
+}
+
+impl IrSource {
+    /// A file at its natural length.
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into(), size: 100, data: None }
+    }
+}
+
 /// Serializable step of the 32-step sequencer (M5e).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SeqStepSpec {
@@ -221,6 +250,10 @@ pub struct PatchBlobs {
     /// Omitted when none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noise_sample: Option<SampleSource>,
+    /// User impulse response of the Convolve in the main rack, bus 1 and bus 2; `None` = the
+    /// built-in IR. Omitted when all are `None`.
+    #[serde(default, skip_serializing_if = "no_irs")]
+    pub convolve_ir: [Option<IrSource>; 3],
     /// 64-slot modulation matrix routes (M5a). Omitted from files without any routes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mod_routes: Vec<crate::mod_matrix::ModRoute>,
@@ -249,6 +282,10 @@ pub struct PatchBlobs {
 
 fn no_bus_orders(o: &[Vec<String>; 2]) -> bool {
     o.iter().all(Vec::is_empty)
+}
+
+fn no_irs(s: &[Option<IrSource>; 3]) -> bool {
+    s.iter().all(Option::is_none)
 }
 
 fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {

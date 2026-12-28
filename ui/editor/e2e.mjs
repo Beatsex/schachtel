@@ -414,6 +414,23 @@ try {
       await page.waitForTimeout(100);
       check((await smpBox.locator('.sample-name').textContent()) === 'kick.wav' && !(await smpBox.evaluate((b) => b.classList.contains('err'))), 'a valid WAV drop afterwards loads as before');
 
+      // A file dropped on a Convolve IR box becomes that rack's IR; SIZE and clear follow.
+      const irBox = page.locator('[data-rack="1"] .ir-box');
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'church.flac'; });
+      await irBox.locator('.ir-name').dispatchEvent('dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      const irSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'ir').at(-1));
+      check(irSent && irSent.rack === 1 && !irSent.clear, 'a drop on a Convolve box names its rack');
+      check((await irBox.locator('.ir-name').textContent()) === 'church.flac', 'the IR name shows');
+      await irBox.locator('.ir-size').evaluate((el) => { el.value = '200'; el.dispatchEvent(new Event('change')); });
+      await page.waitForTimeout(50);
+      const irSize = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'ir').at(-1));
+      check(irSize && irSize.rack === 1 && irSize.size === 200, 'SIZE reaches the host');
+      await irBox.locator('.ir-clear').dispatchEvent('click');
+      await page.waitForTimeout(50);
+      check((await irBox.locator('.ir-name').textContent()) === 'Drop impulse response', 'clearing returns to the built-in IR');
+
       // A drop on a wavetable osc shows import zones; the zone under the pointer picks the mode.
       const wtViz = page.locator('.mod-viz[data-drop-slot="0"]');
       await wtViz.dispatchEvent('dragover');

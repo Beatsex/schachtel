@@ -799,6 +799,7 @@ impl Synth {
     /// Set sample rate / maximum block size. Resets all voices. Not real-time safe.
     pub fn prepare(&mut self, sample_rate: f32, max_block: usize) {
         self.sample_rate = sample_rate.max(1.0);
+        self.loader.set_sample_rate(self.sample_rate);
         for s in self.slots.iter_mut() {
             s.prepare(self.sample_rate, max_block);
         }
@@ -983,6 +984,19 @@ impl Synth {
             let Ok(msg) = self.audio_side.incoming.pop() else { break };
             // Cannot fail: we checked for ≥ 4 free slots above and are the only producer.
             match (self.slots.get_mut(msg.slot), msg.data) {
+                (_, Payload::Ir(ir)) => {
+                    let rack = msg.slot.saturating_sub(tables::IR_SLOT_BASE);
+                    // Built for another rate (a request that crossed a rate change): never played,
+                    // sent back to the worker; the adapter has asked for a rebuild.
+                    let stale = ir.as_ref().is_some_and(|i| (i.sample_rate() - self.sample_rate).abs() >= 0.5);
+                    let old = match rack {
+                        _ if stale => ir,
+                        0 => self.fx_rack.set_convolve_ir(ir),
+                        1 | 2 => self.bus_racks[rack - 1].set_convolve_ir(ir),
+                        _ => ir,
+                    };
+                    let _ = self.audio_side.garbage.push(Payload::Ir(old));
+                }
                 (Some(e), Payload::Table(t)) => {
                     let old_st = e.stretch_mut().swap_table(t.clone());
                     let old_sp = e.spectral_mut().swap_table(t.clone());
