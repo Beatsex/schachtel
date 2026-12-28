@@ -65,6 +65,52 @@ try {
     check(!fit.onTitle && !fit.touching, `${theme}: envelope title and values don't overlap`);
     check(!fit.small.length, `${theme}: icon buttons take a 24 px click (${fit.small.join(', ')})`);
     check(!fit.out, `${theme}: Out bar has its own colour`);
+    // Every page: headings, 11 px floor, FX and Mix arrows at 24 px, selected FX row readable.
+    const seen = { smallText: new Set(), smallTarget: new Set(), noH2: [], contrast: [] };
+    for (const pg of ['osc', 'mix', 'fm', 'matrix', 'fx', 'global', 'browse']) {
+      await page.click(`.tabs button[data-page="${pg}"]`);
+      await page.waitForTimeout(250);
+      const r = await page.evaluate((pg) => {
+        const vis = (e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden';
+        const text = [...document.querySelectorAll('.app *')].filter((e) => vis(e) && !e.closest('svg, .section') &&
+          [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11);
+        const arrows = [...document.querySelectorAll('.fx-mv, .step-btn')].filter(vis).filter((e) => {
+          const b = e.getBoundingClientRect(), y = b.top + b.height / 2;
+          // Rows scrolled out of the chain list are not on screen to click.
+          for (let p = e.parentElement; p; p = p.parentElement) {
+            if (p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY === 'auto') {
+              const v = p.getBoundingClientRect();
+              if (b.top < v.top || b.bottom > v.bottom) return false;
+            }
+          }
+          // FX arrows are 24 px wide themselves; a stepper takes 24 px, 5 of them beyond its outer edge.
+          const xs = e.matches('.fx-mv') ? [b.left + b.width / 2 - 11, b.left + b.width / 2 + 11]
+            : e === e.parentElement.firstElementChild ? [b.left - 4, b.left + 17] : [b.right - 17, b.right + 4];
+          return xs.some((x) => document.elementFromPoint(x, y) !== e) ||
+            [-11, 11].some((dy) => document.elementFromPoint(b.left + b.width / 2, y + dy) !== e);
+        });
+        const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+        const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
+          .reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const bg = (e) => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] >= 0.9) return c; } return [0, 0, 0]; };
+        const faint = [...document.querySelectorAll('.fx-row.is-selected :is(.fx-num, .fx-mv)')].filter(vis).map((e) => {
+          const x = lum(rgb(getComputedStyle(e).color)), y = lum(bg(e));
+          return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        }).filter((q) => q < 4.5);
+        return {
+          text: text.map((e) => String(e.className) || e.tagName), arrows: arrows.map((e) => e.className),
+          h2: !!document.querySelector(`.page[data-page="${pg}"] > h2`), faint: faint.map((q) => q.toFixed(2)),
+        };
+      }, pg);
+      r.text.forEach((t) => seen.smallText.add(t));
+      r.arrows.forEach((t) => seen.smallTarget.add(t));
+      seen.contrast.push(...r.faint);
+      if (!r.h2) seen.noH2.push(pg);
+    }
+    check(!seen.smallText.size, `${theme}: no text under 11 px (${[...seen.smallText].join(', ')})`);
+    check(!seen.smallTarget.size, `${theme}: FX and Mix arrows take a 24 px click (${[...seen.smallTarget].join(', ')})`);
+    check(!seen.contrast.length, `${theme}: selected FX row reads at 4.5:1 (${seen.contrast.join(', ')})`);
+    check(!seen.noH2.length && (await page.locator('.app h1').count()) === 1, `${theme}: one h1 and an h2 per page`);
     await page.reload(); // drop the injected values
     await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
     await page.evaluate(() => document.fonts.ready);
@@ -889,6 +935,66 @@ try {
     check(errors.length === 0, `${theme}: no console errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
     await page.close();
   }
+
+  // Keyboard: route bars and dialogs.
+  const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+  await page.goto(url);
+  await page.waitForFunction(() => document.querySelectorAll('.sg-knob .val').length > 0);
+  const focused = () => page.evaluate(() => {
+    const a = document.activeElement;
+    return { id: a.id, label: a.getAttribute('aria-label'), now: a.getAttribute('aria-valuenow'), box: a.closest('[role="dialog"]')?.id };
+  });
+  for (const [pg, scope] of [['matrix', '.page-matrix'], ['osc', '.page-studio']]) {
+    await page.click(`.tabs button[data-page="${pg}"]`);
+    await page.locator(`${scope} [data-bar="amt0"]`).focus();
+    const from = +(await focused()).now;
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Shift+ArrowUp');
+    await page.waitForTimeout(100);
+    const up = await focused();
+    check(up.label === 'Route 1 amount' && +up.now === from + 6, `${pg}: arrows move a route amount and keep focus (${from} to ${up.now})`);
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(100);
+    check((await focused()).now === '0', `${pg}: Delete resets the amount`);
+  }
+  await page.click('.tabs button[data-page="matrix"]');
+  await page.locator('.page-matrix [data-bar="out0"]').focus();
+  await page.keyboard.press('Home');
+  await page.waitForTimeout(100);
+  check((await focused()).now === '0', 'Home takes a route output to 0');
+  await page.click('#mxp-lock');
+  await page.locator('.page-matrix [data-bar="out0"]').focus();
+  await page.keyboard.press('End');
+  await page.waitForTimeout(100);
+  check((await focused()).now === '0', 'a locked matrix ignores the keys');
+  await page.click('#mxp-lock');
+
+  await page.click('.tabs button[data-page="osc"]');
+  for (const [opener, box] of [['#settings-btn', 'settings'], ['[data-wte="0"]', 'wte-box'], ['#preset-save', 'save-box']]) {
+    await page.locator(opener).first().focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(100);
+    const inside = (await focused()).box;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    const back = await page.evaluate((o) => document.activeElement === document.querySelector(o), opener);
+    check(inside === box && (await page.locator(`#${box}`).isHidden()) && back, `${box}: takes focus, Escape closes it and focus returns (${inside}, ${back})`);
+  }
+  await page.evaluate(() => window.schachtel.receive({ t: 'import-report', name: 'X', items: [] }));
+  const inReport = (await focused()).box;
+  await page.keyboard.press('Escape');
+  check(inReport === 'import-box' && (await page.locator('#import-box').isHidden()), `import report takes focus and Escape closes it (${inReport})`);
+  // Opened by mouse, a dialog with no text field still hands the keyboard to the host.
+  const handed = () => page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'focus-host').length);
+  for (const opener of ['#settings-btn', '[data-wte="0"]']) {
+    const before = await handed();
+    await page.locator(opener).first().click();
+    await page.waitForTimeout(100);
+    check((await handed()) === before + 1, `${opener}: a mouse open hands the keyboard back`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(50);
+  }
+  await page.close();
 } finally {
   await browser.close();
   server.close();

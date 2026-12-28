@@ -26,6 +26,12 @@ marked **(sound)**.
   disabled; the output level bar has a neutral colour instead of Filter 1's; envelope title,
   envelope values and the Noise tab no longer collide; the smallest buttons (add and delete
   route, wavetable arrows) take a 24 px click.
+- **Editor, keyboard:** route amount and output bars work from the keyboard (arrows, Shift =
+  coarse, Page Up/Down, Home/End, Delete resets). Dialogs take the focus, close with Escape and
+  give the focus back. A locked matrix no longer resets a bar on double-click.
+- **Editor, readability:** no text below 11 px; effect and mixer arrows take a 24 px click;
+  the selected effect row has enough contrast; pages have headings for screen readers.
+- **Editor:** parameter changes from the host are drawn faster.
 
 ## [0.2.1] - unreleased
 

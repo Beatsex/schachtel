@@ -355,15 +355,29 @@
     box.hidden = false;
   }
 
+  // A dialog takes focus when it opens and gives it back to its opener when it closes. Buttons only:
+  // a focused text field would keep the host's computer keyboard (see handBack).
+  var openers = new WeakMap();
+  function dialogFocus(box, first) {
+    openers.set(box, document.activeElement);
+    if (first) first.focus();
+  }
+  function dialogReturn(box) {
+    var o = openers.get(box);
+    if (o && o.isConnected && box.contains(document.activeElement)) o.focus();
+  }
+
   function openZones(slot) {
     if (!sampleSlots[slot] || !sampleSlots[slot].zones || !sampleSlots[slot].zones.length) return;
     zonesSlot = slot;
     $$('.sample-zones').forEach(function (b) { b.setAttribute('aria-expanded', String(+b.closest('.sample').dataset.slot === slot)); });
     renderZones();
+    dialogFocus($('#zones-box'), $('#zones-close'));
   }
 
   function closeZones() {
     zonesSlot = null;
+    dialogReturn($('#zones-box'));
     $('#zones-box').hidden = true;
     $$('.sample-zones').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
   }
@@ -1305,6 +1319,29 @@
   // The host echoes the route list on every change; rebuilding the rows mid-drag would drop the
   // pointer capture, so an amount drag holds the rebuild until release.
   var routeDrag = false, routesPending = false;
+  // Keyboard side of a route bar: arrows (Shift = coarse, as on knobs), Home/End, Delete resets.
+  function barSlider(bar, key, label, min, reset, get, put) {
+    bar.dataset.bar = key;
+    bar.tabIndex = 0;
+    bar.setAttribute('role', 'slider');
+    bar.setAttribute('aria-label', label);
+    bar.setAttribute('aria-valuemin', String(min * 100));
+    bar.setAttribute('aria-valuemax', '100');
+    if (matrixLocked) bar.setAttribute('aria-disabled', 'true');
+    bar.addEventListener('keydown', function (e) {
+      var s = e.shiftKey ? 0.05 : 0.01;
+      var v = { ArrowUp: get() + s, ArrowRight: get() + s, ArrowDown: get() - s, ArrowLeft: get() - s,
+        PageUp: get() + 0.1, PageDown: get() - 0.1, Home: min, End: 1, Delete: reset, Backspace: reset }[e.key];
+      if (v === undefined) return;
+      e.preventDefault();
+      if (!matrixLocked) put(Math.round(Math.max(min, Math.min(1, v)) * 1000) / 1000);
+    });
+  }
+  function barValue(bar, v) {
+    bar.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+    bar.setAttribute('aria-valuetext', Math.round(v * 100) + ' %');
+  }
+
   function amountBar(r, idx, out) {
     var bar = document.createElement('span');
     bar.className = 'mx-bar';
@@ -1316,7 +1353,16 @@
       fill.style.left = (a >= 0 ? 50 : 50 - pct).toFixed(1) + '%';
       bar.title = Math.round(a * 100) + ' %';
       if (out) out.textContent = Math.round(a * 100) + ' %';
+      barValue(bar, a);
     };
+    var put = function (a) {
+      r.amt = a;
+      setBar(a);
+      send({ t: 'route', op: 'set', index: idx, amt: a });
+      var tp = ((modMeta.targets || [])[r.dst] || {}).param;
+      if (tp && controls[tp]) renderKnobMods(tp);
+    };
+    barSlider(bar, 'amt' + idx, 'Route ' + (idx + 1) + ' amount', -1, 0, function () { return r.amt; }, put);
     setBar(r.amt);
     bar.appendChild(fill);
     var drag = false, x0 = 0, a0 = r.amt;
@@ -1328,11 +1374,7 @@
     bar.addEventListener('pointermove', function (e) {
       if (!drag) return;
       var na = Math.max(-1, Math.min(1, a0 + (e.clientX - x0) / (e.shiftKey ? 240 : 60)));
-      r.amt = na;
-      setBar(na);
-      send({ t: 'route', op: 'set', index: idx, amt: +na.toFixed(3) });
-      var tp = ((modMeta.targets || [])[r.dst] || {}).param;
-      if (tp && controls[tp]) renderKnobMods(tp);
+      put(+na.toFixed(3));
     });
     var stopBar = function () {
       if (!drag) return;
@@ -1342,14 +1384,19 @@
     bar.addEventListener('pointerup', stopBar);
     bar.addEventListener('pointercancel', stopBar);
     bar.addEventListener('lostpointercapture', stopBar);
-    bar.addEventListener('dblclick', function () {
-      r.amt = 0; setBar(0);
-      send({ t: 'route', op: 'set', index: idx, amt: 0 });
-    });
+    bar.addEventListener('dblclick', function () { if (!matrixLocked) put(0); });
     return bar;
   }
 
-  function renderRoutes() { renderBay(); renderMatrixPage(); renderSourceCounts(); renderKnobMods(); }
+  // The host echoes every edit and the rows are rebuilt: keep the keyboard on the same bar.
+  function renderRoutes() {
+    var had = /** @type {HTMLElement} */ (document.activeElement);
+    var key = had && had.dataset.bar;
+    renderBay(); renderMatrixPage(); renderSourceCounts(); renderKnobMods();
+    if (!key) return;
+    var next = $$('[data-bar="' + key + '"]').filter(function (b) { return b.offsetParent; })[0];
+    if (next) next.focus();
+  }
 
   // Mod rings: each knob shows the summed amount of the live routes into its parameter.
   // ponytail: amount is drawn as a share of the knob's travel, not converted to the target's units.
@@ -1656,6 +1703,13 @@
   // ---- host → page render ---------------------------------------------------------------------
   var auxView = 'sub';
 
+  // Panels tied to a parameter are fixed after init: look each up once, not on every host update.
+  var linked = {};
+  function linkedEls(attr, id) {
+    var k = attr + id;
+    return linked[k] || (linked[k] = $$('[' + attr + '="' + id + '"]'));
+  }
+
   function render(id) {
     var p = params[id];
     if (!p) return;
@@ -1682,7 +1736,7 @@
         }
       }
     });
-    $$('[data-on="' + id + '"]').forEach(function (panel) { panel.classList.toggle('off', p.v < 0.5); });
+    linkedEls('data-on', id).forEach(function (panel) { panel.classList.toggle('off', p.v < 0.5); });
     if (id === 'sub_on' || id === 'noise_on') {
       var aux = $('#mod-aux');
       if (aux) {
@@ -1690,7 +1744,7 @@
         aux.classList.toggle('off', params[key] ? params[key].v < 0.5 : false);
       }
     }
-    $$('[data-engine="' + id + '"]').forEach(function (block) {
+    linkedEls('data-engine', id).forEach(function (block) {
       var show = Math.round(p.v * p.steps) === +block.dataset.when;
       if (block.hidden === !show) return;
       block.hidden = !show;
@@ -1956,9 +2010,11 @@
     });
     box.hidden = false;
     $('#preset-save').setAttribute('aria-expanded', 'true');
-    inp.focus(); inp.select();
+    dialogFocus(box, inp);
+    inp.select();
   }
   function closeSave() {
+    dialogReturn($('#save-box'));
     $('#save-box').hidden = true;
     $('#preset-save').setAttribute('aria-expanded', 'false');
   }
@@ -2087,6 +2143,7 @@
       tbody.appendChild(tr);
     });
     box.hidden = false;
+    dialogFocus(box, $('#import-close'));
     var st = $('#status');
     if (st) st.textContent = 'Imported ' + (m.name || 'preset') + ' (' + (m.format || '') + ')';
   }
@@ -2480,10 +2537,11 @@
     });
     wte.applying = null;
     $('#wte-box').hidden = false;
+    dialogFocus($('#wte-box'), $('#wte-close'));
     wteStatus('Loading the table…');
     send({ t: 'wt-get', slot: slot });
   }
-  function wteClose() { clearTimeout(wte.liveTimer); $('#wte-box').hidden = true; wte.slot = -1; wte.applying = null; wte.dropFrame = null; }
+  function wteClose() { clearTimeout(wte.liveTimer); dialogReturn($('#wte-box')); $('#wte-box').hidden = true; wte.slot = -1; wte.applying = null; wte.dropFrame = null; }
   /** The host's table list arrived: confirms a pending APPLY. @param {any} m */
   function wteTables(m) {
     if (wte.applying === null || wte.slot < 0 || !m.slots || m.slots[wte.slot] !== wte.applying) return;
@@ -3161,8 +3219,9 @@
       if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !inText) { e.preventDefault(); $('#wte-undo').click(); }
       if ((e.ctrlKey || e.metaKey) && e.key === 'c' && !inText) { e.preventDefault(); copySel(); }
       if ((e.ctrlKey || e.metaKey) && e.key === 'v' && !inText) { e.preventDefault(); pasteSel(); }
-      if (e.key === 'Escape') wteClose();
     });
+    // On the window: a click on a canvas leaves the focus on the page body.
+    window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) wteClose(); });
     $('#wte-add').addEventListener('click', function () {
       if (!wte.frames.length || wte.frames.length >= WT_MAX) return;
       wtePush();
@@ -3632,7 +3691,14 @@
       fill.style.width = (o * 100).toFixed(1) + '%';
       bar.title = 'Output ' + Math.round(o * 100) + ' %';
       if (out) out.textContent = Math.round(o * 100) + ' %';
+      barValue(bar, o);
     };
+    var put = function (o) {
+      r.out = o;
+      setBar(o);
+      send({ t: 'route', op: 'set', index: idx, out: o });
+    };
+    barSlider(bar, 'out' + idx, 'Route ' + (idx + 1) + ' output', 0, 1, level, put);
     setBar(level());
     bar.appendChild(fill);
     var drag = false, x0 = 0, o0 = 1;
@@ -3644,9 +3710,7 @@
     bar.addEventListener('pointermove', function (e) {
       if (!drag) return;
       var no = Math.max(0, Math.min(1, o0 + (e.clientX - x0) / (e.shiftKey ? 400 : 100)));
-      r.out = no;
-      setBar(no);
-      send({ t: 'route', op: 'set', index: idx, out: +no.toFixed(3) });
+      put(+no.toFixed(3));
     });
     var stop = function () {
       if (!drag) return;
@@ -3657,9 +3721,7 @@
     bar.addEventListener('pointercancel', stop);
     bar.addEventListener('lostpointercapture', stop);
     bar.addEventListener('dblclick', function () {
-      if (matrixLocked) return;
-      r.out = 1; setBar(1);
-      send({ t: 'route', op: 'set', index: idx, out: 1 });
+      if (!matrixLocked) put(1);
     });
     return bar;
   }
@@ -4281,13 +4343,21 @@
     });
 
     var btn = $('#settings-btn'), box = $('#settings');
+    var closeSettings = function () {
+      dialogReturn(box);
+      box.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    };
     btn.addEventListener('click', function () {
-      box.hidden = !box.hidden;
-      btn.setAttribute('aria-expanded', String(!box.hidden));
-      if (!box.hidden) Schachtel.init(box);
+      if (!box.hidden) { closeSettings(); return; }
+      box.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      Schachtel.init(box);
+      dialogFocus(box, $('#theme-seg button[aria-pressed="true"]'));
     });
+    window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) closeSettings(); });
     document.addEventListener('pointerdown', function (e) {
-      if (!box.hidden && !box.contains(e.target) && !btn.contains(e.target)) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+      if (!box.hidden && !box.contains(e.target) && !btn.contains(e.target)) closeSettings();
     });
     $('#preset-save').addEventListener('click', function () { if ($('#save-box').hidden) openSave(); else closeSave(); });
     $('#save-ok').addEventListener('click', doSave);
@@ -4296,8 +4366,9 @@
     $('#save-name').addEventListener('keydown', function (e) {
       e.stopPropagation();
       if (e.key === 'Enter') doSave();
-      if (e.key === 'Escape') { closeSave(); $('#preset-save').focus(); }
+      if (e.key === 'Escape') closeSave();
     });
+    $('#save-box').addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSave(); });
     window.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); openSave(); }
     });
@@ -4353,9 +4424,10 @@
       });
     });
     var impClose = $('#import-close');
-    if (impClose) impClose.addEventListener('click', function () { $('#import-box').hidden = true; });
+    var closeImport = function () { dialogReturn($('#import-box')); $('#import-box').hidden = true; };
+    if (impClose) impClose.addEventListener('click', closeImport);
     window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && $('#import-box') && !$('#import-box').hidden) $('#import-box').hidden = true;
+      if (e.key === 'Escape' && $('#import-box') && !$('#import-box').hidden) closeImport();
       if (e.key === ' ' && e.target === document.body) e.preventDefault();
     });
   }
