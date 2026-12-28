@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1886 parameters.
+1887 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1896,3 +1896,4 @@ never changes. Ranges and defaults are shown in display units.
 | Noise Sample One Shot | `noise_smp_oneshot` | Off, On | Off | Noise sample plays once (off = loops the whole sample). |
 | Noise Sample Start | `noise_smp_start` | 0 % to 100 % | 0 % | Noise sample start point. |
 | Noise Sample Random Start | `noise_smp_rand` | 0 % to 100 % | 100 % | Noise sample: random offset added to the start per note (100 % = anywhere in the sample). |
+| Quality Ultra | `quality_ultra` | Off, 2x, 4x | Off | Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note. |

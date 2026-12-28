@@ -11057,7 +11057,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1886 of the registry.
+/// Parameters 1856..1887 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Tape Stop curve.
@@ -11150,6 +11150,9 @@ pub struct ParamGroup29 {
     /// Noise sample: random offset added to the start per note (100 % = anywhere in the sample).
     #[id = "noise_smp_rand"]
     pub noise_smp_rand: FloatParam,
+    /// Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note.
+    #[id = "quality_ultra"]
+    pub quality_ultra: IntParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11231,6 +11234,9 @@ impl Default for ParamGroup29 {
             noise_smp_rand: FloatParam::new("Noise Sample Random Start", 1.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
                 .with_value_to_string(v2s(1885))
                 .with_string_to_value(s2v(1885)),
+            quality_ultra: IntParam::new("Quality Ultra", 0, IntRange::Linear { min: 0, max: 2 })
+                .with_value_to_string(v2s_int(1886))
+                .with_string_to_value(s2v_int(1886)),
         }
     }
 }
@@ -13124,5 +13130,6 @@ impl SchachtelParams {
         out[1883] = if self.g29.noise_smp_oneshot.value() { 1.0 } else { 0.0 };
         out[1884] = self.g29.noise_smp_start.value();
         out[1885] = self.g29.noise_smp_rand.value();
+        out[1886] = self.g29.quality_ultra.value() as f32;
     }
 }

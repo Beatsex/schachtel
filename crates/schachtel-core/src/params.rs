@@ -419,6 +419,9 @@ const FM_AMT: (f32, f32, f32, f32) = (0.0, 1.0, 0.0, 0.5);
 
 /// Options of `quality`.
 pub const QUALITY_OPTIONS: &[&str] = &["Eco", "Normal", "High"];
+
+/// Options of `quality_ultra`.
+pub const QUALITY_ULTRA_OPTIONS: &[&str] = &["Off", "2x", "4x"];
 /// Options of `sub_shape`.
 pub const SUB_SHAPE_OPTIONS: &[&str] = &["Sine", "Triangle", "Square", "Saw"];
 /// Options of `sub_oct`.
@@ -3048,6 +3051,9 @@ registry! {
         "Noise sample start point."),
     NoiseSmpRand => float("noise_smp_rand", "Noise Sample Random Start", "Nse Rand", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
         "Noise sample: random offset added to the start per note (100 % = anywhere in the sample)."),
+    // Whole-voice oversampling (appended after the v0.2.0 freeze).
+    QualityUltra => choice("quality_ultra", "Quality Ultra", "Ultra", QUALITY_ULTRA_OPTIONS, 0,
+        "Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.

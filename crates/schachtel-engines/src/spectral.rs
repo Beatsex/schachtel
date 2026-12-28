@@ -353,7 +353,11 @@ pub struct SpectralVoice {
     /// Smooth crossfade counter when leaving diffuse stereo (`phase_rand` → 0) on a mono source.
     stereo_drain: u16,
     /// 2× oversampling half-rate toggle + current native sample (previous emitted at odd step).
-    os_odd: bool,
+    /// Position within the oversampling cycle (0 = pull a native sample), and the native samples
+    /// the cycle interpolates between (2× or 4×).
+    os_phase: u8,
+    os_prev_l: f32,
+    os_prev_r: f32,
     os_cur_l: f32,
     os_cur_r: f32,
     /// Elapsed samples of swap fade-out on this voice.
@@ -390,7 +394,9 @@ impl Default for SpectralVoice {
             stereo_out: false,
             true_stereo_sample: false,
             stereo_drain: 0,
-            os_odd: false,
+            os_phase: 0,
+            os_prev_l: 0.0,
+            os_prev_r: 0.0,
             os_cur_l: 0.0,
             os_cur_r: 0.0,
             swap_faded: 0,
@@ -594,6 +600,8 @@ pub struct SpectralEngine {
     /// Per-voice circular buffer for incoming cross-osc modulator audio (`MAX_VOICES * FFT_SIZE`).
     mod_ring: Box<[f32]>,
     mod_pos: [usize; MAX_VOICES],
+    /// Decimation phase of `push_mod_audio` carried between 4× sub-blocks.
+    mod_skip: [u8; MAX_VOICES],
     mod_filled: [bool; MAX_VOICES],
     /// Scratch buffers for cross-osc spectral modulation & spectral motion (reused across hops).
     mod_mag: Box<[f32; SPECTRUM_BINS]>,
@@ -666,6 +674,7 @@ impl SpectralEngine {
             voice_mod: [SpectralVoiceMod::default(); MAX_VOICES],
             mod_ring: vec![0.0; MAX_VOICES * FFT_SIZE].into_boxed_slice(),
             mod_pos: [0; MAX_VOICES],
+            mod_skip: [0; MAX_VOICES],
             mod_filled: [false; MAX_VOICES],
             mod_mag: Box::new([0.0; SPECTRUM_BINS]),
             mod_spec: Box::new([Complex::new(0.0, 0.0); SPECTRUM_BINS]),
@@ -701,12 +710,22 @@ impl SpectralEngine {
         }
         let base = voice * FFT_SIZE;
         let mut wp = self.mod_pos[voice];
-        let step = if self.rate_scale < 0.75 { 2 } else { 1 };
-        let mut i = 0;
+        let step = if self.rate_scale < 0.375 {
+            4
+        } else if self.rate_scale < 0.75 {
+            2
+        } else {
+            1
+        };
+        // At 4× the sub-blocks are not a multiple of 4 long: carry the decimation phase over.
+        let mut i = if step == 4 { self.mod_skip[voice] as usize } else { 0 };
         while i < audio.len() {
             self.mod_ring[base + wp] = audio[i];
             wp = (wp + 1) & (FFT_SIZE - 1);
             i += step;
+        }
+        if step == 4 {
+            self.mod_skip[voice] = (i - audio.len()) as u8;
         }
         self.mod_pos[voice] = wp;
         self.mod_filled[voice] = true;
@@ -2212,21 +2231,36 @@ impl SpectralEngine {
         (l, r)
     }
 
-    /// Pop one 2×-oversampled stereo sample (advances native STFT every 2nd sample with
-    /// forward-in-time linear interpolation: midpoint first, then new native sample).
+    /// Pop one oversampled stereo sample (2× or 4×, from `rate_scale`): a native STFT sample is pulled
+    /// at the start of every cycle; the cycle outputs linear steps from the previous one to it
+    /// (2×: midpoint, then the new sample).
     #[inline]
     fn step_oversampled(&mut self, voice: usize, freq_hz: f32, origin: f32, hermite_on: bool) -> (f32, f32) {
-        if !self.voices[voice].os_odd {
-            self.voices[voice].os_odd = true;
+        let os: u8 = if self.rate_scale < 0.375 { 4 } else { 2 };
+        let ph = self.voices[voice].os_phase;
+        if ph == 0 {
             let prev_l = self.voices[voice].os_cur_l;
             let prev_r = self.voices[voice].os_cur_r;
             let (nl, nr) = self.step_native(voice, freq_hz, origin, hermite_on);
-            self.voices[voice].os_cur_l = nl;
-            self.voices[voice].os_cur_r = nr;
-            (0.5 * (prev_l + nl), 0.5 * (prev_r + nr))
-        } else {
-            self.voices[voice].os_odd = false;
+            let v = &mut self.voices[voice];
+            v.os_prev_l = prev_l;
+            v.os_prev_r = prev_r;
+            v.os_cur_l = nl;
+            v.os_cur_r = nr;
+            v.os_phase = 1;
+            if os == 2 {
+                (0.5 * (prev_l + nl), 0.5 * (prev_r + nr))
+            } else {
+                (prev_l + (nl - prev_l) * 0.25, prev_r + (nr - prev_r) * 0.25)
+            }
+        } else if ph + 1 >= os {
+            self.voices[voice].os_phase = 0;
             (self.voices[voice].os_cur_l, self.voices[voice].os_cur_r)
+        } else {
+            let v = &mut self.voices[voice];
+            v.os_phase = ph + 1;
+            let t = (ph + 1) as f32 * 0.25;
+            (v.os_prev_l + (v.os_cur_l - v.os_prev_l) * t, v.os_prev_r + (v.os_cur_r - v.os_prev_r) * t)
         }
     }
 }
@@ -2258,6 +2292,7 @@ impl Engine for SpectralEngine {
         self.ola_r[o0..o0 + FFT_SIZE].fill(0.0);
         self.mod_ring[o0..o0 + FFT_SIZE].fill(0.0);
         self.mod_pos[voice] = 0;
+        self.mod_skip[voice] = 0;
         self.mod_filled[voice] = false;
         let b0 = voice * 2 * SPECTRUM_BINS;
         let blen = 2 * SPECTRUM_BINS;
@@ -2294,7 +2329,9 @@ impl Engine for SpectralEngine {
             stereo_out: false,
             true_stereo_sample: false,
             stereo_drain: 0,
-            os_odd: false,
+            os_phase: 0,
+            os_prev_l: 0.0,
+            os_prev_r: 0.0,
             os_cur_l: 0.0,
             os_cur_r: 0.0,
             swap_faded: 0,
@@ -2385,7 +2422,9 @@ impl Engine for SpectralEngine {
             // Keep 2× interpolation history primed in case voice enters 2× next block.
             self.voices[voice].os_cur_l = sl[n - 1];
             self.voices[voice].os_cur_r = sr[n - 1];
-            self.voices[voice].os_odd = false;
+            self.voices[voice].os_phase = 0;
+            self.voices[voice].os_prev_l = sl[n - 1];
+            self.voices[voice].os_prev_r = sr[n - 1];
         }
 
         if let Some(m) = mono {
@@ -2426,6 +2465,7 @@ impl Engine for SpectralEngine {
         self.ola_r.fill(0.0);
         self.mod_ring.fill(0.0);
         self.mod_pos = [0; MAX_VOICES];
+        self.mod_skip = [0; MAX_VOICES];
         self.mod_filled = [false; MAX_VOICES];
         self.blur_mag.fill(0.0);
         self.prev_ana.fill(0.0);
