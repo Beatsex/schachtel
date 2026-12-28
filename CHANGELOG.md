@@ -23,6 +23,9 @@ marked **(sound)**.
 
 ### Added
 
+- Preset browser: presets can carry several tags (typed in the Save dialog, shown and filtered in
+  Browse; tag filters combine), a star marks favorites (new Favorites bank, key F on a row), and
+  Audition plays a short C4 note, optionally on every preset you select.
 - Drag a modulation source onto a knob to create a route: besides the Env and LFO tabs this now
   works for macros, MIDI CC A to D, velocity, note, random, mod wheel, bend, pressure, slide, lift
   and the sequencer sources (open "Sources" under the Matrix).

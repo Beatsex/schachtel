@@ -16,7 +16,7 @@ planned yet; the user decides).
 | OSC: all sources side by side, modulation panel below | Osc page (rack + modulation bay) | HAVE |
 | MIX: one channel per source with routing, pan, fader | **Mix tab**: Osc 1–3, Sub, Noise, Filter 1/2, Out strips (on, filter route / type, pan or drive, fader); filter topology + split above | NEW |
 | MATRIX: full-page route list | **Matrix tab**: number, source, curve, amount, polarity, destination, aux source, mute, remove; same routes as the bay | NEW |
-| Preset browser | **Browse tab**: search, banks, categories with counts, sortable list, details, Save as… | NEW |
+| Preset browser | **Browse tab**: search, banks, categories with counts, sortable list, details, Save as…, multi-tag filters, favorites bank, audition (Wave 7) | NEW |
 | FX: rack list + module panels | FX tab (reorderable chain, one module shown) | HAVE |
 | GLOBAL: UI settings, voice control, quality, tuning | Global tab (output, voicing, arp/seq, MPE, expression) + settings popover (theme, size) | partly |
 | Wavetable editor | — | GAP |

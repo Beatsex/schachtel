@@ -81,9 +81,14 @@ pub fn preset_msg(key: &str, dir: Option<&std::path::Path>) -> Option<Value> {
 
 /// The preset list entries the editor shows (menu and Browse page).
 fn preset_list(dir: Option<&std::path::Path>) -> Vec<Value> {
+    let favs = crate::presets::favorites(dir);
     crate::presets::list(dir)
         .into_iter()
-        .map(|e| json!({"key": e.key, "name": e.name, "group": e.group, "author": e.author, "category": e.category, "comment": e.comment}))
+        .map(|e| {
+            let fav = favs.contains(&e.key);
+            json!({"key": e.key, "name": e.name, "group": e.group, "author": e.author, "category": e.category,
+                   "comment": e.comment, "tags": e.tags, "fav": fav})
+        })
         .collect()
 }
 

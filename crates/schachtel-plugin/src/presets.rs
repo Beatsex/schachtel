@@ -105,6 +105,8 @@ pub struct Entry {
     pub author: String,
     pub category: String,
     pub comment: String,
+    /// Browser tags from the preset's metadata.
+    pub tags: Vec<String>,
 }
 
 impl Entry {
@@ -116,8 +118,49 @@ impl Entry {
             author: meta.author.clone(),
             category: meta.category.clone(),
             comment: meta.comment.clone(),
+            tags: meta.tags.clone(),
         }
     }
+}
+
+/// Tags as typed (comma or semicolon separated): trimmed, duplicates (any case) dropped, at most
+/// 8 of up to 24 characters.
+pub fn parse_tags(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in text.split([',', ';']) {
+        let t: String = t.trim().chars().take(24).collect();
+        if !t.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(&t)) && out.len() < 8 {
+            out.push(t);
+        }
+    }
+    out
+}
+
+const FAVORITES_FILE: &str = "favorites.json";
+
+/// The favourite preset keys saved in `dir` (empty when none or unreadable).
+pub fn favorites(dir: Option<&Path>) -> std::collections::BTreeSet<String> {
+    let Some(dir) = dir else { return Default::default() };
+    std::fs::read_to_string(dir.join(FAVORITES_FILE))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .map(|v| v.into_iter().collect())
+        .unwrap_or_default()
+}
+
+/// Mark preset `key` as a favourite (or not) in `dir`. Written to a temporary file first.
+pub fn set_favorite(dir: &Path, key: &str, on: bool) -> Result<(), SaveError> {
+    let mut set = favorites(Some(dir));
+    let changed = if on { set.insert(key.to_string()) } else { set.remove(key) };
+    if !changed {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| SaveError::Io(e.to_string()))?;
+    let list: Vec<&String> = set.iter().collect();
+    let text = serde_json::to_string_pretty(&list).map_err(|e| SaveError::Io(e.to_string()))?;
+    let tmp = dir.join(format!("{FAVORITES_FILE}.tmp"));
+    std::fs::write(&tmp, text).map_err(|e| SaveError::Io(e.to_string()))?;
+    std::fs::rename(&tmp, dir.join(FAVORITES_FILE)).map_err(|e| SaveError::Io(e.to_string()))
 }
 
 /// The factory presets, parsed (an unreadable file is skipped; a test keeps them all readable).
@@ -328,6 +371,31 @@ pub fn export_wavetable(dir: &Path, name: &str, samples: &[f32], bits: u16) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tags_are_trimmed_deduplicated_and_capped() {
+        assert_eq!(parse_tags(" Pad, warm;PAD , ,lush"), vec!["Pad", "warm", "lush"]);
+        assert_eq!(parse_tags("").len(), 0);
+        let many = (0..20).map(|i| format!("t{i}")).collect::<Vec<_>>().join(",");
+        assert_eq!(parse_tags(&many).len(), 8);
+        assert_eq!(parse_tags(&"x".repeat(60))[0].len(), 24);
+    }
+
+    #[test]
+    fn favorites_round_trip_in_the_user_folder() {
+        let dir = std::env::temp_dir().join(format!("schachtel-fav-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(favorites(Some(&dir)).is_empty());
+        set_favorite(&dir, "factory/01_wide_saw_stack.schachtel", true).unwrap();
+        set_favorite(&dir, "user/mine.schachtel", true).unwrap();
+        set_favorite(&dir, "user/mine.schachtel", false).unwrap();
+        let favs = favorites(Some(&dir));
+        assert_eq!(favs.len(), 1);
+        assert!(favs.contains("factory/01_wide_saw_stack.schachtel"));
+        // The file sits among the presets without being listed as one.
+        assert!(list(Some(&dir)).iter().all(|e| !e.key.contains("favorites")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// Every file in assets/presets is built in, and every built-in preset parses with a name.
     #[test]

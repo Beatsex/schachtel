@@ -342,6 +342,9 @@ pub struct PatchMeta {
     /// Free text.
     #[serde(default)]
     pub comment: String,
+    /// Browser tags (a preset can have several); omitted when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 /// A complete synth state.

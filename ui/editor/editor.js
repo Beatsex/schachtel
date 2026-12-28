@@ -4,7 +4,7 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} · {t:"focus-host"} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
-//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?} · {t:"tuning", clear?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?} · {t:"tuning", clear?} · {t:"preset-fav", key, on} · {t:"audition"} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
 //                {t:"samples", list, irs} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
@@ -1882,10 +1882,10 @@
     }
     // Env and LFO tabs name their source by index; other chips carry the source label itself.
     var srcLabel = function (tab) {
-      if (tab.dataset.modSrc) return tab.dataset.modSrc;
+      if (tab.dataset.modSource) return tab.dataset.modSource;
       return tab.dataset.envTab !== undefined ? 'ENV ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
     };
-    $$('[data-env-tab], [data-lfo-tab], [data-mod-src]').forEach(function (tab) {
+    $$('[data-env-tab], [data-lfo-tab], [data-mod-source]').forEach(function (tab) {
       tab.title = 'Drag onto a knob to modulate it';
       tab.addEventListener('click', function (ev) {
         if (Date.now() < swallowUntil) { ev.stopImmediatePropagation(); ev.preventDefault(); }
@@ -1903,7 +1903,7 @@
           drag.active = true;
           var g = document.createElement('div');
           g.className = 'mod-ghost';
-          g.textContent = tab.dataset.modSrc || (tab.dataset.envTab !== undefined ? 'Env ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1));
+          g.textContent = tab.dataset.modSource || (tab.dataset.envTab !== undefined ? 'Env ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1));
           g.style.setProperty('--ghost-c', srcVar(srcIndex(drag.label)) || 'var(--mod)');
           document.body.appendChild(g);
           drag.ghost = g;
@@ -1991,7 +1991,7 @@
   }
 
   // ---- presets --------------------------------------------------------------------------------
-  /** @type {{key: string, name: string, list: Array<{key: string, name: string, group: string, category?: string, author?: string, comment?: string}>, values: Object<string, any>, comment?: string}} */
+  /** @type {{key: string, name: string, list: Array<{key: string, name: string, group: string, category?: string, author?: string, comment?: string, tags?: string[], fav?: boolean}>, values: Object<string, any>, comment?: string}} */
   var preset = { key: 'init', name: 'Init', list: [], values: {} };
   function presetModified() {
     for (var id in preset.values) {
@@ -2058,6 +2058,7 @@
     var lastAuthor = '';
     try { lastAuthor = localStorage.getItem('schachtel.author') || ''; } catch (e) { /* no storage */ }
     $('#save-cat').value = cur.category || '';
+    $('#save-tags').value = (cur.tags || []).join(', ');
     $('#save-author').value = cur.group === 'user' && cur.author && cur.author !== 'user' ? cur.author : lastAuthor;
     $('#save-notes').value = cur.comment || (preset.key === 'init' ? '' : preset.comment) || '';
     var dl = $('#save-cats'), seen = {};
@@ -2087,10 +2088,10 @@
     try { if (author) localStorage.setItem('schachtel.author', author); } catch (e) { /* no storage */ }
     send({
       t: 'save', name: name, overwrite: saveOverwrite,
-      category: $('#save-cat').value.trim(), author: author, comment: $('#save-notes').value.trim(),
+      category: $('#save-cat').value.trim(), tags: $('#save-tags').value.trim(), author: author, comment: $('#save-notes').value.trim(),
     });
   }
-  /** @returns {{key?: string, name: string, group?: string, category?: string, author?: string, comment?: string}} */
+  /** @returns {{key?: string, name: string, group?: string, category?: string, author?: string, comment?: string, tags?: string[], fav?: boolean}} */
   function currentEntry() {
     return preset.list.filter(function (e) { return e.key === preset.key; })[0] || { name: preset.name };
   }
@@ -4092,16 +4093,29 @@
   }
 
   // ---- Browse page: preset browser ------------------------------------------------------------
-  /** @type {{q: string, bank: string, cat: string | null, sort: string, dir: number}} */
-  var br = { q: '', bank: 'all', cat: null, sort: 'name', dir: 1 };
-  var BANKS = [['all', 'All'], ['factory', 'Factory'], ['user', 'User']];
+  /** @type {{q: string, bank: string, cat: string | null, tags: string[], sort: string, dir: number}} */
+  var br = { q: '', bank: 'all', cat: null, tags: [], sort: 'name', dir: 1 };
+  var BANKS = [['all', 'All'], ['fav', 'Favorites'], ['factory', 'Factory'], ['user', 'User']];
+
+  /** Case-insensitive tag test. */
+  function brHasTag(e, t) {
+    return (e.tags || []).some(function (x) { return x.toLowerCase() === t.toLowerCase(); });
+  }
 
   function brMatches(e, ignoreCat) {
-    if (br.bank !== 'all' && e.group !== br.bank) return false;
+    if (br.bank === 'fav' ? !e.fav : br.bank !== 'all' && e.group !== br.bank) return false;
+    if (!br.tags.every(function (t) { return brHasTag(e, t); })) return false;
     if (!ignoreCat && br.cat !== null && (e.category || '') !== br.cat) return false;
     if (!br.q) return true;
     var q = br.q.toLowerCase();
     return [e.name, e.category, e.author, e.comment].some(function (t) { return (t || '').toLowerCase().indexOf(q) >= 0; });
+  }
+
+  /** Load a preset from the browser; with "Play on select" a test note follows once it has loaded. */
+  function browseLoad(key) {
+    loadPreset(key);
+    var auto = $('#br-aud-auto');
+    if (auto && auto.checked) setTimeout(function () { send({ t: 'audition' }); }, 150);
   }
 
   function brItem(text, count, pressed, onClick) {
@@ -4137,9 +4151,30 @@
     var banks = $('#br-banks');
     banks.innerHTML = '';
     BANKS.forEach(function (bk) {
-      var n = list.filter(function (e) { return bk[0] === 'all' || e.group === bk[0]; }).length;
+      var n = list.filter(function (e) { return bk[0] === 'all' || (bk[0] === 'fav' ? e.fav : e.group === bk[0]); }).length;
       banks.appendChild(brItem(bk[1], n, br.bank === bk[0], function () { br.bank = bk[0]; br.cat = null; renderBrowse(); }));
     });
+
+    // Tags: any number can be on; a preset must carry all of them. Counts follow the other filters.
+    var tagBox = $('#br-tags'), tagCounts = {};
+    if (tagBox) {
+      tagBox.innerHTML = '';
+      list.forEach(function (e) {
+        if (!brMatches(e, false)) return;
+        (e.tags || []).forEach(function (t) { var k = t.toLowerCase(); tagCounts[k] = tagCounts[k] || { name: t, n: 0 }; tagCounts[k].n++; });
+      });
+      br.tags.forEach(function (t) { if (!tagCounts[t.toLowerCase()]) tagCounts[t.toLowerCase()] = { name: t, n: 0 }; });
+      var tagKeys = Object.keys(tagCounts).sort();
+      tagBox.hidden = !tagKeys.length;
+      $('#br-tags-h').hidden = !tagKeys.length;
+      tagKeys.forEach(function (k) {
+        var on = br.tags.some(function (t) { return t.toLowerCase() === k; });
+        tagBox.appendChild(brItem(tagCounts[k].name, tagCounts[k].n, on, function () {
+          br.tags = on ? br.tags.filter(function (t) { return t.toLowerCase() !== k; }) : br.tags.concat([tagCounts[k].name]);
+          renderBrowse();
+        }));
+      });
+    }
 
     var cats = $('#br-cats'), counts = {};
     cats.innerHTML = '';
@@ -4169,7 +4204,16 @@
         c.textContent = t;
         row.appendChild(c);
       });
-      row.addEventListener('click', function () { loadPreset(e.key); });
+      row.addEventListener('click', function () { browseLoad(e.key); });
+      var star = document.createElement('button');
+      star.className = 'br-star';
+      star.tabIndex = -1;
+      star.textContent = e.fav ? '★' : '☆';
+      star.setAttribute('aria-pressed', String(!!e.fav));
+      star.setAttribute('aria-label', (e.fav ? 'Remove ' : 'Add ') + e.name + (e.fav ? ' from favorites' : ' to favorites'));
+      star.title = e.fav ? 'Remove from favorites' : 'Add to favorites';
+      star.addEventListener('click', function (ev) { ev.stopPropagation(); send({ t: 'preset-fav', key: e.key, on: !e.fav }); });
+      row.appendChild(star);
       if (e.key === preset.key) current = row;
       box.appendChild(row);
     });
@@ -4190,6 +4234,7 @@
     $('#br-delete').hidden = !isUser;
     if (brDelArmed !== preset.key) disarmDelete();
     $('#br-i-cat').textContent = cur.category || '—';
+    $('#br-i-tags').textContent = (cur.tags || []).join(', ') || '—';
     $('#br-i-author').textContent = cur.author || '—';
     $('#br-i-bank').textContent = cur.group === 'user' ? 'User' : 'Factory';
     $('#br-i-comment').textContent = cur.comment || preset.comment || '—';
@@ -4303,9 +4348,16 @@
       if (!rows.length) return;
       var i = rows.findIndex(function (r) { return r.key === preset.key; });
       var d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (d) { e.preventDefault(); loadPreset(rows[Math.max(0, Math.min(rows.length - 1, i + d))].key); }
-      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); loadPreset(rows[e.key === 'Home' ? 0 : rows.length - 1].key); }
+      if (d) { e.preventDefault(); browseLoad(rows[Math.max(0, Math.min(rows.length - 1, i + d))].key); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); browseLoad(rows[e.key === 'Home' ? 0 : rows.length - 1].key); }
+      else if (e.key === 'f' || e.key === 'F') { var cu = rows[i]; if (cu) { e.preventDefault(); send({ t: 'preset-fav', key: cu.key, on: !cu.fav }); } }
     });
+    var audAuto = $('#br-aud-auto');
+    try { audAuto.checked = localStorage.getItem('schachtel.audition') === '1'; } catch (e) { /* no storage */ }
+    audAuto.addEventListener('change', function () {
+      try { localStorage.setItem('schachtel.audition', audAuto.checked ? '1' : '0'); } catch (e) { /* no storage */ }
+    });
+    $('#br-audition').addEventListener('click', function () { send({ t: 'audition' }); });
     $('#br-save').addEventListener('click', function () { openSave(); });
     $('#br-rename').addEventListener('click', startRename);
     $('#br-delete').addEventListener('click', function () {

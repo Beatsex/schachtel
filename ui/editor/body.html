@@ -28,6 +28,7 @@
       <label class="field"><span>Category</span><input id="save-cat" type="text" maxlength="32" list="save-cats" spellcheck="false" autocomplete="off"></label>
       <label class="field"><span>Author</span><input id="save-author" type="text" maxlength="64" spellcheck="false" autocomplete="off"></label>
     </div>
+    <label class="field"><span>Tags</span><input id="save-tags" type="text" maxlength="400" placeholder="warm, pluck, 90s" spellcheck="false" autocomplete="off"></label>
     <datalist id="save-cats"></datalist>
     <label class="field"><span>Notes</span><textarea id="save-notes" maxlength="1000" rows="3" spellcheck="true"></textarea></label>
     <div class="save-row"><span class="save-msg body" id="save-msg" role="status"></span><button class="sg-btn is-sm" id="save-cancel">Cancel</button><button class="sg-btn is-sm is-filled" id="save-ok">Save</button></div>
@@ -1673,7 +1674,7 @@
           </div>
           <div class="mx-head"><span>Src</span><span>Dest</span><span>Amt</span><span></span></div>
           <div class="mx-rows" id="mx-rows"></div>
-          <details class="src-more"><summary>Sources: drag onto a knob</summary><div class="src-chips"><button class="src-chip" data-mod-src="M1" aria-label="M1 source: drag onto a knob">M1</button><button class="src-chip" data-mod-src="M2" aria-label="M2 source: drag onto a knob">M2</button><button class="src-chip" data-mod-src="M3" aria-label="M3 source: drag onto a knob">M3</button><button class="src-chip" data-mod-src="M4" aria-label="M4 source: drag onto a knob">M4</button><button class="src-chip" data-mod-src="M5" aria-label="M5 source: drag onto a knob">M5</button><button class="src-chip" data-mod-src="M6" aria-label="M6 source: drag onto a knob">M6</button><button class="src-chip" data-mod-src="M7" aria-label="M7 source: drag onto a knob">M7</button><button class="src-chip" data-mod-src="M8" aria-label="M8 source: drag onto a knob">M8</button><button class="src-chip" data-mod-src="CC A" aria-label="CC A source: drag onto a knob">CC A</button><button class="src-chip" data-mod-src="CC B" aria-label="CC B source: drag onto a knob">CC B</button><button class="src-chip" data-mod-src="CC C" aria-label="CC C source: drag onto a knob">CC C</button><button class="src-chip" data-mod-src="CC D" aria-label="CC D source: drag onto a knob">CC D</button><button class="src-chip" data-mod-src="VELO" aria-label="Velocity source: drag onto a knob">Vel</button><button class="src-chip" data-mod-src="NOTE" aria-label="Key source: drag onto a knob">Key</button><button class="src-chip" data-mod-src="RAND" aria-label="Random source: drag onto a knob">Rand</button><button class="src-chip" data-mod-src="MOD W" aria-label="Mod wheel source: drag onto a knob">Mod</button><button class="src-chip" data-mod-src="BEND" aria-label="Bend source: drag onto a knob">Bend</button><button class="src-chip" data-mod-src="PRESS" aria-label="Pressure source: drag onto a knob">Press</button><button class="src-chip" data-mod-src="SLIDE" aria-label="Slide source: drag onto a knob">Slide</button><button class="src-chip" data-mod-src="LIFT" aria-label="Lift source: drag onto a knob">Lift</button><button class="src-chip" data-mod-src="SEQ 1" aria-label="Seq 1 source: drag onto a knob">Seq 1</button><button class="src-chip" data-mod-src="SEQ 2" aria-label="Seq 2 source: drag onto a knob">Seq 2</button></div></details>
+          <details class="src-more"><summary>Sources: drag onto a knob</summary><div class="src-chips"><button class="src-chip" data-mod-source="M1" aria-label="M1 source: drag onto a knob">M1</button><button class="src-chip" data-mod-source="M2" aria-label="M2 source: drag onto a knob">M2</button><button class="src-chip" data-mod-source="M3" aria-label="M3 source: drag onto a knob">M3</button><button class="src-chip" data-mod-source="M4" aria-label="M4 source: drag onto a knob">M4</button><button class="src-chip" data-mod-source="M5" aria-label="M5 source: drag onto a knob">M5</button><button class="src-chip" data-mod-source="M6" aria-label="M6 source: drag onto a knob">M6</button><button class="src-chip" data-mod-source="M7" aria-label="M7 source: drag onto a knob">M7</button><button class="src-chip" data-mod-source="M8" aria-label="M8 source: drag onto a knob">M8</button><button class="src-chip" data-mod-source="CC A" aria-label="CC A source: drag onto a knob">CC A</button><button class="src-chip" data-mod-source="CC B" aria-label="CC B source: drag onto a knob">CC B</button><button class="src-chip" data-mod-source="CC C" aria-label="CC C source: drag onto a knob">CC C</button><button class="src-chip" data-mod-source="CC D" aria-label="CC D source: drag onto a knob">CC D</button><button class="src-chip" data-mod-source="VELO" aria-label="Velocity source: drag onto a knob">Vel</button><button class="src-chip" data-mod-source="NOTE" aria-label="Key source: drag onto a knob">Key</button><button class="src-chip" data-mod-source="RAND" aria-label="Random source: drag onto a knob">Rand</button><button class="src-chip" data-mod-source="MOD W" aria-label="Mod wheel source: drag onto a knob">Mod</button><button class="src-chip" data-mod-source="BEND" aria-label="Bend source: drag onto a knob">Bend</button><button class="src-chip" data-mod-source="PRESS" aria-label="Pressure source: drag onto a knob">Press</button><button class="src-chip" data-mod-source="SLIDE" aria-label="Slide source: drag onto a knob">Slide</button><button class="src-chip" data-mod-source="LIFT" aria-label="Lift source: drag onto a knob">Lift</button><button class="src-chip" data-mod-source="SEQ 1" aria-label="Seq 1 source: drag onto a knob">Seq 1</button><button class="src-chip" data-mod-source="SEQ 2" aria-label="Seq 2 source: drag onto a knob">Seq 2</button></div></details>
         </div>
       </section>
     </section>
@@ -2995,10 +2996,12 @@
           <ul class="br-cats" id="br-banks"></ul>
           <div class="br-sec">Categories</div>
           <ul class="br-cats" id="br-cats"></ul>
+          <div class="br-sec" id="br-tags-h" hidden>Tags</div>
+          <ul class="br-cats" id="br-tags" hidden></ul>
         </nav>
         <section class="panel br-list" aria-label="Presets">
           <div class="br-head" id="br-head">
-            <button data-sort="name" aria-sort="ascending">Name</button><button data-sort="category">Category</button><button data-sort="author">Author</button><button data-sort="group">Bank</button>
+            <button data-sort="name" aria-sort="ascending">Name</button><button data-sort="category">Category</button><button data-sort="author">Author</button><button data-sort="group">Bank</button><span aria-hidden="true"></span>
           </div>
           <div class="br-rows" id="br-rows" role="listbox" tabindex="0" aria-label="Preset list"></div>
           <div class="br-foot" id="br-foot"></div>
@@ -3008,11 +3011,14 @@
           <dl class="br-dl">
             <dt>Name</dt><dd id="br-i-name">—</dd>
             <dt>Category</dt><dd id="br-i-cat">—</dd>
+            <dt>Tags</dt><dd id="br-i-tags">—</dd>
             <dt>Author</dt><dd id="br-i-author">—</dd>
             <dt>Bank</dt><dd id="br-i-bank">—</dd>
             <dt>Notes</dt><dd id="br-i-comment" class="br-comment">—</dd>
           </dl>
           <div class="br-acts">
+            <button class="sg-btn is-sm" id="br-audition" title="Play a short C4 note with the current sound">Audition</button>
+            <label class="br-aud"><input type="checkbox" id="br-aud-auto"> Play on select</label>
             <button class="sg-btn is-sm" id="br-save" title="Save the current sound as a user preset">Save as…</button>
             <button class="sg-btn is-sm" id="br-rename" title="Rename this user preset" hidden>Rename</button>
             <button class="sg-btn is-sm" id="br-delete" title="Delete this user preset file" hidden>Delete</button>

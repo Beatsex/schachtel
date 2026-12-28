@@ -193,7 +193,7 @@ try {
 
         // Source chips (macros, CC, velocity, ...) drag onto knobs the same way.
         await page.locator('.src-more summary').click();
-        const chip = page.locator('.src-chip[data-mod-src="M3"]');
+        const chip = page.locator('.src-chip[data-mod-source="M3"]');
         const cb = await chip.boundingBox();
         const kb2 = await page.locator('[data-param="osc2_level"] .dial').boundingBox();
         await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);
@@ -925,10 +925,39 @@ try {
       await page.fill('#save-cat', 'Keys');
       await page.fill('#save-author', 'Tester');
       await page.fill('#save-notes', 'Made by the e2e check.');
+      await page.fill('#save-tags', 'warm, Pluck ,warm');
       await page.click('#save-ok');
       await page.waitForTimeout(100);
       const sv = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'save').at(-1), ['cat', 'author', 'comment'].map((k) => document.querySelector('#br-i-' + k).textContent)]);
       check(sv[0].category === 'Keys' && sv[0].author === 'Tester' && sv[0].comment === 'Made by the e2e check.' && sv[1].join('|') === 'Keys|Tester|Made by the e2e check.', `save sends category, author and notes (${sv[1].join(' | ')})`);
+      // Tags typed in the save dialog become a filter; a star marks a favourite; Audition asks for a note.
+      const tg = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'save').at(-1)?.tags, document.querySelector('#br-i-tags').textContent]);
+      check(tg[0] === 'warm, Pluck ,warm' && tg[1] === 'warm, Pluck', `Save sends the tags and Browse shows them (${tg.join(' | ')})`);
+      await page.click('#br-tags button:has-text("warm")');
+      const tagRows = await page.evaluate(() => [...document.querySelectorAll('#br-rows .br-row')].map((r) => r.dataset.key));
+      check(tagRows.length === 1 && tagRows[0] === 'user/E2E Keys.schachtel', `a tag filter keeps only presets with that tag (${tagRows})`);
+      await page.click('#br-tags button:has-text("Pluck")');
+      check((await page.locator('#br-rows .br-row').count()) === 1, 'two tags together still match the one preset');
+      await page.click('#br-tags button:has-text("warm")');
+      await page.click('#br-tags button:has-text("Pluck")');
+      await page.locator('#br-rows .br-row[data-key="user/E2E Keys.schachtel"] .br-star').click();
+      await page.waitForTimeout(100);
+      const favMsg = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset-fav').at(-1));
+      check(favMsg && favMsg.key === 'user/E2E Keys.schachtel' && favMsg.on === true, 'the star asks the host to favourite the preset');
+      await page.click('#br-banks button:has-text("Favorites")');
+      const favRows = await page.evaluate(() => [...document.querySelectorAll('#br-rows .br-row')].map((r) => r.dataset.key));
+      check(favRows.length === 1 && favRows[0] === 'user/E2E Keys.schachtel', `the Favorites bank lists only starred presets (${favRows})`);
+      await page.click('#br-banks button:has-text("All")');
+      await page.click('#br-audition');
+      check(await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.some((m) => m.t === 'audition')), 'Audition asks the host for a test note');
+      await page.check('#br-aud-auto');
+      const audBefore = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'audition').length);
+      await page.click('#br-rows .br-row:first-child');
+      await page.waitForTimeout(400);
+      check((await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'audition').length)) === audBefore + 1, 'Play on select sends a test note after a row loads');
+      await page.uncheck('#br-aud-auto');
+      await page.click('#br-rows .br-row[data-key="user/E2E Keys.schachtel"]');
+      await page.waitForTimeout(300);
       await page.click('#br-rename');
       await page.fill('#br-i-name .br-rename-in', 'E2E Organ');
       await page.keyboard.press('Enter');

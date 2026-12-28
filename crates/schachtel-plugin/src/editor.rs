@@ -954,6 +954,7 @@ impl Editor for WebEditor {
                             patch.meta.author = text("author", 64);
                             patch.meta.category = text("category", 32);
                             patch.meta.comment = text("comment", 1000);
+                            patch.meta.tags = presets::parse_tags(&text("tags", 400));
                             let dir = presets::user_dir();
                             let result = match &dir {
                                 Some(d) => presets::save(d, name, patch, overwrite),
@@ -976,6 +977,16 @@ impl Editor for WebEditor {
                                 }
                             }
                         }
+                        // Star or unstar a preset (a small file next to the user presets).
+                        Some("preset-fav") => {
+                            let dir = presets::user_dir();
+                            if let (Some(d), Some(key)) = (&dir, msg["key"].as_str()) {
+                                let _ = presets::set_favorite(d, key, msg["on"].as_bool().unwrap_or(false));
+                            }
+                            outbox.borrow_mut().push_back(page::presets_msg(dir.as_deref(), None));
+                        }
+                        // Audition: a short test note, played by the audio thread.
+                        Some("audition") => viz.request_audition(),
                         // Rename or delete a user preset (GUI thread file I/O; factory presets are refused).
                         Some("preset-rename" | "preset-delete") => {
                             let dir = presets::user_dir();

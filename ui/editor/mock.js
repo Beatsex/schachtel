@@ -80,7 +80,7 @@
     var prev = {};
     (all[0].list || []).forEach(function (e) { prev[e.key] = e; });
     var l = all.map(function (x) {
-      return meta[x.key] || prev[x.key] || { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory', author: '', category: '', comment: x.comment || '' };
+      return meta[x.key] || prev[x.key] || { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory', author: '', category: '', comment: x.comment || '', tags: [], fav: false };
     });
     all.forEach(function (x) { x.list = l; });
   }
@@ -123,13 +123,22 @@
           var entry = { t: 'preset', key: key, name: m.name, comment: m.comment || '', values: values };
           if (!exists) all.push(entry); else all[all.findIndex(function (x) { return x.key === key; })] = entry;
           var meta = {};
-          meta[key] = { key: key, name: m.name, group: 'user', author: m.author || 'user', category: m.category || '', comment: m.comment || '' };
+          meta[key] = { key: key, name: m.name, group: 'user', author: m.author || 'user', category: m.category || '', comment: m.comment || '', tags: String(m.tags || '').split(/[,;]/).map(function (t) { return t.trim(); }).filter(function (t, i, all) { return t && all.findIndex(function (u) { return u.toLowerCase() === t.toLowerCase(); }) === i; }), fav: false };
           mockRelist(meta);
           mockCurrent = key;
           recv({ t: 'saved', ok: true, key: key });
           recv(entry);
           break;
         }
+        case 'preset-fav': {
+          var pl = (window.SCHACHTEL_MOCK_PRESETS || [])[0].list.map(function (e) { return e.key === m.key ? Object.assign({}, e, { fav: !!m.on }) : e; });
+          var favMeta = {};
+          pl.forEach(function (e) { favMeta[e.key] = e; });
+          mockRelist(favMeta);
+          recv({ t: 'presets', list: (window.SCHACHTEL_MOCK_PRESETS || [])[0].list });
+          break;
+        }
+        case 'audition': break;
         case 'preset-rename':
         case 'preset-delete': {
           var ps = window.SCHACHTEL_MOCK_PRESETS || [];
