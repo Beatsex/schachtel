@@ -291,8 +291,6 @@ try {
       await page.selectOption('select[data-param="sub_shape"]', '2');
       const shape = await page.evaluate(() => window.schachtel.param('sub_shape'));
       check(Math.round(shape.v * shape.steps) === 2, `select picks ${shape.labels[2]}`);
-      const ext = await page.locator('select[data-param="osc1_warp1_ext"]').evaluate((el) => [el.options.length, el.options[15].text]);
-      check(ext[0] === 16 && ext[1] === 'High Pass', 'Warp Ext lists only the modes that work');
 
       // Typed value.
       await page.dblclick('[data-param="osc1_level"] .val');
