@@ -1,5 +1,6 @@
 <div class="sg-stage app" id="app">
   <div class="blobs" aria-hidden="true"><span class="sg-blob is-graphite blob-a"></span><span class="sg-blob is-concrete blob-b"></span></div>
+  <h1 class="sr-only" style="position:absolute">schachtel synthesizer</h1>
 
   <header class="top">
     <span class="wordmark">schachtel</span>
@@ -241,6 +242,7 @@
   <main>
     <!-- MAIN STUDIO PAGE (OSC RACK + MODULATION BAY) -->
     <section class="page page-studio" data-page="osc">
+      <h2 class="sr-only">Oscillators, filters and modulation</h2>
       <div class="rack">
         <!-- COL 1: SUB / NOISE -->
         <section class="mod mod-aux" id="mod-aux" style="--sg-accent: var(--sub)" data-on="sub_on" aria-label="Sub and Noise">
@@ -1653,6 +1655,7 @@
 
     <!-- MIX PAGE: one channel strip per source, filter and output -->
     <section class="page page-sub page-mix" data-page="mix" hidden>
+      <h2 class="sr-only">Mix</h2>
       <div class="mix-head">
         <span class="mix-cap">Sources → filters → out</span>
         <label class="field mix-topo"><span>Filters</span><div class="sg-seg is-flat" data-seg data-param="flt_routing" aria-label="Filter topology"></div></label>
@@ -1760,6 +1763,7 @@
 
     <!-- FM PAGE -->
     <section class="page page-sub" data-page="fm" hidden>
+      <h2 class="sr-only">FM</h2>
       <section class="panel fm" aria-label="FM, PM and AM matrix">
         <h3>Modulation matrix<span class="grow"></span><span class="hint body">Row modulates column · diagonal = feedback</span></h3>
         <div class="matrix">
@@ -1818,6 +1822,7 @@
 
     <!-- MATRIX PAGE: every modulation route with all its fields -->
     <section class="page page-sub page-matrix" data-page="matrix" hidden>
+      <h2 class="sr-only">Matrix</h2>
       <section class="panel mxp" aria-label="Modulation routes">
         <h3>Modulation routes<span class="mxp-count" id="mxp-count">0/64</span><span class="grow"></span><button class="sg-btn is-sm" id="mxp-vel-curve" title="Edit global Velocity curve">Vel Curve</button><button class="sg-btn is-sm" id="mxp-note-curve" title="Edit global Note/Keytrack curve">Note Curve</button><button class="sg-btn is-sm" id="mxp-lock" aria-pressed="false" title="Lock modulation matrix edits">Lock Matrix</button><button class="sg-btn is-sm mxp-add" id="mxp-add" title="Add a route">+ Route</button></h3>
         <div class="mxp-head" aria-hidden="true">
@@ -1843,6 +1848,7 @@
 
     <!-- FX RACK PAGE (M5d) -->
     <section class="page page-sub page-fx" data-page="fx" hidden>
+      <h2 class="sr-only">Effects</h2>
       <div class="fx-tabs" role="group" aria-label="FX rack">
         <button type="button" aria-pressed="true" data-fx-rack="0">Main</button><button type="button" aria-pressed="false" data-fx-rack="1">Bus 1</button><button type="button" aria-pressed="false" data-fx-rack="2">Bus 2</button>
         <span class="fx-tabs-hint" id="fx-tabs-hint">The main rack processes the whole synth · buses add parallel FX, fed by sends</span>
@@ -2916,6 +2922,7 @@
 
     <!-- GLOBAL PAGE -->
     <section class="page page-sub page-global" data-page="global" hidden>
+      <h2 class="sr-only">Global settings</h2>
       <div class="gl-grid">
         <section class="panel gl-card" aria-label="Output">
           <h3>Output</h3>
@@ -2947,6 +2954,7 @@
 
     <!-- BROWSE PAGE: preset browser -->
     <section class="page page-sub page-browse" data-page="browse" hidden>
+      <h2 class="sr-only">Preset browser</h2>
       <div class="br">
         <nav class="panel br-side" aria-label="Preset filters">
           <input class="br-search" id="br-search" type="search" placeholder="Search presets" aria-label="Search presets" spellcheck="false">
