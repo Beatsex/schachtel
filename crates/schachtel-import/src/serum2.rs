@@ -43,6 +43,19 @@ pub fn serum2_warp_mode(menu: &str) -> (f32, MappingStatus) {
     }
 }
 
+/// Serum 2 `kParamDetuneMode` of Osc `idx` (0-2) to our `oscN_uni_mode`: the parameter and its
+/// value. Only `kDetuneRandom` has been seen in presets; any other name keeps Curve and reports
+/// an approximation.
+pub fn serum2_detune_mode(idx: usize, mode: &str) -> (Pid, f32, MappingStatus) {
+    let pid = [Pid::Osc1UniMode, Pid::Osc2UniMode, Pid::Osc3UniMode][idx.min(2)];
+    let lower = mode.to_ascii_lowercase();
+    if lower.contains("random") {
+        (pid, 3.0, MappingStatus::Mapped)
+    } else {
+        (pid, 0.0, MappingStatus::Approximated)
+    }
+}
+
 /// Map a Serum 2 distortion mode string (`kSoftClip`, `kDiode1`, …) to schachtel's
 /// (`fx_dist_mode`, `fx_dist_shape`, status). Unknown strings fall back to Tube, approximated.
 pub fn serum2_dist_mode(mode: &str) -> (f32, f32, MappingStatus) {
@@ -466,6 +479,10 @@ pub fn import_serum2(
                 if let Some(c) = pp.get("kParamUnisonDetuneCurve").and_then(CborValue::as_str) {
                     let cv = if c.to_ascii_lowercase().contains("exp") { 1.0 } else { 0.0 };
                     set_p!(&format!("{key}.kParamUnisonDetuneCurve"), p_ucurve, cv, MappingStatus::Mapped, c);
+                }
+                if let Some(m) = pp.get("kParamDetuneMode").and_then(CborValue::as_str) {
+                    let (mode_pid, mode, status) = serum2_detune_mode(idx, m);
+                    set_p!(&format!("{key}.kParamDetuneMode"), mode_pid, mode, status, m);
                 }
                 if let Some(st) = pp.get("kParamUnisonStack").and_then(CborValue::as_str) {
                     let stk = match st {

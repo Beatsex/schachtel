@@ -242,6 +242,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                         ("kParamUnison".into(), CborValue::Int(4)),
                         ("kParamDetune".into(), CborValue::Float(0.22)),
                         ("kParamUnisonStack".into(), CborValue::Text("kOctave1".into())),
+                        ("kParamDetuneMode".into(), CborValue::Text("kDetuneRandom".into())),
                     ]),
                 ),
                 (
@@ -421,6 +422,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
     assert_eq!(patch.blobs.mod_routes[0].dst, ModTarget::Flt1Cutoff);
     assert_eq!(patch.blobs.lfo_curves[1].len(), 3);
     assert_eq!(patch.blobs.fx_order[0], "reverb");
+    assert_eq!(patch.params.get("osc1_uni_mode"), Some(&3.0), "kDetuneRandom maps to Unison Mode Random");
     assert_eq!(patch.params.get("fx_rev_type"), Some(&2.0), "kHall maps to our Hall model");
     assert_eq!(patch.blobs.fx_order[1], "distortion");
     assert_eq!(patch.blobs.fx_order[2], "multiband");

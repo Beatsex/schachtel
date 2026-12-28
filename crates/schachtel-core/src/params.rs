@@ -517,6 +517,8 @@ pub const PHASE_WARP_EXT_OPTIONS: &[&str] = &[
 pub const UNI_STACK_OPTIONS: &[&str] = &["Off", "Octave", "Fifth", "Oct +/-", "Power"];
 /// Options of `osc*_uni_curve`.
 pub const UNI_CURVE_OPTIONS: &[&str] = &["Linear", "Exp"];
+/// Options of `osc*_uni_mode`.
+pub const UNI_MODE_OPTIONS: &[&str] = &["Curve", "Super", "Inverse", "Random"];
 /// Options of `voice_mode`.
 pub const VOICE_MODE_OPTIONS: &[&str] = &["Poly", "Mono", "Legato"];
 /// Options of `glide_mode`.
@@ -2612,6 +2614,18 @@ registry! {
         "Osc 3 spectral filter wet/dry."),
     Drift => float("drift", "Analog Drift", "Drift", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
         "Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable)."),
+    Osc1UniMode => choice("osc1_uni_mode", "Osc 1 Unison Mode", "O1 UMod", UNI_MODE_OPTIONS, 0,
+        "Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note."),
+    Osc1UniDrift => float("osc1_uni_drift", "Osc 1 Unison Drift", "O1 UDrf", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing."),
+    Osc2UniMode => choice("osc2_uni_mode", "Osc 2 Unison Mode", "O2 UMod", UNI_MODE_OPTIONS, 0,
+        "Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note."),
+    Osc2UniDrift => float("osc2_uni_drift", "Osc 2 Unison Drift", "O2 UDrf", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing."),
+    Osc3UniMode => choice("osc3_uni_mode", "Osc 3 Unison Mode", "O3 UMod", UNI_MODE_OPTIONS, 0,
+        "Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note."),
+    Osc3UniDrift => float("osc3_uni_drift", "Osc 3 Unison Drift", "O3 UDrf", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing."),
 
     // Wave 1A: LFO 9–10 + LFO Extended Shape (Classic / Rössler / Path), Direction, Mono, Anchor.
     Lfo9Shape => choice("lfo9_shape", "LFO 9 Shape", "L9 Shp", LFO_SHAPE_OPTIONS, 0, "LFO 9 waveform shape."),
@@ -4008,6 +4022,8 @@ pub struct OscPids {
     pub end: Pid,
     pub uni_stack: Pid,
     pub uni_curve: Pid,
+    pub uni_mode: Pid,
+    pub uni_drift: Pid,
     pub uni_blend: Pid,
     pub uni_phase: Pid,
     /// Granular parameters appended for Serum 2 parity, in [`GrExt`] order.
@@ -4093,6 +4109,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         end: Pid::Osc1End,
         uni_stack: Pid::Osc1UniStack,
         uni_curve: Pid::Osc1UniCurve,
+        uni_mode: Pid::Osc1UniMode,
+        uni_drift: Pid::Osc1UniDrift,
         uni_blend: Pid::Osc1UniBlend,
         uni_phase: Pid::Osc1UniPhase,
         gr_ext: [
@@ -4212,6 +4230,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         end: Pid::Osc2End,
         uni_stack: Pid::Osc2UniStack,
         uni_curve: Pid::Osc2UniCurve,
+        uni_mode: Pid::Osc2UniMode,
+        uni_drift: Pid::Osc2UniDrift,
         uni_blend: Pid::Osc2UniBlend,
         uni_phase: Pid::Osc2UniPhase,
         gr_ext: [
@@ -4331,6 +4351,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         end: Pid::Osc3End,
         uni_stack: Pid::Osc3UniStack,
         uni_curve: Pid::Osc3UniCurve,
+        uni_mode: Pid::Osc3UniMode,
+        uni_drift: Pid::Osc3UniDrift,
         uni_blend: Pid::Osc3UniBlend,
         uni_phase: Pid::Osc3UniPhase,
         gr_ext: [

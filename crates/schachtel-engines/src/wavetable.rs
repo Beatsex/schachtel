@@ -107,6 +107,41 @@ impl UnisonCurve {
     }
 }
 
+/// How the unison lanes are spread in pitch (`oscN_uni_mode` registry enum).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum UnisonMode {
+    /// Spacing follows [`UnisonCurve`].
+    #[default]
+    Curve = 0,
+    /// Tight center, far outer lanes (`sign(x) * |x|^3`).
+    Super = 1,
+    /// Outer lanes bunched near the full detune, spread center (`sign(x) * |x|^0.5`).
+    Inverse = 2,
+    /// Each lane gets a random detune in `[-1, +1]` of the range, new for every note.
+    Random = 3,
+}
+
+impl UnisonMode {
+    /// From registry choice index.
+    #[inline]
+    pub const fn from_index(i: u32) -> Self {
+        match i {
+            1 => Self::Super,
+            2 => Self::Inverse,
+            3 => Self::Random,
+            _ => Self::Curve,
+        }
+    }
+}
+
+/// Peak per-lane pitch wander of `drift` = 1, in cents.
+pub const LANE_DRIFT_CENTS: f32 = 8.0;
+/// Mean rate at which a lane's drift picks a new random target, in Hz.
+const LANE_DRIFT_HZ: f32 = 0.8;
+/// Time constant of the glide toward the target, in seconds.
+const LANE_DRIFT_GLIDE_S: f32 = 0.25;
+
 /// Slot-level unison extras (M5c). Defaults match pre-M5c behavior bit-identically.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UnisonSettings {
@@ -120,11 +155,23 @@ pub struct UnisonSettings {
     pub rand_phase: f32,
     /// Start phase of lane 0 at note-on, `0..1` of a cycle; the other lanes keep their offsets around it.
     pub start_phase: f32,
+    /// Detune distribution (overrides `curve` unless [`UnisonMode::Curve`]).
+    pub mode: UnisonMode,
+    /// Independent slow pitch wander of every unison lane, `0..1` (0 = off, costs nothing).
+    pub drift: f32,
 }
 
 impl Default for UnisonSettings {
     fn default() -> Self {
-        Self { stack: UnisonStack::Off, curve: UnisonCurve::Linear, blend: 0.5, rand_phase: 1.0, start_phase: 0.0 }
+        Self {
+            stack: UnisonStack::Off,
+            curve: UnisonCurve::Linear,
+            blend: 0.5,
+            rand_phase: 1.0,
+            start_phase: 0.0,
+            mode: UnisonMode::Curve,
+            drift: 0.0,
+        }
     }
 }
 
@@ -141,6 +188,45 @@ pub struct WtVoice {
     count: u8,
     /// Mipmap level rendered last block ([`NO_LEVEL`] = none yet); a change crossfades.
     level: u8,
+    /// Random lane detune of this note in `[-1, 1]` ([`UnisonMode::Random`]).
+    rand: [f32; MAX_UNISON],
+    /// Per-lane drift of this note.
+    drift: LaneDrift,
+}
+
+/// Slow random pitch wander of every unison lane of one voice, advanced at control rate.
+#[derive(Clone, Copy, Debug)]
+struct LaneDrift {
+    rng: XorShift32,
+    /// Current wander per lane, `[-1, 1]`.
+    val: [f32; MAX_UNISON],
+    target: [f32; MAX_UNISON],
+    /// Samples until the lane picks a new target.
+    left: [f32; MAX_UNISON],
+}
+
+impl LaneDrift {
+    fn new(seed: u32) -> Self {
+        let mut rng = XorShift32::new(seed);
+        let target = std::array::from_fn(|_| rng.next_bipolar());
+        let left = std::array::from_fn(|_| 0.25 + rng.next_unipolar());
+        Self { rng, val: [0.0; MAX_UNISON], target, left }
+    }
+
+    /// Advance by `n` samples at `sr` Hz.
+    fn advance(&mut self, n: usize, sr: f32) {
+        let n = n as f32;
+        let coef = 1.0 - (-n / (LANE_DRIFT_GLIDE_S * sr)).exp();
+        let mean = sr / LANE_DRIFT_HZ;
+        for i in 0..MAX_UNISON {
+            self.left[i] -= n;
+            if self.left[i] <= 0.0 {
+                self.target[i] = self.rng.next_bipolar();
+                self.left[i] = mean * (0.5 + self.rng.next_unipolar());
+            }
+            self.val[i] += (self.target[i] - self.val[i]) * coef;
+        }
+    }
 }
 
 /// State of one unison lane's extended warp stages, one entry per warp slot.
@@ -170,6 +256,8 @@ impl Default for WtVoice {
             last_amp: [ExtAmp::None; 2],
             count: 0,
             level: NO_LEVEL,
+            rand: [0.0; MAX_UNISON],
+            drift: LaneDrift::new(1),
         }
     }
 }
@@ -191,7 +279,7 @@ fn choose_level(f: f32, sample_rate: f32, prev: u8) -> usize {
 /// Per-lane detune ratios and pan gains, rebuilt only when unison settings change.
 #[derive(Clone, Copy, Debug)]
 struct Lanes {
-    key: (u8, f32, f32, f32, UnisonStack, UnisonCurve, f32),
+    key: (u8, f32, f32, f32, UnisonStack, UnisonCurve, f32, UnisonMode),
     count: usize,
     ratio: [f32; MAX_UNISON],
     max_ratio: f32,
@@ -205,7 +293,7 @@ struct Lanes {
 impl Lanes {
     fn new() -> Self {
         let mut l = Self {
-            key: (0, f32::NAN, f32::NAN, f32::NAN, UnisonStack::Off, UnisonCurve::Linear, f32::NAN),
+            key: (0, f32::NAN, f32::NAN, f32::NAN, UnisonStack::Off, UnisonCurve::Linear, f32::NAN, UnisonMode::Curve),
             count: 1,
             ratio: [1.0; MAX_UNISON],
             max_ratio: 1.0,
@@ -227,7 +315,7 @@ impl Lanes {
     /// Control rate: recompute lanes if unison parameters changed.
     fn update(&mut self, unison: u8, detune: f32, width: f32, pan: f32, extra: UnisonSettings) {
         let blend = extra.blend.clamp(0.0, 1.0);
-        let key = (unison, detune, width, pan, extra.stack, extra.curve, blend);
+        let key = (unison, detune, width, pan, extra.stack, extra.curve, blend, extra.mode);
         if key == self.key {
             return;
         }
@@ -258,9 +346,11 @@ impl Lanes {
 
         for (u, &weight) in weights.iter().enumerate().take(n) {
             let spread = if n == 1 { 0.0 } else { 2.0 * u as f32 / (n - 1) as f32 - 1.0 };
-            let curved = match extra.curve {
-                UnisonCurve::Linear => spread,
-                UnisonCurve::Exp => spread.signum() * spread.abs().powf(1.8),
+            let curved = match (extra.mode, extra.curve) {
+                (UnisonMode::Curve, UnisonCurve::Linear) | (UnisonMode::Random, _) => spread,
+                (UnisonMode::Curve, UnisonCurve::Exp) => spread.signum() * spread.abs().powf(1.8),
+                (UnisonMode::Super, _) => spread.signum() * spread.abs().powi(3),
+                (UnisonMode::Inverse, _) => spread.signum() * spread.abs().sqrt(),
             };
             let stack_semis = extra.stack.semitones(u, n);
             self.ratio[u] = fast_exp2((curved * detune) / 1200.0 + stack_semis / 12.0);
@@ -285,6 +375,8 @@ pub struct WavetableEngine {
     sample_rate: f32,
     voices: [WtVoice; MAX_VOICES],
     lanes: Lanes,
+    /// Scratch: the current voice's lanes in Random mode or with lane drift (see [`Plan`]).
+    voice_lanes: Lanes,
 }
 
 impl WavetableEngine {
@@ -301,6 +393,7 @@ impl WavetableEngine {
             sample_rate: 48_000.0,
             voices: [WtVoice::default(); MAX_VOICES],
             lanes: Lanes::new(),
+            voice_lanes: Lanes::new(),
         }
     }
 
@@ -997,6 +1090,24 @@ fn render_lanes(
     }
 }
 
+/// Apply a voice's random lane detune ([`UnisonMode::Random`]) and lane drift to `lanes`.
+fn personalise(lanes: &mut Lanes, v: &WtVoice, extra: &UnisonSettings, detune_cents: f32) {
+    let n = lanes.count;
+    let random = extra.mode == UnisonMode::Random;
+    let wander = extra.drift.clamp(0.0, 1.0) * LANE_DRIFT_CENTS;
+    lanes.max_ratio = 1.0;
+    for u in 0..n {
+        let drift_cents = v.drift.val[u] * wander;
+        lanes.ratio[u] = if random {
+            let stack = extra.stack.semitones(u, n);
+            fast_exp2((v.rand[u] * detune_cents + drift_cents) / 1200.0 + stack / 12.0)
+        } else {
+            lanes.ratio[u] * fast_exp2(drift_cents / 1200.0)
+        };
+        lanes.max_ratio = lanes.max_ratio.max(lanes.ratio[u]);
+    }
+}
+
 /// What a control block of one voice renders: the frame pair and mipmap level at its end, and
 /// the old setup to crossfade from when unison count, level or frame pair changed.
 #[derive(Clone, Copy)]
@@ -1010,6 +1121,9 @@ struct Plan {
     i0: usize,
     old_morph: (f32, f32, bool),
     old_lanes: Lanes,
+    /// The lanes of this voice differ from the shared ones (random / drifting detune): they are
+    /// in `WavetableEngine::voice_lanes`.
+    personal: bool,
     base_inc: f64,
     dbase: f64,
     hermite: bool,
@@ -1022,7 +1136,17 @@ impl WavetableEngine {
         self.lanes.update(mf.unison, mf.detune_cents, mf.width, mf.pan, extra);
         let pw = self.effective_phase_warps(voice);
         let warp_scale = effective_freq_scale(pw[0], pw[1]);
-        let lanes = &self.lanes;
+        // Random mode and lane drift make the lanes differ per voice; otherwise the shared lanes
+        // are used untouched (bit-identical to before, no extra work).
+        let per_voice = extra.mode == UnisonMode::Random || extra.drift > 0.0;
+        if per_voice {
+            if extra.drift > 0.0 {
+                self.voices[voice].drift.advance(n, self.sample_rate);
+            }
+            self.voice_lanes = self.lanes;
+            personalise(&mut self.voice_lanes, &self.voices[voice], &extra, mf.detune_cents);
+        }
+        let lanes = if per_voice { &self.voice_lanes } else { &self.lanes };
         let table = self.warp.base();
         let sr = self.sample_rate;
         let f0 = mf.freq_hz[0].clamp(0.0, 0.45 * sr);
@@ -1078,10 +1202,15 @@ impl WavetableEngine {
             i0,
             old_morph: morph_ramp(i0),
             old_lanes: if count_changed {
-                Lanes::with(old_count as u8, mf.detune_cents, mf.width, mf.pan, extra)
+                let mut old = Lanes::with(old_count as u8, mf.detune_cents, mf.width, mf.pan, extra);
+                if per_voice {
+                    personalise(&mut old, &self.voices[voice], &extra, mf.detune_cents);
+                }
+                old
             } else {
                 *lanes
             },
+            personal: per_voice,
             base_inc,
             dbase: (f1 as f64 * to_inc - base_inc) / n as f64,
             hermite: mf.interp == InterpMode::Hermite,
@@ -1136,7 +1265,7 @@ impl WavetableEngine {
         WtSteps {
             voice,
             warp_step,
-            new: setup(p.level, p.i1, p.morph, self.lanes),
+            new: setup(p.level, p.i1, p.morph, if p.personal { self.voice_lanes } else { self.lanes }),
             old: setup(p.old_level, p.i0, p.old_morph, p.old_lanes),
             xfade: p.xfade,
             xstep: 1.0 / n as f32,
@@ -1521,6 +1650,11 @@ impl Engine for WavetableEngine {
             let ph = start + rng.next_unipolar() as f64 * spread * size;
             *p = if ph >= size { ph - size } else { ph };
         }
+        // Drawn after the phases so those keep their previous values.
+        for r in v.rand.iter_mut() {
+            *r = rng.next_bipolar();
+        }
+        v.drift = LaneDrift::new(rng.next_u32());
         v.lane_st = [LaneState::default(); MAX_UNISON];
         v.last_amp = [ExtAmp::None; 2];
         v.count = 0;
@@ -1551,7 +1685,7 @@ impl Engine for WavetableEngine {
         let (lo_idx, hi_opt) = self.warp.resolve_indices(amt1);
         let pw = self.effective_phase_warps(voice);
         let remap_lut = &self.remap_lut;
-        let lanes = &self.lanes;
+        let lanes = if plan.personal { &self.voice_lanes } else { &self.lanes };
         let table = self.warp.table_at(lo_idx);
         let table_hi = hi_opt.map(|(hi_idx, frac1)| {
             let s0 = amount_to_step_f(amt0);
@@ -2071,5 +2205,91 @@ mod tests {
         for (p, q) in x.iter().zip(&y) {
             assert!((p - q).abs() < 1e-5);
         }
+    }
+
+    fn uni_engine(settings: UnisonSettings, seed: u32) -> WavetableEngine {
+        let mut e = WavetableEngine::new(Arc::new(basic_shapes()));
+        e.prepare(48_000.0, 128);
+        e.set_unison_settings(settings);
+        e.note_on(0, 60, 1.0, seed);
+        e
+    }
+
+    fn uni_frame() -> ModFrame {
+        ModFrame { unison: 7, detune_cents: 40.0, width: 0.5, ..mf(220.0, [0.3, 0.3]) }
+    }
+
+    #[test]
+    fn default_mode_and_zero_drift_are_bit_identical() {
+        let base = UnisonSettings { curve: UnisonCurve::Exp, ..UnisonSettings::default() };
+        let explicit = UnisonSettings { mode: UnisonMode::Curve, drift: 0.0, ..base };
+        let a = render(&mut uni_engine(base, 5), &uni_frame(), 40, false);
+        let b = render(&mut uni_engine(explicit, 5), &uni_frame(), 40, false);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn super_and_inverse_spread_lanes_differently() {
+        let ratios = |mode| {
+            let mut l = Lanes::new();
+            l.update(7, 40.0, 0.0, 0.0, UnisonSettings { mode, ..UnisonSettings::default() });
+            l.ratio
+        };
+        let (lin, sup, inv) = (ratios(UnisonMode::Curve), ratios(UnisonMode::Super), ratios(UnisonMode::Inverse));
+        // Lane 1 sits at spread -2/3: Super pulls it toward the center, Inverse pushes it out.
+        let cents = |r: f32| (r.log2() * 1200.0).abs();
+        assert!(cents(sup[1]) < cents(lin[1]) && cents(lin[1]) < cents(inv[1]));
+        // The outermost lanes always reach the full detune.
+        for r in [sup, inv, lin] {
+            assert!((cents(r[0]) - 40.0).abs() < 0.1 && (cents(r[6]) - 40.0).abs() < 0.1);
+        }
+    }
+
+    #[test]
+    fn random_mode_is_deterministic_per_seed_and_differs_between_notes() {
+        let s = UnisonSettings { mode: UnisonMode::Random, ..UnisonSettings::default() };
+        let a = render(&mut uni_engine(s, 11), &uni_frame(), 40, false);
+        let b = render(&mut uni_engine(s, 11), &uni_frame(), 40, false);
+        let c = render(&mut uni_engine(s, 12), &uni_frame(), 40, false);
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert!(a.iter().all(|x| x.is_finite()));
+    }
+
+    #[test]
+    fn random_lanes_stay_within_the_detune_range() {
+        let s = UnisonSettings { mode: UnisonMode::Random, ..UnisonSettings::default() };
+        for seed in 1..50 {
+            let e = uni_engine(s, seed);
+            let mut l = Lanes::new();
+            l.update(16, 40.0, 0.0, 0.0, s);
+            personalise(&mut l, &e.voices[0], &s, 40.0);
+            for u in 0..16 {
+                assert!((l.ratio[u].log2() * 1200.0).abs() <= 40.01, "seed {seed} lane {u}");
+            }
+        }
+    }
+
+    #[test]
+    fn lane_drift_moves_lanes_independently_and_stays_bounded() {
+        let s = UnisonSettings { drift: 1.0, ..UnisonSettings::default() };
+        let mut e = uni_engine(s, 3);
+        let (mut lo, mut hi) = (0.0f32, 0.0f32);
+        let mut spread_seen = false;
+        for _ in 0..2000 {
+            e.voices[0].drift.advance(CONTROL_BLOCK, 48_000.0);
+            let v = &e.voices[0].drift.val;
+            for &x in v {
+                assert!(x.abs() <= 1.0);
+                lo = lo.min(x);
+                hi = hi.max(x);
+            }
+            spread_seen |= (v[0] - v[1]).abs() > 0.2;
+        }
+        assert!(lo < -0.4 && hi > 0.4, "no wander: {lo}..{hi}");
+        assert!(spread_seen, "lanes move together");
+        let on = render(&mut uni_engine(s, 3), &uni_frame(), 40, false);
+        let off = render(&mut uni_engine(UnisonSettings::default(), 3), &uni_frame(), 40, false);
+        assert_ne!(on, off);
     }
 }

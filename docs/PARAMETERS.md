@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1886 parameters.
+1892 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1577,6 +1577,12 @@ never changes. Ranges and defaults are shown in display units.
 | Osc 3 Spectral Filter Sharp | `osc3_sp_flt_sharp` | 0 % to 100 % | 50 % | Osc 3 spectral filter sharpness: steeper slopes, narrower bands and peaks. |
 | Osc 3 Spectral Filter Mix | `osc3_sp_flt_mix` | 0 % to 100 % | 100 % | Osc 3 spectral filter wet/dry. |
 | Analog Drift | `drift` | 0 % to 100 % | 0 % | Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable). |
+| Osc 1 Unison Mode | `osc1_uni_mode` | Curve, Super, Inverse, Random | Curve | Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note. |
+| Osc 1 Unison Drift | `osc1_uni_drift` | 0 % to 100 % | 0 % | Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing. |
+| Osc 2 Unison Mode | `osc2_uni_mode` | Curve, Super, Inverse, Random | Curve | Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note. |
+| Osc 2 Unison Drift | `osc2_uni_drift` | 0 % to 100 % | 0 % | Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing. |
+| Osc 3 Unison Mode | `osc3_uni_mode` | Curve, Super, Inverse, Random | Curve | Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note. |
+| Osc 3 Unison Drift | `osc3_uni_drift` | 0 % to 100 % | 0 % | Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing. |
 | LFO 9 Shape | `lfo9_shape` | Sine, Tri, Saw, Square, S&H, Rnd, Chaos, Custom | Sine | LFO 9 waveform shape. |
 | LFO 9 Mode | `lfo9_mode` | Free, Retrig, Env | Retrig | LFO 9 trigger mode (Free, Retrig, Env). |
 | LFO 9 Sync | `lfo9_sync` | Off, On | Off | Sync LFO 9 rate to host tempo/beats. |
