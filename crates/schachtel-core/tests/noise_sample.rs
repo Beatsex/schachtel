@@ -240,3 +240,30 @@ fn color_noise_unchanged_without_a_sample_or_with_the_mode_off() {
     assert_eq!(take(false, true), reference, "mode on, no sample");
     assert_ne!(take(true, true), reference, "mode on with a sample plays it");
 }
+
+#[test]
+fn embedded_sample_plays_without_its_file_and_survives_the_preset() {
+    use schachtel_core::patch::SampleSource;
+    let dir = tmp_dir("embed");
+    let wav = sine_wav(&dir, "emb.wav", 200.0, 1.0, 2);
+    let data = schachtel_core::ir::embed_audio(&wav, 2, 10, 3 << 20).unwrap();
+    std::fs::remove_file(&wav).unwrap();
+    let src = SampleSource::Embedded { name: "emb.wav".into(), data };
+    // Through the preset JSON, like a saved patch.
+    let json = serde_json::to_string(&src).unwrap();
+    let back: SampleSource = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, src);
+    // Older shapes still parse.
+    assert!(matches!(serde_json::from_str::<SampleSource>("\"/a/b.wav\"").unwrap(), SampleSource::File(_)));
+
+    let mut s = noise_synth();
+    s.table_loader().load_sample_blocking(NOISE_SLOT, Some(back)).unwrap();
+    s.install_pending_tables();
+    s.set_param(Pid::NoiseSmp, 1.0);
+    s.set_param(Pid::NoiseSmpRand, 0.0);
+    s.queue_midi(0, [0x90, 60, 100]);
+    let (l, r) = render(&mut s, 24_000);
+    let ratio = rms(&r[4_800..20_000]) / rms(&l[4_800..20_000]);
+    assert!((ratio - 0.5).abs() < 0.02, "the stereo sample plays from the preset: {ratio}");
+    assert!((zc_hz(&l[2_400..20_000]) - 200.0).abs() < 2.0);
+}

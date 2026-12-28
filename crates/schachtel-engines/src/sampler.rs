@@ -50,6 +50,14 @@ pub struct SampleSettings {
     pub end: f32,
     /// Loop-start modulation moves the loop end with it, keeping the loop length.
     pub link: bool,
+    /// Loop start and end are fractions of the span from `start` to `end` (moving the start point
+    /// moves the loop), not of the whole sample.
+    pub relative: bool,
+    /// Tailed: the loop is the second half of the sample (up to the end marker), played forward;
+    /// the loop points are ignored and `loop_mode` should be [`LoopMode::Forward`].
+    pub tailed: bool,
+    /// A released note leaves its loop and plays on to the sample end.
+    pub exit_release: bool,
     /// Random start per note: up to this fraction (0..1) of the sample length is added to
     /// `start` (wrapping), from the note's seed. 0 for the osc slots.
     pub start_rand: f32,
@@ -66,6 +74,9 @@ impl Default for SampleSettings {
             crossfade: 0.0,
             end: 1.0,
             link: false,
+            relative: false,
+            tailed: false,
+            exit_release: false,
             start_rand: 0.0,
         }
     }
@@ -235,6 +246,14 @@ impl Region {
                 ls0 = (ls0 + shift).clamp(0.0, 1.0);
             }
         }
+        if s.tailed {
+            (ls0, le0) = (0.5, 1.0);
+        }
+        if s.relative {
+            let st = s.start.clamp(0.0, 1.0);
+            let span = (s.end.clamp(0.0, 1.0) - st).max(0.0);
+            (ls0, le0) = (st + ls0.clamp(0.0, 1.0) * span, st + le0.clamp(0.0, 1.0) * span);
+        }
         // Points given in the wrong order mean the same loop.
         let (a, b) = if ls0 <= le0 { (ls0, le0) } else { (le0, ls0) };
         let mut ls = frac(a).min(end - MIN_LOOP).max(0.0);
@@ -292,6 +311,8 @@ pub struct SamplerVoice {
     vel: u8,
     /// Note seed (random start), kept for a deferred voice.
     seed: u32,
+    /// The note was released (for `exit_release`).
+    released: bool,
 }
 
 /// Length of each half of a region-change duck, in rendered samples (~1.3 ms at 48 kHz; half
@@ -878,7 +899,11 @@ impl Engine for SamplerEngine {
         }
     }
 
-    fn note_off(&mut self, _voice: usize) {}
+    fn note_off(&mut self, voice: usize) {
+        if let Some(v) = self.voices.get_mut(voice) {
+            v.released = true;
+        }
+    }
 
     fn process(
         &mut self,
@@ -957,7 +982,15 @@ impl SamplerEngine {
         // region, jumps, and fades back in. Inside either crossfade zone the change would alter
         // the crossfade mid-way: the voice keeps its region until it leaves the zone (within one
         // loop pass), so automating the crossfade or loop points never gates it.
-        let target = Region::new(&self.settings, sample.len(), self.loop_shift[voice]);
+        let target = if self.settings.exit_release && v.released {
+            Region::new(
+                &SampleSettings { loop_mode: LoopMode::Off, ..self.settings },
+                sample.len(),
+                self.loop_shift[voice],
+            )
+        } else {
+            Region::new(&self.settings, sample.len(), self.loop_shift[voice])
+        };
         if v.duck_out == 0 && v.region != target {
             let mut probe = *v;
             fit(&mut probe, &target);
@@ -1524,6 +1557,9 @@ mod tests {
                                 // One case with the sample end marker before the sample's end.
                                 end: if ls == 0.2 { 0.85 } else { 1.0 },
                                 link: false,
+                                relative: false,
+                                tailed: false,
+                                exit_release: false,
                                 start_rand: 0.0,
                             };
                             let reg = Region::new(&set, smp.len(), 0.0);
@@ -1882,5 +1918,65 @@ mod tests {
                 assert!(e.is_active(0));
             }
         }
+    }
+
+    /// Relative Loop counts the loop points from the start point over the span to the end.
+    #[test]
+    fn relative_loop_follows_the_start_point() {
+        let s = SampleSettings {
+            loop_mode: LoopMode::Forward,
+            loop_start: 0.0,
+            loop_end: 0.5,
+            start: 0.2,
+            relative: true,
+            ..Default::default()
+        };
+        let r = Region::new(&s, 10_000, 0.0);
+        assert!((r.ls - 2_000.0).abs() < 0.01 && (r.le - 6_000.0).abs() < 0.01, "{r:?}");
+        let abs = Region::new(&SampleSettings { relative: false, ..s }, 10_000, 0.0);
+        assert!((abs.ls - 0.0).abs() < 0.01 && (abs.le - 5_000.0).abs() < 0.01, "{abs:?}");
+    }
+
+    /// Exit Loop on Release: a released voice plays on to the sample end and stops; without it
+    /// the voice keeps looping.
+    #[test]
+    fn exit_loop_on_release_plays_to_the_end() {
+        let run = |exit: bool| {
+            let mut e = SamplerEngine::with_sample(sine(440.0, SR, 0.5));
+            e.prepare(SR, CONTROL_BLOCK);
+            e.set_settings(SampleSettings {
+                root: 69.0,
+                loop_mode: LoopMode::Forward,
+                loop_start: 0.2,
+                loop_end: 0.4,
+                exit_release: exit,
+                ..Default::default()
+            });
+            e.note_on(0, 69, 1.0, 0);
+            render(&mut e, 440.0, 20_000);
+            assert!(e.is_active(0), "looping before the release");
+            e.note_off(0);
+            render(&mut e, 440.0, 24_000);
+            e.is_active(0)
+        };
+        assert!(!run(true), "exit: leaves the loop and ends with the sample");
+        assert!(run(false), "no exit: still looping");
+    }
+
+    /// Tailed loops the second half of the sample; Relative then places that half inside the span
+    /// from Start to End.
+    #[test]
+    fn tailed_loops_the_second_half() {
+        let s = SampleSettings {
+            loop_mode: LoopMode::Forward,
+            tailed: true,
+            loop_start: 0.1,
+            loop_end: 0.2,
+            ..Default::default()
+        };
+        let r = Region::new(&s, 10_000, 0.0);
+        assert!(r.mode == LoopMode::Forward && (r.ls - 5_000.0).abs() < 0.01 && r.le <= 9_998.0 + 0.01, "{r:?}");
+        let rel = Region::new(&SampleSettings { relative: true, start: 0.2, ..s }, 10_000, 0.0);
+        assert!((rel.ls - 6_000.0).abs() < 0.01, "{rel:?}");
     }
 }

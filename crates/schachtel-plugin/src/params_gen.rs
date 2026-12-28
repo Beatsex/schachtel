@@ -11061,7 +11061,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1905 of the registry.
+/// Parameters 1856..1917 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11124,7 +11124,7 @@ pub struct ParamGroup29 {
     /// Bus 2: Filter Table level.
     #[id = "bus2_flttbl_level"]
     pub bus2_flttbl_level: FloatParam,
-    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker).
     #[id = "osc1_loop_ext"]
     pub osc1_loop_ext: IntParam,
     /// Sampler: loop-start modulation moves Osc 1's loop end along, keeping the loop length.
@@ -11133,7 +11133,7 @@ pub struct ParamGroup29 {
     /// Sampler: where Osc 1's sample ends; playback stops and loops stay before it.
     #[id = "osc1_end"]
     pub osc1_end: FloatParam,
-    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker).
     #[id = "osc2_loop_ext"]
     pub osc2_loop_ext: IntParam,
     /// Sampler: loop-start modulation moves Osc 2's loop end along, keeping the loop length.
@@ -11142,7 +11142,7 @@ pub struct ParamGroup29 {
     /// Sampler: where Osc 2's sample ends; playback stops and loops stay before it.
     #[id = "osc2_end"]
     pub osc2_end: FloatParam,
-    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic).
+    /// Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker).
     #[id = "osc3_loop_ext"]
     pub osc3_loop_ext: IntParam,
     /// Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length.
@@ -11211,6 +11211,42 @@ pub struct ParamGroup29 {
     /// Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note.
     #[id = "quality_ultra"]
     pub quality_ultra: IntParam,
+    /// Granular: Osc 1 doesn't scan; grains come from the position (automation or modulation).
+    #[id = "osc1_gr_manual"]
+    pub osc1_gr_manual: BoolParam,
+    /// Granular: Osc 2 doesn't scan; grains come from the position (automation or modulation).
+    #[id = "osc2_gr_manual"]
+    pub osc2_gr_manual: BoolParam,
+    /// Granular: Osc 3 doesn't scan; grains come from the position (automation or modulation).
+    #[id = "osc3_gr_manual"]
+    pub osc3_gr_manual: BoolParam,
+    /// Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
+    #[id = "osc1_gr_slices"]
+    pub osc1_gr_slices: IntParam,
+    /// Granular: Osc 2 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
+    #[id = "osc2_gr_slices"]
+    pub osc2_gr_slices: IntParam,
+    /// Granular: Osc 3 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
+    #[id = "osc3_gr_slices"]
+    pub osc3_gr_slices: IntParam,
+    /// Sampler: Osc 1 loop start and end count from the start point to the sample end, so moving Start moves the loop with it.
+    #[id = "osc1_loop_rel"]
+    pub osc1_loop_rel: BoolParam,
+    /// Sampler: Osc 1 leaves its loop when the note is released and plays on to the sample end.
+    #[id = "osc1_loop_exit"]
+    pub osc1_loop_exit: BoolParam,
+    /// Sampler: Osc 2 loop start and end count from the start point to the sample end, so moving Start moves the loop with it.
+    #[id = "osc2_loop_rel"]
+    pub osc2_loop_rel: BoolParam,
+    /// Sampler: Osc 2 leaves its loop when the note is released and plays on to the sample end.
+    #[id = "osc2_loop_exit"]
+    pub osc2_loop_exit: BoolParam,
+    /// Sampler: Osc 3 loop start and end count from the start point to the sample end, so moving Start moves the loop with it.
+    #[id = "osc3_loop_rel"]
+    pub osc3_loop_rel: BoolParam,
+    /// Sampler: Osc 3 leaves its loop when the note is released and plays on to the sample end.
+    #[id = "osc3_loop_exit"]
+    pub osc3_loop_exit: BoolParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11325,6 +11361,24 @@ impl Default for ParamGroup29 {
             quality_ultra: IntParam::new("Quality Ultra", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(1904))
                 .with_string_to_value(s2v_int(1904)),
+            osc1_gr_manual: BoolParam::new("Osc 1 Grain Manual", false),
+            osc2_gr_manual: BoolParam::new("Osc 2 Grain Manual", false),
+            osc3_gr_manual: BoolParam::new("Osc 3 Grain Manual", false),
+            osc1_gr_slices: IntParam::new("Osc 1 Grain Slices", 0, IntRange::Linear { min: 0, max: 128 })
+                .with_value_to_string(v2s_int(1908))
+                .with_string_to_value(s2v_int(1908)),
+            osc2_gr_slices: IntParam::new("Osc 2 Grain Slices", 0, IntRange::Linear { min: 0, max: 128 })
+                .with_value_to_string(v2s_int(1909))
+                .with_string_to_value(s2v_int(1909)),
+            osc3_gr_slices: IntParam::new("Osc 3 Grain Slices", 0, IntRange::Linear { min: 0, max: 128 })
+                .with_value_to_string(v2s_int(1910))
+                .with_string_to_value(s2v_int(1910)),
+            osc1_loop_rel: BoolParam::new("Osc 1 Relative Loop", false),
+            osc1_loop_exit: BoolParam::new("Osc 1 Exit Loop on Release", false),
+            osc2_loop_rel: BoolParam::new("Osc 2 Relative Loop", false),
+            osc2_loop_exit: BoolParam::new("Osc 2 Exit Loop on Release", false),
+            osc3_loop_rel: BoolParam::new("Osc 3 Relative Loop", false),
+            osc3_loop_exit: BoolParam::new("Osc 3 Exit Loop on Release", false),
         }
     }
 }
@@ -13237,5 +13291,17 @@ impl SchachtelParams {
         out[1902] = if self.g29.lfo9_hi.value() { 1.0 } else { 0.0 };
         out[1903] = if self.g29.lfo10_hi.value() { 1.0 } else { 0.0 };
         out[1904] = self.g29.quality_ultra.value() as f32;
+        out[1905] = if self.g29.osc1_gr_manual.value() { 1.0 } else { 0.0 };
+        out[1906] = if self.g29.osc2_gr_manual.value() { 1.0 } else { 0.0 };
+        out[1907] = if self.g29.osc3_gr_manual.value() { 1.0 } else { 0.0 };
+        out[1908] = self.g29.osc1_gr_slices.value() as f32;
+        out[1909] = self.g29.osc2_gr_slices.value() as f32;
+        out[1910] = self.g29.osc3_gr_slices.value() as f32;
+        out[1911] = if self.g29.osc1_loop_rel.value() { 1.0 } else { 0.0 };
+        out[1912] = if self.g29.osc1_loop_exit.value() { 1.0 } else { 0.0 };
+        out[1913] = if self.g29.osc2_loop_rel.value() { 1.0 } else { 0.0 };
+        out[1914] = if self.g29.osc2_loop_exit.value() { 1.0 } else { 0.0 };
+        out[1915] = if self.g29.osc3_loop_rel.value() { 1.0 } else { 0.0 };
+        out[1916] = if self.g29.osc3_loop_exit.value() { 1.0 } else { 0.0 };
     }
 }

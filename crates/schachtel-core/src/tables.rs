@@ -351,6 +351,13 @@ impl TableCache {
     /// The map for `source` (`None` = silence). Files shared with other slots/zones load once.
     fn sample_map(&mut self, source: Option<&SampleSource>) -> Result<Arc<SampleMap>, String> {
         let Some(source) = source else { return Ok(Arc::new(SampleMap::single(self.silent.clone()))) };
+        if let SampleSource::Embedded { data, .. } = source {
+            let bytes = crate::b64::decode(data).ok_or("the embedded sample is damaged")?;
+            let w = crate::wav::decode(&bytes)?;
+            let sample = SampleData::from_interleaved(&w.samples, w.channels, w.sample_rate as f32)
+                .ok_or("the embedded sample is too long or has an invalid rate")?;
+            return Ok(Arc::new(SampleMap::single(Arc::new(sample))));
+        }
         let mut zones = Vec::new();
         for z in source.zones().into_iter().take(u16::MAX as usize) {
             zones.push(Zone {

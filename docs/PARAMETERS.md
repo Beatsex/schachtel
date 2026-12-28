@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1905 parameters.
+1917 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1886,13 +1886,13 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Filter Table Mix | `bus2_flttbl_mix` | 0 % to 100 % | 100 % | Bus 2: Filter Table mix. |
 | Bus 2 Filter Table Lane | `bus2_flttbl_lane` | Main, A, B, C | Main | Bus 2: Filter Table lane. |
 | Bus 2 Filter Table Level | `bus2_flttbl_level` | -36.0 dB to 12.0 dB | 0.0 dB | Bus 2: Filter Table level. |
-| Osc 1 Loop Ext | `osc1_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 1 Loop Ext | `osc1_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker). |
 | Osc 1 Loop Link | `osc1_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 1's loop end along, keeping the loop length. |
 | Osc 1 End | `osc1_end` | 0 % to 100 % | 100 % | Sampler: where Osc 1's sample ends; playback stops and loops stay before it. |
-| Osc 2 Loop Ext | `osc2_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 2 Loop Ext | `osc2_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker). |
 | Osc 2 Loop Link | `osc2_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 2's loop end along, keeping the loop length. |
 | Osc 2 End | `osc2_end` | 0 % to 100 % | 100 % | Sampler: where Osc 2's sample ends; playback stops and loops stay before it. |
-| Osc 3 Loop Ext | `osc3_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed: not built yet (plays as Classic). |
+| Osc 3 Loop Ext | `osc3_loop_ext` | Classic, Reverse, Tailed | Classic | Sampler: extended loop mode; Classic uses Loop. Reverse plays to the loop end, then loops backwards. Tailed plays on and loops the second half of the sample (up to the End marker). |
 | Osc 3 Loop Link | `osc3_loop_link` | Off, On | Off | Sampler: loop-start modulation moves Osc 3's loop end along, keeping the loop length. |
 | Osc 3 End | `osc3_end` | 0 % to 100 % | 100 % | Sampler: where Osc 3's sample ends; playback stops and loops stay before it. |
 | Noise Sample | `noise_smp` | Off, On | Off | Noise plays its loaded sample instead of a noise color (no sample loaded = the color). |
@@ -1915,3 +1915,15 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 9 High Rate | `lfo9_hi` | Off, On | Off | LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | LFO 10 High Rate | `lfo10_hi` | Off, On | Off | LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | Quality Ultra | `quality_ultra` | Off, 2x, 4x | Off | Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note. |
+| Osc 1 Grain Manual | `osc1_gr_manual` | Off, On | Off | Granular: Osc 1 doesn't scan; grains come from the position (automation or modulation). |
+| Osc 2 Grain Manual | `osc2_gr_manual` | Off, On | Off | Granular: Osc 2 doesn't scan; grains come from the position (automation or modulation). |
+| Osc 3 Grain Manual | `osc3_gr_manual` | Off, On | Off | Granular: Osc 3 doesn't scan; grains come from the position (automation or modulation). |
+| Osc 1 Grain Slices | `osc1_gr_slices` | 0 to 128 | 0 | Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position). |
+| Osc 2 Grain Slices | `osc2_gr_slices` | 0 to 128 | 0 | Granular: Osc 2 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position). |
+| Osc 3 Grain Slices | `osc3_gr_slices` | 0 to 128 | 0 | Granular: Osc 3 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position). |
+| Osc 1 Relative Loop | `osc1_loop_rel` | Off, On | Off | Sampler: Osc 1 loop start and end count from the start point to the sample end, so moving Start moves the loop with it. |
+| Osc 1 Exit Loop on Release | `osc1_loop_exit` | Off, On | Off | Sampler: Osc 1 leaves its loop when the note is released and plays on to the sample end. |
+| Osc 2 Relative Loop | `osc2_loop_rel` | Off, On | Off | Sampler: Osc 2 loop start and end count from the start point to the sample end, so moving Start moves the loop with it. |
+| Osc 2 Exit Loop on Release | `osc2_loop_exit` | Off, On | Off | Sampler: Osc 2 leaves its loop when the note is released and plays on to the sample end. |
+| Osc 3 Relative Loop | `osc3_loop_rel` | Off, On | Off | Sampler: Osc 3 loop start and end count from the start point to the sample end, so moving Start moves the loop with it. |
+| Osc 3 Exit Loop on Release | `osc3_loop_exit` | Off, On | Off | Sampler: Osc 3 leaves its loop when the note is released and plays on to the sample end. |

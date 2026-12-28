@@ -111,6 +111,14 @@ pub enum SampleSource {
     File(PathBuf),
     /// Several files mapped to key/velocity zones.
     Zones(Vec<ZoneSpec>),
+    /// The audio itself (a 16-bit WAV in base64, see [`crate::ir::embed_audio`]) with its file
+    /// name, so the preset plays without the file. One full-range zone at the slot root.
+    Embedded {
+        /// File name shown in the editor.
+        name: String,
+        /// Base64 16-bit WAV.
+        data: String,
+    },
 }
 
 impl SampleSource {
@@ -119,6 +127,7 @@ impl SampleSource {
         match self {
             SampleSource::File(p) => vec![ZoneSpec::full(p.clone())],
             SampleSource::Zones(z) => z.clone(),
+            SampleSource::Embedded { .. } => Vec::new(),
         }
     }
 
@@ -127,6 +136,7 @@ impl SampleSource {
         match self {
             SampleSource::File(p) => vec![p.as_path()],
             SampleSource::Zones(z) => z.iter().map(|z| z.path.as_path()).collect(),
+            SampleSource::Embedded { .. } => Vec::new(),
         }
     }
 }
@@ -254,6 +264,10 @@ pub struct PatchBlobs {
     /// built-in IR. Omitted when all are `None`.
     #[serde(default, skip_serializing_if = "no_irs")]
     pub convolve_ir: [Option<IrSource>; 3],
+    /// Per osc: the granular parameter (registry id, e.g. `osc1_gr_spray`) the X/Y pad's Y axis
+    /// writes; X writes the grain position. Editor-only, omitted when none is set.
+    #[serde(default, skip_serializing_if = "no_xy")]
+    pub gr_xy_y: [Option<String>; 3],
     /// 64-slot modulation matrix routes (M5a). Omitted from files without any routes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mod_routes: Vec<crate::mod_matrix::ModRoute>,
@@ -286,6 +300,10 @@ fn no_bus_orders(o: &[Vec<String>; 2]) -> bool {
 
 fn no_irs(s: &[Option<IrSource>; 3]) -> bool {
     s.iter().all(Option::is_none)
+}
+
+fn no_xy(y: &[Option<String>; 3]) -> bool {
+    y.iter().all(Option::is_none)
 }
 
 fn no_samples(s: &[Option<SampleSource>; 3]) -> bool {
@@ -465,6 +483,16 @@ mod tests {
         p.blobs.noise_sample = Some(SampleSource::File("/tmp/vinyl.wav".into()));
         let json = p.to_json();
         assert!(json.contains("noise_sample"));
+        assert_eq!(Patch::from_json(&json).unwrap(), p);
+    }
+
+    #[test]
+    fn granular_pad_axis_round_trips_and_is_left_out_when_unset() {
+        let mut p = Patch::default();
+        assert!(!p.to_json().contains("gr_xy_y"));
+        p.blobs.gr_xy_y[1] = Some("osc2_gr_density".into());
+        let json = p.to_json();
+        assert!(json.contains("gr_xy_y"));
         assert_eq!(Patch::from_json(&json).unwrap(), p);
     }
 

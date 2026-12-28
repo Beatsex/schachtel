@@ -426,9 +426,83 @@
       box.classList.toggle('err', false);
       $$('.sample-zones, .sample-to-wt, .sample-clear', box).forEach(function (b) { b.hidden = !s; });
     });
+    fillGrXy();
     for (var s = 0; s < 3; s++) drawOscViz(s);
     drawNoise();
     if (zonesSlot !== null) renderZones();
+  }
+
+  // ---- granular X/Y pad -----------------------------------------------------------------------
+  // Dragging the granular display sets Pos (X) and, if chosen, one more granular parameter (Y,
+  // top = maximum). The Y choice lives in the patch (plugin message `gr-xy`).
+  /** @type {(string|null)[]} */
+  var grXy = [null, null, null];
+
+  /** Fill each osc's Y-axis select with that osc's continuous granular parameters. */
+  function fillGrXy() {
+    $$('.gr-xy-sel').forEach(function (sel) {
+      var slot = +sel.dataset.grXy, pre = 'osc' + (slot + 1) + '_gr_';
+      if (!sel.options.length) {
+        var opts = '<option value="">Pad Y: off</option>';
+        Object.keys(params).forEach(function (id) {
+          var p = params[id];
+          if (id.indexOf(pre) === 0 && id !== pre + 'pos' && p.steps === null) {
+            opts += '<option value="' + id + '">Pad Y: ' + p.name.replace(/^Osc \d+ (Grain )?/, '') + '</option>';
+          }
+        });
+        sel.innerHTML = opts;
+      }
+      sel.value = grXy[slot] || '';
+    });
+  }
+
+  function bindGrainPad() {
+    $$('.gr-xy-sel').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var slot = +sel.dataset.grXy;
+        grXy[slot] = sel.value || null;
+        send({ t: 'gr-xy', slot: slot, y: grXy[slot] });
+        drawOscViz(slot);
+      });
+    });
+    $$('.osc-viz').forEach(function (svg) {
+      var slot = +svg.dataset.slot, n = slot + 1;
+      /** @type {{y: (string|null)}|null} */
+      var drag = null;
+      /** @param {PointerEvent} e */
+      var move = function (e) {
+        if (!drag) return;
+        var r = svg.getBoundingClientRect();
+        var hasBar = !$('.sample[data-sample-vis="' + slot + '"]').hidden;
+        var hh = r.height * (hasBar ? 88 / 112 : 1);
+        var x = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
+        var y = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / Math.max(1, hh)));
+        set('osc' + n + '_gr_pos', x);
+        if (drag.y && params[drag.y]) {
+          params[drag.y].v = y;
+          send({ t: 'set', id: drag.y, v: y });
+        }
+        drawOscViz(slot);
+      };
+      svg.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || paramIdx('osc' + n + '_type') !== 2) return;
+        drag = { y: grXy[slot] };
+        begin('osc' + n + '_gr_pos');
+        if (drag.y && params[drag.y]) send({ t: 'begin', id: drag.y });
+        svg.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        move(e);
+      });
+      svg.addEventListener('pointermove', move);
+      var stop = function () {
+        if (!drag) return;
+        end('osc' + n + '_gr_pos');
+        if (drag.y && params[drag.y]) send({ t: 'end', id: drag.y });
+        drag = null;
+      };
+      svg.addEventListener('pointerup', stop);
+      svg.addEventListener('pointercancel', stop);
+    });
   }
 
   /**
@@ -756,8 +830,10 @@
       var l0 = paramVal('osc' + n + '_loop_start', 0);
       var l1 = paramVal('osc' + n + '_loop_end', 1);
       var lpMode = paramIdx('osc' + n + '_loop');
-      // Ext Reverse (1) overrides the legacy menu; Tailed (2) is not built yet and plays as it.
-      if (paramIdx('osc' + n + '_loop_ext') === 1) lpMode = 3;
+      // Ext Reverse (1) and Tailed (2, the second half looped) override the legacy menu.
+      var lpExt = paramIdx('osc' + n + '_loop_ext');
+      if (lpExt === 1) lpMode = 3;
+      if (lpExt === 2) { lpMode = 1; l0 = 0.5; l1 = paramVal('osc' + n + '_end', 1); }
       var sm = sampleSlots[slot];
       if (tag) tag.textContent = 'Sampler';
       if (vtl) vtl.textContent = sm ? sm.name : 'No sample';
@@ -823,6 +899,11 @@
         out += '<circle class="v-dot" cx="' + cx.toFixed(1) + '" cy="' + cy2.toFixed(1) + '" r="' + (1.6 + a * 2).toFixed(1) + '" fill-opacity="' + (0.35 + a * 0.65).toFixed(2) + '"/>';
       }
       out += '<line class="v-playhead-solid" x1="' + (gpos * W).toFixed(1) + '" y1="' + capY0 + '" x2="' + (gpos * W).toFixed(1) + '" y2="' + capY1 + '"/>';
+      var yId = grXy[slot];
+      if (yId && params[yId]) {
+        var py = ((1 - params[yId].v) * hh).toFixed(1);
+        out += '<circle class="v-dot gr-pad-dot" cx="' + (gpos * W).toFixed(1) + '" cy="' + py + '" r="4"/>';
+      }
     } else if (ty === 3) {
       // SPECTRAL: crisp 64-band vertical bar spectrum (matching OSC 3 in IMG_4253.jpeg) + Lo/Hi Cut & Tilt.
       var sp = spectrumSlots[slot] || { active: false, bands: [] };
@@ -2144,6 +2225,7 @@
       else if (el.hasAttribute('data-vfader')) bindFader(el, p);
     });
     bindSubCombos();
+    fillGrXy();
     Object.keys(params).forEach(render);
     drawSub();
     drawNoise();
@@ -3558,7 +3640,7 @@
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
-        case 'samples': samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
+        case 'samples': if (m.gr_xy) grXy = [m.gr_xy[0] || null, m.gr_xy[1] || null, m.gr_xy[2] || null]; samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
           $$('#wte-frames canvas.is-drop').forEach(function (el) { el.classList.remove('is-drop'); });
@@ -4667,6 +4749,7 @@
 
   initChrome();
   initSamples();
+  bindGrainPad();
   initFx();
   initPages();
   initSteppers();

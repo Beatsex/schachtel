@@ -656,9 +656,10 @@ impl Synth {
         let settings = SampleSettings {
             root: v(ids.root),
             start: v(ids.start),
-            // Ext 1 = Reverse; Classic (0) and Tailed (2, not built yet) use the legacy menu.
+            // Ext 1 = Reverse, 2 = Tailed (second half looped); Classic (0) uses the legacy menu.
             loop_mode: match (v(ids.loop_ext) as u32, v(ids.looping) as u32) {
                 (1, _) => LoopMode::Reverse,
+                (2, _) => LoopMode::Forward,
                 (_, 1) => LoopMode::Forward,
                 (_, 2) => LoopMode::PingPong,
                 _ => LoopMode::Off,
@@ -668,6 +669,9 @@ impl Synth {
             crossfade: v(ids.xfade),
             end: v(ids.end),
             link: v(ids.loop_link) >= 0.5,
+            relative: v(ids.loop_rel) >= 0.5,
+            tailed: v(ids.loop_ext) as u32 == 2,
+            exit_release: v(ids.loop_exit) >= 0.5,
             start_rand: 0.0,
         };
         let gx = |e: GrExt| v(ids.gr_ext[e as usize]);
@@ -704,6 +708,8 @@ impl Synth {
             length_pct: gx(GrExt::LenPct),
             scan_range: [1.0, 2.0, 4.0][(gx(GrExt::ScanRange) as usize).min(2)],
             scan_reverse: gx(GrExt::ScanRev) >= 0.5,
+            manual: v(ids.gr_manual) >= 0.5,
+            slices: v(ids.gr_slices).round().clamp(0.0, 128.0) as u8,
             scan_keytrack: gx(GrExt::ScanKt) >= 0.5,
             scan_mode: ScanMode::from_index(gx(GrExt::ScanMode) as u32),
             scan_div: gx(GrExt::ScanDiv) as usize,
@@ -1171,6 +1177,10 @@ impl Synth {
                 o.warp2_ext,
                 o.loop_ext,
                 o.loop_link,
+                o.gr_manual,
+                o.gr_slices,
+                o.loop_rel,
+                o.loop_exit,
                 o.end,
                 o.uni_stack,
                 o.uni_curve,

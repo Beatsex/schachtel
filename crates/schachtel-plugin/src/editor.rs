@@ -358,6 +358,8 @@ impl WindowHandler for Handler {
     }
 }
 
+/// Samples of osc 1–3 and the noise, plus each osc's granular X/Y pad Y-axis parameter (`gr_xy`):
+/// sent wherever the blobs change (open, preset load, import, edits).
 fn samples_msg(params: &SchachtelParams) -> Value {
     let list: Vec<Value> = params
         .blobs
@@ -371,6 +373,7 @@ fn samples_msg(params: &SchachtelParams) -> Value {
                 .collect()
         })
         .unwrap_or_default();
+    let gr_xy: Value = params.blobs.read().map(|b| json!(b.gr_xy_y)).unwrap_or(Value::Null);
     // The user impulse responses of the Convolve in the main rack, bus 1 and bus 2.
     let irs: Vec<Value> = params
         .blobs
@@ -393,7 +396,7 @@ fn samples_msg(params: &SchachtelParams) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    json!({"t": "samples", "list": list, "irs": irs})
+    json!({"t": "samples", "list": list, "irs": irs, "gr_xy": gr_xy})
 }
 
 /// Set every host parameter whose target (normalized, by registry index) differs from its value,
@@ -695,7 +698,19 @@ impl Editor for WebEditor {
                                     return;
                                 }
                                 if slot == noise {
-                                    paths.first().cloned().map(schachtel_core::patch::SampleSource::File)
+                                    // Embedded in the preset when it fits (stereo, 10 s, 3 MB), else the path.
+                                    paths.first().cloned().map(|p| {
+                                        match schachtel_core::ir::embed_audio(&p, 2, 10, 3 << 20) {
+                                            Ok(data) => schachtel_core::patch::SampleSource::Embedded {
+                                                name: p
+                                                    .file_name()
+                                                    .map(|n| n.to_string_lossy().into_owned())
+                                                    .unwrap_or_default(),
+                                                data,
+                                            },
+                                            Err(_) => schachtel_core::patch::SampleSource::File(p),
+                                        }
+                                    })
                                 } else {
                                     schachtel_core::zones::auto_map(&paths)
                                 }
@@ -738,6 +753,24 @@ impl Editor for WebEditor {
                             loader.load_ir_detached(rack, source.clone());
                             if let Ok(mut b) = params.blobs.write() {
                                 b.convolve_ir[rack] = source;
+                            }
+                            outbox.borrow_mut().push_back(samples_msg(&params));
+                        }
+                        // Choose which granular parameter of osc `slot` the X/Y pad's Y axis writes
+                        // (`null` = none): saved in the blobs with the preset.
+                        Some("gr-xy") => {
+                            let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
+                                return;
+                            };
+                            let prefix = format!("osc{}_gr_", slot + 1);
+                            let y = msg["y"].as_str().filter(|id| {
+                                id.starts_with(&prefix)
+                                    && schachtel_core::PARAMS.iter().any(|p| {
+                                        p.id == *id && matches!(p.kind, schachtel_core::ParamKind::Float { .. })
+                                    })
+                            });
+                            if let Ok(mut b) = params.blobs.write() {
+                                b.gr_xy_y[slot] = y.map(str::to_owned);
                             }
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }
