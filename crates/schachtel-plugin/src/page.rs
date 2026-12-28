@@ -335,8 +335,8 @@ pub fn clips_msg(b: &schachtel_core::PatchBlobs) -> Value {
     json!({"t": "clips", "used": used, "notes": notes})
 }
 
-/// `{t:"note-clips", clips:[{len, notes:[[start, len, key, vel, strum], ...]} x 12]}`: the note
-/// clip of every slot (an empty `notes` = the slot plays its steps).
+/// `{t:"note-clips", clips:[{len, notes:[[start, len, key, vel, strum], ...], chord, strums:[[start, len, dir], ...]} x 12]}`:
+/// the note clip of every slot (an empty `notes` = the slot plays its steps).
 pub fn note_clips_msg(b: &schachtel_core::PatchBlobs) -> Value {
     let r = |v: f32| (v * 1000.0).round() / 1000.0;
     let clips: Vec<Value> = (1..=schachtel_core::NUM_CLIPS)
@@ -344,9 +344,10 @@ pub fn note_clips_msg(b: &schachtel_core::PatchBlobs) -> Value {
             Some(c) => {
                 let notes: Vec<Value> =
                     c.notes.iter().map(|n| json!([r(n.start), r(n.len), n.key, n.vel, n.strum])).collect();
-                json!({"len": r(c.len), "notes": notes})
+                let strums: Vec<Value> = c.strums.iter().map(|a| json!([r(a.start), r(a.len), a.dir])).collect();
+                json!({"len": r(c.len), "notes": notes, "chord": c.chord, "strums": strums})
             }
-            None => json!({"len": 4.0, "notes": []}),
+            None => json!({"len": 4.0, "notes": [], "chord": false, "strums": []}),
         })
         .collect();
     json!({"t": "note-clips", "clips": clips})
@@ -382,8 +383,36 @@ pub fn apply_note_clip_msg(b: &mut schachtel_core::PatchBlobs, m: &Value) -> boo
             strum: 0,
         });
     }
-    // Editing notes keeps the clip's chord mode and strum areas.
-    let (chord, strums) = b.note_clip(slot).map_or((false, Vec::new()), |c| (c.chord, c.strums.clone()));
+    // `chord` and `strums` are optional: left out, the clip keeps its own.
+    let (old_chord, old_strums) = b.note_clip(slot).map_or((false, Vec::new()), |c| (c.chord, c.strums.clone()));
+    let chord = match m.get("chord") {
+        None => old_chord,
+        Some(v) => match v.as_bool() {
+            Some(v) => v,
+            None => return false,
+        },
+    };
+    let strums = match m.get("strums") {
+        None => old_strums,
+        Some(v) => {
+            let Some(arr) = v.as_array() else { return false };
+            let mut out = Vec::new();
+            for a in arr.iter().take(schachtel_core::MAX_STRUM_AREAS) {
+                let Some(f) = a.as_array() else { return false };
+                let num = |i: usize| f.get(i).and_then(Value::as_f64).filter(|v| v.is_finite());
+                let (Some(start), Some(l), Some(dir)) = (num(0), num(1), num(2)) else { return false };
+                if !(1.0..=2.0).contains(&dir) {
+                    continue;
+                }
+                out.push(schachtel_core::StrumAreaSpec {
+                    start: (start as f32).clamp(0.0, len),
+                    len: (l as f32).clamp(0.0625, 64.0),
+                    dir: dir as u8,
+                });
+            }
+            out
+        }
+    };
     b.set_note_clip(slot, if notes.is_empty() { None } else { Some(NoteClipSpec { len, notes, chord, strums }) })
 }
 
@@ -928,6 +957,35 @@ mod route_msg_tests {
             json!({"to": 3}),
         ] {
             assert!(!apply_clip_msg(&mut b, &values, &bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn note_clip_chord_and_strums_are_set_kept_and_reported() {
+        use schachtel_core::PatchBlobs;
+        let mut b = PatchBlobs::default();
+        let notes = json!([[0.0, 0.25, 0, 90]]);
+        assert!(apply_note_clip_msg(
+            &mut b,
+            &json!({"slot": 2, "len": 4.0, "notes": notes, "chord": true, "strums": [[1.0, 0.25, 2], [9.0, 0.25, 7], [2.0, 0.25, 1]]}),
+        ));
+        let c = b.note_clip(2).unwrap();
+        assert!(c.chord);
+        assert_eq!(c.strums.len(), 2, "a direction outside 1..=2 is dropped");
+        // A message without the fields keeps them.
+        assert!(apply_note_clip_msg(&mut b, &json!({"slot": 2, "len": 4.0, "notes": [[0.0, 0.5, 1, 90]]})));
+        let c = b.note_clip(2).unwrap();
+        assert!(c.chord && c.strums.len() == 2);
+        let m = note_clips_msg(&b);
+        assert_eq!(m["clips"][1]["chord"], json!(true));
+        assert_eq!(m["clips"][1]["strums"][0], json!([1.0, 0.25, 2]));
+        assert_eq!(m["clips"][0]["chord"], json!(false));
+        for bad in [
+            json!({"slot": 2, "notes": [], "chord": "yes"}),
+            json!({"slot": 2, "notes": [], "strums": 3}),
+            json!({"slot": 2, "notes": [], "strums": [[1.0]]}),
+        ] {
+            assert!(!apply_note_clip_msg(&mut b, &bad), "{bad}");
         }
     }
 

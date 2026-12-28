@@ -85,7 +85,7 @@
   }
   /** Which of clips 2..12 hold something (the mock does not keep the content). @type {boolean[]} */
   var mockClips = [false, false, false, false, false, false, false, false, false, false, false];
-  /** @type {Array<{len: number, notes: number[][]}>} */
+  /** @type {Array<{len: number, notes: number[][], chord?: boolean, strums?: number[][]}>} */
   var mockNoteClips = [];
   for (var mi = 0; mi < 12; mi++) mockNoteClips.push({ len: 4, notes: [] });
   window.ipc = {
@@ -109,7 +109,13 @@
           recv({ t: 'clips', used: mockClips.slice() });
           break;
         case 'note-clip':
-          mockNoteClips[m.slot - 1] = { len: m.len, notes: m.notes };
+          var prev = mockNoteClips[m.slot - 1] || {};
+          mockNoteClips[m.slot - 1] = {
+            len: m.len,
+            notes: m.notes,
+            chord: m.chord !== undefined ? m.chord : !!prev.chord,
+            strums: m.strums !== undefined ? m.strums : prev.strums || [],
+          };
           recv({ t: 'note-clips', clips: mockNoteClips.map(function (c) { return JSON.parse(JSON.stringify(c)); }) });
           break;
         case 'set':

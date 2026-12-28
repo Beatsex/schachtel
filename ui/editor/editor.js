@@ -1122,15 +1122,45 @@
     info.textContent = 'Clip ' + c + (c === 1 ? ': the Arp & Seq settings' : clipUsed[c - 2] ? ': stored' : ': empty') +
       ' · stored: ' + (stored.length ? stored.join(', ') : 'none') + (withNotes.length ? ' · notes: ' + withNotes.join(', ') : '') + (clipSource ? ' · copied: ' + clipSource : '');
   }
-  /** Note clips of slots 1..12 as the host reports them. @type {Array<{len: number, notes: number[][]}>} */
+  /** Note clips of slots 1..12 as the host reports them. @type {Array<{len: number, notes: number[][], chord?: boolean, strums?: number[][]}>} */
   var noteClips = [];
   var NC_STEP = 0.25;
-  /** @returns {{len: number, notes: number[][]}} */
+  /** @returns {{len: number, notes: number[][], chord?: boolean, strums?: number[][]}} */
   function activeNoteClip() {
-    return noteClips[activeClip() - 1] || { len: 4, notes: [] };
+    return noteClips[activeClip() - 1] || { len: 4, notes: [], chord: false, strums: [] };
   }
-  function sendNoteClip(len, notes) {
-    send({ t: 'note-clip', slot: activeClip(), len: len, notes: notes });
+  /**
+   * @param {number} len
+   * @param {number[][]} notes
+   * @param {{chord?: boolean, strums?: number[][]}} [extra] sent as is; left out, the host keeps the clip's own
+   */
+  function sendNoteClip(len, notes, extra) {
+    var m = { t: 'note-clip', slot: activeClip(), len: len, notes: notes };
+    if (extra) Object.assign(m, extra);
+    send(m);
+  }
+  /** Strum direction at a step of the active note clip: 0 none, 1 up, 2 down. @param {number} start */
+  function strumAt(start) {
+    var hit = (activeNoteClip().strums || []).find(function (a) { return start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6; });
+    return hit ? hit[2] : 0;
+  }
+  function drawStrumLane() {
+    var svg = $('#nc-strum');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP), cw = 320 / cols, out = '';
+    for (var c = 0; c < cols; c++) {
+      var d = strumAt(c * NC_STEP);
+      out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="0.5" width="' + (cw - 1).toFixed(1) + '" height="15" fill="' + (d ? 'var(--mod)' : 'var(--line)') +
+        '" opacity="' + (d ? 1 : 0.5) + '" data-c="' + c + '"/>';
+      if (d) out += '<text x="' + ((c + 0.5) * cw).toFixed(1) + '" y="12" font-size="10" text-anchor="middle" fill="var(--bg)" pointer-events="none">' + (d === 1 ? '\u25B2' : '\u25BC') + '</text>';
+    }
+    svg.innerHTML = out;
+    var chord = $('#nc-chord');
+    if (chord) {
+      chord.setAttribute('aria-pressed', nc.chord ? 'true' : 'false');
+      chord.classList.toggle('on', !!nc.chord);
+    }
   }
   function drawNoteGrid() {
     var svg = $('#nc-grid');
@@ -1156,6 +1186,7 @@
     svg.innerHTML = out;
     var sel = /** @type {HTMLSelectElement} */ ($('#nc-len'));
     if (sel) sel.value = String(nc.len);
+    drawStrumLane();
   }
   function bindNoteGrid() {
     var svg = $('#nc-grid'), sel = $('#nc-len'), clr = $('#nc-clear');
@@ -1176,6 +1207,26 @@
       sendNoteClip(len, nc.notes.filter(function (n) { return n[0] < len; }));
     });
     clr.addEventListener('click', function () { sendNoteClip(activeNoteClip().len, []); });
+    var chordBtn = $('#nc-chord'), strum = $('#nc-strum');
+    if (chordBtn) {
+      chordBtn.addEventListener('click', function () {
+        var nc = activeNoteClip();
+        sendNoteClip(nc.len, nc.notes, { chord: !nc.chord });
+      });
+    }
+    if (strum) {
+      strum.addEventListener('click', function (e) {
+        var t = /** @type {Element} */ (e.target);
+        if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+        var start = +(t.getAttribute('data-c') || 0) * NC_STEP;
+        var nc = activeNoteClip();
+        // Each step is its own area of one step; a click cycles none -> up -> down -> none.
+        var next = (strumAt(start) + 1) % 3;
+        var areas = (nc.strums || []).filter(function (a) { return !(start >= a[0] - 1e-6 && start < a[0] + a[1] - 1e-6); });
+        if (next) areas.push([start, NC_STEP, next]);
+        sendNoteClip(nc.len, nc.notes, { strums: areas.slice(0, 16) });
+      });
+    }
     drawNoteGrid();
   }
   function bindClips() {

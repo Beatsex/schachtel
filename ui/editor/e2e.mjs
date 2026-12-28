@@ -1011,6 +1011,19 @@ try {
   const ncSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'note-clip'));
   check(ncSent.length === 1 && ncSent[0].slot === 1 && ncSent[0].len === 4 && JSON.stringify(ncSent[0].notes) === '[[0.5,0.25,1,100,0]]', 'note clip: a cell click adds one note on that key');
   check((await page.locator('#nc-grid rect[fill="var(--mod)"]').count()) === 1 && /notes: 1/.test((await clipUi()).info), 'note clip: the host reply draws the note and lists the slot');
+  // Chord mode and strum lane: the toggle and the lane cells send the new value and the reply is drawn.
+  await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; document.querySelector('#nc-chord').click(); });
+  const chordSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'note-clip'));
+  check(chordSent.length === 1 && chordSent[0].chord === true && chordSent[0].strums === undefined, 'note clip: the Chord button sends chord on and leaves the strums alone');
+  check((await page.getAttribute('#nc-chord', 'aria-pressed')) === 'true', 'note clip: the Chord button shows the host state');
+  const strumClick = () => page.evaluate(() => document.querySelector('#nc-strum rect[data-c="3"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await strumClick();
+  check((await page.locator('#nc-strum text').count()) === 1 && (await page.locator('#nc-strum text').textContent()) === '\u25B2', 'strum lane: a click sets strum up on that step');
+  await strumClick();
+  check((await page.locator('#nc-strum text').textContent()) === '\u25BC', 'strum lane: a second click sets strum down');
+  await strumClick();
+  check((await page.locator('#nc-strum text').count()) === 0, 'strum lane: a third click clears the step');
+  await page.evaluate(() => document.querySelector('#nc-chord').click());
   await page.evaluate(() => document.querySelector('#nc-grid rect[data-c="2"][data-r="1"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
   check((await page.locator('#nc-grid rect[fill="var(--mod)"]').count()) === 0, 'note clip: clicking the note removes it');
 

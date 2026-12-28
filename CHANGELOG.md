@@ -36,8 +36,9 @@ marked **(sound)**.
   and removes notes (16th steps, 1 to 8 beats); Copy, Paste and Clear take the notes along.
   A note clip can also run in Chord mode (every note plays all held keys; notes that start together
   make one chord) and carry strum areas: a chord that starts inside an area is spread over the held
-  keys, up (lowest first) or down (highest first), 1/32 beat apart. Both are stored in the preset
-  and have no editor controls yet. Importing a Serum 2 preset fills the slots from `ArpClip0` to
+  keys, up (lowest first) or down (highest first), 1/32 beat apart. Both are stored in the preset.
+  In the Clips card a Chord button and a Strum lane under the note grid set them: click a step to
+  cycle off, strum up, strum down. Importing a Serum 2 preset fills the slots from `ArpClip0` to
   `ArpClip11` including the Strum lane; steps below the first key are not imported and show up in
   the import report.
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
