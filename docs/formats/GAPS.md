@@ -13,7 +13,7 @@ Additional rows from the 13-file analysis:
 | Feature in source | schachtel | Milestone / note |
 |---|---|---|
 | **Warp modes beyond ours:** FM/RM from sub (`kFM_SUB`, `kRM_SUB`), AM from noise (`kAM_NOISE`), phase distortion (`kPD_OSC`), distortion-as-warp (`kDistHardClip`, `kDistDiode2`, `kDistTube`), `kSmear`, `kAddharmonics`, asymmetric bend (`kASYMPos`), `kDLM` | **PLANNED:** extend the warp list. FM/RM/AM from other sources reuse the FM matrix engine as a warp shortcut; distortion warps reuse the distortion waveshapers on the phase→table output | M5c / M5f |
-| Spectral osc warps (`kSpectralShift`, warp 1/2) | APPROX: our Spectral engine has bin shift but no warp slots; the importer does not read `SpectralOsc` settings yet (see `serum-spectral.md`) | M4 |
+| Spectral osc warps (`kSpectralShift`, warp 1/2), spectral unison, spectral mod targets | **HAVE (#94):** two warp slots per osc (`osc*_sp_warp1/2_mode` Off/Shift/Stretch/Smear/Comb + amount), spectral unison (`osc*_sp_uni_on/span/w1/w2`), mod targets for both warp amounts and the spectral filter cut/mix. Import: `SpectralOsc` embedded audio, root note and `kParamTransients` are mapped (audio written as WAV into the export folder). **Open, no key names guessed:** oscillator-level `kParamScanRate`, `kParamLoopMode/Start/End/Crossfade`, `kParamStart`, `kParamRandomStart` (scale unknown, reported Dropped), `SpectralOsc.flex`, and any Serum warp/cut/mix/unison keys inside `SpectralOsc` (none seen in the samples); `kSpectralShift` has no mapping yet | M4 / Wave 4 |
 | Filter types `MgL6` / `MgL12` (ladder-style 6/12 dB), `CombN`, `H12`, `B24`, `N12` | HAVE (ladder, comb, SVF types; 6/12/18/24 dB via `flt*_slope`, Dec 2026) | M5b |
 | Serum 2 filter types beyond ours: MG Ladder (clean), **Acid Ladder** (diode), EQ filters (Low/Band/High EQ 6/12), Multi/dual SVF | **HAVE (Wave 1C):** 23 extended filter models (`flt*_ext_type`: `Morph LBH/LPH/LNH/BPN`, `WSP`, `DJ Filter`, `Diffuser`, `MG Clean`, `EMS Ladder`, `MG Dirty`, `Dual Comb`, `Ring Mod`, `Sampled`, `Sampled -`, `French LP`, `German LP`, `Add Bass`, `Band Reject`, `Dist Comb`, `Scream`, `Flanger +/-`, `Allpass`), Clean headroom mode, Filter output level trim, per-source `F1↔F2` blend, and `Filter Env Untie` alongside Moog/Acid/Shelving/Dual SVF. | M5b / Wave 1C |
 | **Filter as an FX module** (`FXFilter`, type 8) | **HAVE:** "Filter" FX module (#63, every voice-filter type, cutoff/res/drive/keytrack/mix; importer maps type, cutoff, resonance, drive, mix; slopes other than native → APPROX) | M5d |
@@ -56,3 +56,17 @@ Modular: unlimited generators, modulators and lanes. Expected policy: generators
 
 ## OUT (deliberately not supported)
 _None yet — only the user moves rows here._
+
+## Spectral oscillator vs. Serum 2 user guide (#94 cross-check, own notes)
+Checked against the public Serum 2 user guide chapter "Using Spectral Synthesis" (no text or images copied).
+| Serum 2 control | schachtel | Note |
+|---|---|---|
+| Scan range ±200/400/800 %, Reverse, Key Track, Lock to tempo, Sample length to BPM | HAVE (`sp_scan_range/rev/kt/mode/div`) | ranges as in the guide |
+| Phase Lock, Transients | HAVE (`sp_phase`, `sp_transients`) | |
+| Spectral filter Cut / Mix, curve editor, wavetable as filter | PARTIAL: Cut/Mix, mode and sharpness exist (`sp_flt_*`); no free-draw mask editor, no wavetable-as-filter | open |
+| Freq Lo / Hi with Smooth and Post Warp | PARTIAL: `sp_lo_cut`, `sp_hi_cut`; Smooth/Post-Warp options open | open |
+| Warp slot 1/2 using the general warp-mode list | PARTIAL: our slots offer Shift, Stretch, Smear, Comb; the other Serum warp modes are not spectral-capable | by design |
+| Unison modes Linear/Super/Exp/Inv/Random, Detune, Blend, Width, Range, Span, Warp 1/2 spread | HAVE (shared `osc*_uni_*` + `sp_uni_span/w1/w2`) | Stack preset not applied to spectral lanes |
+| Unison START (random start offset) | OPEN | Span covers the fixed offset |
+| Manual mode with X|Y dot, Y-axis targets (Level, Warp 1/2, Cut, Mix, Lo, Hi) | OPEN as XY pad; all targets exist as mod-matrix targets except Freq Lo/Hi | open |
+| Loop modes, loop start/end, crossfade, slicing | HAVE (`sp_loop`); crossfade/slicing handled by the sample map | check |

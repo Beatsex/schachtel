@@ -23,6 +23,14 @@ marked **(sound)**.
 
 ### Added
 
+- Spectral oscillator: two warp slots per oscillator (Off, Shift, Stretch, Smear, Comb, each with an
+  amount), spectral unison (Spectral Unison switch, Span, Warp 1/2 spread; up to 8 lanes, 4 in
+  Eco quality) and 12 new mod targets (both warp amounts, spectral filter cut and mix). Unison is
+  off by default, so existing presets sound the same. New controls are on the Spectral More page.
+- Serum 2 import reads the audio, root note and transients of Spectral oscillators. Oscillator-level
+  scan and loop settings are still reported as dropped.
+- Serum 2 import no longer hangs on presets with large embedded audio.
+
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison
