@@ -236,6 +236,28 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, Quality Ultra 2x (whole voice)",
+        budget_pct: 20.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Quality, 2.0);
+            s.set_param(Pid::QualityUltra, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, Quality Ultra 4x (whole voice)",
+        budget_pct: 40.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Quality, 2.0);
+            s.set_param(Pid::QualityUltra, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same, per-sample path (3>1 + O1 FB)",
         budget_pct: 18.0,
         setup: |s| {
@@ -389,6 +411,18 @@ const ROWS: &[Row] = &[
         setup: |s| {
             s.set_param(Pid::Osc1Unison, 16.0);
             s.set_param(Pid::Osc1Pos, 0.37);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, Random mode + unison drift",
+        budget_pct: 15.0,
+        setup: |s| {
+            s.set_param(Pid::Osc1Unison, 16.0);
+            s.set_param(Pid::Osc1Pos, 0.37);
+            s.set_param(Pid::Osc1UniMode, 3.0);
+            s.set_param(Pid::Osc1UniDrift, 1.0);
         },
         notes: 16,
         mpe: false,
@@ -590,6 +624,20 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Ladder with per-stage saturation (#78): 4 extra tanh per sample, 2x oversampling at quality 1.
+        name: "16v x 3 wt osc, filter 1 Ladder + stage sat",
+        budget_pct: 20.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, 0.0);
+            s.set_param(Pid::Flt1Res, 0.6);
+            s.set_param(Pid::Flt1StageSat, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Moog ladder (#58, coefficients after fundsp): ramped coefficients, analog-style tanh in every stage.
         name: "16v x 3 wt osc, filter 1 Moog",
         budget_pct: 15.0,
@@ -688,6 +736,19 @@ const ROWS: &[Row] = &[
         budget_pct: 6.0,
         setup: |s| {
             all_sources(s, 1.0);
+            s.set_mod_routes(&matrix_routes(false));
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        // A routed high-rate LFO drops the whole synth to a 4-sample control rate while it is used.
+        name: "  same, LFO 1 high rate 500 Hz (4-sample control rate)",
+        budget_pct: 48.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Lfo1Rate, 20.0);
+            s.set_param(Pid::Lfo1Hi, 1.0);
             s.set_mod_routes(&matrix_routes(false));
         },
         notes: 16,

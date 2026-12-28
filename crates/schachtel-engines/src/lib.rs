@@ -28,4 +28,4 @@ pub use spectral::{
 };
 pub use stretch::{StretchEngine, StretchSettings, StretchSource, StretchVoice, StretchVoiceMod};
 pub use voice::{NoteOffAction, NoteOnResult, VoiceAllocator, VoiceMode, VoiceState};
-pub use wavetable::{UnisonCurve, UnisonSettings, UnisonStack, WavetableEngine, WtVoice};
+pub use wavetable::{UnisonCurve, UnisonMode, UnisonSettings, UnisonStack, WavetableEngine, WtVoice};

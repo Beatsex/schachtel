@@ -9,12 +9,26 @@ marked **(sound)**.
 
 ### Changed
 
+- Reverb models: all eight delay lines now move with their own slow LFO and Hermite-interpolated
+  reads (smoother tail, no ticks), depth follows Size and glides when Spin changes. Classic at
+  Spin 50 % is unchanged. Costs about 4 % more CPU in the reverb Swirl bench row.
+- **(sound)** Wavetable oscillators keep their highs: three band-limited levels per octave instead
+  of one, so the top harmonic always sits above about 19 kHz at 48 kHz (before: 12 to 24 kHz
+  depending on pitch, 14 kHz at A1). The sound below 10 kHz is unchanged. Tables use about 1.8×
+  the memory (about 10.5 MB instead of 5.8 MB for a 64-frame table); the Granular wavetable
+  source uses a few percent more CPU.
 - LFO Smooth shows its time in ms (0 to 121 ms) instead of percent.
 - Wavetable phase warps use less CPU (about a quarter less on the HP Glitter Supersaw preset).
   The sound is unchanged.
 
 ### Added
 
+- **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
+  follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
+  or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison
+  voice wander slowly and independently by up to about 8 cents; 0 % (the default) costs nothing and
+  existing presets sound the same. A Serum 2 preset with Random detune imports as Random.
+- **Quality Ultra** (Voice page, "Ultra (export)"): renders the oscillators (warps, sync, FM) and the filters at 2× or 4× the sample rate to remove the aliasing High still leaves. High CPU, meant for exports. Off (default) sounds exactly as before. A note keeps the setting it started with.
 - Envelopes can be edited in the graph (Env 1–6): drag the points for delay, attack, hold, decay,
   sustain and release, and the filled midpoints to bend a segment. Shift = fine, double-click =
   default.
@@ -41,6 +55,7 @@ marked **(sound)**.
 
 ### Added
 
+- **Audio-rate LFOs:** new `lfo1_hi` … `lfo10_hi` switch per LFO runs its free rate 25x faster (0.5 to 1000 Hz). While a high-rate LFO is routed, the whole synth modulates at a 4-sample (2 above 250 Hz) control rate instead of 32 samples, so every target gets growl and audio-rate FM/AM/cutoff sidebands. Off by default; unrouted or switched off it costs nothing and sounds bit-identical. Ignored with tempo sync. Costs about 8x control-rate CPU while in use (`docs/PERFORMANCE.md`).
 - **Signature FX Suite (Main, Bus 1 & Bus 2):**
   - **Disperser:** 32-stage `f64` ZDF TPT-SVF phase dispersion cascade with fractional stage crossfading, Pinch resonance, and stereo frequency spread.
   - **Resonator:** Tuned fractional-delay stereo waveguide resonator with MIDI keytracking, `Even`/`Odd` harmonic polarity, Comb-to-All-Pass `Tone` morphing, and 1-pole loop damping.
@@ -76,6 +91,9 @@ marked **(sound)**.
   gold and leaf green accents and a soft warm glow from below.
 - Drag an Env or LFO tab onto any knob that can be modulated to add a route from that source
   (amount 50 %). While dragging, the knobs that can take it are marked.
+- Filter 1 / Filter 2 "Stg" knob (Ladder LP types): saturates every ladder stage, not just the
+  input, for a rounder, more analog resonance. At 0 % (the default) nothing changes and it costs
+  nothing; fully on it costs about 1.7x the plain Ladder row.
 - Analog Drift (Global page, Voicing & Glide, also a mod-matrix target): each oscillator's pitch
   wanders slowly (up to about 8 cents, plus 3 cents fixed per note) and the wavetable position
   moves a little, like an analog oscillator that isn't perfectly stable. Every voice and
@@ -106,6 +124,11 @@ marked **(sound)**.
 - Convolve: Pre-Delay (up to 250 ms), Attack (fade-in of the IR), Decay (fade-out, 100 % = none),
   Damp (highs die away faster along the IR) and IR Gain. Shape changes crossfade and the
   pre-delay glides, so changes don't click. Existing presets sound the same.
+- Convolve: drop your own impulse response (WAV, FLAC or AIFF; mono, stereo or four-channel
+  true stereo) onto a Convolve panel, in the main rack or either bus. A size menu (25 to 400 %)
+  stretches the IR like a tape. The preset carries a copy of the IR (16-bit, up to 6 MB), so it
+  plays on another computer without the file.
+  Without an IR the built-in ones play as before.
 - FX racks: a second instance of Distortion, Multiband, EQ, Chorus, Flanger, Phaser, Delay,
   Reverb, Frequency Shifter, Utility and Filter, in the main rack and both buses (for example two
   delays in series). Each has its own parameters (`fx_dly2_time`, `bus1_rev2_size`, …) and goes

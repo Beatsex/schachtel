@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
@@ -18,7 +19,8 @@ use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::wavetable::{Wavetable, FRAME_SIZE, GUARD_PRE, MAX_FRAMES};
 use schachtel_engines::{SampleMap, Zone};
 
-use crate::patch::{SampleSource, TableRef, WtImport};
+use crate::patch::{IrSource, SampleSource, TableRef, WtImport};
+use schachtel_dsp::fx::PreparedIr;
 
 /// Name of the built-in sine → saw → square table.
 pub const BUILTIN_BASIC: &str = "Basic Shapes";
@@ -35,7 +37,12 @@ pub const NOISE_SLOT: usize = 3;
 pub(crate) enum Payload {
     Table(Arc<Wavetable>),
     Sample(Arc<SampleMap>),
+    /// A user impulse response for the Convolve of rack `slot - IR_SLOT_BASE`; `None` = built-in.
+    Ir(Option<Arc<PreparedIr>>),
 }
+
+/// `TableMsg::slot` of the first rack's IR (main, bus 1, bus 2 follow).
+pub(crate) const IR_SLOT_BASE: usize = 100;
 
 /// Finished data for an osc slot, travelling to the audio thread.
 pub(crate) struct TableMsg {
@@ -68,6 +75,12 @@ enum Request {
         source: Option<SampleSource>,
         done: Done,
     },
+    /// A rack's Convolve IR (`None` = built-in), prepared for the current sample rate.
+    LoadIr {
+        rack: usize,
+        source: Option<IrSource>,
+        done: Done,
+    },
     Shutdown,
 }
 
@@ -94,6 +107,8 @@ impl Drop for Worker {
 pub struct TableLoader {
     tx: mpsc::Sender<Request>,
     last_error: LastError,
+    /// The synth's sample rate (`f32` bits), set by `Synth::prepare`; IRs are built for it.
+    sample_rate: Arc<AtomicU32>,
 }
 
 impl std::fmt::Debug for TableLoader {
@@ -154,6 +169,34 @@ impl TableLoader {
         rx
     }
 
+    /// Tell the worker the synth's sample rate (user IRs are resampled to it).
+    pub(crate) fn set_sample_rate(&self, sr: f32) {
+        self.sample_rate.store(sr.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Load the user impulse response of rack `rack` (0 = main, 1 / 2 = FX bus 1 / 2) in the
+    /// background: decoded, resampled to the current rate and FFT-prepared on the worker; `None`
+    /// returns to the built-in IRs. Call again after a sample-rate change.
+    pub fn load_ir(&self, rack: usize, source: Option<IrSource>) -> mpsc::Receiver<Result<(), String>> {
+        let (done, rx) = mpsc::channel();
+        if self.tx.send(Request::LoadIr { rack, source, done: Some(done) }).is_err() {
+            let (d, r) = mpsc::channel();
+            let _ = d.send(Err("table worker is not running".into()));
+            return r;
+        }
+        rx
+    }
+
+    /// Fire-and-forget [`load_ir`](Self::load_ir) (never blocks).
+    pub fn load_ir_detached(&self, rack: usize, source: Option<IrSource>) {
+        let _ = self.tx.send(Request::LoadIr { rack, source, done: None });
+    }
+
+    /// Like [`load_ir`](Self::load_ir) but waits for the result (never on the audio thread).
+    pub fn load_ir_blocking(&self, rack: usize, source: Option<IrSource>) -> Result<(), String> {
+        self.load_ir(rack, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
+    }
+
     /// Fire-and-forget [`load_sample`](Self::load_sample) (never blocks).
     pub fn load_sample_detached(&self, slot: usize, source: Option<SampleSource>) {
         let _ = self.tx.send(Request::LoadSample { slot, source, done: None });
@@ -172,11 +215,13 @@ pub(crate) fn spawn(basic: Arc<Wavetable>) -> (Worker, AudioSide, TableLoader) {
     let (garbage, garbage_rx) = RingBuffer::<Payload>::new(64);
     let last_error: LastError = Arc::new(Mutex::new(None));
     let errors = last_error.clone();
+    let sample_rate = Arc::new(AtomicU32::new(48_000f32.to_bits()));
+    let rate = sample_rate.clone();
     let handle = std::thread::Builder::new()
         .name("schachtel-worker".into())
-        .spawn(move || worker_loop(rx, prod, garbage_rx, basic, errors))
+        .spawn(move || worker_loop(rx, prod, garbage_rx, basic, errors, rate))
         .ok();
-    (Worker { tx: tx.clone(), handle }, AudioSide { incoming, garbage }, TableLoader { tx, last_error })
+    (Worker { tx: tx.clone(), handle }, AudioSide { incoming, garbage }, TableLoader { tx, last_error, sample_rate })
 }
 
 type Pending = VecDeque<(TableMsg, Done)>;
@@ -187,6 +232,7 @@ fn worker_loop(
     mut garbage: Consumer<Payload>,
     basic: Arc<Wavetable>,
     last_error: LastError,
+    sample_rate: Arc<AtomicU32>,
 ) {
     let mut cache = TableCache::new(basic);
     let mut pending: Pending = VecDeque::new();
@@ -222,6 +268,17 @@ fn worker_loop(
                         }
                         fail(e, done)
                     }
+                }
+            }
+            Ok(Request::LoadIr { rack, source, done }) => {
+                let sr = f32::from_bits(sample_rate.load(Ordering::Relaxed));
+                let built = match &source {
+                    Some(src) => guard(|| crate::ir::prepare_user_ir(src, sr)).map(Some),
+                    None => Ok(None),
+                };
+                match built {
+                    Ok(ir) => pending.push_back((TableMsg { slot: IR_SLOT_BASE + rack, data: Payload::Ir(ir) }, done)),
+                    Err(e) => fail(e, done),
                 }
             }
             Ok(Request::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,

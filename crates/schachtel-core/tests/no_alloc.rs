@@ -97,6 +97,7 @@ fn process_path_does_not_allocate() {
     s.set_param(Pid::Flt2On, 1.0);
     s.set_param(Pid::Flt1Drive, 6.0);
     s.set_param(Pid::Flt1Env, 0.5);
+    s.set_param(Pid::Flt1StageSat, 0.5); // ladder type 0: per-stage saturation on-path
     s.set_param(Pid::Flt2Keytrk, 0.5);
 
     // M5a Modulation System: Env 2/3, LFO 1-4 (incl. Sync & Chaos), Macros, Aux & Remap curves.
@@ -1039,6 +1040,38 @@ fn analog_drift_allocates_nothing() {
 }
 
 #[test]
+fn unison_modes_and_lane_drift_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Unison, 16.0);
+    s.set_param(Pid::Osc1Detune, 0.6);
+    s.set_param(Pid::Osc1UniDrift, 1.0);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..80u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 45, 110]),
+                10 => s.set_param(Pid::Osc1UniMode, 3.0),
+                20 => s.queue_midi(0, [0x90, 57, 100]),
+                30 => s.set_param(Pid::Osc1UniMode, 1.0),
+                40 => s.set_param(Pid::Osc1UniMode, 2.0),
+                50 => s.set_param(Pid::Osc1UniDrift, 0.0),
+                60 => s.queue_midi(0, [0x90, 64, 100]),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+#[test]
 fn wave1_features_allocate_nothing() {
     use schachtel_core::{ModCurve, ModRoute, ModSource, ModTarget};
 
@@ -1443,4 +1476,97 @@ fn granular_mod_targets_allocate_nothing() {
         }
     });
     assert!(late > 0.01, "grains still spawn after 4 s of density modulation, peak={late}");
+}
+
+#[test]
+fn convolve_user_ir_install_allocates_nothing() {
+    use schachtel_core::IrSource;
+    let path = std::env::temp_dir().join(format!("schachtel-noalloc-ir-{}.wav", std::process::id()));
+    let mut b = Vec::new();
+    let n = 4800usize;
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + 2 * n as u32).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    for v in [1u16, 1] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&48_000u32.to_le_bytes());
+    b.extend_from_slice(&96_000u32.to_le_bytes());
+    b.extend_from_slice(&2u16.to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&(2 * n as u32).to_le_bytes());
+    for i in 0..n {
+        b.extend_from_slice(&(((i * 7919) % 2000) as i16 - 1000).to_le_bytes());
+    }
+    std::fs::write(&path, b).unwrap();
+
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::FxConvOn, 1.0);
+    s.set_param(Pid::FxConvMix, 1.0);
+    s.table_loader().load_ir_blocking(0, Some(IrSource::new(&path))).unwrap();
+    s.table_loader().load_ir_blocking(1, Some(IrSource::new(&path))).unwrap();
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 110]);
+    assert_no_alloc(|| {
+        for block in 0..20 {
+            if block == 10 {
+                s.queue_midi(0, [0x90, 64, 100]);
+            }
+            s.process(&mut l, &mut r); // block 0 installs both IRs
+        }
+    });
+    // Replacing and clearing them while playing: the old Arcs go back to the worker.
+    s.table_loader().load_ir_blocking(0, Some(IrSource { size: 200, ..IrSource::new(&path) })).unwrap();
+    s.table_loader().load_ir_blocking(1, None).unwrap();
+    assert_no_alloc(|| {
+        for _ in 0..10 {
+            s.process(&mut l, &mut r);
+        }
+    });
+    assert!(l.iter().chain(r.iter()).all(|x| x.is_finite()));
+}
+
+#[test]
+fn audio_rate_lfo_process_allocates_nothing() {
+    use schachtel_core::{ModRoute, ModSource, ModTarget};
+
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Flt1On, 1.0);
+    s.set_param(Pid::Lfo1Mode, 1.0); // Retrig: per-voice high-rate LFO
+    s.set_param(Pid::Lfo1Rate, 20.0);
+    s.set_param(Pid::Lfo1Hi, 1.0); // 500 Hz
+    s.set_param(Pid::Lfo2Mode, 0.0); // Free: global high-rate LFO
+    s.set_param(Pid::Lfo2Sync, 0.0);
+    s.set_param(Pid::Lfo2Rate, 40.0);
+    s.set_param(Pid::Lfo2Hi, 1.0); // 1000 Hz, finest raster
+    s.set_mod_routes(&[
+        ModRoute::new(ModSource::Lfo1, ModTarget::Osc1Pitch, 0.2),
+        ModRoute::new(ModSource::Lfo2, ModTarget::Flt1Cutoff, 0.3),
+    ]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..120u32 {
+            if block == 0 {
+                s.queue_midi(0, [0x90, 48, 100]);
+            }
+            if block == 40 {
+                s.set_param(Pid::Lfo1Hi, 0.0); // raster switches back mid-note
+            }
+            if block == 80 {
+                s.set_param(Pid::Lfo1Hi, 1.0);
+                s.queue_midi(0, [0x90, 60, 100]);
+            }
+            s.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|v| v.is_finite()));
+            peak = l.iter().fold(peak, |m, v| m.max(v.abs()));
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
 }

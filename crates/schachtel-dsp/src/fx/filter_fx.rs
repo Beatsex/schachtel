@@ -126,6 +126,7 @@ impl FilterFx {
             morph: [a.morph, p.morph],
             clean,
             level_db: [0.0; 2],
+            stage_sat: [0.0; 2],
         };
         // Always 2× (one stereo filter on the sum is cheap): switching oversampling on and off with
         // drive would jump, as the halfband filters start from primed state.

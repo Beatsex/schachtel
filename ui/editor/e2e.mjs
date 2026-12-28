@@ -155,7 +155,7 @@ try {
     check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `${theme}: theme applied from host`);
     // Sub and Noise share one header: Noise's On button shows only on the NSE tab.
     // Filter FAT, Gain and Offset share one slot: EQ types show Gain, Dual shows Offset, others FAT.
-    const swap = /^(flt[12]_(fat|gain|offset)|(fx|bus[12])_split_(freq2|c|byp_c))$/;
+    const swap = /^(flt[12]_(fat|gain|offset|stage_sat)|(fx|bus[12])_split_(freq2|c|byp_c))$/;
     const hidden = await page.$$eval('[data-param]', (els, re) => els.filter((e) => e.hidden && e.id !== 'aux-on-noise' && !new RegExp(re).test(e.dataset.param)).map((e) => e.dataset.param), swap.source);
     const swapShown = await page.$$eval('[data-param]', (els) => ['1', '2'].map((n) => els.filter((e) => /^flt[12]_(fat|gain|offset)$/.test(e.dataset.param) && e.dataset.param[3] === n && !e.hidden).length));
     check(swapShown.every((c) => c === 1), `${theme}: exactly one of filter FAT / Gain / Offset shown per filter (${swapShown.join(', ')})`);
@@ -413,6 +413,23 @@ try {
       await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
       await page.waitForTimeout(100);
       check((await smpBox.locator('.sample-name').textContent()) === 'kick.wav' && !(await smpBox.evaluate((b) => b.classList.contains('err'))), 'a valid WAV drop afterwards loads as before');
+
+      // A file dropped on a Convolve IR box becomes that rack's IR; SIZE and clear follow.
+      const irBox = page.locator('[data-rack="1"] .ir-box');
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'church.flac'; });
+      await irBox.locator('.ir-name').dispatchEvent('dragover');
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped' }));
+      await page.waitForTimeout(100);
+      const irSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'ir').at(-1));
+      check(irSent && irSent.rack === 1 && !irSent.clear, 'a drop on a Convolve box names its rack');
+      check((await irBox.locator('.ir-name').textContent()) === 'church.flac', 'the IR name shows');
+      await irBox.locator('.ir-size').evaluate((el) => { el.value = '200'; el.dispatchEvent(new Event('change')); });
+      await page.waitForTimeout(50);
+      const irSize = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'ir').at(-1));
+      check(irSize && irSize.rack === 1 && irSize.size === 200, 'SIZE reaches the host');
+      await irBox.locator('.ir-clear').dispatchEvent('click');
+      await page.waitForTimeout(50);
+      check((await irBox.locator('.ir-name').textContent()) === 'Drop impulse response', 'clearing returns to the built-in IR');
 
       // A drop on a wavetable osc shows import zones; the zone under the pointer picks the mode.
       const wtViz = page.locator('.mod-viz[data-drop-slot="0"]');

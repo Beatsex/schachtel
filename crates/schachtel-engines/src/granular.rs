@@ -20,7 +20,7 @@ use schachtel_dsp::lfo::SYNC_DIV_BEATS;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::rng::{hash_seed, XorShift32};
 use schachtel_dsp::sample::SampleData;
-use schachtel_dsp::wavetable::{Frame, Wavetable, FRAME_SIZE};
+use schachtel_dsp::wavetable::{FrameRef, Wavetable, FRAME_SIZE};
 use schachtel_dsp::window::{GrainWindows, WindowShape, WINDOW_LEN};
 use schachtel_dsp::{CONTROL_BLOCK, MAX_UNISON, MAX_VOICES};
 
@@ -689,9 +689,8 @@ fn read_sample_at<const HERMITE: bool>(buf: &[f32], i: usize, t: f32) -> f32 {
 }
 
 #[inline(always)]
-fn read_wt<const HERMITE: bool, const MORPH: bool>(f0: &Frame, f1: &Frame, frac: f32, p: f64) -> f32 {
-    let i = (p as usize) & (FRAME_SIZE - 1);
-    let t = (p - (p as usize) as f64) as f32;
+fn read_wt<const HERMITE: bool, const MORPH: bool>(f0: FrameRef, f1: FrameRef, frac: f32, p: f64) -> f32 {
+    let (i, t) = f0.locate(p);
     let a = if HERMITE { hermite(f0[i], f0[i + 1], f0[i + 2], f0[i + 3], t) } else { linear(f0[i + 1], f0[i + 2], t) };
     if !MORPH {
         return a;
@@ -1504,8 +1503,8 @@ impl GranularEngine {
     #[allow(clippy::too_many_arguments)]
     fn render_wt_grain<const HERMITE: bool, const MORPH: bool>(
         lut: &[f32; WINDOW_LEN + 1],
-        f0: &Frame,
-        f1: &Frame,
+        f0: FrameRef,
+        f1: FrameRef,
         frac: f32,
         g: &mut Grain,
         inc0: f64,
@@ -1628,8 +1627,8 @@ impl GranularEngine {
     fn dispatch_wt(
         hermite_on: bool,
         lut: &[f32; WINDOW_LEN + 1],
-        f0: &Frame,
-        f1: &Frame,
+        f0: FrameRef,
+        f1: FrameRef,
         frac: f32,
         g: &mut Grain,
         inc0: f64,

@@ -2,7 +2,7 @@
 //! triangle.
 
 use crate::interp::hermite;
-use crate::wavetable::{max_harmonic, sine_table, Frame, Wavetable, FRAME_SIZE, NUM_LEVELS};
+use crate::wavetable::{max_harmonic, sine_table, FrameRef, Wavetable, FRAME_SIZE, NUM_LEVELS};
 
 /// Sub oscillator waveform.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -111,13 +111,11 @@ fn level_for_inc(inc: f64) -> usize {
 
 /// Read one table frame with Hermite interpolation, phase `p` advancing by `inc` (+ `dinc`).
 #[inline(always)]
-fn render_table(frame: &Frame, p: &mut f64, inc: &mut f64, dinc: f64, out: &mut [f32]) {
+fn render_table(frame: FrameRef, p: &mut f64, inc: &mut f64, dinc: f64, out: &mut [f32]) {
     for o in out.iter_mut() {
-        let x = *p * FRAME_SIZE as f64;
-        let xi = x as usize;
-        let t = (x - xi as f64) as f32;
-        let i = xi & (FRAME_SIZE - 1);
-        *o = hermite(frame[i], frame[i + 1], frame[i + 2], frame[i + 3], t);
+        let (i, t) = frame.locate(*p * FRAME_SIZE as f64);
+        let [a, b, c, d] = frame.taps(i);
+        *o = hermite(a, b, c, d, t);
         *p += *inc;
         *inc += dinc;
         *p -= p.floor();

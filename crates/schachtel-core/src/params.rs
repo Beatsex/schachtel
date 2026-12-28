@@ -419,6 +419,9 @@ const FM_AMT: (f32, f32, f32, f32) = (0.0, 1.0, 0.0, 0.5);
 
 /// Options of `quality`.
 pub const QUALITY_OPTIONS: &[&str] = &["Eco", "Normal", "High"];
+
+/// Options of `quality_ultra`.
+pub const QUALITY_ULTRA_OPTIONS: &[&str] = &["Off", "2x", "4x"];
 /// Options of `sub_shape`.
 pub const SUB_SHAPE_OPTIONS: &[&str] = &["Sine", "Triangle", "Square", "Saw"];
 /// Options of `sub_oct`.
@@ -517,6 +520,8 @@ pub const PHASE_WARP_EXT_OPTIONS: &[&str] = &[
 pub const UNI_STACK_OPTIONS: &[&str] = &["Off", "Octave", "Fifth", "Oct +/-", "Power"];
 /// Options of `osc*_uni_curve`.
 pub const UNI_CURVE_OPTIONS: &[&str] = &["Linear", "Exp"];
+/// Options of `osc*_uni_mode`.
+pub const UNI_MODE_OPTIONS: &[&str] = &["Curve", "Super", "Inverse", "Random"];
 /// Options of `voice_mode`.
 pub const VOICE_MODE_OPTIONS: &[&str] = &["Poly", "Mono", "Legato"];
 /// Options of `glide_mode`.
@@ -2612,6 +2617,18 @@ registry! {
         "Osc 3 spectral filter wet/dry."),
     Drift => float("drift", "Analog Drift", "Drift", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
         "Slow analog-style instability per voice: each oscillator wanders up to about 8 cents in pitch plus 3 cents fixed per note, and its wavetable position by under half a frame. The sub drifts only when it follows Osc 1. Unison lanes drift together; mono legato keeps the offset of the voice start. The random start is new for every note played, so it is not repeatable between runs. 0 % costs nothing (modulatable)."),
+    Osc1UniMode => choice("osc1_uni_mode", "Osc 1 Unison Mode", "O1 UMod", UNI_MODE_OPTIONS, 0,
+        "Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note."),
+    Osc1UniDrift => float("osc1_uni_drift", "Osc 1 Unison Drift", "O1 UDrf", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing."),
+    Osc2UniMode => choice("osc2_uni_mode", "Osc 2 Unison Mode", "O2 UMod", UNI_MODE_OPTIONS, 0,
+        "Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note."),
+    Osc2UniDrift => float("osc2_uni_drift", "Osc 2 Unison Drift", "O2 UDrf", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing."),
+    Osc3UniMode => choice("osc3_uni_mode", "Osc 3 Unison Mode", "O3 UMod", UNI_MODE_OPTIONS, 0,
+        "Unison: detune distribution. Curve follows Unison Curve; Super keeps the center tight and throws the outer voices far out; Inverse bunches the outer voices near the full detune; Random gives every voice a new random detune per note."),
+    Osc3UniDrift => float("osc3_uni_drift", "Osc 3 Unison Drift", "O3 UDrf", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Unison: slow independent pitch wander of every unison voice, up to about 8 cents. 0 % costs nothing."),
 
     // Wave 1A: LFO 9–10 + LFO Extended Shape (Classic / Rössler / Path), Direction, Mono, Anchor.
     Lfo9Shape => choice("lfo9_shape", "LFO 9 Shape", "L9 Shp", LFO_SHAPE_OPTIONS, 0, "LFO 9 waveform shape."),
@@ -3048,6 +3065,34 @@ registry! {
         "Noise sample start point."),
     NoiseSmpRand => float("noise_smp_rand", "Noise Sample Random Start", "Nse Rand", Unit::Percent, (0.0, 1.0, 1.0, 1.0), 0.0,
         "Noise sample: random offset added to the start per note (100 % = anywhere in the sample)."),
+    // Per-stage ladder saturation (appended, #78).
+    Flt1StageSat => float("flt1_stage_sat", "Filter 1 Stage Saturation", "F1 Stg", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 1 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder."),
+    Flt2StageSat => float("flt2_stage_sat", "Filter 2 Stage Saturation", "F2 Stg", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Filter 2 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder."),
+    Lfo1Hi => boolean("lfo1_hi", "LFO 1 High Rate", "L1 Hi", false,
+        "LFO 1 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo2Hi => boolean("lfo2_hi", "LFO 2 High Rate", "L2 Hi", false,
+        "LFO 2 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo3Hi => boolean("lfo3_hi", "LFO 3 High Rate", "L3 Hi", false,
+        "LFO 3 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo4Hi => boolean("lfo4_hi", "LFO 4 High Rate", "L4 Hi", false,
+        "LFO 4 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo5Hi => boolean("lfo5_hi", "LFO 5 High Rate", "L5 Hi", false,
+        "LFO 5 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo6Hi => boolean("lfo6_hi", "LFO 6 High Rate", "L6 Hi", false,
+        "LFO 6 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo7Hi => boolean("lfo7_hi", "LFO 7 High Rate", "L7 Hi", false,
+        "LFO 7 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo8Hi => boolean("lfo8_hi", "LFO 8 High Rate", "L8 Hi", false,
+        "LFO 8 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo9Hi => boolean("lfo9_hi", "LFO 9 High Rate", "L9 Hi", false,
+        "LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo10Hi => boolean("lfo10_hi", "LFO 10 High Rate", "L10 Hi", false,
+        "LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    // Whole-voice oversampling (appended after the v0.2.0 freeze).
+    QualityUltra => choice("quality_ultra", "Quality Ultra", "Ultra", QUALITY_ULTRA_OPTIONS, 0,
+        "Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -3682,6 +3727,23 @@ pub const LFO_PIDS: [LfoPids; 10] = [
     },
 ];
 
+/// High-rate switch of LFO 1-10 (`lfo{n}_hi`): rate x [`LFO_HI_FACTOR`], needs the fine control rate.
+pub const LFO_HI_PIDS: [Pid; 10] = [
+    Pid::Lfo1Hi,
+    Pid::Lfo2Hi,
+    Pid::Lfo3Hi,
+    Pid::Lfo4Hi,
+    Pid::Lfo5Hi,
+    Pid::Lfo6Hi,
+    Pid::Lfo7Hi,
+    Pid::Lfo8Hi,
+    Pid::Lfo9Hi,
+    Pid::Lfo10Hi,
+];
+
+/// Rate multiplier of a high-rate LFO (0.02..40 Hz becomes 0.5..1000 Hz).
+pub const LFO_HI_FACTOR: f32 = 25.0;
+
 /// Filter algorithm names (`flt{1,2}_type`). Order matches [`schachtel_dsp::filter::FilterType`].
 pub const FILTER_TYPE_OPTIONS: &[&str] = &[
     "Ladder LP",
@@ -3789,6 +3851,7 @@ pub struct FilterPids {
     pub morph: Pid,
     pub level: Pid,
     pub clean: Pid,
+    pub stage_sat: Pid,
 }
 
 /// Parameter IDs per filter slot (`F1`, `F2`).
@@ -3812,6 +3875,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         morph: Pid::Flt1Morph,
         level: Pid::Flt1Level,
         clean: Pid::Flt1Clean,
+        stage_sat: Pid::Flt1StageSat,
     },
     FilterPids {
         on: Pid::Flt2On,
@@ -3832,6 +3896,7 @@ pub const FLT_PIDS: [FilterPids; 2] = [
         morph: Pid::Flt2Morph,
         level: Pid::Flt2Level,
         clean: Pid::Flt2Clean,
+        stage_sat: Pid::Flt2StageSat,
     },
 ];
 
@@ -4008,6 +4073,8 @@ pub struct OscPids {
     pub end: Pid,
     pub uni_stack: Pid,
     pub uni_curve: Pid,
+    pub uni_mode: Pid,
+    pub uni_drift: Pid,
     pub uni_blend: Pid,
     pub uni_phase: Pid,
     /// Granular parameters appended for Serum 2 parity, in [`GrExt`] order.
@@ -4093,6 +4160,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         end: Pid::Osc1End,
         uni_stack: Pid::Osc1UniStack,
         uni_curve: Pid::Osc1UniCurve,
+        uni_mode: Pid::Osc1UniMode,
+        uni_drift: Pid::Osc1UniDrift,
         uni_blend: Pid::Osc1UniBlend,
         uni_phase: Pid::Osc1UniPhase,
         gr_ext: [
@@ -4212,6 +4281,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         end: Pid::Osc2End,
         uni_stack: Pid::Osc2UniStack,
         uni_curve: Pid::Osc2UniCurve,
+        uni_mode: Pid::Osc2UniMode,
+        uni_drift: Pid::Osc2UniDrift,
         uni_blend: Pid::Osc2UniBlend,
         uni_phase: Pid::Osc2UniPhase,
         gr_ext: [
@@ -4331,6 +4402,8 @@ pub const OSC_PIDS: [OscPids; 3] = [
         end: Pid::Osc3End,
         uni_stack: Pid::Osc3UniStack,
         uni_curve: Pid::Osc3UniCurve,
+        uni_mode: Pid::Osc3UniMode,
+        uni_drift: Pid::Osc3UniDrift,
         uni_blend: Pid::Osc3UniBlend,
         uni_phase: Pid::Osc3UniPhase,
         gr_ext: [

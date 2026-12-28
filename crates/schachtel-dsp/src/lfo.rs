@@ -373,6 +373,30 @@ pub struct LfoParams {
     pub mono: bool,
     /// Anchor: when `true` and `sync` is active with host beats, lock phase to the DAW bar/beat clock.
     pub anchor: bool,
+    /// High-rate switch: free `rate_hz` runs [`HI_RATE_FACTOR`] times faster (ignored when `sync`).
+    pub hi: bool,
+}
+
+/// Rate multiplier of a high-rate LFO (0.02..40 Hz becomes 0.5..1000 Hz).
+pub const HI_RATE_FACTOR: f32 = 25.0;
+
+impl LfoParams {
+    /// Highest free rate in Hz this LFO can run at (40 Hz, or 1000 Hz with the high-rate switch).
+    #[inline]
+    pub fn max_rate_hz(&self) -> f32 {
+        if self.hi && !self.sync {
+            40.0 * HI_RATE_FACTOR
+        } else {
+            40.0
+        }
+    }
+
+    /// Free rate in Hz after the high-rate multiplier, clamped to `0.02..=max_rate_hz()`.
+    #[inline]
+    pub fn free_rate_hz(&self) -> f32 {
+        let k = if self.hi && !self.sync { HI_RATE_FACTOR } else { 1.0 };
+        (self.rate_hz * k).clamp(0.02, self.max_rate_hz())
+    }
 }
 
 impl Default for LfoParams {
@@ -390,6 +414,7 @@ impl Default for LfoParams {
             dir: LfoDir::Forward,
             mono: false,
             anchor: false,
+            hi: false,
         }
     }
 }
@@ -521,7 +546,7 @@ impl Lfo {
     fn step_chaos(&mut self, dt_s: f32, rate_hz: f32) {
         // Lorenz classic parameters: sigma=10, rho=28, beta=8/3.
         // Scale time so rate_hz=1.0 gives a musical ~1 Hz orbital cadence.
-        let total_dt = (dt_s * rate_hz.clamp(0.02, 40.0) * 1.6).min(0.25);
+        let total_dt = (dt_s * rate_hz.clamp(0.02, 1000.0) * 1.6).min(0.25);
         let steps = ((total_dt / 0.005).ceil() as usize).clamp(1, 32);
         let h = total_dt / steps as f32;
         let (mut x, mut y, mut z) = (self.chaos[0], self.chaos[1], self.chaos[2]);
@@ -545,7 +570,7 @@ impl Lfo {
     /// Advance Rössler attractor by `dt` seconds (clamped substeps for unconditional stability).
     fn step_rossler(&mut self, dt_s: f32, rate_hz: f32) {
         // Rössler classic parameters: a=0.2, b=0.2, c=5.7; orbital period ~2π so scale by 6.0.
-        let total_dt = (dt_s * rate_hz.clamp(0.02, 40.0) * 6.0).min(0.35);
+        let total_dt = (dt_s * rate_hz.clamp(0.02, 1000.0) * 6.0).min(0.35);
         let steps = ((total_dt / 0.01).ceil() as usize).clamp(1, 32);
         let h = total_dt / steps as f32;
         let (mut x, mut y, mut z) = (self.rossler[0], self.rossler[1], self.rossler[2]);
@@ -667,7 +692,7 @@ impl Lfo {
 
         let div_beats = SYNC_DIV_BEATS[p.sync_div.min(NUM_SYNC_DIVS - 1)];
         let bpm = if tempo_bpm.is_finite() { tempo_bpm.clamp(20.0, 400.0) } else { 120.0 };
-        let rate_hz = if p.sync { (bpm / 60.0 / div_beats) as f32 } else { p.rate_hz.clamp(0.02, 40.0) };
+        let rate_hz = if p.sync { (bpm / 60.0 / div_beats) as f32 } else { p.free_rate_hz() };
         let beat_clean = beat_pos.filter(|b| b.is_finite());
         let env_done = p.mode == LfoMode::Env && self.phase >= 1.0;
 
@@ -787,6 +812,28 @@ mod tests {
             lfo.value(),
             expected_saw
         );
+    }
+
+    #[test]
+    fn hi_switch_multiplies_free_rate_but_not_sync() {
+        let p = LfoParams { rate_hz: 40.0, hi: true, ..LfoParams::default() };
+        assert_eq!(p.free_rate_hz(), 1000.0);
+        assert_eq!(LfoParams { rate_hz: 0.02, hi: true, ..p }.free_rate_hz(), 0.5);
+        assert_eq!(LfoParams { hi: false, ..p }.free_rate_hz(), 40.0);
+        assert_eq!(LfoParams { sync: true, ..p }.max_rate_hz(), 40.0);
+        // 500 Hz at 4-sample control blocks: exactly 500 cycles in one second.
+        let mut lfo = Lfo::new(3);
+        let q = LfoParams { rate_hz: 20.0, hi: true, mode: LfoMode::Free, ..LfoParams::default() };
+        let mut crossings = 0i32;
+        let mut prev = lfo.advance(&q, 48_000.0, 4, 120.0, None);
+        for _ in 0..12_000 {
+            let v = lfo.advance(&q, 48_000.0, 4, 120.0, None);
+            if prev < 0.0 && v >= 0.0 {
+                crossings += 1;
+            }
+            prev = v;
+        }
+        assert!((crossings - 500i32).abs() <= 1, "expected ~500 cycles, got {crossings}");
     }
 
     #[test]

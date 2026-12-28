@@ -8,7 +8,7 @@ Target depth comparable to flagship soft synths like Serum 2. **Feature ideas on
 - **10 LFO slots** (4 shown by default, "+" adds more; each per-voice or global; inactive LFOs cost nothing):
   - Shapes: drawable multi-point editor (curve per segment, grid snap 1–32) + presets Sine, Triangle, Saw, Square, **S&H**, **Smooth random**, **Chaos** (Lorenz / Rössler attractor, computed at control rate).
   - Modes: **Free**, **Trigger** (restart on note), **Envelope** (one-shot, holds last value).
-  - Rate: Hz or tempo-synced (1/64 … 8 bars, straight/dotted/triplet), phase offset, **delay** + **rise** (fade-in), smooth, unipolar/bipolar.
+  - Rate: Hz (0.02 to 40 Hz, or **HI** switch: 25x, up to 1000 Hz, audio-rate; the synth then modulates at a 4-sample control rate while such an LFO is routed) or tempo-synced (1/64 … 8 bars, straight/dotted/triplet), phase offset, **delay** + **rise** (fade-in), smooth, unipolar/bipolar.
 - **6 envelope slots** (4 shown by default): Env 1 = amp (fixed), the rest free. DAHDSR with a curve per segment, velocity sensitivity, optional loop (AD loop) for rhythmic shapes.
 - **Voice sources:** velocity, note/keytrack, per-note random (new value at note-on), mod wheel, pitch bend, aftertouch, the 5 MPE dimensions, 8 macros.
 - **Step sequencer lanes** (from the Arp/Seq, below) as mod sources.

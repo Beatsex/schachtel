@@ -56,7 +56,7 @@ Sections are named modules, numbered by instance. A module whose `plainParams` i
 - **Warp menu values seen** (`kParamWarpMenu`, second slot `kParamWarpMenu2`): `kSync`, `kBendPos`, `kBendNeg`, `kBendPosNeg`, `kPWM`, `kQuantize`, `kRemap_2`, `kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, `kDistHardClip`, `kDistDiode2`, `kDistTube`, `kSmear`, `kAddharmonics`, `kASYMPos`, `kDLM`, `kSpectralShift` (spectral osc).
 - **Filter types seen** (`VoiceFilter`/`FXFilter` `kParamType`): `N12`, `H12`, `B24`, `MgL6`, `MgL12` (ladder-style), `CombN`.
 - **FX `type` integers:** 0 Distortion, 1 Flanger, 2 Phaser, 3 Chorus, 4 Delay, 5 Comp, 6 Reverb, 7 EQ, 8 Filter, 9 HyperD. Distortion `kParamMode`: `kSoftClip`, `kHardClip`, `kDiode1`, `kDownsample`, `kZeroSquare`. Reverb `kParamType`: `kHall`.
-- **Other enums:** `kParamDetuneMode` `kDetuneRandom`, `kParamPhaseMemory` `kPerVoice`, `kParamRoutingDest` `kRoutingDestFilter` / `kRoutingDestMaster`, `kParamShape` `kRoundRect`, `kParamUnisonStack` `kOctave1`.
+- **Other enums:** `kParamDetuneMode` `kDetuneRandom` (maps to `oscN_uni_mode` Random; other names unseen, Curve), `kParamPhaseMemory` `kPerVoice`, `kParamRoutingDest` `kRoutingDestFilter` / `kRoutingDestMaster`, `kParamShape` `kRoundRect`, `kParamUnisonStack` `kOctave1`.
 - **Mod destinations seen** (named, easy to map): osc volume/detune/fine/coarse pitch/scan rate, WT table pos/warp/initial phase, spectral osc warp 1/2, noise color, voice filter freq/wet, env attack/sustain/release, LFO rate, LFO point values (`LFOPointModBus`), FX wet/drive/freq/feedback/threshold/makeup/EQ bands/width, global voice amp and master tuning.
 
 ## Important consequences

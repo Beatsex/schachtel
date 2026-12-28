@@ -4,10 +4,10 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} · {t:"focus-host"} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
-//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
-//                {t:"samples", list} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
+//                {t:"samples", list, irs} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
 //                {t:"grains", slots} · {t:"spectrum", slots} · {t:"meters", voices, cpu}
 (function () {
   'use strict';
@@ -219,6 +219,9 @@
 
   // ---- samples & zones ------------------------------------------------------------------------
   var dropSlot = null;
+  /** Convolve rack (0 main, 1/2 bus) under the pointer during a file drag, or null. @type {number|null} */
+  var dropIr = null;
+  /** @type {Array<{name: string, info: any, zones: any[]} | null>} */
   var sampleSlots = [null, null, null, null];
   var zonesSlot = null;
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -320,7 +323,7 @@
     }
     zones.forEach(function (z, i) {
       var tr = document.createElement('tr');
-      tr.dataset.idx = i;
+      tr.dataset.idx = String(i);
       tr.addEventListener('pointerenter', function () { highlightZone(i); });
       tr.addEventListener('pointerleave', function () { highlightZone(-1); });
       var nameTd = document.createElement('td');
@@ -380,6 +383,36 @@
     dialogReturn($('#zones-box'));
     $('#zones-box').hidden = true;
     $$('.sample-zones').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+  }
+
+  /** FX rack (0 main, 1/2 bus) a Convolve IR box sits in. @param {Element} box */
+  function irRack(box) {
+    var r = box.closest('[data-rack]');
+    return r ? +/** @type {HTMLElement} */ (r).dataset.rack : 0;
+  }
+
+  /** @param {Array<{name: string, info: string, size: number}|null>} irs */
+  function irBoxes(irs) {
+    $$('.ir-box').forEach(function (box) {
+      var ir = irs[irRack(box)] || null;
+      $('.ir-name', box).textContent = ir ? ir.name : 'Drop impulse response';
+      if (ir) box.title = ir.info;
+      box.classList.toggle('has', !!ir);
+      var sel = /** @type {HTMLSelectElement} */ ($('.ir-size', box));
+      sel.hidden = !ir;
+      if (ir) sel.value = String(ir.size);
+      $('.ir-clear', box).hidden = !ir;
+    });
+  }
+
+  function initIrBoxes() {
+    $$('.ir-box').forEach(function (box) {
+      var rack = irRack(box);
+      $('.ir-clear', box).addEventListener('click', function () { send({ t: 'ir', rack: rack, clear: true }); });
+      $('.ir-size', box).addEventListener('change', function (e) {
+        send({ t: 'ir', rack: rack, size: +/** @type {HTMLSelectElement} */ (e.target).value });
+      });
+    });
   }
 
   function samples(list) {
@@ -456,10 +489,14 @@
   }
 
   function initSamples() {
+    initIrBoxes();
     var over = function (e) {
       var box = e.target.closest && e.target.closest('.sample');
       var viz = e.target.closest && e.target.closest('[data-drop-slot]');
       var slot = box ? +box.dataset.slot : (viz ? +viz.dataset.dropSlot : null);
+      var irBox = e.target.closest && e.target.closest('.ir-box');
+      dropIr = irBox ? irRack(irBox) : null;
+      $$('.ir-box').forEach(function (b) { b.classList.toggle('drag', irBox === b); });
       // A wavetable osc offers import zones; the sample box and other engines take a sample.
       var wt = !!viz && !box && slot !== null && paramIdx('osc' + (slot + 1) + '_type') === 0;
       $$('.wt-drop').forEach(function (b) { if (!wt || !viz.contains(b)) b.hidden = true; });
@@ -479,7 +516,7 @@
     document.addEventListener('dragover', over);
     document.addEventListener('dragenter', over);
     document.addEventListener('dragleave', function (e) {
-      if (!e.relatedTarget) { $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); hideDropZones(); }
+      if (!e.relatedTarget) { $$('.sample, .ir-box').forEach(function (b) { b.classList.remove('drag'); }); dropIr = null; hideDropZones(); }
     });
     document.addEventListener('drop', function (e) { e.preventDefault(); $$('.sample').forEach(function (b) { b.classList.remove('drag'); }); hideDropZones(); });
     $$('.sample-zones').forEach(function (b) {
@@ -937,6 +974,9 @@
     }
     if (gainK) gainK.hidden = !eq;
     if (offK) offK.hidden = !dual;
+    // Per-stage saturation exists for the ladder types only (type 0, any slope).
+    var stageK = $('[data-param=flt' + n + '_stage_sat]');
+    if (stageK) stageK.hidden = ty !== 0;
     if (pairS && pairS.parentElement) pairS.parentElement.hidden = !dual;
     var gainDb = -24 + 48 * paramVal('flt' + n + '_gain', 0.5);
     if (moog) ty = 0; // both drawn like the 24 dB ladder
@@ -1063,6 +1103,7 @@
     drawLfo();
   }
   var modRoutes = [];
+  /** @type {{sources: Array<{i: number, label: string}>, targets: Array<{i: number, label: string, param: string, grp: string, p?: any}>, curves: any[]}} */
   var modMeta = { sources: [], targets: [], curves: [] };
 
   function envPrefix(idx) { return idx === 0 ? 'amp_' : ('env' + (idx + 1) + '_'); }
@@ -1473,7 +1514,7 @@
       selSrc.setAttribute('aria-label', 'Route ' + (idx + 1) + ' source');
       (modMeta.sources || []).forEach(function (o) {
         var opt = document.createElement('option');
-        opt.value = o.i; opt.textContent = o.label;
+        opt.value = String(o.i); opt.textContent = o.label;
         if (o.i === r.src) opt.selected = true;
         selSrc.appendChild(opt);
       });
@@ -1494,7 +1535,7 @@
       selDst.setAttribute('aria-label', 'Route ' + (idx + 1) + ' target');
       (modMeta.targets || []).forEach(function (o) {
         var opt = document.createElement('option');
-        opt.value = o.i; opt.textContent = o.label;
+        opt.value = String(o.i); opt.textContent = o.label;
         if (o.i === r.dst) opt.selected = true;
         selDst.appendChild(opt);
       });
@@ -1755,7 +1796,7 @@
     if (splM) {
       // Freq 2, Lane C and its bypass only exist in the Low/Mid/High mode (lane C runs on B elsewhere).
       var three = Math.round(p.v * p.steps) === 3;
-      var only3 = ['split_freq2', 'split_c', 'split_byp_c'].map(function (s) { return splM[1] + '_' + s; });
+      var only3 = ['split_freq2', 'split_c', 'split_byp_c'].map(function (s) { return (splM ? splM[1] : '') + '_' + s; });
       $$('[data-param]').forEach(function (el) {
         if (only3.indexOf(el.dataset.param) >= 0) el.hidden = !three;
       });
@@ -1818,7 +1859,8 @@
           var dup = modRoutes.some(function (r) { return r.src === src && r.dst === dst; });
           if (src >= 0 && !dup) send({ t: 'route', op: 'add', src: src, dst: dst, amt: 0.5 });
           k.classList.add(dup ? 'is-mod-dup' : 'is-mod-added');
-          setTimeout(function () { k.classList.remove('is-mod-added', 'is-mod-dup'); }, 700);
+          var kn = k;
+          setTimeout(function () { kn.classList.remove('is-mod-added', 'is-mod-dup'); }, 700);
         }
         // The pointerup ends the drag; swallow the click it would also fire on the tab.
         swallowUntil = Date.now() + 80;
@@ -1931,6 +1973,7 @@
   }
 
   // ---- presets --------------------------------------------------------------------------------
+  /** @type {{key: string, name: string, list: Array<{key: string, name: string, group: string, category?: string, author?: string, comment?: string}>, values: Object<string, any>, comment?: string}} */
   var preset = { key: 'init', name: 'Init', list: [], values: {} };
   function presetModified() {
     for (var id in preset.values) {
@@ -2029,6 +2072,7 @@
       category: $('#save-cat').value.trim(), author: author, comment: $('#save-notes').value.trim(),
     });
   }
+  /** @returns {{key?: string, name: string, group?: string, category?: string, author?: string, comment?: string}} */
   function currentEntry() {
     return preset.list.filter(function (e) { return e.key === preset.key; })[0] || { name: preset.name };
   }
@@ -3163,7 +3207,7 @@
     var box = $('#wte-box');
     if (!box) return;
     $$('[data-wte]').forEach(function (b) {
-      b.addEventListener('click', function () { wteOpen(+(/** @type {HTMLElement} */ (b)).dataset.wte); });
+      b.addEventListener('click', function () { wteOpen(+((/** @type {HTMLElement} */ (b)).dataset.wte || 0)); });
     });
     $('#wte-close').addEventListener('click', wteClose);
     $('#wte-apply').addEventListener('click', function () { wteApply(false); });
@@ -3513,7 +3557,7 @@
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
-        case 'samples': samples(m.list || []); break;
+        case 'samples': samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
           $$('#wte-frames canvas.is-drop').forEach(function (el) { el.classList.remove('is-drop'); });
@@ -3522,6 +3566,8 @@
             send({ t: 'wt-drop-frame', slot: wte.slot, frame: wte.dropFrame });
             wteStatus('Loading dropped audio into frame ' + (wte.dropFrame + 1) + '…');
             wte.dropFrame = null;
+          } else if (dropIr !== null) {
+            send({ t: 'ir', rack: dropIr });
           } else if (dropSlot !== null && dropMode && dropMode.indexOf('as:') === 0) {
             // Load as a sample and switch the osc to that engine (Sampler, Granular, Spectral);
             // granular and spectral are set to read the sample, not the wavetable.
@@ -3541,6 +3587,8 @@
           } else $('#status').textContent = 'Drop the file on an oscillator\'s display';
           dropSlot = null;
           dropMode = null;
+          dropIr = null;
+          $$('.ir-box').forEach(function (b) { b.classList.remove('drag'); });
           break;
         case 'dropped-preset':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
@@ -4019,6 +4067,7 @@
   }
 
   // ---- Browse page: preset browser ------------------------------------------------------------
+  /** @type {{q: string, bank: string, cat: string | null, sort: string, dir: number}} */
   var br = { q: '', bank: 'all', cat: null, sort: 'name', dir: 1 };
   var BANKS = [['all', 'All'], ['factory', 'Factory'], ['user', 'User']];
 
@@ -4105,7 +4154,8 @@
       emp.textContent = br.q ? 'No preset matches “' + br.q + '”' : 'No presets here yet';
       box.appendChild(emp);
     }
-    if (current && !box.closest('[hidden]')) current.scrollIntoView({ block: 'nearest' });
+    var curRow = /** @type {HTMLElement | null} */ (current);
+    if (curRow && !box.closest('[hidden]')) curRow.scrollIntoView({ block: 'nearest' });
     $('#br-foot').textContent = rows.length + ' of ' + list.length + ' presets';
 
     var cur = currentEntry();
@@ -4156,7 +4206,7 @@
         b.className = 'step-btn';
         b.textContent = d[1];
         b.setAttribute('aria-label', (d[0] < 0 ? 'Previous ' : 'Next ') + label);
-        b.title = b.getAttribute('aria-label');
+        b.title = b.getAttribute('aria-label') || '';
         b.addEventListener('click', function () { stepSelect(sel, d[0]); });
         if (i === 0) wrap.appendChild(b);
         else { wrap.appendChild(sel); wrap.appendChild(b); }

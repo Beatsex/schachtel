@@ -100,6 +100,10 @@ impl Default for ReverbParams {
 const FDN_LINES: usize = 8;
 /// Mutually prime delay lengths at 48 kHz (in samples, ~23..67 ms).
 const BASE_DELAYS_48K: [usize; FDN_LINES] = [1103, 1327, 1559, 1811, 2087, 2383, 2749, 3191];
+/// Per-line tail-LFO rate factors (decorrelated, so the lines never move in step).
+const LFO_RATE_MUL: [f32; FDN_LINES] = [1.0, 0.87, 1.13, 0.79, 1.21, 0.93, 1.07, 0.71];
+/// Per-line tail-LFO start phases in turns.
+const LFO_PHASE0: [f32; FDN_LINES] = [0.0, 0.37, 0.71, 0.12, 0.55, 0.86, 0.24, 0.63];
 /// Input diffuser prime lengths at 48 kHz (~2..9 ms).
 const DIFF_DELAYS_48K: [usize; 4] = [113, 197, 311, 449];
 
@@ -126,15 +130,22 @@ impl Ring {
         self.buf[r]
     }
 
-    /// Read `delay` samples back with linear interpolation (`delay >= 1`).
+    /// Read `delay` samples back with 4-point Hermite interpolation (`delay >= 2`, `delay + 3 < len`).
     #[inline]
-    fn read_frac(&self, delay: f32) -> f32 {
-        let d = delay.max(1.0);
-        let i = d as usize;
-        let f = d - i as f32;
-        let a = self.read_at(i);
-        let b = self.read_at(i + 1);
-        a + (b - a) * f
+    fn read_herm(&self, delay: f32) -> f32 {
+        let len = self.buf.len();
+        let i = delay as usize;
+        let f = delay - i as f32;
+        // Positions for delays i-1 (newer), i, i+1, i+2 (older), wrapped into the ring.
+        let at = |d: usize| {
+            let r = self.idx + len - d;
+            self.buf[if r >= len { r - len } else { r }]
+        };
+        let (y0, y1, y2, y3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        let c1 = 0.5 * (y2 - y0);
+        let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+        let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        ((c3 * f + c2) * f + c1) * f + y1
     }
 
     #[inline]
@@ -157,6 +168,11 @@ pub struct Reverb {
     fdn: [Ring; FDN_LINES],
     lp: [f32; FDN_LINES],
     lfo_phase: f32,
+    /// Per-line model LFO phasors (sin, cos), advanced only while a model is modulated.
+    lfo_s: [f32; FDN_LINES],
+    lfo_c: [f32; FDN_LINES],
+    /// Modulation depth in samples reached at the end of the last block (ramped per sample).
+    depth_cur: f32,
     lo_cut: StereoCut,
     hi_cut: StereoCut,
     /// Model the FDN currently runs (a change dips the wet signal first).
@@ -191,6 +207,9 @@ impl Reverb {
             fdn,
             lp: [0.0; FDN_LINES],
             lfo_phase: 0.0,
+            lfo_s: std::array::from_fn(|i| (LFO_PHASE0[i] * TAU).sin()),
+            lfo_c: std::array::from_fn(|i| (LFO_PHASE0[i] * TAU).cos()),
+            depth_cur: 0.0,
             lo_cut: StereoCut::new(false),
             hi_cut: StereoCut::new(true),
             kind: ReverbType::Classic,
@@ -215,6 +234,9 @@ impl Reverb {
         }
         self.lp = [0.0; FDN_LINES];
         self.lfo_phase = 0.0;
+        self.lfo_s = std::array::from_fn(|i| (LFO_PHASE0[i] * TAU).sin());
+        self.lfo_c = std::array::from_fn(|i| (LFO_PHASE0[i] * TAU).cos());
+        self.depth_cur = 0.0;
         self.lo_cut.reset();
         self.hi_cut.reset();
         self.kind_gain = 1.0;
@@ -246,13 +268,11 @@ impl Reverb {
         // Spin / diffusion scale the model's own amount (0.5 = exactly the model, ×1.0).
         let spin = 2.0 * p.spin.clamp(0.0, 1.0);
         let diff_g = (diff_g * 2.0 * p.diffusion.clamp(0.0, 1.0)).min(0.85);
-        let mod_depth = mod_depth * scale * spin;
+        // Depth grows with room size (longer lines drift further), 1.0 at the default size.
+        let mod_depth = mod_depth * scale * spin * (0.35 + 0.65 * size) / 0.7725;
         // The original voicing reads its two modulated lines at whole samples (kept bit-exact).
         let classic = self.kind == ReverbType::Classic && spin == 1.0;
         let modulated = !classic && mod_depth > 0.0;
-        // Classic keeps its two lines moving in step; the other models use quadrature pairs.
-        let (m1, m3) = if self.kind == ReverbType::Classic { (0.0, 0.0) } else { (1.0, -1.0) };
-        let m2 = if self.kind == ReverbType::Classic { 1.0 } else { -1.0 };
         let lp_a = 1.0 - (-TAU * (p.damp_hz * damp_mul).clamp(1000.0, 0.45 * self.sr) / self.sr).exp();
         let pre_s = ((p.predelay_s.clamp(0.0, 0.1) * self.sr) as usize).max(1);
 
@@ -260,7 +280,7 @@ impl Reverb {
         let mut gains = [0.0f32; FDN_LINES];
         for i in 0..FDN_LINES {
             let d = ((BASE_DELAYS_48K[i] as f32 * scale * dscale * (0.35 + 0.65 * size)) as usize)
-                .clamp(16, self.fdn[i].buf.len() - 4 - mod_depth.ceil() as usize);
+                .clamp(16, self.fdn[i].buf.len() - 6 - mod_depth.max(self.depth_cur).ceil() as usize);
             delays[i] = d;
             // Exact RT60 feedback gain per delay line: g = 10^(-3 * d / (rt60 * sr)).
             gains[i] = 10.0f32.powf(-3.0 * d as f32 / (rt60 * self.sr)).min(0.995);
@@ -273,12 +293,21 @@ impl Reverb {
         let hi_run = self.hi_cut.begin(p.hi_cut_hz < 19_999.0, p.hi_cut_hz.clamp(1000.0, 20_000.0), self.sr, l.len());
         let width = p.width.clamp(0.0, 2.0);
         let wide = width != 1.0;
-        // Model LFO as a rotating phasor (no sin per sample), re-seeded from the phase each block.
-        let ((mut ph_s, mut ph_c), (rot_s, rot_c)) = if modulated {
-            ((self.lfo_phase * TAU).sin_cos(), (lfo_inc * TAU).sin_cos())
-        } else {
-            ((0.0, 0.0), (0.0, 1.0))
-        };
+        // Per-line model LFOs as rotating phasors (no sin per sample), renormalised each block.
+        let mut rot = [(0.0f32, 1.0f32); FDN_LINES];
+        if modulated {
+            for i in 0..FDN_LINES {
+                rot[i] = (lfo_inc * LFO_RATE_MUL[i] * TAU).sin_cos();
+                let n = (self.lfo_s[i] * self.lfo_s[i] + self.lfo_c[i] * self.lfo_c[i]).sqrt().max(1e-6);
+                self.lfo_s[i] /= n;
+                self.lfo_c[i] /= n;
+            }
+        }
+
+        // Depth glides linearly to this block's target so spin/size automation never steps.
+        let depth_target = if modulated { mod_depth } else { 0.0 };
+        let depth_step = (depth_target - self.depth_cur) / l.len().max(1) as f32;
+        let mut depth = self.depth_cur;
 
         for (sl, sr_s) in l.iter_mut().zip(r.iter_mut()) {
             let (in_l, in_r) = (*sl, *sr_s);
@@ -314,20 +343,19 @@ impl Reverb {
                     *x_out = self.lp[i];
                 }
             } else {
-                // Models: lines 0/2/5/7 moved by the phasor, interpolated (no zipper at deep spin).
+                // Models: every line moved by its own LFO, Hermite-interpolated (no zipper, no ticks).
                 let mut raw = [0.0f32; FDN_LINES];
-                for i in [1, 3, 4, 6] {
-                    raw[i] = self.fdn[i].read_at(delays[i]);
-                }
-                if modulated {
-                    let (s, c) = (ph_s * mod_depth, ph_c * mod_depth);
-                    (ph_s, ph_c) = (ph_s * rot_c + ph_c * rot_s, ph_c * rot_c - ph_s * rot_s);
-                    raw[0] = self.fdn[0].read_frac((delays[0] as f32 + s).max(8.0));
-                    raw[2] = self.fdn[2].read_frac((delays[2] as f32 + m1 * c).max(8.0));
-                    raw[5] = self.fdn[5].read_frac((delays[5] as f32 + m2 * s).max(8.0));
-                    raw[7] = self.fdn[7].read_frac((delays[7] as f32 + m3 * c).max(8.0));
+                if modulated || depth > 0.0 {
+                    depth += depth_step;
+                    for i in 0..FDN_LINES {
+                        let s = self.lfo_s[i];
+                        raw[i] = self.fdn[i].read_herm((delays[i] as f32 + s * depth).max(8.0));
+                        let (rs, rc) = rot[i];
+                        self.lfo_s[i] = s * rc + self.lfo_c[i] * rs;
+                        self.lfo_c[i] = self.lfo_c[i] * rc - s * rs;
+                    }
                 } else {
-                    for i in [0, 2, 5, 7] {
+                    for i in 0..FDN_LINES {
                         raw[i] = self.fdn[i].read_at(delays[i]);
                     }
                 }
@@ -380,6 +408,7 @@ impl Reverb {
                 *v = 0.0;
             }
         }
+        self.depth_cur = depth_target;
         self.lo_cut.end();
         self.hi_cut.end();
     }
@@ -473,6 +502,44 @@ mod tests {
         }
     }
 
+    /// RMS above ~4 kHz (x minus a one-pole low-pass at 4 kHz).
+    fn hf_rms(x: &[f32]) -> f32 {
+        let a = 1.0 - (-TAU * 4000.0 / SR).exp();
+        let mut lp = 0.0;
+        let hi: Vec<f32> = x
+            .iter()
+            .map(|&v| {
+                lp += a * (v - lp);
+                v - lp
+            })
+            .collect();
+        rms(&hi)
+    }
+
+    #[test]
+    fn modulated_tail_adds_no_hf_spikes() {
+        // 10 s tail of a 440 Hz sine burst: modulation must not add HF content (ticks) over the
+        // unmodulated tail, for every model, with the damping opened up so HF would show.
+        for k in 0..6 {
+            let base = ReverbParams {
+                kind: ReverbType::from_index(k),
+                decay_s: 8.0,
+                damp_hz: 16_000.0,
+                size: 1.0,
+                ..Default::default()
+            };
+            let tone = |t: usize| 0.5 * (TAU * 440.0 * t as f32 / SR).sin();
+            let (still, _) = render(ReverbParams { spin: 0.0, ..base }, tone, 10.0);
+            let (moving, _) = render(ReverbParams { spin: 1.0, ..base }, tone, 10.0);
+            let from = (1.0 * SR) as usize;
+            let (a, b) = (hf_rms(&still[from..]), hf_rms(&moving[from..]));
+            assert!(b < 1.5 * a + 1e-5, "model {k}: HF {b} vs {a} unmodulated");
+            let peak = moving[from..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let step = moving[from..].windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+            assert!(step < 0.2 * peak.max(1e-6), "model {k}: step {step} vs peak {peak}");
+        }
+    }
+
     #[test]
     fn deep_spin_has_no_zipper() {
         // A steady sine through a heavily modulated model: no sample steps far above the sine's own.
@@ -528,7 +595,7 @@ mod tests {
             width: 1.4,
             ..Default::default()
         };
-        assert_eq!(golden(p), 0x217b_36d4_f710_bdaa);
+        assert_eq!(golden(p), 0xd3aa_cb9b_ab46_d6ae);
     }
 
     /// Largest sample step of a steady 220 Hz tone through the reverb in blocks 140..170, with
@@ -562,7 +629,7 @@ mod tests {
             (
                 "type",
                 |p, b| p.kind = if b >= 141 { ReverbType::Plate } else { ReverbType::Classic },
-                |p, _| p.kind = ReverbType::Classic,
+                |p, _| p.kind = ReverbType::Plate,
             ),
             ("spin", |p, b| p.spin = if b >= 141 { 0.51 } else { 0.5 }, |p, _| p.spin = 0.5),
             ("low cut on", |p, b| p.lo_cut_hz = if b >= 141 { 21.0 } else { 20.0 }, |_, _| ()),
@@ -572,6 +639,16 @@ mod tests {
             let (a, c) = (max_step(change), max_step(control));
             assert!(a < 1.3 * c, "{name}: step {a} vs {c} without the change");
         }
+        // Spin jump on a deeply modulated model: depth glides, no step beyond the steady run.
+        let jump = max_step(|p, b| {
+            p.kind = ReverbType::Swirl;
+            p.spin = if b >= 141 { 1.0 } else { 0.0 };
+        });
+        let steady = max_step(|p, _| {
+            p.kind = ReverbType::Swirl;
+            p.spin = 1.0;
+        });
+        assert!(jump < 1.3 * steady, "spin jump: step {jump} vs {steady}");
         // High cut on/off: compare against the filtered run (the cut lowers the tone's steps).
         let on = max_step(|p, b| p.hi_cut_hz = if b >= 141 { 19_000.0 } else { 20_000.0 });
         let off = max_step(|p, b| p.hi_cut_hz = if b >= 141 { 20_000.0 } else { 19_000.0 });

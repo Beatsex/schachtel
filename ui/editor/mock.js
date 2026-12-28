@@ -9,7 +9,9 @@
   var byId = {};
   list.forEach(function (p) { byId[p.id] = p; });
   var log = (window.SCHACHTEL_MOCK_LOG = []);
+  /** @type {Array<any>} */
   var samples = [null, null, null];
+  var irs = [null, null, null];
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
     if (p.labels) return p.labels[Math.round(p.v * p.steps)];
@@ -72,7 +74,7 @@
   var mockMeterTimer = 0, mockMeterOn = false;
   window.SCHACHTEL_MOCK_METERS_ON = function () { return mockMeterOn; };
   function mockRelist(meta) {
-    var all = window.SCHACHTEL_MOCK_PRESETS;
+    var all = window.SCHACHTEL_MOCK_PRESETS || [];
     var prev = {};
     (all[0].list || []).forEach(function (e) { prev[e.key] = e; });
     var l = all.map(function (x) {
@@ -110,7 +112,7 @@
           break;
         }
         case 'save': {
-          var all = window.SCHACHTEL_MOCK_PRESETS;
+          var all = window.SCHACHTEL_MOCK_PRESETS || [];
           var key = 'user/' + m.name + '.schachtel';
           var exists = all.some(function (x) { return x.key === key; });
           if (exists && !m.overwrite) { recv({ t: 'saved', ok: false, error: 'exists', text: 'A preset with this name exists.' }); break; }
@@ -128,7 +130,7 @@
         }
         case 'preset-rename':
         case 'preset-delete': {
-          var ps = window.SCHACHTEL_MOCK_PRESETS;
+          var ps = window.SCHACHTEL_MOCK_PRESETS || [];
           var at = ps.findIndex(function (x) { return x.key === m.key; });
           if (at < 0 || m.key.indexOf('user/') !== 0) { recv({ t: 'preset-op', ok: false, op: m.t, error: 'name', text: 'Use letters or digits in the name.' }); break; }
           var reply = { t: 'presets' }, upd = {};
@@ -180,6 +182,18 @@
           else samples[m.slot] = makeSampleEntry([{ name: window.SCHACHTEL_MOCK_DROP || 'sample.wav' }]);
           recv({ t: 'samples', list: samples.slice() });
           break;
+        case 'ir': {
+          // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) becomes rack `m.rack`'s IR.
+          var cur = irs[m.rack] || null;
+          if (m.clear) irs[m.rack] = null;
+          else if (m.size) { if (cur) irs[m.rack] = Object.assign({}, cur, { size: m.size }); }
+          else {
+            var nm = Array.isArray(window.SCHACHTEL_MOCK_DROP) ? window.SCHACHTEL_MOCK_DROP[0].name : (window.SCHACHTEL_MOCK_DROP || 'ir.wav');
+            irs[m.rack] = { name: nm, info: '/mock/' + nm, size: cur ? cur.size : 100 };
+          }
+          recv({ t: 'samples', list: samples.slice(), irs: irs.slice() });
+          break;
+        }
         case 'zone': {
           var cur = samples[m.slot];
           if (cur && cur.zones && cur.zones[m.index]) {

@@ -427,12 +427,16 @@
                 <div class="more-seg more-seg-2">
                   <select class="st-win-sel" data-select data-param="osc1_uni_stack" aria-label="Osc 1 unison stack"></select>
                   <div class="sg-seg is-flat" data-seg data-param="osc1_uni_curve" aria-label="Osc 1 unison curve"></div>
+                  <select class="st-win-sel" data-select data-param="osc1_uni_mode" aria-label="Osc 1 unison mode"></select>
                 </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc1_unison" data-label="Unison"></div>
                   <div data-knob tabindex="0" data-param="osc1_width" data-label="Width"></div>
                   <div data-knob tabindex="0" data-param="osc1_uni_blend" data-label="Blend"></div>
                   <div data-knob tabindex="0" data-param="osc1_uni_phase" data-label="Phase"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc1_uni_drift" data-label="Uni Drift"></div>
                 </div>
               </div>
               <div data-engine="osc1_type" data-when="1" hidden>
@@ -695,12 +699,16 @@
                 <div class="more-seg more-seg-2">
                   <select class="st-win-sel" data-select data-param="osc2_uni_stack" aria-label="Osc 2 unison stack"></select>
                   <div class="sg-seg is-flat" data-seg data-param="osc2_uni_curve" aria-label="Osc 2 unison curve"></div>
+                  <select class="st-win-sel" data-select data-param="osc2_uni_mode" aria-label="Osc 2 unison mode"></select>
                 </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc2_unison" data-label="Unison"></div>
                   <div data-knob tabindex="0" data-param="osc2_width" data-label="Width"></div>
                   <div data-knob tabindex="0" data-param="osc2_uni_blend" data-label="Blend"></div>
                   <div data-knob tabindex="0" data-param="osc2_uni_phase" data-label="Phase"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc2_uni_drift" data-label="Uni Drift"></div>
                 </div>
               </div>
               <div data-engine="osc2_type" data-when="1" hidden>
@@ -963,12 +971,16 @@
                 <div class="more-seg more-seg-2">
                   <select class="st-win-sel" data-select data-param="osc3_uni_stack" aria-label="Osc 3 unison stack"></select>
                   <div class="sg-seg is-flat" data-seg data-param="osc3_uni_curve" aria-label="Osc 3 unison curve"></div>
+                  <select class="st-win-sel" data-select data-param="osc3_uni_mode" aria-label="Osc 3 unison mode"></select>
                 </div>
                 <div class="knobs4 compact-4">
                   <div data-knob tabindex="0" data-param="osc3_unison" data-label="Unison"></div>
                   <div data-knob tabindex="0" data-param="osc3_width" data-label="Width"></div>
                   <div data-knob tabindex="0" data-param="osc3_uni_blend" data-label="Blend"></div>
                   <div data-knob tabindex="0" data-param="osc3_uni_phase" data-label="Phase"></div>
+                </div>
+                <div class="knobs4 compact-4">
+                  <div data-knob tabindex="0" data-param="osc3_uni_drift" data-label="Uni Drift"></div>
                 </div>
               </div>
               <div data-engine="osc3_type" data-when="1" hidden>
@@ -1170,6 +1182,7 @@
                 <div data-knob tabindex="0" data-param="flt1_level" data-label="Level"></div>
                 <div data-knob tabindex="0" data-param="flt1_gain" data-label="Gain" hidden></div>
                 <div data-knob tabindex="0" data-param="flt1_offset" data-label="Offs" hidden></div>
+                <div data-knob tabindex="0" data-param="flt1_stage_sat" data-label="Stg" hidden></div>
                 <label class="flt-slope"><span>Slope</span><select class="flt-sel" data-select data-param="flt1_slope" aria-label="Filter 1 slope"></select></label>
                 <label class="flt-slope" hidden><span>Pair</span><select class="flt-sel" data-select data-param="flt1_pair" aria-label="Filter 1 dual pair"></select></label>
               </div>
@@ -1207,6 +1220,7 @@
                 <div data-knob tabindex="0" data-param="flt2_level" data-label="Level"></div>
                 <div data-knob tabindex="0" data-param="flt2_gain" data-label="Gain" hidden></div>
                 <div data-knob tabindex="0" data-param="flt2_offset" data-label="Offs" hidden></div>
+                <div data-knob tabindex="0" data-param="flt2_stage_sat" data-label="Stg" hidden></div>
                 <label class="flt-slope"><span>Slope</span><select class="flt-sel" data-select data-param="flt2_slope" aria-label="Filter 2 slope"></select></label>
                 <label class="flt-slope" hidden><span>Pair</span><select class="flt-sel" data-select data-param="flt2_pair" aria-label="Filter 2 dual pair"></select></label>
               </div>
@@ -1417,6 +1431,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo1_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo1_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo1_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="1" hidden>
@@ -1433,6 +1448,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo2_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo2_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo2_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="2" hidden>
@@ -1449,6 +1465,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo3_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo3_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo3_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="3" hidden>
@@ -1465,6 +1482,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo4_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo4_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo4_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="4" hidden>
@@ -1481,6 +1499,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo5_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo5_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo5_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="5" hidden>
@@ -1497,6 +1516,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo6_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo6_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo6_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="6" hidden>
@@ -1513,6 +1533,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo7_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo7_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo7_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="7" hidden>
@@ -1529,6 +1550,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo8_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo8_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo8_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="8" hidden>
@@ -1545,6 +1567,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo9_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo9_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo9_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
                 <div class="lfo-modes" data-lfo-pane="9" hidden>
@@ -1561,6 +1584,7 @@
                   <div class="lfo-flag-row">
                     <button class="tog lfo-mini-tog" data-param="lfo10_mono" data-on-text="MONO" data-off-text="POLY">POLY</button>
                     <button class="tog lfo-mini-tog" data-param="lfo10_anchor" data-on-text="ANC" data-off-text="ANC">ANC</button>
+                    <button class="tog lfo-mini-tog" data-param="lfo10_hi" data-on-text="HI" data-off-text="HI" title="High rate: 25x faster, up to 1000 Hz">HI</button>
                   </div>
                 </div>
               </div>
@@ -2009,6 +2033,7 @@
           <section class="panel fx-panel" data-fx="convolve" data-on="fx_conv_on" aria-label="Convolve">
             <h3>Convolve<span class="grow"></span><button class="tog" data-param="fx_conv_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_conv_lane" aria-label="Convolve lane"></div></div>
+            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="ir-clear" title="Back to the built-in IR" aria-label="Remove the impulse response" hidden>×</button></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="fx_conv_ir" aria-label="Convolve IR"></select>
               <div data-knob tabindex="0" data-param="fx_conv_tone" data-label="Tone"></div>
@@ -2369,6 +2394,7 @@
           <section class="panel fx-panel" data-fx="convolve" data-on="bus1_conv_on" aria-label="Bus 1 Convolve">
             <h3>Convolve<span class="grow"></span><button class="tog" data-param="bus1_conv_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_conv_lane" aria-label="Bus 1 Convolve lane"></div></div>
+            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="Bus 1 IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="ir-clear" title="Back to the built-in IR" aria-label="Bus 1 Remove the impulse response" hidden>×</button></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus1_conv_ir" aria-label="Bus 1 Convolve IR"></select>
               <div data-knob tabindex="0" data-param="bus1_conv_tone" data-label="Tone"></div>
@@ -2729,6 +2755,7 @@
           <section class="panel fx-panel" data-fx="convolve" data-on="bus2_conv_on" aria-label="Bus 2 Convolve">
             <h3>Convolve<span class="grow"></span><button class="tog" data-param="bus2_conv_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_conv_lane" aria-label="Bus 2 Convolve lane"></div></div>
+            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="Bus 2 IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="ir-clear" title="Back to the built-in IR" aria-label="Bus 2 Remove the impulse response" hidden>×</button></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus2_conv_ir" aria-label="Bus 2 Convolve IR"></select>
               <div data-knob tabindex="0" data-param="bus2_conv_tone" data-label="Tone"></div>
@@ -2927,7 +2954,7 @@
         <section class="panel gl-card" aria-label="Output">
           <h3>Output</h3>
           <div class="gl-knobs"><div data-knob tabindex="0" data-param="gain" data-label="Gain"></div><div data-knob tabindex="0" data-param="bend_range" data-label="Bend"></div></div>
-          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Quality</span><div class="sg-seg is-flat" data-seg data-param="quality" aria-label="Quality"></div></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Quality</span><div class="sg-seg is-flat" data-seg data-param="quality" aria-label="Quality"></div></div><div class="ctl-field"><span class="ctl-field-lbl">Ultra (export)</span><div class="sg-seg is-flat" data-seg data-param="quality_ultra" aria-label="Quality Ultra"></div></div></div>
         </section>
         <section class="panel gl-card" aria-label="Voicing and Glide">
           <h3>Voicing &amp; Glide</h3>
