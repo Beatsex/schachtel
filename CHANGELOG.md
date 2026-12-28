@@ -7,6 +7,12 @@ marked **(sound)**.
 
 ## [Unreleased]
 
+### Added
+
+- Envelopes can be edited in the graph (Env 1–6): drag the points for delay, attack, hold, decay,
+  sustain and release, and the filled midpoints to bend a segment. Shift = fine, double-click =
+  default.
+
 ## [0.2.1] - unreleased
 
 ### Added
