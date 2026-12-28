@@ -3067,6 +3067,26 @@ registry! {
         "Filter 1 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder."),
     Flt2StageSat => float("flt2_stage_sat", "Filter 2 Stage Saturation", "F2 Stg", Unit::Percent, (0.0, 1.0, 0.0, 1.0), SMOOTH,
         "Filter 2 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder."),
+    Lfo1Hi => boolean("lfo1_hi", "LFO 1 High Rate", "L1 Hi", false,
+        "LFO 1 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo2Hi => boolean("lfo2_hi", "LFO 2 High Rate", "L2 Hi", false,
+        "LFO 2 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo3Hi => boolean("lfo3_hi", "LFO 3 High Rate", "L3 Hi", false,
+        "LFO 3 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo4Hi => boolean("lfo4_hi", "LFO 4 High Rate", "L4 Hi", false,
+        "LFO 4 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo5Hi => boolean("lfo5_hi", "LFO 5 High Rate", "L5 Hi", false,
+        "LFO 5 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo6Hi => boolean("lfo6_hi", "LFO 6 High Rate", "L6 Hi", false,
+        "LFO 6 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo7Hi => boolean("lfo7_hi", "LFO 7 High Rate", "L7 Hi", false,
+        "LFO 7 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo8Hi => boolean("lfo8_hi", "LFO 8 High Rate", "L8 Hi", false,
+        "LFO 8 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo9Hi => boolean("lfo9_hi", "LFO 9 High Rate", "L9 Hi", false,
+        "LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    Lfo10Hi => boolean("lfo10_hi", "LFO 10 High Rate", "L10 Hi", false,
+        "LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -3700,6 +3720,23 @@ pub const LFO_PIDS: [LfoPids; 10] = [
         anchor: Pid::Lfo10Anchor,
     },
 ];
+
+/// High-rate switch of LFO 1-10 (`lfo{n}_hi`): rate x [`LFO_HI_FACTOR`], needs the fine control rate.
+pub const LFO_HI_PIDS: [Pid; 10] = [
+    Pid::Lfo1Hi,
+    Pid::Lfo2Hi,
+    Pid::Lfo3Hi,
+    Pid::Lfo4Hi,
+    Pid::Lfo5Hi,
+    Pid::Lfo6Hi,
+    Pid::Lfo7Hi,
+    Pid::Lfo8Hi,
+    Pid::Lfo9Hi,
+    Pid::Lfo10Hi,
+];
+
+/// Rate multiplier of a high-rate LFO (0.02..40 Hz becomes 0.5..1000 Hz).
+pub const LFO_HI_FACTOR: f32 = 25.0;
 
 /// Filter algorithm names (`flt{1,2}_type`). Order matches [`schachtel_dsp::filter::FilterType`].
 pub const FILTER_TYPE_OPTIONS: &[&str] = &[

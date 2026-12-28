@@ -149,7 +149,7 @@ Note: `GAPS.md` says "10 LFO slots — HAVE after change"; the code has **8** (t
 | Sync, triplet/dotted | APPROX (15 divisions, not every T/D variant, e.g. no 1/2T, 1/32T, 1 bar D) | either extend `LFO_DIV_OPTIONS` before the v0.2.0 freeze or add `lfoN_trip` / `lfoN_dot` multipliers | S |
 | Host anchor in BPM mode | HAVE (Free + sync locks phase to host beats) | — | — |
 | **Host anchor in Hz mode** | **MISSING** | when on, derive phase from host sample position on retrigger | S |
-| **10x / audio-rate (≤ 1000 Hz)** | **MISSING** (max 40 Hz) | extend range now (pre-freeze) or add `lfoN_x10`; control-rate LFO aliases above ~750 Hz at 32-sample blocks — Serum-style audio-rate LFOs would need per-sample evaluation, so cap or document | S (range) / M (true audio rate) |
+| **10x / audio-rate (≤ 1000 Hz)** | **DONE** (`lfoN_hi`, x25 = 1000 Hz, fine control rate) | (was: extend range now (pre-freeze) or add `lfoN_x10`; control-rate LFO aliases above ~750 Hz at 32-sample blocks — Serum-style audio-rate LFOs would need per-sample evaluation, so cap or document) | S (range) / M (true audio rate) |
 | **Swing** on synced LFOs | **MISSING** | global swing (exists for the arp: `arp_swing`) applied to the phase warp of odd beats | S |
 | Phase start | HAVE | — | — |
 | **Phase as matrix target** | **MISSING** (only rate is a target) | add `LfoNPhase` targets (control-rate offset) | S |

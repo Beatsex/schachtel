@@ -14,6 +14,7 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 | 16 voices × 1 Stretch osc, W = 2^16 (audio thread only; worker reported separately) | < 3 % audio, < 20 % worker |
 | 4 LFOs + 4 envs per voice, 16 voices, 16 active matrix routes (on top of row 1) | + < 1 % |
 | all 10 LFOs + 6 envs active, 64 active routes | + < 3 % |
+| same 16-route row with one high-rate LFO (500 Hz) routed: control rate 32 -> 4 samples, all voices | < 48 % (about 8x the control-rate cost; only while a high-rate LFO is routed) |
 | 1 osc unison 16, 16 voices | < 15 % |
 | FX rack: distortion, multiband comp, chorus, delay, reverb | < 6 % |
 | Convolve, 3 s stereo IR | < 4 % |

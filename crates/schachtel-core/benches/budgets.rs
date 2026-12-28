@@ -720,6 +720,19 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // A routed high-rate LFO drops the whole synth to a 4-sample control rate while it is used.
+        name: "  same, LFO 1 high rate 500 Hz (4-sample control rate)",
+        budget_pct: 48.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Lfo1Rate, 20.0);
+            s.set_param(Pid::Lfo1Hi, 1.0);
+            s.set_mod_routes(&matrix_routes(false));
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same, routes with DRAW curve + inverted aux",
         budget_pct: 6.0,
         setup: |s| {
