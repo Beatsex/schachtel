@@ -23,13 +23,17 @@ pub use mod_matrix::{
 pub use params::{
     ParamKind, ParamSpec, Pid, Unit, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, FX_RACK_PARAMS, NUM_PARAMS, PARAMS,
 };
-pub use patch::{IrSource, LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, WtImport, ZoneSpec};
+pub use patch::{
+    ClipSpec, IrSource, LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, WtImport, ZoneSpec,
+};
 pub use schachtel_dsp::fx::{
     FxLane, FxModuleId, FxRack, IrLayout, PreparedIr, CONVOLVE_LATENCY, DEFAULT_FX_ORDER, FX_SLOTS,
 };
 pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTRAL_LATENCY, SPECTRUM_BANDS};
 pub use schachtel_dsp::wavetable::BUILTIN_NAMES;
-pub use schachtel_engines::{pack_grain_point, unpack_grain_point, ArpMode, SeqStep, SEQ_STEPS};
+pub use schachtel_engines::{
+    pack_grain_point, unpack_grain_point, ArpMode, ClipData, ClipQuant, SeqStep, NUM_CLIPS, SEQ_STEPS,
+};
 pub use synth::{Synth, METER_CHANNELS};
 pub use tables::{TableLoader, SAMPLE_RETRY_EVERY};
 pub use transport::{Clock, InternalClock, Transport};

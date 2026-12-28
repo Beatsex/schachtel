@@ -23,6 +23,12 @@ marked **(sound)**.
 
 ### Added
 
+- **Arp and sequence clips (Serum 2 parity, Wave 6):** 12 clips per patch. Clip 1 is the existing
+  Arp and Sequencer; clips 2 to 12 each store their own mode, rate, octaves, gate, swing, latch,
+  retrigger, length and 32 steps in the preset. Switch with the new `clip_active` automation
+  parameter or with key-switch notes (`clip_key_switch`, from `clip_key_base`, default C1; they do
+  not sound). `clip_quant` makes a switch land at once, on the next step or on the next bar; a new
+  clip starts at its first step. Presets without clips play as before.
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

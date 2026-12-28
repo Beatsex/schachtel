@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1905 parameters.
+1909 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1915,3 +1915,7 @@ never changes. Ranges and defaults are shown in display units.
 | LFO 9 High Rate | `lfo9_hi` | Off, On | Off | LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | LFO 10 High Rate | `lfo10_hi` | Off, On | Off | LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
 | Quality Ultra | `quality_ultra` | Off, 2x, 4x | Off | Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note. |
+| Clip | `clip_active` | 1 to 12 | 1 | Active arp / sequence clip (1..12). Clip 1 is the Arp and Sequencer settings shown in the editor; clips 2..12 are stored in the patch. |
+| Clip Switch | `clip_quant` | Off, Step, Bar | Off | When a clip change takes effect: at once, at the next step, or at the next bar. A new clip starts at its first step. |
+| Clip Key Switch | `clip_key_switch` | Off, On | Off | Notes from the key-switch base upward select clips 1..12 and do not sound. |
+| Clip Key Base | `clip_key_base` | 0 to 115 | 24 | MIDI note of the key switch for clip 1 (default 24 = C1); the next 11 keys select clips 2..12. |

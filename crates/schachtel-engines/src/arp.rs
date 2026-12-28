@@ -10,6 +10,10 @@ use schachtel_dsp::rng::XorShift32;
 pub const MAX_ARP_NOTES: usize = 16;
 /// Number of steps in the step sequencer.
 pub const SEQ_STEPS: usize = 32;
+/// Number of switchable arp / sequence clips (clip 1 is the live `arp_*` / `seq_*` parameter set).
+pub const NUM_CLIPS: usize = 12;
+/// Marker for "no clip switch pending".
+const NO_CLIP: u8 = u8::MAX;
 
 /// Arpeggiator playback order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -114,6 +118,71 @@ impl Default for ArpParams {
     }
 }
 
+/// When a requested clip switch takes effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ClipQuant {
+    /// At once, at the sample of the request.
+    #[default]
+    Off = 0,
+    /// At the next step boundary.
+    Step = 1,
+    /// At the next bar boundary (4 beats counted in steps from the pattern start).
+    Bar = 2,
+}
+
+impl ClipQuant {
+    /// Decode from parameter choice index.
+    #[inline]
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            1 => Self::Step,
+            2 => Self::Bar,
+            _ => Self::Off,
+        }
+    }
+}
+
+/// Stored settings of clips 2..=12 (clip 1 is the live parameter set); all fixed-size, no heap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClipData {
+    /// Arpeggio note order mode.
+    pub mode: ArpMode,
+    /// Step rate index into [`SYNC_DIV_BEATS`].
+    pub rate_div: u8,
+    /// Octave span (`1..=4`).
+    pub octaves: u8,
+    /// Base gate length fraction (`0.05..1.0`).
+    pub gate: f32,
+    /// Swing amount (`0..0.75`).
+    pub swing: f32,
+    /// Keep playing last chord after keys are released.
+    pub latch: bool,
+    /// Reset step index when a new chord starts from idle.
+    pub retrigger: bool,
+    /// Active sequencer pattern length (`1..=32`).
+    pub seq_len: u8,
+    /// The 32 sequencer steps.
+    pub steps: [SeqStep; SEQ_STEPS],
+}
+
+impl Default for ClipData {
+    fn default() -> Self {
+        let d = ArpParams::default();
+        Self {
+            mode: d.mode,
+            rate_div: d.rate_div as u8,
+            octaves: d.octaves,
+            gate: d.gate,
+            swing: d.swing,
+            latch: d.latch,
+            retrigger: d.retrigger,
+            seq_len: d.seq_len,
+            steps: [SeqStep::default(); SEQ_STEPS],
+        }
+    }
+}
+
 /// Sample-accurate MIDI event emitted by [`ArpEngine`] within a block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArpEvent {
@@ -151,6 +220,14 @@ pub struct ArpEngine {
     held_len: usize,
     active_notes: [ActiveArpNote; MAX_ARP_NOTES],
     steps: [SeqStep; SEQ_STEPS],
+    /// Stored clips 2..=12 (index `clip - 2`).
+    clips: [ClipData; NUM_CLIPS - 1],
+    /// Active clip, `0..12` (`0` = live parameters and `steps`).
+    active_clip: u8,
+    /// Requested clip waiting for its quantize point, or `NO_CLIP`.
+    pending_clip: u8,
+    /// Quantize mode of the pending clip.
+    pending_quant: ClipQuant,
     /// Current step counter (monotonically advances per trigger).
     step_idx: usize,
     /// Beat-clock accumulator in step units (`1.0` = one step).
@@ -184,6 +261,10 @@ impl ArpEngine {
             held_len: 0,
             active_notes: [ActiveArpNote::default(); MAX_ARP_NOTES],
             steps,
+            clips: [ClipData::default(); NUM_CLIPS - 1],
+            active_clip: 0,
+            pending_clip: NO_CLIP,
+            pending_quant: ClipQuant::Off,
             step_idx: 0,
             phase_steps: 0.0,
             pending_first: false,
@@ -205,6 +286,12 @@ impl ArpEngine {
         self.rng = XorShift32::new(0xA495_E001);
     }
 
+    /// Back to clip 1 with nothing pending (patch load / full reset; not on All Notes Off).
+    pub fn reset_clip(&mut self) {
+        self.active_clip = 0;
+        self.pending_clip = NO_CLIP;
+    }
+
     /// Replace sequencer step definitions (up to 32 steps). Real-time safe.
     pub fn set_steps(&mut self, steps: &[SeqStep]) {
         for (dst, src) in self.steps.iter_mut().zip(steps.iter()) {
@@ -212,9 +299,86 @@ impl ArpEngine {
         }
     }
 
-    /// Inspect all 32 sequencer steps.
+    /// Inspect all 32 sequencer steps of clip 1.
     pub fn steps(&self) -> &[SeqStep; SEQ_STEPS] {
         &self.steps
+    }
+
+    /// Store clip `clip` (`2..=12`; other values are ignored). Real-time safe.
+    pub fn set_clip(&mut self, clip: usize, data: &ClipData) {
+        if (2..=NUM_CLIPS).contains(&clip) {
+            self.clips[clip - 2] = *data;
+        }
+    }
+
+    /// Stored data of clip `clip` (`2..=12`).
+    pub fn clip(&self, clip: usize) -> Option<&ClipData> {
+        if (2..=NUM_CLIPS).contains(&clip) {
+            Some(&self.clips[clip - 2])
+        } else {
+            None
+        }
+    }
+
+    /// Active clip, `0..12` (`0` = clip 1).
+    #[inline]
+    pub fn active_clip(&self) -> usize {
+        self.active_clip as usize
+    }
+
+    /// Switch to clip `clip` (`0..12`) now or at the next `quant` boundary. Real-time safe.
+    pub fn request_clip(&mut self, clip: usize, quant: ClipQuant) {
+        if clip >= NUM_CLIPS {
+            return;
+        }
+        if clip == self.active_clip as usize {
+            self.pending_clip = NO_CLIP;
+        } else if quant == ClipQuant::Off || self.held_len == 0 {
+            self.pending_clip = clip as u8;
+            self.apply_pending();
+        } else {
+            self.pending_clip = clip as u8;
+            self.pending_quant = quant;
+        }
+    }
+
+    fn apply_pending(&mut self) {
+        if self.pending_clip != NO_CLIP {
+            self.active_clip = self.pending_clip;
+            self.pending_clip = NO_CLIP;
+            // A new clip starts at its first step; the beat clock keeps running.
+            self.step_idx = 0;
+            self.prev_tied = false;
+        }
+    }
+
+    /// Parameters in force for the active clip: clip 1 uses `base`, others their stored settings.
+    pub fn effective_params(&self, base: &ArpParams) -> ArpParams {
+        if self.active_clip == 0 {
+            return *base;
+        }
+        let c = &self.clips[self.active_clip as usize - 1];
+        ArpParams {
+            on: base.on,
+            seq_on: base.seq_on,
+            mode: c.mode,
+            rate_div: c.rate_div as usize,
+            octaves: c.octaves,
+            gate: c.gate,
+            swing: c.swing,
+            latch: c.latch,
+            retrigger: c.retrigger,
+            seq_len: c.seq_len,
+        }
+    }
+
+    #[inline]
+    fn cur_steps(&self) -> &[SeqStep; SEQ_STEPS] {
+        if self.active_clip == 0 {
+            &self.steps
+        } else {
+            &self.clips[self.active_clip as usize - 1].steps
+        }
     }
 
     /// Current modulation lane values `[SeqMod1, SeqMod2]` in `0..1`.
@@ -285,17 +449,21 @@ impl ArpEngine {
 
     /// Advance the arpeggiator / step sequencer by `block_len` samples at `sr` Hz and `bpm` BPM,
     /// writing sample-accurate NoteOn/NoteOff events into `out` and returning the event count.
-    pub fn advance(&mut self, block_len: usize, sr: f32, bpm: f64, params: &ArpParams, out: &mut [ArpEvent]) -> usize {
+    pub fn advance(&mut self, block_len: usize, sr: f32, bpm: f64, base: &ArpParams, out: &mut [ArpEvent]) -> usize {
         let mut count = 0usize;
-        if !params.on {
+        if !base.on {
+            self.apply_pending();
             return if self.active_notes.iter().any(|a| a.active) { self.flush_active(out) } else { 0 };
         }
+        if self.held_len == 0 {
+            self.apply_pending();
+        }
 
-        let beats_per_step = SYNC_DIV_BEATS[params.rate_div.min(SYNC_DIV_BEATS.len() - 1)];
         let bpm = bpm.clamp(20.0, 300.0);
-        let step_samples = (beats_per_step * 60.0 / bpm * sr as f64).max(1.0);
-        let steps_per_sample = 1.0 / step_samples;
-        let swing = params.swing.clamp(0.0, 0.75) as f64;
+        let mut params = self.effective_params(base);
+        let mut step_samples = Self::step_samples(&params, bpm, sr);
+        let mut steps_per_sample = 1.0 / step_samples;
+        let mut swing = params.swing.clamp(0.0, 0.75) as f64;
 
         for s in 0..block_len {
             // 1. Check gate expirations for active arp notes.
@@ -343,10 +511,31 @@ impl ArpEngine {
             };
 
             if should_fire {
-                count = self.trigger_step(s, step_samples, params, out, count);
+                // A pending clip switch lands exactly on this step (Step) or on the next bar line (Bar).
+                if self.pending_clip != NO_CLIP {
+                    let at_bar = {
+                        let beats = SYNC_DIV_BEATS[params.rate_div.min(SYNC_DIV_BEATS.len() - 1)];
+                        let per_bar = (4.0 / beats).round().max(1.0) as usize;
+                        self.step_idx.is_multiple_of(per_bar)
+                    };
+                    if self.pending_quant == ClipQuant::Step || at_bar {
+                        self.apply_pending();
+                        params = self.effective_params(base);
+                        step_samples = Self::step_samples(&params, bpm, sr);
+                        steps_per_sample = 1.0 / step_samples;
+                        swing = params.swing.clamp(0.0, 0.75) as f64;
+                    }
+                }
+                count = self.trigger_step(s, step_samples, &params, out, count);
             }
         }
         count
+    }
+
+    #[inline]
+    fn step_samples(params: &ArpParams, bpm: f64, sr: f32) -> f64 {
+        let beats_per_step = SYNC_DIV_BEATS[params.rate_div.min(SYNC_DIV_BEATS.len() - 1)];
+        (beats_per_step * 60.0 / bpm * sr as f64).max(1.0)
     }
 
     fn trigger_step(
@@ -359,7 +548,7 @@ impl ArpEngine {
     ) -> usize {
         let seq_len = (params.seq_len as usize).clamp(1, SEQ_STEPS);
         let seq_idx = self.step_idx % seq_len;
-        let step = self.steps[seq_idx];
+        let step = self.cur_steps()[seq_idx];
         self.mod_lanes = [step.mod1.clamp(0.0, 1.0), step.mod2.clamp(0.0, 1.0)];
 
         let cur_idx = self.step_idx;
@@ -558,5 +747,63 @@ mod tests {
         assert!((on_times[2] as isize - 12000).abs() <= 1, "even step expected ~12000, got {}", on_times[2]);
         // Gate = 0.5 of 6000 = 3000 samples.
         assert!((off_times[0] as isize - 3000).abs() <= 1, "gate off expected ~3000, got {}", off_times[0]);
+    }
+
+    fn clip_notes(quant: ClipQuant, switch_at_block: usize, n_blocks: usize) -> Vec<(usize, u8)> {
+        let mut arp = ArpEngine::new();
+        // Clip 3: Down, two octaves.
+        let c = ClipData { mode: ArpMode::Down, ..Default::default() };
+        arp.set_clip(3, &c);
+        let p = ArpParams { on: true, mode: ArpMode::Up, rate_div: 2, gate: 0.5, ..ArpParams::default() };
+        arp.note_on(1, 60, 100, &p);
+        arp.note_on(1, 64, 100, &p);
+        arp.note_on(1, 67, 100, &p);
+        let mut evs = [ArpEvent { offset: 0, is_note_on: false, channel: 0, note: 0, velocity: 0 }; 32];
+        let mut out = Vec::new();
+        for b in 0..n_blocks {
+            if b == switch_at_block {
+                arp.request_clip(2, quant);
+            }
+            let k = arp.advance(32, 48_000.0, 120.0, &p, &mut evs);
+            for e in &evs[..k] {
+                if e.is_note_on {
+                    out.push((b * 32 + e.offset, e.note));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn clip_switch_is_immediate_or_quantized_to_the_step() {
+        // 6000 samples per 1/16 step at 120 BPM. Block 100 = sample 3200 (mid step 0).
+        let off = clip_notes(ClipQuant::Off, 100, 600);
+        // Immediate: step_idx restarts at 0, so the Down clip is already in force for the next step.
+        assert_eq!(off[0], (0, 60));
+        assert_eq!(off[1], (6001, 67), "Down order after an immediate switch: {off:?}");
+        let step = clip_notes(ClipQuant::Step, 100, 600);
+        assert_eq!(step[1].0, 6001, "step boundary stays on the grid");
+        assert_eq!(step[1].1, 67);
+        // Bar = 16 steps of 1/16: the Up pattern keeps running until sample 96000.
+        let bar = clip_notes(ClipQuant::Bar, 100, 4000);
+        let at_bar: Vec<_> = bar.iter().filter(|(t, _)| *t >= 95_000).take(2).collect();
+        assert!((at_bar[0].0 as i64 - 96_000).abs() <= 2, "switch lands on the bar line: {at_bar:?}");
+        assert_eq!(at_bar[0].1, 67, "the new clip (Down) starts at its first step");
+        assert!(bar.iter().filter(|(t, _)| *t < 95_000).map(|x| x.1).eq((0..16).map(|i| [60, 64, 67][i % 3])));
+    }
+
+    #[test]
+    fn clip_settings_do_not_leak_into_clip_one() {
+        let mut arp = ArpEngine::new();
+        let c = ClipData { rate_div: 4, ..Default::default() };
+        arp.set_clip(2, &c);
+        let p = ArpParams { on: true, rate_div: 2, ..ArpParams::default() };
+        assert_eq!(arp.effective_params(&p).rate_div, 2);
+        arp.request_clip(1, ClipQuant::Off);
+        assert_eq!(arp.effective_params(&p).rate_div, 4);
+        assert!(arp.effective_params(&p).on);
+        arp.request_clip(0, ClipQuant::Off);
+        assert_eq!(arp.effective_params(&p).rate_div, 2);
+        assert!(arp.clip(1).is_none() && arp.clip(13).is_none() && arp.clip(2).is_some());
     }
 }

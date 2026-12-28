@@ -227,6 +227,93 @@ impl From<schachtel_engines::SeqStep> for SeqStepSpec {
     }
 }
 
+/// Serializable settings of one clip 2..=12 (clip 1 is the live `arp_*` / `seq_*` parameter set).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ClipSpec {
+    /// `arp_mode` choice index.
+    #[serde(default)]
+    pub mode: u8,
+    /// `arp_rate` choice index.
+    #[serde(default = "default_clip_rate")]
+    pub rate: u8,
+    /// Octave span `1..=4`.
+    #[serde(default = "default_clip_octaves")]
+    pub octaves: u8,
+    /// Gate fraction `0.05..1.0`.
+    #[serde(default = "default_clip_gate")]
+    pub gate: f32,
+    /// Swing `0..0.75`.
+    #[serde(default)]
+    pub swing: f32,
+    /// Latch.
+    #[serde(default)]
+    pub latch: bool,
+    /// Retrigger.
+    #[serde(default = "default_true")]
+    pub retrigger: bool,
+    /// Pattern length `1..=32`.
+    #[serde(default = "default_clip_len")]
+    pub len: u8,
+    /// Steps; missing steps stay default.
+    #[serde(default)]
+    pub steps: Vec<SeqStepSpec>,
+}
+
+fn default_clip_rate() -> u8 {
+    2
+}
+fn default_clip_octaves() -> u8 {
+    1
+}
+fn default_clip_gate() -> f32 {
+    0.65
+}
+fn default_clip_len() -> u8 {
+    16
+}
+
+impl Default for ClipSpec {
+    fn default() -> Self {
+        Self::from(&schachtel_engines::ClipData::default())
+    }
+}
+
+impl From<&schachtel_engines::ClipData> for ClipSpec {
+    fn from(c: &schachtel_engines::ClipData) -> Self {
+        Self {
+            mode: c.mode as u8,
+            rate: c.rate_div,
+            octaves: c.octaves,
+            gate: c.gate,
+            swing: c.swing,
+            latch: c.latch,
+            retrigger: c.retrigger,
+            len: c.seq_len,
+            steps: c.steps.iter().copied().map(SeqStepSpec::from).collect(),
+        }
+    }
+}
+
+impl From<&ClipSpec> for schachtel_engines::ClipData {
+    fn from(c: &ClipSpec) -> Self {
+        let mut d = Self {
+            mode: schachtel_engines::ArpMode::from_index(c.mode as u32),
+            rate_div: c.rate.min(31),
+            octaves: c.octaves.clamp(1, 4),
+            gate: c.gate.clamp(0.05, 1.0),
+            swing: c.swing.clamp(0.0, 0.75),
+            latch: c.latch,
+            retrigger: c.retrigger,
+            seq_len: c.len.clamp(1, schachtel_engines::SEQ_STEPS as u8),
+            steps: [schachtel_engines::SeqStep::default(); schachtel_engines::SEQ_STEPS],
+        };
+        for (dst, src) in d.steps.iter_mut().zip(c.steps.iter()) {
+            *dst = (*src).into();
+        }
+        d
+    }
+}
+
 /// Serializable breakpoint of a custom MSEG LFO curve (x in [0,1], y in [0,1], curve in [-1,1]).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LfoPointSpec {
@@ -263,6 +350,9 @@ pub struct PatchBlobs {
     /// Custom 32-step sequencer pattern (M5e). Omitted from files using the default pattern.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seq_steps: Vec<SeqStepSpec>,
+    /// Clips 2..=12 in order (Wave 6). Omitted when the patch uses only clip 1; missing clips stay default.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clips: Vec<ClipSpec>,
     /// Custom MSEG LFO breakpoint curves for LFO 1..10 (`LfoShape::Custom`). Omitted when empty.
     #[serde(default, skip_serializing_if = "no_lfo_curves", deserialize_with = "deserialize_lfo_curves")]
     pub lfo_curves: [Vec<LfoPointSpec>; 10],

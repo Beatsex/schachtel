@@ -1570,3 +1570,42 @@ fn audio_rate_lfo_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
+
+#[test]
+fn clip_switching_allocates_nothing() {
+    let mut s = Synth::new();
+    s.set_param(Pid::ArpOn, 1.0);
+    s.set_param(Pid::SeqOn, 1.0);
+    s.set_param(Pid::ClipKeySwitch, 1.0);
+    s.set_param(Pid::ClipKeyBase, 24.0);
+    s.prepare(48_000.0, 128);
+    let mut patch = schachtel_core::Patch::default();
+    for i in 0..11u8 {
+        patch.blobs.clips.push(schachtel_core::ClipSpec {
+            mode: i % 6,
+            rate: 1 + i % 5,
+            len: 3 + i,
+            ..Default::default()
+        });
+    }
+    s.apply_blobs(&patch.blobs);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    s.queue_midi(0, [0x90, 60, 100]);
+    s.queue_midi(0, [0x90, 64, 100]);
+    s.queue_midi(0, [0x90, 67, 100]);
+    assert_no_alloc(|| {
+        for block in 0..600u32 {
+            s.set_param(Pid::ClipQuant, (block / 100 % 3) as f32);
+            if block % 7 == 0 {
+                s.set_param(Pid::ClipActive, 1.0 + (block / 7 % 12) as f32);
+            }
+            if block % 11 == 0 {
+                let note = 24 + (block / 11 % 12) as u8;
+                s.queue_midi(block % 100, [0x90, note, 100]);
+                s.queue_midi(block % 100 + 3, [0x80, note, 0]);
+            }
+            s.process(&mut l, &mut r);
+        }
+    });
+}

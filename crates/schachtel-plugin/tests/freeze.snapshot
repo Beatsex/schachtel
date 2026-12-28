@@ -1908,3 +1908,7 @@ param lfo8_hi = bool default=false
 param lfo9_hi = bool default=false
 param lfo10_hi = bool default=false
 param quality_ultra = enum options=["Off", "2x", "4x"] default=0
+param clip_active = int min=1 max=12 step=1 default=1
+param clip_quant = enum options=["Off", "Step", "Bar"] default=0
+param clip_key_switch = bool default=false
+param clip_key_base = int min=0 max=115 step=1 default=24
