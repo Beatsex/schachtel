@@ -24,8 +24,8 @@ pub use params::{
     ParamKind, ParamSpec, Pid, Unit, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, FX_RACK_PARAMS, NUM_PARAMS, PARAMS,
 };
 pub use patch::{
-    ClipSpec, IrSource, LfoPointSpec, NoteClipSpec, NoteSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef,
-    WtImport, ZoneSpec,
+    ClipSpec, IrSource, LfoPointSpec, NoteClipSpec, NoteSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec,
+    StrumAreaSpec, TableRef, WtImport, ZoneSpec,
 };
 pub use schachtel_dsp::fx::{
     FxLane, FxModuleId, FxRack, IrLayout, PreparedIr, CONVOLVE_LATENCY, DEFAULT_FX_ORDER, FX_SLOTS,
@@ -33,8 +33,8 @@ pub use schachtel_dsp::fx::{
 pub use schachtel_dsp::stft::{pack_spectrum_bands, unpack_spectrum_bands, SPECTRAL_LATENCY, SPECTRUM_BANDS};
 pub use schachtel_dsp::wavetable::BUILTIN_NAMES;
 pub use schachtel_engines::{
-    pack_grain_point, unpack_grain_point, ArpMode, ClipData, ClipNote, ClipQuant, NoteClip, SeqStep, Strum,
-    MAX_CLIP_NOTES, NUM_CLIPS, SEQ_STEPS,
+    pack_grain_point, unpack_grain_point, ArpMode, ClipData, ClipNote, ClipQuant, NoteClip, SeqStep, Strum, StrumArea,
+    MAX_CLIP_NOTES, MAX_STRUM_AREAS, NUM_CLIPS, SEQ_STEPS,
 };
 pub use synth::{Synth, METER_CHANNELS};
 pub use tables::{TableLoader, SAMPLE_RETRY_EVERY};

@@ -187,6 +187,20 @@ pub struct ClipNote {
     pub strum: Strum,
 }
 
+/// A stretch of a note clip in which chord steps are strummed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StrumArea {
+    /// Start in beats from the clip start.
+    pub start: f32,
+    /// Length in beats.
+    pub len: f32,
+    /// Strum direction ([`Strum::None`] = the area does nothing).
+    pub dir: Strum,
+}
+
+/// Most strum areas in one note clip.
+pub const MAX_STRUM_AREAS: usize = 16;
+
 /// An arp clip as a note list in beats (Serum 2 `ArpClip`); fixed size, no heap use while playing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NoteClip {
@@ -196,11 +210,24 @@ pub struct NoteClip {
     pub count: usize,
     /// Notes sorted by `start`.
     pub notes: [ClipNote; MAX_CLIP_NOTES],
+    /// Chord step mode: every note plays all held keys (a note past the last key adds octaves).
+    pub chord: bool,
+    /// Number of used entries of `strums`.
+    pub strum_count: usize,
+    /// Areas in which chord notes are strummed, in the direction of the area.
+    pub strums: [StrumArea; MAX_STRUM_AREAS],
 }
 
 impl Default for NoteClip {
     fn default() -> Self {
-        Self { len_beats: 4.0, count: 0, notes: [ClipNote::default(); MAX_CLIP_NOTES] }
+        Self {
+            len_beats: 4.0,
+            count: 0,
+            notes: [ClipNote::default(); MAX_CLIP_NOTES],
+            chord: false,
+            strum_count: 0,
+            strums: [StrumArea::default(); MAX_STRUM_AREAS],
+        }
     }
 }
 
@@ -453,6 +480,19 @@ impl ArpEngine {
         dst.notes[..n].sort_unstable_by(|a, b| a.start.total_cmp(&b.start));
         dst.count = n;
         dst.len_beats = if len_beats.is_finite() { len_beats.max(0.25) } else { 4.0 };
+    }
+
+    /// Set the chord step mode and the strum areas of the note clip in slot `clip` (`1..=12`).
+    /// Real-time safe; areas past [`MAX_STRUM_AREAS`] are dropped.
+    pub fn set_note_clip_options(&mut self, clip: usize, chord: bool, strums: &[StrumArea]) {
+        if !(1..=NUM_CLIPS).contains(&clip) {
+            return;
+        }
+        let dst = &mut self.note_clips[clip - 1];
+        let n = strums.len().min(MAX_STRUM_AREAS);
+        dst.strums[..n].copy_from_slice(&strums[..n]);
+        dst.strum_count = n;
+        dst.chord = chord;
     }
 
     /// Note clip of slot `clip` (`1..=12`); `count == 0` means none.
@@ -745,6 +785,24 @@ impl ArpEngine {
         {
             let n = self.note_clips[slot].notes[self.next_note];
             self.next_note += 1;
+            let clip = &self.note_clips[slot];
+            let mut n = n;
+            if clip.chord && n.key >= 0 {
+                // Chord step mode: a note plays all held keys; notes sharing a start make one chord.
+                let i = self.next_note - 1;
+                if i > 0 && clip.notes[i - 1].start == n.start {
+                    continue;
+                }
+                n.key = -1;
+            }
+            if n.key < 0 && n.strum == Strum::None {
+                // A chord inside a strum area is strummed in the direction of the area.
+                if let Some(a) =
+                    clip.strums[..clip.strum_count].iter().find(|a| n.start >= a.start && n.start < a.start + a.len)
+                {
+                    n.strum = a.dir;
+                }
+            }
             count = self.start_clip_note(&n, s, bpm, sr, out, count);
         }
         count
@@ -1138,6 +1196,32 @@ mod tests {
         let down = note_clip_events(Strum::Down, 2000);
         let on: Vec<_> = down.iter().filter(|e| e.2).map(|e| e.1).collect();
         assert_eq!(&on[2..5], &[67, 64, 60]);
+    }
+
+    #[test]
+    fn chord_mode_plays_all_keys_and_strum_areas_pick_the_direction() {
+        let mut arp = ArpEngine::new();
+        let note = |start: f32, key: i8| ClipNote { start, len: 0.5, key, vel: 127, strum: Strum::None };
+        // Two key notes at beat 0 make one chord; beat 1 lies in a Down area; beat 2 is plain.
+        arp.set_note_clip(1, 4.0, &[note(0.0, 0), note(0.0, 1), note(1.0, 0), note(2.0, 0)]);
+        arp.set_note_clip_options(1, true, &[StrumArea { start: 0.5, len: 1.0, dir: Strum::Down }]);
+        let p = ArpParams { on: true, ..ArpParams::default() };
+        for n in [60, 64, 67] {
+            arp.note_on(1, n, 127, &p);
+        }
+        let mut evs = [ArpEvent { offset: 0, is_note_on: false, channel: 0, note: 0, velocity: 0 }; 32];
+        let mut on = Vec::new();
+        for b in 0..2200 {
+            let k = arp.advance(32, 48_000.0, 120.0, &p, &mut evs);
+            on.extend(evs[..k].iter().filter(|e| e.is_note_on).map(|e| (b * 32 + e.offset, e.note)));
+        }
+        let near = |a: usize, b: usize| (a as i64 - b as i64).abs() <= 2;
+        let notes: Vec<u8> = on.iter().map(|e| e.1).collect();
+        // Beat 0: one chord, together. Beat 1: strummed down. Beat 2: together again.
+        assert_eq!(&notes[..9], &[60, 64, 67, 67, 64, 60, 60, 64, 67], "{on:?}");
+        assert!(near(on[0].0, 0) && near(on[2].0, 0));
+        assert!(near(on[3].0, 24_000) && near(on[4].0, 24_750) && near(on[5].0, 25_500));
+        assert!(near(on[6].0, 48_000) && near(on[8].0, 48_000));
     }
 
     #[test]

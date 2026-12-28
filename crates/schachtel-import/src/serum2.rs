@@ -1209,17 +1209,18 @@ pub fn import_serum2(
 
 /// Serum 2 `ArpClip0..11`: note lists in beats (`timeStamp`, `length`, `noteNum`, `attributes[0]` =
 /// velocity 0..1). A note number `>= 0` is the step number of the pattern editor, i.e. the held
-/// key it plays (0 = lowest). Negative numbers are skipped and reported: -26 with `strumType` is
-/// most likely the Strum lane, -1 a step below the first key. Clip settings (step mode, wrap,
+/// key it plays (0 = lowest). Negative numbers are skipped and reported: -26 with `strumType` Up or Down is a
+/// Strum lane area and is imported as one; -1 and other negatives are steps below the first key. Clip settings (step mode, wrap,
 /// gate, retrigger rate, velocity lanes) are not imported.
 pub fn import_arp_clips(root: &CborValue, patch: &mut Patch, report: &mut ImportReport) {
-    use schachtel_core::{NoteClipSpec, NoteSpec, MAX_CLIP_NOTES, NUM_CLIPS};
+    use schachtel_core::{NoteClipSpec, NoteSpec, StrumAreaSpec, MAX_CLIP_NOTES, MAX_STRUM_AREAS, NUM_CLIPS};
     let mut any = false;
     for slot in 1..=NUM_CLIPS {
         let key = format!("ArpClip{}", slot - 1);
         let Some(notes) = root.get(&key).and_then(|c| c.get("clip")).and_then(|c| c.get("notes")) else { continue };
         let Some(list) = notes.as_array() else { continue };
         let mut out: Vec<NoteSpec> = Vec::new();
+        let mut strums: Vec<StrumAreaSpec> = Vec::new();
         let mut skipped = 0usize;
         let mut end = 0.0f32;
         for n in list {
@@ -1230,6 +1231,26 @@ pub fn import_arp_clips(root: &CborValue, patch: &mut Patch, report: &mut Import
                 skipped += 1;
                 continue;
             };
+            if num == -26 {
+                // Strum lane entry: an area in which chords are strummed up or down.
+                let dir = match n.get("strumType").and_then(CborValue::as_str) {
+                    Some("Up") => 1,
+                    Some("Down") => 2,
+                    _ => 0,
+                };
+                if dir == 0
+                    || !start.is_finite()
+                    || !len.is_finite()
+                    || len <= 0.0
+                    || start < 0.0
+                    || strums.len() >= MAX_STRUM_AREAS
+                {
+                    skipped += 1;
+                } else {
+                    strums.push(StrumAreaSpec { start, len, dir });
+                }
+                continue;
+            }
             if !(0..=127).contains(&num) || !start.is_finite() || !len.is_finite() || len <= 0.0 || start < 0.0 {
                 skipped += 1;
                 continue;
@@ -1257,7 +1278,7 @@ pub fn import_arp_clips(root: &CborValue, patch: &mut Patch, report: &mut Import
         let len = region.unwrap_or_else(|| ((end * 4.0).ceil() / 4.0).max(0.25));
         let kept = out.len();
         if kept > 0 {
-            patch.blobs.set_note_clip(slot, Some(NoteClipSpec { len, notes: out }));
+            patch.blobs.set_note_clip(slot, Some(NoteClipSpec { len, notes: out, chord: false, strums }));
             any = true;
         }
         if kept > 0 || skipped > 0 {
@@ -1268,7 +1289,7 @@ pub fn import_arp_clips(root: &CborValue, patch: &mut Patch, report: &mut Import
                 format!(
                     "{kept} notes, {len} beats{}",
                     if skipped > 0 {
-                        format!("; {skipped} notes skipped (the Strum lane, steps below the first held key and other negative note numbers are not supported yet)")
+                        format!("; {skipped} notes skipped (steps below the first held key and other negative note numbers are not supported yet)")
                     } else {
                         String::new()
                     }
@@ -1789,7 +1810,10 @@ mod filter_type_tests {
         let mut report = ImportReport::new(ImportFormat::Serum2, "t");
         import_arp_clips(&root, &mut patch, &mut report);
         let c1 = patch.blobs.note_clip(1).unwrap();
-        assert_eq!((c1.len, c1.notes.len()), (2.0, 2), "the -26 row is skipped");
+        assert_eq!((c1.len, c1.notes.len()), (2.0, 2), "the -26 row is a strum area, not a note");
+        assert_eq!(c1.strums.len(), 1);
+        assert_eq!((c1.strums[0].start, c1.strums[0].len, c1.strums[0].dir), (0.5, 0.25, 1));
+        assert!(!c1.chord);
         assert_eq!((c1.notes[0].key, c1.notes[0].vel), (0, 127));
         assert_eq!((c1.notes[1].key, c1.notes[1].start, c1.notes[1].vel), (3, 1.0, 64));
         let c2 = patch.blobs.note_clip(2).unwrap();
@@ -1797,6 +1821,6 @@ mod filter_type_tests {
         assert!(patch.blobs.note_clip(3).is_none());
         assert_eq!(patch.params.get("arp_on"), Some(&1.0));
         assert_eq!(patch.params.get("clip_active"), Some(&2.0));
-        assert!(report.items.iter().any(|i| i.source == "ArpClip0" && i.note.contains("1 notes skipped")));
+        assert!(report.items.iter().any(|i| i.source == "ArpClip0"));
     }
 }

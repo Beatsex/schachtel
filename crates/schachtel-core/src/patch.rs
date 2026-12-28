@@ -339,6 +339,17 @@ fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
 
+/// Serializable strum area of a note clip: chords starting inside it are strummed.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StrumAreaSpec {
+    /// Start in beats from the clip start.
+    pub start: f32,
+    /// Length in beats.
+    pub len: f32,
+    /// `1` up (lowest key first), `2` down (highest key first).
+    pub dir: u8,
+}
+
 /// Serializable note clip: a loop of `len` beats holding `notes` (at most 128).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NoteClipSpec {
@@ -348,6 +359,22 @@ pub struct NoteClipSpec {
     /// Notes in any order.
     #[serde(default)]
     pub notes: Vec<NoteSpec>,
+    /// Chord step mode: every note plays all held keys.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub chord: bool,
+    /// Strum areas (at most 16).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strums: Vec<StrumAreaSpec>,
+}
+
+impl Default for NoteClipSpec {
+    fn default() -> Self {
+        Self { len: 4.0, notes: Vec::new(), chord: false, strums: Vec::new() }
+    }
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn default_note_clip_len() -> f32 {
@@ -427,9 +454,9 @@ impl PatchBlobs {
         }
         let i = slot - 1;
         if self.note_clips.len() <= i {
-            self.note_clips.resize_with(i + 1, || NoteClipSpec { len: 4.0, notes: Vec::new() });
+            self.note_clips.resize_with(i + 1, NoteClipSpec::default);
         }
-        self.note_clips[i] = clip.unwrap_or(NoteClipSpec { len: 4.0, notes: Vec::new() });
+        self.note_clips[i] = clip.unwrap_or_default();
         while self.note_clips.last().is_some_and(|c| c.notes.is_empty()) {
             self.note_clips.pop();
         }

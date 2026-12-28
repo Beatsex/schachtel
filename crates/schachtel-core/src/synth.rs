@@ -38,9 +38,9 @@ use schachtel_engines::{
     GranularSettings, GranularSource, GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult,
     OscEngine, OscKind, PhaseWarpExt, PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode,
     SeqStep, SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource,
-    SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonMode,
-    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, MAX_CLIP_NOTES, NUM_CLIPS,
-    SEQ_STEPS,
+    SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, Strum, StrumArea, UnisonCurve,
+    UnisonMode, UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, MAX_CLIP_NOTES,
+    MAX_STRUM_AREAS, NUM_CLIPS, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -1392,7 +1392,20 @@ impl Synth {
             let mut notes = [ClipNote::default(); MAX_CLIP_NOTES];
             let mut n = 0;
             let mut len = 4.0;
+            let mut chord = false;
+            let mut strums = [StrumArea::default(); MAX_STRUM_AREAS];
+            let mut ns = 0;
             if let Some(nc) = blobs.note_clip(slot) {
+                chord = nc.chord;
+                for (dst, src) in strums.iter_mut().zip(nc.strums.iter()) {
+                    let dir = match src.dir {
+                        1 => Strum::Up,
+                        2 => Strum::Down,
+                        _ => Strum::None,
+                    };
+                    *dst = StrumArea { start: src.start, len: src.len, dir };
+                    ns += 1;
+                }
                 len = nc.len;
                 for (dst, src) in notes.iter_mut().zip(nc.notes.iter()) {
                     *dst = src.into();
@@ -1400,6 +1413,7 @@ impl Synth {
                 }
             }
             self.arp.set_note_clip(slot, len, &notes[..n]);
+            self.arp.set_note_clip_options(slot, chord, &strums[..ns]);
         }
         for clip in 2..=NUM_CLIPS {
             let data = blobs.clips.get(clip - 2).map(ClipData::from).unwrap_or_default();

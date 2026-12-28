@@ -34,8 +34,12 @@ marked **(sound)**.
   next keys follow, past the last key it wraps up an octave). The loop length is 1 to 64 beats; the
   clip restarts when a chord starts and follows the host tempo. A small grid in the Clips card adds
   and removes notes (16th steps, 1 to 8 beats); Copy, Paste and Clear take the notes along.
-  Importing a Serum 2 preset fills the slots from `ArpClip0` to `ArpClip11`; the Strum lane and
-  steps below the first key are not imported yet and show up in the import report.
+  A note clip can also run in Chord mode (every note plays all held keys; notes that start together
+  make one chord) and carry strum areas: a chord that starts inside an area is spread over the held
+  keys, up (lowest first) or down (highest first), 1/32 beat apart. Both are stored in the preset
+  and have no editor controls yet. Importing a Serum 2 preset fills the slots from `ArpClip0` to
+  `ArpClip11` including the Strum lane; steps below the first key are not imported and show up in
+  the import report.
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

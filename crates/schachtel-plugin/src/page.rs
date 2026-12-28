@@ -382,7 +382,9 @@ pub fn apply_note_clip_msg(b: &mut schachtel_core::PatchBlobs, m: &Value) -> boo
             strum: 0,
         });
     }
-    b.set_note_clip(slot, if notes.is_empty() { None } else { Some(NoteClipSpec { len, notes }) })
+    // Editing notes keeps the clip's chord mode and strum areas.
+    let (chord, strums) = b.note_clip(slot).map_or((false, Vec::new()), |c| (c.chord, c.strums.clone()));
+    b.set_note_clip(slot, if notes.is_empty() { None } else { Some(NoteClipSpec { len, notes, chord, strums }) })
 }
 
 /// Apply `{t:"clip", op:"copy", from:1..=12, to:2..=12}` or `{t:"clip", op:"clear", to:1..=12}`.
@@ -900,13 +902,14 @@ mod route_msg_tests {
         assert_eq!(b.clip(7), b.clip(4));
         assert_eq!(clips_msg(&b)["used"].as_array().unwrap().iter().filter(|v| v.as_bool() == Some(true)).count(), 2);
         // A note clip travels with a copy, and clearing the target removes it again.
-        assert!(b.set_note_clip(4, Some(schachtel_core::NoteClipSpec { len: 2.0, notes: vec![] })));
+        assert!(b.set_note_clip(4, Some(schachtel_core::NoteClipSpec { len: 2.0, ..Default::default() })));
         assert!(b.note_clip(4).is_none(), "a note clip without notes is no note clip");
         b.set_note_clip(
             4,
             Some(schachtel_core::NoteClipSpec {
                 len: 2.0,
                 notes: vec![schachtel_core::NoteSpec { start: 0.0, len: 1.0, key: 0, vel: 100, strum: 0 }],
+                ..Default::default()
             }),
         );
         assert!(apply_clip_msg(&mut b, &values, &json!({"op": "copy", "from": 4, "to": 8})));

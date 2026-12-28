@@ -106,6 +106,7 @@ fn note_clip(len: f32, notes: &[(f32, f32, i8)]) -> schachtel_core::NoteClipSpec
             .iter()
             .map(|&(start, l, key)| schachtel_core::NoteSpec { start, len: l, key, vel: 100, strum: 0 })
             .collect(),
+        ..Default::default()
     }
 }
 
@@ -133,4 +134,25 @@ fn note_clips_roundtrip_play_and_clear() {
     s.apply_blobs(&Patch::default().blobs);
     assert_eq!(s.note_clip(1).unwrap().count, 0);
     assert_eq!(s.note_clip(5).unwrap().count, 0);
+}
+
+#[test]
+fn chord_mode_and_strum_areas_roundtrip_and_old_note_clips_still_load() {
+    use schachtel_core::{NoteClipSpec, PatchBlobs, StrumAreaSpec};
+    // A note clip written before chord/strum existed has neither field.
+    let old: NoteClipSpec = serde_json::from_str(r#"{"len":2.0,"notes":[{"start":0.0,"len":1.0,"key":0}]}"#).unwrap();
+    assert!(!old.chord && old.strums.is_empty());
+    let mut blobs = PatchBlobs::default();
+    let mut nc = note_clip(4.0, &[(0.0, 0.5, 0)]);
+    nc.chord = true;
+    nc.strums = vec![StrumAreaSpec { start: 0.0, len: 1.0, dir: 2 }];
+    assert!(blobs.set_note_clip(1, Some(nc.clone())));
+    let json = serde_json::to_string(&blobs).unwrap();
+    let back: PatchBlobs = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.note_clip(1), Some(&nc));
+    // Defaults stay out of the file.
+    let mut plain = PatchBlobs::default();
+    plain.set_note_clip(1, Some(note_clip(4.0, &[(0.0, 0.5, 0)])));
+    let plain_json = serde_json::to_string(&plain).unwrap();
+    assert!(!plain_json.contains("chord") && !plain_json.contains("strums"), "{plain_json}");
 }
