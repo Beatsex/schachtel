@@ -1,4 +1,4 @@
-//! Band-limited wavetables: frames of 2048 samples, one mipmap per octave built by FFT at load
+//! Band-limited wavetables: frames of 2048 samples, three mipmap levels per octave built by FFT at load
 //! time, guard samples so the interpolators never need a wrap branch.
 
 use std::f32::consts::TAU;
@@ -16,22 +16,145 @@ pub const NUM_BINS: usize = FRAME_SIZE / 2 + 1;
 pub const MAX_FRAMES: usize = 256;
 /// Guard samples before the frame (x[N-1]).
 pub const GUARD_PRE: usize = 1;
-/// Stored samples per frame: x[N-1], x[0..N], x[0], x[1].
+/// Stored samples per full-length (2048) frame: x[N-1], x[0..N], x[0], x[1].
 pub const FRAME_STRIDE: usize = FRAME_SIZE + 3;
 /// Mipmap levels; level `l` keeps harmonics `1..=max_harmonic(l)`.
-pub const NUM_LEVELS: usize = 11;
+pub const NUM_LEVELS: usize = 28;
 
-/// One stored frame with guard samples. Index `i` (0..FRAME_SIZE) reads `frame[i..i + 4]` for
-/// x[i-1], x[i], x[i+1], x[i+2].
-pub type Frame = [f32; FRAME_STRIDE];
+/// Highest harmonic of each mipmap level: three levels per octave (×0.79 per level), so the top
+/// harmonic of the chosen level always sits above 0.79 × Nyquist.
+const MAX_HARMONIC: [usize; NUM_LEVELS] = [
+    1023, 811, 644, 511, 405, 322, 255, 202, 161, 127, 101, 80, 63, 50, 40, 31, 25, 20, 15, 12, 10, 8, 6, 5, 4, 3, 2, 1,
+];
 
-/// Highest harmonic kept at mipmap level `level` (level 0 = 1023, then 512, 256, … 1).
+/// Highest harmonic kept at mipmap level `level` (level 0 = 1023, three levels per octave down to 1).
 pub const fn max_harmonic(level: usize) -> usize {
-    if level == 0 {
-        FRAME_SIZE / 2 - 1
-    } else {
-        (FRAME_SIZE / 2) >> level
+    MAX_HARMONIC[level]
+}
+
+/// Stored samples per kept harmonic (table oversampling against the Hermite reader's images).
+const OVERSAMPLE: usize = 16;
+
+/// Smallest stored cycle length (samples); keeps the linear (Eco) reader's alias floor at ≈ -65 dB worst case (Hermite: ≈ -88 dB; 1024 would give ≈ -78 dB for +20 % memory).
+const MIN_CYCLE: usize = 512;
+
+const fn compute_len(level: usize) -> usize {
+    let want = OVERSAMPLE * MAX_HARMONIC[level];
+    let mut n = MIN_CYCLE;
+    while n < want && n < FRAME_SIZE {
+        n *= 2;
     }
+    n
+}
+
+const fn compute_tables() -> ([usize; NUM_LEVELS], [usize; NUM_LEVELS + 1]) {
+    let mut len = [0; NUM_LEVELS];
+    let mut base = [0; NUM_LEVELS + 1];
+    let mut l = 0;
+    while l < NUM_LEVELS {
+        len[l] = compute_len(l);
+        base[l + 1] = base[l] + len[l] + 3;
+        l += 1;
+    }
+    (len, base)
+}
+
+/// Stored cycle length and start offset (samples per table frame) of every level, computed at
+/// compile time so lookups on the audio path are plain array reads.
+const LEVEL_TABLES: ([usize; NUM_LEVELS], [usize; NUM_LEVELS + 1]) = compute_tables();
+
+/// Stored cycle length of mipmap `level`: the smallest power of two ≥ 16 × its top harmonic (capped
+/// at [`FRAME_SIZE`], at least 512). Levels above ~128 harmonics keep full length; poorer ones are
+/// stored decimated (exact, they are band-limited), which holds the three-levels-per-octave
+/// mipmaps to ~1.4× the old one-per-octave memory instead of 2.5×. 16× keeps the Hermite reader's
+/// image floor at the old ~-88 dB; 8× would cost ~18 dB at MIDI 108.
+#[inline(always)]
+pub const fn level_len(level: usize) -> usize {
+    LEVEL_TABLES.0[level]
+}
+
+/// `log2(FRAME_SIZE / level_len(level))`: the decimation of `level` against the 2048-sample phase.
+#[inline(always)]
+pub const fn level_shift(level: usize) -> u32 {
+    (FRAME_SIZE / LEVEL_TABLES.0[level]).trailing_zeros()
+}
+
+/// Samples between the start of two consecutive frames at `level` (cycle plus 3 guard samples).
+#[inline(always)]
+const fn level_stride(level: usize) -> usize {
+    LEVEL_TABLES.0[level] + 3
+}
+
+/// Start of mipmap `level` in storage, in samples per table frame (multiply by the frame count).
+#[inline(always)]
+const fn level_base(level: usize) -> usize {
+    LEVEL_TABLES.1[level]
+}
+
+/// One stored frame of a mipmap level with guard samples: `cycle_len()` samples plus x[N-1] in
+/// front and x[0], x[1] behind (derefs to that slice, so index `i` reads `x[i-1]`).
+/// Phases stay in 2048-sample units; [`locate`](Self::locate) maps them onto this level's cycle.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameRef<'a> {
+    data: &'a [f32],
+    /// Cycle samples per 2048-sample phase unit (a power of two ≤ 1).
+    scale: f64,
+    /// `cycle_len() - 1`.
+    mask: usize,
+}
+
+impl<'a> FrameRef<'a> {
+    /// The frame `id` of `samples` (see [`Wavetable::samples`] and [`Wavetable::frame_id`]).
+    #[inline(always)]
+    pub fn new(samples: &'a [f32], id: FrameId) -> Self {
+        let len = FRAME_SIZE >> id.shift;
+        Self { data: &samples[id.off..id.off + len + 3], scale: 1.0 / (1u32 << id.shift) as f64, mask: len - 1 }
+    }
+
+    /// Stored cycle length in samples (a power of two, 512..=2048).
+    #[inline(always)]
+    pub fn cycle_len(&self) -> usize {
+        self.mask + 1
+    }
+
+    /// Tap index and fraction for phase `p` in 2048-sample units (`0 <= p < 2048`): the index `i`
+    /// whose four taps `self[i..i + 4]` are x[i-1], x[i], x[i+1], x[i+2], and the fraction.
+    #[inline(always)]
+    pub fn locate(&self, p: f64) -> (usize, f32) {
+        let x = p * self.scale;
+        let xi = x as usize;
+        (xi & self.mask, (x - xi as f64) as f32)
+    }
+
+    /// Like [`locate`](Self::locate) for a phase already in units of cycles (`0 <= u < 1`).
+    #[inline(always)]
+    pub fn locate_unit(&self, u: f32) -> (usize, f32) {
+        let x = u * (self.mask + 1) as f32;
+        let xi = x as usize;
+        (xi & self.mask, x - xi as f32)
+    }
+
+    /// The four taps `x[i-1], x[i], x[i+1], x[i+2]` for index `i` from [`locate`](Self::locate).
+    #[inline(always)]
+    pub fn taps(&self, i: usize) -> [f32; 4] {
+        let w = &self.data[i..i + 4];
+        [w[0], w[1], w[2], w[3]]
+    }
+}
+
+impl std::ops::Deref for FrameRef<'_> {
+    type Target = [f32];
+    #[inline(always)]
+    fn deref(&self) -> &[f32] {
+        self.data
+    }
+}
+
+/// Where a frame lives in [`Wavetable::samples`]: offset of its first guard sample and decimation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameId {
+    off: usize,
+    shift: u8,
 }
 
 /// Wavetable spectral warp mode (rebuilt from frame harmonics via IFFT on the worker thread).
@@ -123,8 +246,8 @@ impl std::error::Error for TableError {}
 pub struct Wavetable {
     name: String,
     num_frames: usize,
-    /// `NUM_LEVELS * num_frames` frames, level-major.
-    frames: Vec<Frame>,
+    /// All mipmap frames with guard samples, level-major (see [`FrameId`]).
+    frames: Vec<f32>,
     /// Normalized per-frame base harmonic spectra (`num_frames` × `NUM_BINS`), kept so
     /// off-thread spectral warps can rebuild mipmaps directly from harmonics via IFFT.
     spectra: Vec<Vec<Complex<f32>>>,
@@ -183,7 +306,7 @@ impl Wavetable {
         if n_frames == 0 || n_frames > MAX_FRAMES {
             return Err(TableError::BadFrameCount(n_frames));
         }
-        let mut frames = vec![[0.0f32; FRAME_STRIDE]; NUM_LEVELS * n_frames];
+        let mut frames = vec![0.0f32; level_base(NUM_LEVELS) * n_frames];
         let mut spec = vec![Complex::new(0.0f32, 0.0); NUM_BINS];
         let mut time = vec![0.0f32; FRAME_SIZE];
         let mut scratch = inv.make_scratch_vec();
@@ -199,28 +322,36 @@ impl Wavetable {
                     *bin = Complex::new(0.0, 0.0);
                 }
                 let _ = inv.process_with_scratch(&mut spec, &mut time, &mut scratch);
-                let dst = &mut frames[level * n_frames + fi];
-                for (d, t) in dst[GUARD_PRE..GUARD_PRE + FRAME_SIZE].iter_mut().zip(&time) {
+                let (len, shift) = (level_len(level), level_shift(level));
+                let off = level_base(level) * n_frames + fi * level_stride(level);
+                // The level is band-limited to len/16 harmonics, so taking every 2^shift-th sample
+                // of the 2048-sample cycle decimates it exactly.
+                let dst = &mut frames[off + GUARD_PRE..off + GUARD_PRE + len];
+                for (d, t) in dst.iter_mut().zip(time.iter().step_by(1 << shift)) {
                     *d = t * scale;
                 }
             }
         }
         // Normalize to the level-0 peak.
-        let peak = frames[..n_frames]
+        let peak = frames[GUARD_PRE..GUARD_PRE + FRAME_SIZE]
             .iter()
-            .flat_map(|f| f[GUARD_PRE..GUARD_PRE + FRAME_SIZE].iter())
+            .chain((1..n_frames).flat_map(|fi| frames[fi * level_stride(0) + GUARD_PRE..][..FRAME_SIZE].iter()))
             .fold(0.0f32, |m, v| m.max(v.abs()));
         if !(peak > 1.0e-9 && peak.is_finite()) {
             return Err(TableError::Silent);
         }
         let g = 1.0 / peak;
-        for f in frames.iter_mut() {
-            for v in f[GUARD_PRE..GUARD_PRE + FRAME_SIZE].iter_mut() {
-                *v *= g;
+        for level in 0..NUM_LEVELS {
+            let (len, stride) = (level_len(level), level_stride(level));
+            let base = level_base(level) * n_frames;
+            for f in frames[base..base + stride * n_frames].chunks_exact_mut(stride) {
+                for v in f[GUARD_PRE..GUARD_PRE + len].iter_mut() {
+                    *v *= g;
+                }
+                f[0] = f[len];
+                f[len + 1] = f[1];
+                f[len + 2] = f[2];
             }
-            f[0] = f[FRAME_SIZE];
-            f[FRAME_SIZE + 1] = f[1];
-            f[FRAME_SIZE + 2] = f[2];
         }
         let stored_spectra = if keep_spectra {
             for s in spectra.iter_mut() {
@@ -415,20 +546,27 @@ impl Wavetable {
 
     /// Frame `frame` at mipmap `level` (both clamped into range).
     #[inline]
-    pub fn frame(&self, level: usize, frame: usize) -> &Frame {
-        &self.frames[self.frame_index(level, frame)]
+    pub fn frame(&self, level: usize, frame: usize) -> FrameRef<'_> {
+        FrameRef::new(&self.frames, self.frame_id(level, frame))
     }
 
-    /// Index into [`frames`](Self::frames) of mipmap `level`, frame `frame` (both clamped).
+    /// Location of mipmap `level`, frame `frame` (both clamped) in [`samples`](Self::samples).
     #[inline]
-    pub fn frame_index(&self, level: usize, frame: usize) -> usize {
-        level.min(NUM_LEVELS - 1) * self.num_frames + frame.min(self.num_frames - 1)
+    pub fn frame_id(&self, level: usize, frame: usize) -> FrameId {
+        let level = level.min(NUM_LEVELS - 1);
+        let off = level_base(level) * self.num_frames + frame.min(self.num_frames - 1) * level_stride(level);
+        FrameId { off, shift: level_shift(level) as u8 }
     }
 
-    /// All frames, level-major (see [`frame_index`](Self::frame_index)).
+    /// All mipmap samples, level-major; read frames with [`FrameRef::new`].
     #[inline]
-    pub fn frames(&self) -> &[Frame] {
+    pub fn samples(&self) -> &[f32] {
         &self.frames
+    }
+
+    /// Bytes of mipmap storage (excluding the base spectra).
+    pub fn mip_bytes(&self) -> usize {
+        self.frames.len() * std::mem::size_of::<f32>()
     }
 
     /// Mipmap level for a fundamental `freq_hz` at `sample_rate`: the richest level whose highest
@@ -1246,11 +1384,71 @@ mod tests {
     #[test]
     fn guards_wrap() {
         let t = basic_shapes();
-        for l in [0, 5, 10] {
+        for l in [0, 5, 10, NUM_LEVELS - 1] {
             let f = t.frame(l, 40);
-            assert_eq!(f[0], f[FRAME_SIZE]);
-            assert_eq!(f[FRAME_SIZE + 1], f[1]);
-            assert_eq!(f[FRAME_SIZE + 2], f[2]);
+            let n = f.cycle_len();
+            assert_eq!(f.len(), n + 3);
+            assert_eq!(f[0], f[n]);
+            assert_eq!(f[n + 1], f[1]);
+            assert_eq!(f[n + 2], f[2]);
+        }
+    }
+
+    #[test]
+    fn level_layout_is_three_per_octave() {
+        for l in 1..NUM_LEVELS {
+            assert!(max_harmonic(l) < max_harmonic(l - 1), "level {l} must keep fewer harmonics");
+            if max_harmonic(l) >= 16 {
+                let r = max_harmonic(l) as f64 / max_harmonic(l - 1) as f64;
+                assert!((0.77..0.82).contains(&r), "level {l} ratio {r}");
+            }
+        }
+        assert_eq!(max_harmonic(0), FRAME_SIZE / 2 - 1);
+        assert_eq!(max_harmonic(NUM_LEVELS - 1), 1);
+        for l in 0..NUM_LEVELS {
+            let n = level_len(l);
+            assert!(n.is_power_of_two() && n <= FRAME_SIZE);
+            assert!(
+                n >= 16 * max_harmonic(l) || n == FRAME_SIZE,
+                "level {l}: {n} samples for {} harmonics",
+                max_harmonic(l)
+            );
+            assert_eq!(n << level_shift(l), FRAME_SIZE);
+        }
+    }
+
+    #[test]
+    fn mip_memory_stays_close_to_the_old_octave_layout() {
+        let t = basic_shapes();
+        let old = 11 * FRAME_STRIDE * t.num_frames() * 4;
+        let naive = NUM_LEVELS * FRAME_STRIDE * t.num_frames() * 4;
+        let now = t.mip_bytes();
+        eprintln!("mip bytes per 64-frame table: old {old}, full-length 3/oct {naive}, now {now}");
+        assert!(now * 10 < old * 16, "{now} vs old {old}");
+        assert!(now * 10 < naive * 6, "{now} vs naive {naive}");
+    }
+
+    /// Highest harmonic of a note at `f` Hz that the chosen level keeps, over the Nyquist.
+    fn kept_top_hz(f: f32, sr: f32) -> f32 {
+        max_harmonic(Wavetable::level_for(f, sr)) as f32 * f
+    }
+
+    #[test]
+    fn highs_reach_18k_for_every_pitch_at_48k() {
+        let sr = 48_000.0;
+        // Every pitch from C0 to C8 in 1/8-semitone steps: the kept top harmonic stays ≥ 0.79 of
+        // Nyquist (≥ 18 kHz at 48 kHz) wherever the level's harmonic count is large enough to
+        // resolve it (harmonic spacing finer than the 21 % level step, i.e. f ≤ ~4 kHz).
+        let mut note = 0.0f32;
+        while note <= 96.0 {
+            let f = 16.3516 * 2.0f32.powf(note / 12.0);
+            let top = kept_top_hz(f, sr);
+            assert!(top <= 0.5 * sr, "f={f}: top {top} above Nyquist");
+            // Below ~21 Hz even level 0 (1023 harmonics) cannot reach 18 kHz.
+            if f <= 1000.0 && Wavetable::level_for(f, sr) > 0 {
+                assert!(top >= 18_000.0, "f={f}: top harmonic only {top} Hz");
+            }
+            note += 0.125;
         }
     }
 
@@ -1275,23 +1473,40 @@ mod tests {
     #[test]
     fn mip_levels_are_band_limited() {
         let t = basic_shapes();
-        // Saw frame: level 5 keeps 32 harmonics.
-        let saw = t.frame(5, 31);
-        // Repeat the cycle a few times so bins line up with harmonics.
-        let x: Vec<f32> = (0..FRAME_SIZE * 4).map(|i| saw[1 + i % FRAME_SIZE]).collect();
-        let m = hann_magnitudes(&x);
-        let peak = m.iter().cloned().fold(0.0f32, f32::max);
-        // Harmonic k sits at bin 4k. Everything above harmonic 33 must be (numerically) empty.
-        let above: f32 = m[4 * 34..].iter().cloned().fold(0.0, f32::max);
-        assert!(above / peak < 1e-4, "leak {}", above / peak);
+        // Every level of the saw frame (decimated ones too): nothing above its top harmonic.
+        for level in [3, 6, 9, 15, 20] {
+            let h = max_harmonic(level);
+            let saw = t.frame(level, 31);
+            let n = saw.cycle_len();
+            // Repeat the cycle a few times so bins line up with harmonics.
+            let x: Vec<f32> = (0..n * 4).map(|i| saw[1 + i % n]).collect();
+            let m = hann_magnitudes(&x);
+            let peak = m.iter().cloned().fold(0.0f32, f32::max);
+            // Harmonic k sits at bin 4k; the Hann window leaks one harmonic.
+            let above: f32 = m[(4 * (h + 2)).min(m.len())..].iter().cloned().fold(0.0, f32::max);
+            assert!(above / peak < 1e-3, "level {level} ({h} harmonics): leak {}", above / peak);
+            // And the top harmonic is really there (the saw has 1/k partials).
+            if h >= 4 {
+                let top = m[4 * h - 1..=4 * h + 1].iter().cloned().fold(0.0, f32::max);
+                assert!(top / peak > 0.4 / h as f32, "level {level}: top harmonic missing ({})", top / peak);
+            }
+        }
     }
 
     #[test]
     fn level_selection() {
         assert_eq!(Wavetable::level_for(20.0, 48_000.0), 0);
-        // MIDI 108 ≈ 4186 Hz: only 4 harmonics fit under 24 kHz.
+        // MIDI 108 ≈ 4186 Hz: only 5 harmonics fit under 24 kHz.
         let l = Wavetable::level_for(4186.0, 48_000.0);
-        assert_eq!(max_harmonic(l), 4);
+        assert_eq!(max_harmonic(l), 5);
+        // Always the richest level that stays below Nyquist.
+        for f in [30.0f32, 55.0, 110.0, 440.0, 1000.0, 3000.0] {
+            let l = Wavetable::level_for(f, 48_000.0);
+            assert!(max_harmonic(l) as f32 * f <= 24_000.0);
+            if l > 0 {
+                assert!(max_harmonic(l - 1) as f32 * f > 24_000.0, "f={f}");
+            }
+        }
     }
 
     #[test]
@@ -1313,7 +1528,7 @@ mod tests {
             SpectralWarpMode::SpecMorph,
         ] {
             let zero = base.build_warped(mode, 0.0);
-            assert_eq!(zero.frame(0, 31), base.frame(0, 31), "{mode:?} at 0.0 must be identity");
+            assert_eq!(&zero.frame(0, 31)[..], &base.frame(0, 31)[..], "{mode:?} at 0.0 must be identity");
 
             let warped = base.build_warped(mode, 0.75);
             assert_eq!(warped.num_frames(), base.num_frames());

@@ -528,10 +528,11 @@ fn oversampling_suppresses_fm_aliasing() {
     assert!(eco > -60.0, "test case should alias without oversampling: {eco}");
     assert!(normal < -80.0 && high < -80.0, "eco {eco}, normal {normal}, high {high}");
     // Below the Normal threshold (0.33 fs) there is no oversampling and no audible aliasing
-    // (Eco differs only by its linear interpolation).
+    // (Eco differs only by its linear interpolation, which on the decimated high-pitch mipmaps
+    // (≥ 512 samples per cycle) sits a few dB above Hermite, still below -80 dB).
     for (note, amt) in [(48u8, 0.1f32), (96, 0.4), (84, 1.0)] {
         let (e, n) = (pm_alias_db(note, amt, 0.0), pm_alias_db(note, amt, 1.0));
-        assert!(e < -80.0 && n < -80.0 && (e - n).abs() < 1.0, "note {note} amount {amt}: eco {e}, normal {n}");
+        assert!(e < -80.0 && n < -80.0 && (e - n).abs() < 6.0, "note {note} amount {amt}: eco {e}, normal {n}");
     }
 }
 

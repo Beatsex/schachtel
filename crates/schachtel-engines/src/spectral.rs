@@ -27,7 +27,7 @@ use schachtel_dsp::sample::SampleData;
 use schachtel_dsp::stft::{
     spectrum_to_bands, Complex, StftOverlap, StftPlan, FFT_SIZE, SPECTRAL_LATENCY, SPECTRUM_BANDS, SPECTRUM_BINS,
 };
-use schachtel_dsp::wavetable::{Frame, Wavetable, FRAME_SIZE, GUARD_PRE};
+use schachtel_dsp::wavetable::{FrameRef, Wavetable, FRAME_SIZE, GUARD_PRE};
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 
 use crate::engine::{Engine, ModFrame};
@@ -490,9 +490,8 @@ fn read_sample<const HERMITE: bool>(buf: &[f32], p: f64) -> f32 {
 }
 
 #[inline(always)]
-fn read_wt<const HERMITE: bool, const MORPH: bool>(f0: &Frame, f1: &Frame, frac: f32, p: f64) -> f32 {
-    let i = (p as usize) & (FRAME_SIZE - 1);
-    let t = (p - (p as usize) as f64) as f32;
+fn read_wt<const HERMITE: bool, const MORPH: bool>(f0: FrameRef, f1: FrameRef, frac: f32, p: f64) -> f32 {
+    let (i, t) = f0.locate(p);
     let a = if HERMITE { hermite(f0[i], f0[i + 1], f0[i + 2], f0[i + 3], t) } else { linear(f0[i + 1], f0[i + 2], t) };
     if !MORPH {
         return a;
@@ -1401,7 +1400,8 @@ impl SpectralEngine {
         let fsize = FRAME_SIZE as f64;
         let mut p = self.voices[voice].wt_phase;
         let morph = frac > 0.0;
-        // Bandlimited 2048-sample mipmaps already have >75 dB SNR with linear interp; reserve
+        // Bandlimited mipmaps (≥ 256 samples per cycle) keep linear interpolation well below the
+        // Hermite image floor except on the poorest levels; reserve
         // Hermite for High quality to keep 16-voice CPU well within budget.
         let use_hermite = hermite_on && self.voices[voice].overlap == StftOverlap::High;
         match (use_hermite, morph) {
