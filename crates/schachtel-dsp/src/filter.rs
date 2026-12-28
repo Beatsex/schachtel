@@ -683,7 +683,12 @@ pub struct StereoFilter {
     /// 2× polyphase halfband upsampler/decimator for alias-free driven TPT filter saturation.
     up: [Upsampler2x; 2],
     down: [Decimator2x; 2],
+    /// Second halfband stage (2× → 4×) of the Ultra 4× path.
+    up4: [Upsampler2x; 2],
+    down4: [Decimator2x; 2],
     os_active: bool,
+    /// Oversampling factor (2 or 4) the stages above are primed for.
+    os_factor: u32,
 }
 
 impl StereoFilter {
@@ -718,7 +723,10 @@ impl StereoFilter {
             clean_fade_in: false,
             up: [Upsampler2x::default(); 2],
             down: [Decimator2x::default(); 2],
+            up4: [Upsampler2x::default(); 2],
+            down4: [Decimator2x::default(); 2],
             os_active: false,
+            os_factor: 2,
         }
     }
 
@@ -735,6 +743,8 @@ impl StereoFilter {
         self.os_active = false;
         self.up = [Upsampler2x::default(); 2];
         self.down = [Decimator2x::default(); 2];
+        self.up4 = [Upsampler2x::default(); 2];
+        self.down4 = [Decimator2x::default(); 2];
         self.ladder = [[0.0; 4]; 2];
         for ch in &mut self.svf {
             for s in ch {
@@ -872,20 +882,19 @@ impl StereoFilter {
     /// Like `process_os`, but only for `ch`: a channel left out keeps its input untouched and its
     /// filter state paused (half the cost for a filter whose other channel is not heard).
     pub fn process_os_ch(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams, oversample_2x: bool, ch: Channels) {
+        self.process_os_ch_n(l, r, p, if oversample_2x { 2 } else { 1 }, ch);
+    }
+
+    /// Like `process_os_ch` with an oversampling `factor` of 1 (off), 2 or 4 (Quality Ultra).
+    pub fn process_os_ch_n(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams, factor: u32, ch: Channels) {
         match ch {
-            Channels::Both => self.run_os::<true, true>(l, r, p, oversample_2x),
-            Channels::Left => self.run_os::<true, false>(l, r, p, oversample_2x),
-            Channels::Right => self.run_os::<false, true>(l, r, p, oversample_2x),
+            Channels::Both => self.run_os::<true, true>(l, r, p, factor),
+            Channels::Left => self.run_os::<true, false>(l, r, p, factor),
+            Channels::Right => self.run_os::<false, true>(l, r, p, factor),
         }
     }
 
-    fn run_os<const L: bool, const R: bool>(
-        &mut self,
-        l: &mut [f32],
-        r: &mut [f32],
-        p: &FilterParams,
-        oversample_2x: bool,
-    ) {
+    fn run_os<const L: bool, const R: bool>(&mut self, l: &mut [f32], r: &mut [f32], p: &FilterParams, factor: u32) {
         let supports_os = !matches!(
             p.kind,
             FilterType::CombPos
@@ -899,12 +908,15 @@ impl StereoFilter {
                 | FilterType::Sampled
                 | FilterType::SampledMinus
         );
-        let use_os = oversample_2x && supports_os;
+        let use_os = factor >= 2 && supports_os;
+        let factor = if factor >= 4 { 4 } else { 2 };
         if !use_os {
             if self.os_active {
                 self.os_active = false;
                 self.up = [Upsampler2x::default(); 2];
                 self.down = [Decimator2x::default(); 2];
+                self.up4 = [Upsampler2x::default(); 2];
+                self.down4 = [Decimator2x::default(); 2];
             }
             self.run::<L, R>(l, r, p);
             return;
@@ -913,20 +925,26 @@ impl StereoFilter {
         if n == 0 {
             return;
         }
-        if !self.os_active {
+        if !self.os_active || self.os_factor != factor {
             self.os_active = true;
+            self.os_factor = factor;
             if L {
                 self.up[0].prime(l[0]);
                 self.down[0].prime(l[0]);
+                self.up4[0].prime(l[0]);
+                self.down4[0].prime(l[0]);
             }
             if R {
                 self.up[1].prime(r[0]);
                 self.down[1].prime(r[0]);
+                self.up4[1].prime(r[0]);
+                self.down4[1].prime(r[0]);
             }
         }
+        let fz = factor as usize;
         let base_sr = self.sr;
-        let mut os_l = [0.0f32; 64];
-        let mut os_r = [0.0f32; 64];
+        let mut os_l = [0.0f32; 128];
+        let mut os_r = [0.0f32; 128];
         let mut pos = 0;
         while pos < n {
             let chunk = (n - pos).min(32);
@@ -948,27 +966,59 @@ impl StereoFilter {
                 level_db: [lerp(p.level_db, t0), lerp(p.level_db, t1)],
                 stage_sat: [lerp(p.stage_sat, t0), lerp(p.stage_sat, t1)],
             };
-            for i in 0..chunk {
-                if L {
-                    let [el, ol] = self.up[0].process_sample(l[pos + i]);
-                    os_l[2 * i] = el;
-                    os_l[2 * i + 1] = ol;
+            if fz == 4 {
+                for i in 0..chunk {
+                    if L {
+                        let [el, ol] = self.up[0].process_sample(l[pos + i]);
+                        let [a, b] = self.up4[0].process_sample(el);
+                        let [c, d] = self.up4[0].process_sample(ol);
+                        os_l[4 * i..4 * i + 4].copy_from_slice(&[a, b, c, d]);
+                    }
+                    if R {
+                        let [er, or] = self.up[1].process_sample(r[pos + i]);
+                        let [a, b] = self.up4[1].process_sample(er);
+                        let [c, d] = self.up4[1].process_sample(or);
+                        os_r[4 * i..4 * i + 4].copy_from_slice(&[a, b, c, d]);
+                    }
                 }
-                if R {
-                    let [er, or] = self.up[1].process_sample(r[pos + i]);
-                    os_r[2 * i] = er;
-                    os_r[2 * i + 1] = or;
+            } else {
+                for i in 0..chunk {
+                    if L {
+                        let [el, ol] = self.up[0].process_sample(l[pos + i]);
+                        os_l[2 * i] = el;
+                        os_l[2 * i + 1] = ol;
+                    }
+                    if R {
+                        let [er, or] = self.up[1].process_sample(r[pos + i]);
+                        os_r[2 * i] = er;
+                        os_r[2 * i + 1] = or;
+                    }
                 }
             }
-            self.sr = base_sr * 2.0;
-            self.run::<L, R>(&mut os_l[..2 * chunk], &mut os_r[..2 * chunk], &sub_p);
+            self.sr = base_sr * fz as f32;
+            self.run::<L, R>(&mut os_l[..fz * chunk], &mut os_r[..fz * chunk], &sub_p);
             self.sr = base_sr;
-            for i in 0..chunk {
-                if L {
-                    l[pos + i] = self.down[0].process_sample(os_l[2 * i], os_l[2 * i + 1]);
+            if fz == 4 {
+                for i in 0..chunk {
+                    if L {
+                        let e = self.down4[0].process_sample(os_l[4 * i], os_l[4 * i + 1]);
+                        let o = self.down4[0].process_sample(os_l[4 * i + 2], os_l[4 * i + 3]);
+                        l[pos + i] = self.down[0].process_sample(e, o);
+                    }
+                    if R {
+                        let e = self.down4[1].process_sample(os_r[4 * i], os_r[4 * i + 1]);
+                        let o = self.down4[1].process_sample(os_r[4 * i + 2], os_r[4 * i + 3]);
+                        r[pos + i] = self.down[1].process_sample(e, o);
+                    }
                 }
-                if R {
-                    r[pos + i] = self.down[1].process_sample(os_r[2 * i], os_r[2 * i + 1]);
+            } else {
+                for i in 0..chunk {
+                    if L {
+                        l[pos + i] = self.down[0].process_sample(os_l[2 * i], os_l[2 * i + 1]);
+                    }
+                    if R {
+                        r[pos + i] = self.down[1].process_sample(os_r[2 * i], os_r[2 * i + 1]);
+                    }
                 }
             }
             pos += chunk;
@@ -977,6 +1027,10 @@ impl StereoFilter {
         self.up[1].flush_denormals();
         self.down[0].flush_denormals();
         self.down[1].flush_denormals();
+        for c in 0..2 {
+            self.up4[c].flush_denormals();
+            self.down4[c].flush_denormals();
+        }
     }
 
     /// Process one stereo control block in place (`l` and `r` must have equal length).

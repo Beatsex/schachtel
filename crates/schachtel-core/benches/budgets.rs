@@ -236,6 +236,28 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, Quality Ultra 2x (whole voice)",
+        budget_pct: 20.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Quality, 2.0);
+            s.set_param(Pid::QualityUltra, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
+        name: "  same, Quality Ultra 4x (whole voice)",
+        budget_pct: 40.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Quality, 2.0);
+            s.set_param(Pid::QualityUltra, 2.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "  same, per-sample path (3>1 + O1 FB)",
         budget_pct: 18.0,
         setup: |s| {

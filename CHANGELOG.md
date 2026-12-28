@@ -28,6 +28,7 @@ marked **(sound)**.
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison
   voice wander slowly and independently by up to about 8 cents; 0 % (the default) costs nothing and
   existing presets sound the same. A Serum 2 preset with Random detune imports as Random.
+- **Quality Ultra** (Voice page, "Ultra (export)"): renders the oscillators (warps, sync, FM) and the filters at 2× or 4× the sample rate to remove the aliasing High still leaves. High CPU, meant for exports. Off (default) sounds exactly as before. A note keeps the setting it started with.
 - Envelopes can be edited in the graph (Env 1–6): drag the points for delay, attack, hold, decay,
   sustain and release, and the filled midpoints to bend a segment. Shift = fine, double-click =
   default.

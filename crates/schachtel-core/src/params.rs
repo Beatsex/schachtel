@@ -419,6 +419,9 @@ const FM_AMT: (f32, f32, f32, f32) = (0.0, 1.0, 0.0, 0.5);
 
 /// Options of `quality`.
 pub const QUALITY_OPTIONS: &[&str] = &["Eco", "Normal", "High"];
+
+/// Options of `quality_ultra`.
+pub const QUALITY_ULTRA_OPTIONS: &[&str] = &["Off", "2x", "4x"];
 /// Options of `sub_shape`.
 pub const SUB_SHAPE_OPTIONS: &[&str] = &["Sine", "Triangle", "Square", "Saw"];
 /// Options of `sub_oct`.
@@ -3087,6 +3090,9 @@ registry! {
         "LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
     Lfo10Hi => boolean("lfo10_hi", "LFO 10 High Rate", "L10 Hi", false,
         "LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed."),
+    // Whole-voice oversampling (appended after the v0.2.0 freeze).
+    QualityUltra => choice("quality_ultra", "Quality Ultra", "Ultra", QUALITY_ULTRA_OPTIONS, 0,
+        "Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.

@@ -75,6 +75,14 @@ impl Decimator2x {
         self.odd = crate::math::flush_tiny(self.odd);
     }
 
+    /// Decimate `input` (2·n samples at the oversampled rate) into `out` (n results, overwritten).
+    pub fn process_into(&mut self, input: &[f32], out: &mut [f32]) {
+        for (pair, o) in input.chunks_exact(2).zip(out.iter_mut()) {
+            *o = self.process_sample(pair[0], pair[1]);
+        }
+        self.flush_denormals();
+    }
+
     /// Decimate `input` (2·n samples at the oversampled rate) and add the n results to `out`.
     pub fn process_add(&mut self, input: &[f32], out: &mut [f32]) {
         for (pair, o) in input.chunks_exact(2).zip(out.iter_mut()) {
