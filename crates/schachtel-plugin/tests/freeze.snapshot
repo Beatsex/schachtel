@@ -1570,6 +1570,12 @@ param osc3_sp_flt_cut = float min=20.0 max=20000.0 step=none skew=0.25 default=1
 param osc3_sp_flt_sharp = float min=0.0 max=1.0 step=none skew=1.0 default=0.5
 param osc3_sp_flt_mix = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
 param drift = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_uni_mode = enum options=["Curve", "Super", "Inverse", "Random"] default=0
+param osc1_uni_drift = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_uni_mode = enum options=["Curve", "Super", "Inverse", "Random"] default=0
+param osc2_uni_drift = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_uni_mode = enum options=["Curve", "Super", "Inverse", "Random"] default=0
+param osc3_uni_drift = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param lfo9_shape = enum options=["Sine", "Tri", "Saw", "Square", "S&H", "Rnd", "Chaos", "Custom"] default=0
 param lfo9_mode = enum options=["Free", "Retrig", "Env"] default=1
 param lfo9_sync = bool default=false

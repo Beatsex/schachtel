@@ -38,8 +38,8 @@ use schachtel_engines::{
     GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt,
     PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpawnPattern,
     SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
-    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonSettings, UnisonStack,
-    VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
+    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonMode, UnisonSettings,
+    UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -774,6 +774,8 @@ impl Synth {
             blend: v(ids.uni_blend),
             rand_phase: v(ids.uni_phase),
             start_phase: v(ids.phase),
+            mode: UnisonMode::from_index(v(ids.uni_mode) as u32),
+            drift: v(ids.uni_drift),
         };
         let kind = OscKind::from_index(v(ids.kind) as u32);
         let slot = &mut self.slots[i];
@@ -1155,6 +1157,8 @@ impl Synth {
                 o.end,
                 o.uni_stack,
                 o.uni_curve,
+                o.uni_mode,
+                o.uni_drift,
                 o.uni_blend,
                 o.uni_phase,
                 o.phase,

@@ -19,7 +19,7 @@ Additional rows from the 13-file analysis:
 | **Filter as an FX module** (`FXFilter`, type 8) | **HAVE:** "Filter" FX module (#63, every voice-filter type, cutoff/res/drive/keytrack/mix; importer maps type, cutoff, resonance, drive, mix; slopes other than native → APPROX) | M5d |
 | Distortion modes `kDownsample`, `kZeroSquare` (+ Diode 2, Lin Fold, Asym, Rectify, Overdrive, pre/post filter, DC bias) | **HAVE** (#64): `fx_dist_shape` adds the shapes, `fx_dist_flt*` the morph filter, `fx_dist_bias` the bias; Downsample → Crush APPROX. Filter/bias import keys still unknown | M5d |
 | Osc `kParamScanRate` (sample/table scan speed, modulatable) | **PLANNED:** scan rate per osc (auto-advance position) | M5c |
-| Unison `kDetuneRandom`, phase memory per voice, initial phase as mod target | **PLANNED:** detune distribution modes (even/random), phase memory option, initial phase target | M5c |
+| Unison `kDetuneRandom`, phase memory per voice, initial phase as mod target | **HAVE:** detune distribution modes (`oscN_uni_mode`: Curve/Super/Inverse/Random; `kDetuneRandom` imports as Random), per-lane drift (`oscN_uni_drift`). **PLANNED:** phase memory option, initial phase target | M5c |
 | Sampler: loop crossfade, reverse loop, tailed loop mode, linked loop length, FLAC files | HAVE (crossfade, Reverse via `osc*_loop_ext`, linked loop-start modulation via `osc*_loop_link`, sample end `osc*_end`, FLAC 16/24-bit via symphonia, tested) / **PLANNED:** tailed loop mode (Wave 3A-2, needs a black-box probe) | M2 / Wave 3 |
 | Embedded user wavetables (up to 256 × 2048 float) | HAVE (decode → WAV in Imported folder) | I3 |
 | Per-osc output routing filter/master (`kParamRoutingDest`) | HAVE (F1 / F2 / both / direct) | M5b |

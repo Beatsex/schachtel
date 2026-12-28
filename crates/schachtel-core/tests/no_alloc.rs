@@ -1039,6 +1039,38 @@ fn analog_drift_allocates_nothing() {
 }
 
 #[test]
+fn unison_modes_and_lane_drift_allocate_nothing() {
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Unison, 16.0);
+    s.set_param(Pid::Osc1Detune, 0.6);
+    s.set_param(Pid::Osc1UniDrift, 1.0);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut peak = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..80u32 {
+            match block {
+                0 => s.queue_midi(0, [0x90, 45, 110]),
+                10 => s.set_param(Pid::Osc1UniMode, 3.0),
+                20 => s.queue_midi(0, [0x90, 57, 100]),
+                30 => s.set_param(Pid::Osc1UniMode, 1.0),
+                40 => s.set_param(Pid::Osc1UniMode, 2.0),
+                50 => s.set_param(Pid::Osc1UniDrift, 0.0),
+                60 => s.queue_midi(0, [0x90, 64, 100]),
+                _ => {}
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                peak = peak.max(x.abs());
+            }
+        }
+    });
+    assert!(peak > 0.01, "expected audible output, peak={peak}");
+}
+
+#[test]
 fn wave1_features_allocate_nothing() {
     use schachtel_core::{ModCurve, ModRoute, ModSource, ModTarget};
 

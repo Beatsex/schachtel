@@ -394,6 +394,18 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        name: "  same, Random mode + unison drift",
+        budget_pct: 15.0,
+        setup: |s| {
+            s.set_param(Pid::Osc1Unison, 16.0);
+            s.set_param(Pid::Osc1Pos, 0.37);
+            s.set_param(Pid::Osc1UniMode, 3.0);
+            s.set_param(Pid::Osc1UniDrift, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         name: "16v x 3 sampler osc, stereo, loop + xfade, sub + noise",
         budget_pct: 5.0,
         setup: |s| {
