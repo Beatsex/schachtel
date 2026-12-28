@@ -858,10 +858,9 @@ pub fn import_serum2(
                     // this entry wrote over to the second instance's parameters (see below).
                     let before = patch.params.clone();
                     let mark = report.items.len();
-                    let mix = fx_f32(fx, "kUIParamMixOrGain")
-                        .or_else(|| fx_f32(fx, "kParamWet"))
-                        .or_else(|| fx_f32(fx, "kParamMix"))
-                        .map(|x| if x > 1.0 { x / 100.0 } else { x });
+                    // Wet is saved in percent. `kUIParamMixOrGain` is 0.0 on nearly every module
+                    // whatever its Wet is (a Mix/Gain display switch), so it is not read.
+                    let mix = fx_f32(fx, "kParamWet").map(|x| x / 100.0);
                     let mapped_id = match ty {
                         0 => {
                             set_p!("FXRack0.FXDistortion", Pid::FxDistOn, 1.0, MappingStatus::Mapped, "FX Distortion");

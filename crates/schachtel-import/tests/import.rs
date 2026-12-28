@@ -344,21 +344,21 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                 CborValue::Array(vec![
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(6)), // Reverb first!
-                        ("kUIParamMixOrGain".into(), CborValue::Float(35.0)),
+                        ("kParamWet".into(), CborValue::Float(35.0)),
                         ("kParamSize".into(), CborValue::Float(0.75)),
                         ("kParamDecay".into(), CborValue::Float(3.5)),
                         ("kParamType".into(), CborValue::Text("kHall".into())),
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(0)), // Distortion second!
-                        ("kUIParamMixOrGain".into(), CborValue::Float(50.0)),
+                        ("kParamWet".into(), CborValue::Float(50.0)),
                         ("kParamDrive".into(), CborValue::Float(18.0)),
                         ("kParamMode".into(), CborValue::Text("HardClip".into())),
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(5)), // OTT Comp third!
                         ("kParamMultiband".into(), CborValue::Float(1.0)),
-                        ("kUIParamMixOrGain".into(), CborValue::Float(60.0)),
+                        ("kParamWet".into(), CborValue::Float(60.0)),
                         ("kParamHighGain".into(), CborValue::Float(4.0)),
                     ]),
                     CborValue::Map(vec![
@@ -369,7 +369,7 @@ fn synthetic_serum2_preset_imports_and_renders_cleanly_in_synth() {
                     ]),
                     CborValue::Map(vec![
                         ("type".into(), CborValue::Int(0)), // a second Distortion (#71)
-                        ("kUIParamMixOrGain".into(), CborValue::Float(25.0)),
+                        ("kParamWet".into(), CborValue::Float(25.0)),
                         ("kParamDrive".into(), CborValue::Float(30.0)),
                     ]),
                     CborValue::Map(vec![
@@ -596,7 +596,7 @@ fn serum2_bus_racks_and_compressor_kinds_import() {
         map(vec![
             ("type", V::Int(ty)),
             (name, map(vec![("plainParams", map(params))])),
-            ("kUIParamMixOrGain", V::Float(0.4)),
+            ("kUIParamMixOrGain", V::Float(0.0)),
         ])
     };
     let rack = |list: Vec<V>, extra: Vec<(&str, V)>| {
@@ -622,7 +622,7 @@ fn serum2_bus_racks_and_compressor_kinds_import() {
             "FXRack1".into(),
             rack(
                 vec![
-                    nested("FXReverb", 6, vec![("kParamSize", V::Float(0.8))]),
+                    nested("FXReverb", 6, vec![("kParamSize", V::Float(0.8)), ("kParamWet", V::Float(40.0))]),
                     // No kParamMultiband: Single (the default, so Serum does not store it).
                     nested(
                         "FXComp",
@@ -663,6 +663,9 @@ fn serum2_bus_racks_and_compressor_kinds_import() {
     assert_eq!(patch.blobs.bus_fx_order[0][0], "reverb");
     assert_eq!(patch.blobs.bus_fx_order[0][1], "comp");
     assert_eq!(p.get("bus1_rev_on"), Some(&1.0));
+    // kUIParamMixOrGain 0.0 is a display switch: Wet (percent) sets the mix, no Wet keeps the default.
+    assert!((p["bus1_rev_mix"] - 0.4).abs() < 1e-6);
+    assert_eq!(p["bus1_comp_mix"], 1.0);
     assert_eq!(p.get("bus1_comp_on"), Some(&1.0));
     assert_eq!(p.get("bus1_comp_gain"), Some(&6.0));
     assert!((p["bus1_comp_attack"] - 0.08).abs() < 1e-6, "attack is stored in ms");
