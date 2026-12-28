@@ -974,6 +974,9 @@
     }
     if (gainK) gainK.hidden = !eq;
     if (offK) offK.hidden = !dual;
+    // Per-stage saturation exists for the ladder types only (type 0, any slope).
+    var stageK = $('[data-param=flt' + n + '_stage_sat]');
+    if (stageK) stageK.hidden = ty !== 0;
     if (pairS && pairS.parentElement) pairS.parentElement.hidden = !dual;
     var gainDb = -24 + 48 * paramVal('flt' + n + '_gain', 0.5);
     if (moog) ty = 0; // both drawn like the 24 dB ladder

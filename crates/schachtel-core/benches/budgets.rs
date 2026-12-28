@@ -602,6 +602,20 @@ const ROWS: &[Row] = &[
         mpe: false,
     },
     Row {
+        // Ladder with per-stage saturation (#78): 4 extra tanh per sample, 2x oversampling at quality 1.
+        name: "16v x 3 wt osc, filter 1 Ladder + stage sat",
+        budget_pct: 20.0,
+        setup: |s| {
+            all_sources(s, 1.0);
+            s.set_param(Pid::Flt1On, 1.0);
+            s.set_param(Pid::Flt1Type, 0.0);
+            s.set_param(Pid::Flt1Res, 0.6);
+            s.set_param(Pid::Flt1StageSat, 1.0);
+        },
+        notes: 16,
+        mpe: false,
+    },
+    Row {
         // Moog ladder (#58, coefficients after fundsp): ramped coefficients, analog-style tanh in every stage.
         name: "16v x 3 wt osc, filter 1 Moog",
         budget_pct: 15.0,

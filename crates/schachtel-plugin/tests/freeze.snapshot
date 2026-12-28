@@ -1895,3 +1895,5 @@ param noise_smp_kt = bool default=false
 param noise_smp_oneshot = bool default=false
 param noise_smp_start = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
 param noise_smp_rand = float min=0.0 max=1.0 step=none skew=1.0 default=1.0
+param flt1_stage_sat = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param flt2_stage_sat = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
