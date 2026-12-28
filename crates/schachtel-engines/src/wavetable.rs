@@ -1797,7 +1797,7 @@ mod tests {
     fn saw_alias_floor_across_the_keyboard() {
         // The v0.2.0 floor was about -88 dB (Hermite); decimated mipmaps must not raise it
         // noticeably, with the linear (Eco) reader too.
-        for (interp, limit) in [(InterpMode::Hermite, -78.0f32), (InterpMode::Linear, -64.0)] {
+        for (interp, limit) in [(InterpMode::Hermite, -78.0f32), (InterpMode::Linear, -68.0)] {
             for note in (48..=108).step_by(2) {
                 let table = Arc::new(basic_shapes());
                 let mut e = WavetableEngine::new(table);

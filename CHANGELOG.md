@@ -11,8 +11,8 @@ marked **(sound)**.
 
 - **(sound)** Wavetable oscillators keep their highs: three band-limited levels per octave instead
   of one, so the top harmonic always sits above about 19 kHz at 48 kHz (before: 12 to 24 kHz
-  depending on pitch, 14 kHz at A1). The sound below 10 kHz is unchanged. Tables use about 1.5×
-  the memory (about 8.8 MB instead of 5.8 MB for a 64-frame table); the Granular wavetable
+  depending on pitch, 14 kHz at A1). The sound below 10 kHz is unchanged. Tables use about 1.8×
+  the memory (about 10.5 MB instead of 5.8 MB for a 64-frame table); the Granular wavetable
   source uses a few percent more CPU.
 - LFO Smooth shows its time in ms (0 to 121 ms) instead of percent.
 - Wavetable phase warps use less CPU (about a quarter less on the HP Glitter Supersaw preset).

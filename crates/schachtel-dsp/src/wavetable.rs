@@ -35,8 +35,8 @@ pub const fn max_harmonic(level: usize) -> usize {
 /// Stored samples per kept harmonic (table oversampling against the Hermite reader's images).
 const OVERSAMPLE: usize = 16;
 
-/// Smallest stored cycle length (samples); keeps the linear (Eco) reader's alias floor at ≈ -65 dB worst case (Hermite: ≈ -88 dB; 1024 would give ≈ -78 dB for +20 % memory).
-const MIN_CYCLE: usize = 512;
+/// Smallest stored cycle length (samples); keeps the linear (Eco) reader's alias floor near -69 dB worst case (-78 dB or better from MIDI 76 up) (Hermite: ≈ -88 dB; 512 would save ~20 % memory for -65 dB).
+const MIN_CYCLE: usize = 1024;
 
 const fn compute_len(level: usize) -> usize {
     let want = OVERSAMPLE * MAX_HARMONIC[level];
@@ -64,7 +64,7 @@ const fn compute_tables() -> ([usize; NUM_LEVELS], [usize; NUM_LEVELS + 1]) {
 const LEVEL_TABLES: ([usize; NUM_LEVELS], [usize; NUM_LEVELS + 1]) = compute_tables();
 
 /// Stored cycle length of mipmap `level`: the smallest power of two ≥ 16 × its top harmonic (capped
-/// at [`FRAME_SIZE`], at least 512). Levels above ~128 harmonics keep full length; poorer ones are
+/// at [`FRAME_SIZE`], at least 1024). Levels above ~128 harmonics keep full length; poorer ones are
 /// stored decimated (exact, they are band-limited), which holds the three-levels-per-octave
 /// mipmaps to ~1.4× the old one-per-octave memory instead of 2.5×. 16× keeps the Hermite reader's
 /// image floor at the old ~-88 dB; 8× would cost ~18 dB at MIDI 108.
@@ -111,7 +111,7 @@ impl<'a> FrameRef<'a> {
         Self { data: &samples[id.off..id.off + len + 3], scale: 1.0 / (1u32 << id.shift) as f64, mask: len - 1 }
     }
 
-    /// Stored cycle length in samples (a power of two, 512..=2048).
+    /// Stored cycle length in samples (a power of two, 1024..=2048).
     #[inline(always)]
     pub fn cycle_len(&self) -> usize {
         self.mask + 1
@@ -1424,8 +1424,8 @@ mod tests {
         let naive = NUM_LEVELS * FRAME_STRIDE * t.num_frames() * 4;
         let now = t.mip_bytes();
         eprintln!("mip bytes per 64-frame table: old {old}, full-length 3/oct {naive}, now {now}");
-        assert!(now * 10 < old * 16, "{now} vs old {old}");
-        assert!(now * 10 < naive * 6, "{now} vs naive {naive}");
+        assert!(now * 10 < old * 19, "{now} vs old {old}");
+        assert!(now * 10 < naive * 8, "{now} vs naive {naive}");
     }
 
     /// Highest harmonic of a note at `f` Hz that the chosen level keeps, over the Nyquist.
