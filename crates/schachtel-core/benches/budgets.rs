@@ -1,8 +1,8 @@
 //! Benchmarks for the "Performance" budget rows in CLAUDE.md that exist so far (M1, M1b, M2).
 //! 48 kHz, 128-sample blocks, one core. CPU % = time per block / (128 / 48000 s).
 //!
-//! Rows not benchmarked yet (feature not built): Spectral, Stretch. They get a bench in the
-//! milestone that adds the feature.
+//! Rows not benchmarked yet (feature not built): Stretch. It gets a bench in the milestone that
+//! adds the feature.
 
 use std::time::Instant;
 
@@ -95,6 +95,15 @@ fn conv_noise_ir(s: &mut Synth, layout: schachtel_core::IrLayout) {
         }
     };
     let _ = s.set_convolve_ir(Some(std::sync::Arc::new(ir)));
+}
+
+/// Osc 1 on the Spectral engine (Wavetable source, between two frames), Osc 2 and 3 off.
+fn spectral_osc(s: &mut Synth) {
+    s.set_param(Pid::Osc1Type, 3.0);
+    s.set_param(Pid::Osc1On, 1.0);
+    s.set_param(Pid::Osc1Pos, 0.37);
+    s.set_param(Pid::Osc2On, 0.0);
+    s.set_param(Pid::Osc3On, 0.0);
 }
 
 fn all_sources(s: &mut Synth, unison: f32) {
@@ -1110,6 +1119,44 @@ const ROWS: &[Row] = &[
             }
         },
         notes: 16,
+        mpe: false,
+    },
+    Row { name: "8 voices × 1 Spectral osc, FFT 2048", budget_pct: 15.0, setup: spectral_osc, notes: 8, mpe: false },
+    Row {
+        name: "8 voices × 1 Spectral osc, Spectral Unison on with 1 lane",
+        budget_pct: 15.0,
+        setup: |s| {
+            spectral_osc(s);
+            s.set_param(Pid::Osc1SpUniOn, 1.0);
+        },
+        notes: 8,
+        mpe: false,
+    },
+    Row {
+        name: "8 voices × 1 Spectral osc, Spectral Unison 4",
+        budget_pct: 20.0,
+        setup: |s| {
+            spectral_osc(s);
+            s.set_param(Pid::Osc1SpUniOn, 1.0);
+            s.set_param(Pid::Osc1Unison, 4.0);
+            s.set_param(Pid::Osc1Detune, 20.0);
+        },
+        notes: 8,
+        mpe: false,
+    },
+    Row {
+        name: "8 voices × 1 Spectral osc, Stretch + Smear warps and Bin Shift",
+        budget_pct: 15.0,
+        setup: |s| {
+            spectral_osc(s);
+            s.set_param(Pid::Osc1SpWarp1Mode, 2.0);
+            s.set_param(Pid::Osc1SpWarp1Amt, 0.3);
+            s.set_param(Pid::Osc1SpWarp2Mode, 3.0);
+            s.set_param(Pid::Osc1SpWarp2Amt, 0.5);
+            s.set_param(Pid::Osc1SpShift, 50.0);
+            s.set_param(Pid::Osc1SpMotion, 0.0);
+        },
+        notes: 8,
         mpe: false,
     },
     Row { name: "idle (no notes)", budget_pct: 0.1, setup: |_| {}, notes: 0, mpe: false },

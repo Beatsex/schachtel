@@ -11,6 +11,9 @@ CPU is a feature. Every change to audio code must keep or improve the benchmark 
 | same, unison 4 | < 12 % |
 | same + PM matrix active (2 routes) | < 18 % |
 | 8 voices × 1 Spectral osc, FFT 2048 | < 15 % |
+| same, Spectral Unison on with 1 lane (equals unison off) | < 15 % |
+| same, Spectral Unison 4 (4 lanes per voice) | < 20 % |
+| same, Stretch + Smear warps and Bin Shift | < 15 % |
 | 16 voices × 1 Stretch osc, W = 2^16 (audio thread only; worker reported separately) | < 3 % audio, < 20 % worker |
 | 4 LFOs + 4 envs per voice, 16 voices, 16 active matrix routes (on top of row 1) | + < 1 % |
 | all 10 LFOs + 6 envs active, 64 active routes | + < 3 % |

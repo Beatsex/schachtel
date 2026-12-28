@@ -50,6 +50,13 @@ marked **(sound)**.
   cycle off, strum up, strum down. Importing a Serum 2 preset fills the slots from `ArpClip0` to
   `ArpClip11` including the Strum lane; steps below the first key are not imported and show up in
   the import report.
+- Spectral oscillator: two warp slots per oscillator (Off, Shift, Stretch, Smear, Comb, each with an
+  amount), spectral unison (Spectral Unison switch, Span, Warp 1/2 spread; up to 8 lanes, 4 in
+  Eco quality) and 12 new mod targets (both warp amounts, spectral filter cut and mix). Unison is
+  off by default, so existing presets sound the same. New controls are on the Spectral More page.
+- Serum 2 import reads the audio, root note and transients of Spectral oscillators. Oscillator-level
+  scan and loop settings are still reported as dropped.
+
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

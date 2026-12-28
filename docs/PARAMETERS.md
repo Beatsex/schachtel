@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1933 parameters.
+1957 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1943,3 +1943,27 @@ never changes. Ranges and defaults are shown in display units.
 | Clip Switch | `clip_quant` | Off, Step, Bar | Off | When a clip change takes effect: at once, at the next step, or at the next bar. A new clip starts at its first step. |
 | Clip Key Switch | `clip_key_switch` | Off, On | Off | Notes from the key-switch base upward select clips 1..12 and do not sound. |
 | Clip Key Base | `clip_key_base` | 0 to 115 | 24 | MIDI note of the key switch for clip 1 (default 24 = C1); the next 11 keys select clips 2..12. |
+| Osc 1 Spectral Unison | `osc1_sp_uni_on` | Off, On | Off | Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice. |
+| Osc 1 Spectral Unison Span | `osc1_sp_uni_span` | 0 % to 100 % | 0 % | Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %). |
+| Osc 1 Spectral Unison Warp 1 | `osc1_sp_uni_w1` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 1 amount across the lanes. |
+| Osc 1 Spectral Unison Warp 2 | `osc1_sp_uni_w2` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 2 amount across the lanes. |
+| Osc 1 Spectral Warp 1 Mode | `osc1_sp_warp1_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 1 Spectral Warp 1 Amt | `osc1_sp_warp1_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps). |
+| Osc 1 Spectral Warp 2 Mode | `osc1_sp_warp2_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 1 Spectral Warp 2 Amt | `osc1_sp_warp2_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 2 amount. |
+| Osc 2 Spectral Unison | `osc2_sp_uni_on` | Off, On | Off | Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice. |
+| Osc 2 Spectral Unison Span | `osc2_sp_uni_span` | 0 % to 100 % | 0 % | Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %). |
+| Osc 2 Spectral Unison Warp 1 | `osc2_sp_uni_w1` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 1 amount across the lanes. |
+| Osc 2 Spectral Unison Warp 2 | `osc2_sp_uni_w2` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 2 amount across the lanes. |
+| Osc 2 Spectral Warp 1 Mode | `osc2_sp_warp1_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 2 Spectral Warp 1 Amt | `osc2_sp_warp1_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps). |
+| Osc 2 Spectral Warp 2 Mode | `osc2_sp_warp2_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 2 Spectral Warp 2 Amt | `osc2_sp_warp2_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 2 amount. |
+| Osc 3 Spectral Unison | `osc3_sp_uni_on` | Off, On | Off | Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice. |
+| Osc 3 Spectral Unison Span | `osc3_sp_uni_span` | 0 % to 100 % | 0 % | Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %). |
+| Osc 3 Spectral Unison Warp 1 | `osc3_sp_uni_w1` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 1 amount across the lanes. |
+| Osc 3 Spectral Unison Warp 2 | `osc3_sp_uni_w2` | 0 % to 100 % | 0 % | Spectral unison: spread of the Warp 2 amount across the lanes. |
+| Osc 3 Spectral Warp 1 Mode | `osc3_sp_warp1_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 3 Spectral Warp 1 Amt | `osc3_sp_warp1_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps). |
+| Osc 3 Spectral Warp 2 Mode | `osc3_sp_warp2_mode` | Off, Shift, Stretch, Smear, Comb | Off | Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb). |
+| Osc 3 Spectral Warp 2 Amt | `osc3_sp_warp2_amt` | -100 % to 100 % | 0 % | Spectral: warp slot 2 amount. |

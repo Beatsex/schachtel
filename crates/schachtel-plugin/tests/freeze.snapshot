@@ -1936,3 +1936,27 @@ param clip_active = int min=1 max=12 step=1 default=1
 param clip_quant = enum options=["Off", "Step", "Bar"] default=0
 param clip_key_switch = bool default=false
 param clip_key_base = int min=0 max=115 step=1 default=24
+param osc1_sp_uni_on = bool default=false
+param osc1_sp_uni_span = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_sp_uni_w1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_sp_uni_w2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_sp_warp1_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Comb"] default=0
+param osc1_sp_warp1_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc1_sp_warp2_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Comb"] default=0
+param osc1_sp_warp2_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_sp_uni_on = bool default=false
+param osc2_sp_uni_span = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_sp_uni_w1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_sp_uni_w2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_sp_warp1_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Comb"] default=0
+param osc2_sp_warp1_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc2_sp_warp2_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Comb"] default=0
+param osc2_sp_warp2_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_sp_uni_on = bool default=false
+param osc3_sp_uni_span = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_sp_uni_w1 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_sp_uni_w2 = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_sp_warp1_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Comb"] default=0
+param osc3_sp_warp1_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0
+param osc3_sp_warp2_mode = enum options=["Off", "Shift", "Stretch", "Smear", "Comb"] default=0
+param osc3_sp_warp2_amt = float min=-1.0 max=1.0 step=none skew=1.0 default=0.0

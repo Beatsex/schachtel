@@ -26,8 +26,8 @@ pub use sampler::{LoopMode, SampleMap, SampleSettings, SamplerEngine, SamplerVoi
 pub use schachtel_dsp::phase_warp::{PhaseWarpExt, PhaseWarpMode, PhaseWarpSlot, REMAP_POINTS};
 pub use schachtel_dsp::wavetable::SpectralWarpMode;
 pub use spectral::{
-    SpectralEngine, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource,
-    SpectralVoice, SpectralVoiceMod,
+    SpWarpMode, SpectralEngine, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings,
+    SpectralSource, SpectralVoice, SpectralVoiceMod, UNI_MAX as SPECTRAL_UNI_MAX,
 };
 pub use stretch::{StretchEngine, StretchSettings, StretchSource, StretchVoice, StretchVoiceMod};
 pub use voice::{NoteOffAction, NoteOnResult, VoiceAllocator, VoiceMode, VoiceState};

@@ -563,8 +563,8 @@ fn exported_tables_carry_a_clm_chunk() {
     assert_eq!(hound::WavReader::new(Cursor::new(&bytes)).unwrap().duration(), 3 * 2048);
 }
 
-/// Wraps a CBOR payload in a Serum 2 container (zstd CLI, same as the test above).
-fn serum2_container(payload: &schachtel_import::cbor::CborValue) -> Vec<u8> {
+/// Wrap a CBOR payload in the Serum 2 container (zstd CLI + MD5 header).
+fn serum2_container(payload: &schachtel_import::cbor::CborValue, name: &str) -> Vec<u8> {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
@@ -575,17 +575,20 @@ fn serum2_container(payload: &schachtel_import::cbor::CborValue) -> Vec<u8> {
         .stdout(Stdio::piped())
         .spawn()
         .expect("zstd CLI required for Serum 2 test");
-    child.stdin.take().unwrap().write_all(&cbor_bytes).unwrap();
+    // Feed stdin from a thread: the compressed result can exceed the pipe buffer.
+    let mut stdin = child.stdin.take().unwrap();
+    let writer = std::thread::spawn(move || stdin.write_all(&cbor_bytes).map(|_| cbor_bytes.len()));
     let compressed = child.wait_with_output().unwrap().stdout;
+    let len = writer.join().unwrap().unwrap();
     let hash = schachtel_import::serum2::md5_hex(&compressed);
     let header = format!(
-        r#"{{"fileType":"SerumPreset","product":"Serum2","presetName":"Bus Racks","presetAuthor":"test","presetDescription":"Synthetic","hash":"{hash}"}}"#
+        r#"{{"fileType":"SerumPreset","product":"Serum2","presetName":"{name}","presetAuthor":"test","hash":"{hash}"}}"#
     );
     let mut c = Vec::new();
     c.extend_from_slice(b"XferJson\0");
     c.extend_from_slice(&(header.len() as u64).to_le_bytes());
     c.extend_from_slice(header.as_bytes());
-    c.extend_from_slice(&(cbor_bytes.len() as u32).to_le_bytes());
+    c.extend_from_slice(&(len as u32).to_le_bytes());
     c.extend_from_slice(&2u32.to_le_bytes());
     c.extend_from_slice(&compressed);
     c
@@ -595,7 +598,7 @@ fn serum2_container(payload: &schachtel_import::cbor::CborValue) -> Vec<u8> {
 fn import_serum2_cbor_for_test(
     payload: &schachtel_import::cbor::CborValue,
 ) -> (schachtel_core::Patch, schachtel_import::ImportReport) {
-    import_with_dir(&serum2_container(payload), "t.SerumPreset", None).unwrap()
+    import_with_dir(&serum2_container(payload, "T"), "t.SerumPreset", None).unwrap()
 }
 
 #[test]
@@ -748,7 +751,7 @@ fn serum2_bus_racks_and_compressor_kinds_import() {
             ),
         ),
     ]);
-    let (patch, report) = import_with_dir(&serum2_container(&payload), "bus.SerumPreset", None).unwrap();
+    let (patch, report) = import_with_dir(&serum2_container(&payload, "Bus Racks"), "bus.SerumPreset", None).unwrap();
     let p = &patch.params;
 
     // Main rack: multiband (kParamMultiband = 1), nested keys read, disabled Hyper/Dim skipped.
@@ -835,7 +838,7 @@ fn serum2_splitter_modules_follow_into_lanes() {
             ]),
         )]),
     )]);
-    let (patch, _) = import_with_dir(&serum2_container(&payload), "split.SerumPreset", None).unwrap();
+    let (patch, _) = import_with_dir(&serum2_container(&payload, "Splitters"), "split.SerumPreset", None).unwrap();
     let p = &patch.params;
     assert_eq!(p.get("fx_split_on"), Some(&1.0));
     assert_eq!(p.get("fx_split_mode"), Some(&3.0));
@@ -847,4 +850,66 @@ fn serum2_splitter_modules_follow_into_lanes() {
     assert_eq!(p.get("fx_flg_lane"), Some(&3.0), "highs");
     assert!(p.get("fx_phs_lane").is_none_or(|&v| v == 0.0), "after the band racks: main");
     assert_eq!(patch.blobs.fx_order[1], "splitter");
+}
+
+#[test]
+fn spectral_osc_imports_its_embedded_audio_root_and_transients() {
+    use schachtel_import::cbor::CborValue as C;
+
+    // 0.5 s of stereo audio at 48 kHz: big enough to overflow the zstd pipe buffers.
+    let n = 24_000;
+    let ch = |hz: f64| {
+        C::Array((0..n).map(|i| C::Float((i as f64 / 48_000.0 * hz * std::f64::consts::TAU).sin() * 0.5)).collect())
+    };
+    let payload = C::Map(vec![(
+        "Oscillator0".into(),
+        C::Map(vec![
+            (
+                "plainParams".into(),
+                C::Map(vec![
+                    ("kParamType".into(), C::Text("kOsc_Spectral".into())),
+                    ("kParamScanRate".into(), C::Float(40.0)),
+                    ("kParamLoopMode".into(), C::Text("kReverse".into())),
+                ]),
+            ),
+            (
+                "SpectralOsc0".into(),
+                C::Map(vec![
+                    ("baseNote".into(), C::Int(62)),
+                    ("plainParams".into(), C::Map(vec![("kParamTransients".into(), C::Float(1.0))])),
+                    ("samplePath".into(), C::Text("C:/Somebody/Else/foreign.wav".into())),
+                    (
+                        "embedded_audio".into(),
+                        C::Map(vec![
+                            ("sampleRate".into(), C::Float(48_000.0)),
+                            ("data".into(), C::Array(vec![ch(220.0), ch(330.0)])),
+                        ]),
+                    ),
+                ]),
+            ),
+        ]),
+    )]);
+    let bytes = serum2_container(&payload, "Spectral Fixture");
+    let dir = std::env::temp_dir().join(format!("schachtel-s2-spectral-{}", std::process::id()));
+    let (patch, report) = import_with_dir(&bytes, "spectral.SerumPreset", Some(&dir)).unwrap();
+    assert_eq!(patch.params.get("osc1_type"), Some(&3.0));
+    assert_eq!(patch.params.get("osc1_sp_src"), Some(&0.0), "reads the sample, not the table");
+    assert_eq!(patch.params.get("osc1_root"), Some(&62.0));
+    assert_eq!(patch.params.get("osc1_sp_transients"), Some(&1.0));
+    let Some(schachtel_core::patch::SampleSource::File(path)) = &patch.blobs.samples[0] else {
+        panic!("embedded audio becomes the osc's sample");
+    };
+    let wav = schachtel_core::wav::read(path).unwrap();
+    assert_eq!((wav.frames(), wav.channels, wav.sample_rate), (n, 2, 48_000));
+    for k in ["kParamScanRate", "kParamLoopMode"] {
+        assert!(
+            report.items.iter().any(|i| i.source.ends_with(k) && i.status == MappingStatus::Dropped),
+            "{k} is reported as not imported"
+        );
+    }
+    assert!(
+        !report.items.iter().any(|i| i.note.contains("Somebody") || i.source.contains("samplePath")),
+        "a foreign sample path never ends up in the report"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

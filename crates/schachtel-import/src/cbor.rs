@@ -3,7 +3,7 @@
 use crate::ImportError;
 
 const MAX_DEPTH: usize = 32;
-const MAX_ITEMS: usize = 600_000; // Allows 256-frame × 2048-sample embedded float32 wavetables.
+const MAX_ITEMS: usize = 3_000_000; // 256-frame × 2048-sample wavetables, or ~30 s of embedded stereo audio at 48 kHz.
 
 /// Decoded CBOR value.
 #[derive(Clone, Debug, PartialEq)]

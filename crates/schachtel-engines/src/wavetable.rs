@@ -281,20 +281,20 @@ fn choose_level(f: f32, sample_rate: f32, prev: u8) -> usize {
 
 /// Per-lane detune ratios and pan gains, rebuilt only when unison settings change.
 #[derive(Clone, Copy, Debug)]
-struct Lanes {
+pub(crate) struct Lanes {
     key: (u8, f32, f32, f32, UnisonStack, UnisonCurve, f32, UnisonMode),
-    count: usize,
-    ratio: [f32; MAX_UNISON],
+    pub(crate) count: usize,
+    pub(crate) ratio: [f32; MAX_UNISON],
     max_ratio: f32,
-    gl: [f32; MAX_UNISON],
-    gr: [f32; MAX_UNISON],
+    pub(crate) gl: [f32; MAX_UNISON],
+    pub(crate) gr: [f32; MAX_UNISON],
     /// Gain of every lane in the mono (modulator) sum: 1/count, pan-independent, so the
     /// modulator never exceeds the table's peak however the unison phases line up.
     gm: f32,
 }
 
 impl Lanes {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut l = Self {
             key: (0, f32::NAN, f32::NAN, f32::NAN, UnisonStack::Off, UnisonCurve::Linear, f32::NAN, UnisonMode::Curve),
             count: 1,
@@ -316,7 +316,7 @@ impl Lanes {
     }
 
     /// Control rate: recompute lanes if unison parameters changed.
-    fn update(&mut self, unison: u8, detune: f32, width: f32, pan: f32, extra: UnisonSettings) {
+    pub(crate) fn update(&mut self, unison: u8, detune: f32, width: f32, pan: f32, extra: UnisonSettings) {
         let blend = extra.blend.clamp(0.0, 1.0);
         let key = (unison, detune, width, pan, extra.stack, extra.curve, blend, extra.mode);
         if key == self.key {
