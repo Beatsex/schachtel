@@ -388,7 +388,7 @@
   /** FX rack (0 main, 1/2 bus) a Convolve IR box sits in. @param {Element} box */
   function irRack(box) {
     var r = box.closest('[data-rack]');
-    return r ? +/** @type {HTMLElement} */ (r).dataset.rack : 0;
+    return r ? +(/** @type {HTMLElement} */ (r).dataset.rack || 0) : 0;
   }
 
   /** @param {Array<{name: string, info: string, size: number}|null>} irs */
@@ -1193,15 +1193,16 @@
       if (!h || e.button !== 0) return;
       e.preventDefault();
       stop();
-      drag = { h: h, x: e.clientX, y: e.clientY, v: {}, open: {} };
-      [h.x, h.y, h.curve].forEach(function (id) { if (params[id]) drag.v[id] = params[id].v; });
+      var d = { h: h, x: e.clientX, y: e.clientY, v: {}, open: {} };
+      drag = d;
+      [h.x, h.y, h.curve].forEach(function (id) { if (id && params[id]) d.v[id] = params[id].v; });
       svg.setPointerCapture(e.pointerId);
     });
     svg.addEventListener('pointermove', function (e) {
       if (!drag) return;
       var h = drag.h, box = svg.getBoundingClientRect(), fine = e.shiftKey ? 0.2 : 1;
       var dx = (e.clientX - drag.x) * fine, dy = (e.clientY - drag.y) * fine;
-      if (h.x) move(h.x, drag.v[h.x] + dx * 320 / box.width / +h.span);
+      if (h.x) move(h.x, drag.v[h.x] + dx * 320 / box.width / +(h.span || 1));
       if (h.y) move(h.y, drag.v[h.y] - dy * 120 / box.height / 80);
       if (h.curve) move(h.curve, drag.v[h.curve] + dy / 120);
     });

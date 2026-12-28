@@ -11,6 +11,7 @@
   var log = (window.SCHACHTEL_MOCK_LOG = []);
   /** @type {Array<any>} */
   var samples = [null, null, null];
+  /** @type {Array<{name: string, info: string, size: number} | null>} */
   var irs = [null, null, null];
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
@@ -184,12 +185,12 @@
           break;
         case 'ir': {
           // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) becomes rack `m.rack`'s IR.
-          var cur = irs[m.rack] || null;
+          var curIr = irs[m.rack] || null;
           if (m.clear) irs[m.rack] = null;
-          else if (m.size) { if (cur) irs[m.rack] = Object.assign({}, cur, { size: m.size }); }
+          else if (m.size) { if (curIr) irs[m.rack] = Object.assign({}, curIr, { size: m.size }); }
           else {
             var nm = Array.isArray(window.SCHACHTEL_MOCK_DROP) ? window.SCHACHTEL_MOCK_DROP[0].name : (window.SCHACHTEL_MOCK_DROP || 'ir.wav');
-            irs[m.rack] = { name: nm, info: '/mock/' + nm, size: cur ? cur.size : 100 };
+            irs[m.rack] = { name: nm, info: '/mock/' + nm, size: curIr ? curIr.size : 100 };
           }
           recv({ t: 'samples', list: samples.slice(), irs: irs.slice() });
           break;
