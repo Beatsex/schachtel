@@ -255,6 +255,10 @@ pub struct GranularSettings {
     pub scan_keytrack: bool,
     /// Scan mode.
     pub scan_mode: ScanMode,
+    /// Manual: no scan; grains come from the position alone (automation, modulation, MPE).
+    pub manual: bool,
+    /// Equal slices the position snaps to the start of (`0`/`1` = off, smooth).
+    pub slices: u8,
     /// Tempo division index into [`SYNC_DIV_BEATS`] for [`ScanMode::LengthToBpm`].
     pub scan_div: usize,
     /// Scan loop region behaviour.
@@ -313,6 +317,8 @@ impl Default for GranularSettings {
             scan_reverse: false,
             scan_keytrack: false,
             scan_mode: ScanMode::Free,
+            manual: false,
+            slices: 0,
             scan_div: 11,
             loop_mode: GrainLoop::Off,
             loop_start: 0.0,
@@ -1749,7 +1755,13 @@ impl Engine for GranularEngine {
         self.lanes.update(mf.unison, mf.detune_cents, mf.width, s.uni_stack, s.uni_curve, s.uni_blend);
         let timing = self.timing();
         let eff_sr = self.sample_rate / self.rate_scale;
-        let (scan, scan_per_source) = self.scan_speed(voice);
+        let (scan, scan_per_source) = if s.manual {
+            // Manual: the position alone places the grains; a scan in progress is dropped.
+            self.voices[voice].scan_offset = 0.0;
+            (0.0, true)
+        } else {
+            self.scan_speed(voice)
+        };
 
         // Scan region: the whole source, or the loop region (end before start reverses the scan).
         let (region_lo, region_len, scan) = if s.loop_mode == GrainLoop::Off {
@@ -1772,6 +1784,14 @@ impl Engine for GranularEngine {
                 region_len,
                 mode == GrainLoop::PingPong,
             ) as f32,
+        };
+
+        // Slicing: the grain origin jumps to the start of its slice.
+        let origin = if s.slices >= 2 {
+            let n = s.slices as f32;
+            (origin * n).floor().min(n - 1.0) / n
+        } else {
+            origin
         };
 
         // Advance scan offset for the next block.
@@ -2671,5 +2691,54 @@ mod tests {
         assert_eq!((o.density, o.size_s, o.spray, o.win_skew), (200.0, 0.075, 1.0, -1.0));
         let same = GranularVoiceMod::default().apply(&s);
         assert_eq!(format!("{same:?}"), format!("{s:?}"), "no mod: settings untouched");
+    }
+
+    #[test]
+    fn manual_mode_ignores_the_scan_and_toggling_back_resumes_it() {
+        let run = |scan: f32, manual: bool| {
+            let mut e =
+                GranularEngine::new(Arc::new(basic_shapes()), Arc::new(SampleMap::single(sine_sample(220.0, SR, 2.0))));
+            e.prepare(SR, CONTROL_BLOCK);
+            e.set_settings(GranularSettings { source: GranularSource::Sample, scan, manual, ..Default::default() });
+            e.note_on(0, 69, 1.0, 3);
+            let out = render_stereo(&mut e, 1, 440.0, 0.4, 24_000);
+            (out, e)
+        };
+        let (a, _) = run(0.5, true);
+        let (b, _) = run(0.0, true);
+        let (still, _) = run(0.0, false);
+        assert!(a == b, "manual: the scan speed has no effect");
+        assert!(a == still, "manual = scan 0 (grains from the position alone)");
+        let (_, mut e) = run(0.5, true);
+        assert_eq!(e.voices[0].scan_offset, 0.0);
+        e.set_settings(GranularSettings { source: GranularSource::Sample, scan: 0.5, ..Default::default() });
+        render_stereo(&mut e, 1, 440.0, 0.4, 4_800);
+        assert!(e.voices[0].scan_offset > 0.01, "manual off: scanning resumes ({})", e.voices[0].scan_offset);
+    }
+
+    #[test]
+    fn slices_snap_the_position_to_slice_starts() {
+        let cloud = |pos: f32, slices: u8| {
+            let mut e =
+                GranularEngine::new(Arc::new(basic_shapes()), Arc::new(SampleMap::single(sine_sample(220.0, SR, 2.0))));
+            e.prepare(SR, CONTROL_BLOCK);
+            e.set_settings(GranularSettings {
+                source: GranularSource::Sample,
+                scan: 0.0,
+                slices,
+                ..Default::default()
+            });
+            e.note_on(0, 69, 1.0, 3);
+            render_stereo(&mut e, 1, 440.0, pos, 4_800);
+            let mut pts = [0u32; 256];
+            let (n, _, _) = e.cloud_snapshot(&mut pts);
+            pts[..n].iter().map(|p| unpack_grain_point(*p).0).collect::<Vec<f32>>()
+        };
+        let free = cloud(0.37, 0);
+        assert!(!free.is_empty() && free.iter().all(|p| (p - 0.37).abs() < 0.2), "smooth: grains near 0.37");
+        let sliced = cloud(0.37, 4);
+        assert!(!sliced.is_empty());
+        assert!(sliced.iter().all(|p| (p - 0.25).abs() < 0.1), "4 slices: 0.37 -> slice start 0.25 ({sliced:?})");
+        assert_eq!(cloud(0.37, 1), free, "1 slice = off");
     }
 }

@@ -85,7 +85,7 @@ marked **(sound)**.
 - **Serum 2 Parity Wave 3, sampler loops (3A-1, #93):** `Reverse` loop mode (plays to the loop
   end, then loops backwards; the loop-start seam crossfades into the audio after the loop end),
   chosen in the new `Loop Ext` menu on the sampler More page (`Classic` keeps the Loop menu;
-  `Tailed` is reserved and plays as Classic until it is built). New sample `End` marker, `Link`
+  `Tailed` loops the second half, see below). New sample `End` marker, `Link`
   (loop-start modulation moves the loop end along and dragging Loop In moves Loop Out) and
   `Osc{1..3}LoopStart` mod-matrix targets (±the sample length). Existing presets render the same.
 - **Serum 2 Parity Wave 3, noise plays a sample (3C, #93):** the Noise panel's `Smp` button
@@ -97,6 +97,31 @@ marked **(sound)**.
   for the granular engine: Density (±3 octaves), Size (±2 octaves), Spray, Reverse, Pitch Spread
   (±12 st), Pan Spread, Window Amount, Window Skew, and Length / Level / Window Amount / Window
   Skew randomness. Each voice gets its own values; they apply to the grains it starts next.
+- **Serum 2 Parity Wave 3 — granular Manual mode and X/Y pad (3E-1, #93):** `Manual` on the
+  granular More page stops the scan, so grains come only from Pos (automation, modulation or the
+  pad). Dragging the granular display sets Pos (X) and, if chosen in the `Pad Y` menu, one more
+  granular parameter (Y); the Y choice is saved with the preset.
+- **Granular Slices** (`osc*_gr_slices`, 0 or 1 = off, up to 128): the source is cut into equal
+  slices and the grain position snaps to the start of its slice, so Pos (or a modulation) steps
+  through the slices.
+- **Sampler Tailed loop mode** (Loop Ext = Tailed): the sample plays on and loops its second half
+  (up to the End marker); the Loop Start / End knobs are ignored. This follows the public manual's
+  description; the details it leaves open (seam crossfade, direction) are our choice.
+- **Sampler Relative Loop and Exit Loop on Release** (`osc*_loop_rel`, `osc*_loop_exit`): Relative
+  counts the loop points from the Start point to the sample end, so moving Start moves the loop;
+  Exit lets a released note play on to the sample end instead of looping.
+- The noise sample is saved inside the preset (stereo, up to 10 s and 3 MB as 16-bit), so the
+  preset plays without the file. Longer files stay path-only.
+- Serum 2 import: a granular oscillator's embedded audio (kept in the preset as 16-bit), root note,
+  slice markers (as equal slices), pan spread, window skew and pitch spread; the granular mod-matrix
+  destinations (Random Dir / Offset / Pan / Grain Length / Gain / Pitch, Density, Grain Length,
+  Window Skew); the noise oscillator's sample name; `kTailed` imports as the Tailed loop mode.
+  Density and grain length (BPM units), and the noise detune are listed in the report as not imported.
+
+### Fixed
+
+- Importing a large Serum 2 preset (embedded audio) no longer hangs: the zstd input is fed from a
+  separate thread.
 - Mod rings on the knobs: a knob that a mod-matrix route feeds shows a red arc as long as the
   route amount. Alt+drag on the knob (Shift = fine) or Alt+arrow keys change that amount without
   touching the knob's value.

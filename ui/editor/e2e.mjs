@@ -564,6 +564,29 @@ try {
       check((await page.locator('#wte-status').textContent()).startsWith('Applied'), 'APPLY is confirmed once the host lists the table');
       await page.click('#wte-close');
       check(!(await page.locator('#wte-box').isVisible()), 'the editor closes');
+      // Granular X/Y pad: choose Density as Y, then drag the display: X sets Pos, Y sets Density,
+      // each in its own begin/set…/end gesture.
+      await page.selectOption('select[data-param="osc1_type"]', '2');
+      await page.waitForTimeout(100);
+      await page.evaluate(() => {
+        const sel = document.querySelector('.gr-xy-sel[data-gr-xy="0"]');
+        sel.value = 'osc1_gr_density';
+        sel.dispatchEvent(new Event('change'));
+      });
+      await page.waitForTimeout(50);
+      const xySent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'gr-xy').at(-1));
+      check(xySent && xySent.slot === 0 && xySent.y === 'osc1_gr_density', 'choosing the pad Y axis reaches the host');
+      const pad = await page.locator('.osc-viz[data-slot="0"]').boundingBox();
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; });
+      await page.mouse.move(pad.x + pad.width * 0.2, pad.y + pad.height * 0.5);
+      await page.mouse.down();
+      await page.mouse.move(pad.x + pad.width * 0.8, pad.y + 4, { steps: 5 });
+      await page.mouse.up();
+      const padLog = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.id === 'osc1_gr_pos' || m.id === 'osc1_gr_density').map((m) => m.t + ':' + m.id.slice(8)));
+      const padPos = await page.evaluate(() => window.schachtel.param('osc1_gr_pos').v);
+      const padY = await page.evaluate(() => window.schachtel.param('osc1_gr_density').v);
+      check(padLog[0] === 'begin:pos' && padLog.includes('begin:density') && padLog.includes('end:pos') && padLog.includes('end:density') && padPos > 0.7 && padY > 0.9,
+        `pad drag sets Pos and the Y parameter (${padPos.toFixed(2)}, ${padY.toFixed(2)}; ${padLog.slice(0, 4).join(' ')} …)`);
       await page.selectOption('select[data-param="osc1_type"]', '0');
       await page.waitForTimeout(100);
 

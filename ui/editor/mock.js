@@ -11,6 +11,7 @@
   var log = (window.SCHACHTEL_MOCK_LOG = []);
   /** @type {Array<any>} */
   var samples = [null, null, null];
+  var grXy = [null, null, null];
   /** @type {Array<{name: string, info: string, size: number} | null>} */
   var irs = [null, null, null];
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
@@ -92,7 +93,7 @@
         case 'hello':
           recv({ t: 'params', list: JSON.parse(JSON.stringify(list)), theme: window.SCHACHTEL_MOCK_THEME || '' });
           if (window.SCHACHTEL_MOCK_PRESETS) recv(window.SCHACHTEL_MOCK_PRESETS[0]);
-          recv({ t: 'samples', list: samples.slice() });
+          recv({ t: 'samples', list: samples.slice(), gr_xy: grXy.slice() });
           recv({ t: 'routes', list: JSON.parse(JSON.stringify(mockRoutes)), meta: window.SCHACHTEL_MOCK_MOD_META || {} });
           mockFxOrder.forEach(function (o, r) { recv({ t: 'fx-order', rack: r, order: o.slice() }); });
           recv({ t: 'wavetables', builtin: mockTables.builtin, slots: mockTables.slots.slice() });
@@ -181,7 +182,12 @@
           if (m.clear) samples[m.slot] = null;
           else if (Array.isArray(window.SCHACHTEL_MOCK_DROP)) samples[m.slot] = makeSampleEntry(window.SCHACHTEL_MOCK_DROP);
           else samples[m.slot] = makeSampleEntry([{ name: window.SCHACHTEL_MOCK_DROP || 'sample.wav' }]);
-          recv({ t: 'samples', list: samples.slice() });
+          recv({ t: 'samples', list: samples.slice(), gr_xy: grXy.slice() });
+          break;
+        case 'gr-xy':
+          // Like the plugin: remember the pad's Y parameter per osc (null = X only).
+          if (m.slot >= 0 && m.slot < 3) grXy[m.slot] = m.y || null;
+          recv({ t: 'samples', list: samples.slice(), gr_xy: grXy.slice() });
           break;
         case 'ir': {
           // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) becomes rack `m.rack`'s IR.
@@ -192,7 +198,7 @@
             var nm = Array.isArray(window.SCHACHTEL_MOCK_DROP) ? window.SCHACHTEL_MOCK_DROP[0].name : (window.SCHACHTEL_MOCK_DROP || 'ir.wav');
             irs[m.rack] = { name: nm, info: '/mock/' + nm, size: curIr ? curIr.size : 100 };
           }
-          recv({ t: 'samples', list: samples.slice(), irs: irs.slice() });
+          recv({ t: 'samples', list: samples.slice(), irs: irs.slice(), gr_xy: grXy.slice() });
           break;
         }
         case 'zone': {
@@ -214,7 +220,7 @@
             }
             samples[m.slot] = makeSampleEntry(zs);
           }
-          recv({ t: 'samples', list: samples.slice() });
+          recv({ t: 'samples', list: samples.slice(), gr_xy: grXy.slice() });
           break;
         }
         case 'wavetable':

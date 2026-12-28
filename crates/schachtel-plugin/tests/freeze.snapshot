@@ -1920,3 +1920,15 @@ param osc2_scan = float min=-8.0 max=8.0 step=none skew=1.0 default=0.0
 param osc2_phase_mem = bool default=false
 param osc3_scan = float min=-8.0 max=8.0 step=none skew=1.0 default=0.0
 param osc3_phase_mem = bool default=false
+param osc1_gr_manual = bool default=false
+param osc2_gr_manual = bool default=false
+param osc3_gr_manual = bool default=false
+param osc1_gr_slices = int min=0 max=128 step=1 default=0
+param osc2_gr_slices = int min=0 max=128 step=1 default=0
+param osc3_gr_slices = int min=0 max=128 step=1 default=0
+param osc1_loop_rel = bool default=false
+param osc1_loop_exit = bool default=false
+param osc2_loop_rel = bool default=false
+param osc2_loop_exit = bool default=false
+param osc3_loop_rel = bool default=false
+param osc3_loop_exit = bool default=false

@@ -13,6 +13,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use schachtel_core::params::GrExt;
 use schachtel_core::{
     FxModuleId, LfoPointSpec, ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, TableRef, DEFAULT_FX_ORDER,
     FX_SLOTS,
@@ -241,6 +242,33 @@ pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
 /// Map Serum 2 named modulation destination `(module_type, module_id, param_name)` to [`ModTarget`].
 pub fn serum2_mod_target(module: &str, id: i64, param: &str) -> Option<ModTarget> {
     match (module, id, param) {
+        ("GranularOsc", 0, "kParamRandomDir") => Some(ModTarget::Osc1GrReverse),
+        ("GranularOsc", 0, "kParamRandomOffset") => Some(ModTarget::Osc1GrSpray),
+        ("GranularOsc", 0, "kParamRandomPan") => Some(ModTarget::Osc1GrPanSpread),
+        ("GranularOsc", 0, "kParamRandomGrainLength") => Some(ModTarget::Osc1GrLenRand),
+        ("GranularOsc", 0, "kParamRandomGain") => Some(ModTarget::Osc1GrLevelRand),
+        ("GranularOsc", 0, "kParamRandomPitch") => Some(ModTarget::Osc1GrPitchSpread),
+        ("GranularOsc", 0, "kParamDensity") => Some(ModTarget::Osc1GrDensity),
+        ("GranularOsc", 0, "kParamGrainLength") => Some(ModTarget::Osc1GrSize),
+        ("GranularOsc", 0, "kParamWindowSkew") => Some(ModTarget::Osc1GrWinSkew),
+        ("GranularOsc", 1, "kParamRandomDir") => Some(ModTarget::Osc2GrReverse),
+        ("GranularOsc", 1, "kParamRandomOffset") => Some(ModTarget::Osc2GrSpray),
+        ("GranularOsc", 1, "kParamRandomPan") => Some(ModTarget::Osc2GrPanSpread),
+        ("GranularOsc", 1, "kParamRandomGrainLength") => Some(ModTarget::Osc2GrLenRand),
+        ("GranularOsc", 1, "kParamRandomGain") => Some(ModTarget::Osc2GrLevelRand),
+        ("GranularOsc", 1, "kParamRandomPitch") => Some(ModTarget::Osc2GrPitchSpread),
+        ("GranularOsc", 1, "kParamDensity") => Some(ModTarget::Osc2GrDensity),
+        ("GranularOsc", 1, "kParamGrainLength") => Some(ModTarget::Osc2GrSize),
+        ("GranularOsc", 1, "kParamWindowSkew") => Some(ModTarget::Osc2GrWinSkew),
+        ("GranularOsc", 2, "kParamRandomDir") => Some(ModTarget::Osc3GrReverse),
+        ("GranularOsc", 2, "kParamRandomOffset") => Some(ModTarget::Osc3GrSpray),
+        ("GranularOsc", 2, "kParamRandomPan") => Some(ModTarget::Osc3GrPanSpread),
+        ("GranularOsc", 2, "kParamRandomGrainLength") => Some(ModTarget::Osc3GrLenRand),
+        ("GranularOsc", 2, "kParamRandomGain") => Some(ModTarget::Osc3GrLevelRand),
+        ("GranularOsc", 2, "kParamRandomPitch") => Some(ModTarget::Osc3GrPitchSpread),
+        ("GranularOsc", 2, "kParamDensity") => Some(ModTarget::Osc3GrDensity),
+        ("GranularOsc", 2, "kParamGrainLength") => Some(ModTarget::Osc3GrSize),
+        ("GranularOsc", 2, "kParamWindowSkew") => Some(ModTarget::Osc3GrWinSkew),
         ("Oscillator" | "WTOsc", 0, "kParamTablePos") => Some(ModTarget::Osc1Pos),
         ("Oscillator", 0, "kParamVolume") => Some(ModTarget::Osc1Level),
         ("Oscillator", 0, "kParamPan") => Some(ModTarget::Osc1Pan),
@@ -661,6 +689,194 @@ pub fn import_serum2(
             if let Some(v) = pp.get("kParamVolume").and_then(CborValue::as_f32) {
                 set_p!("NoiseOsc3.kParamVolume", Pid::NoiseLevel, v, MappingStatus::Mapped, "noise level");
             }
+        }
+        // Noise sample: `relativePathToNoiseSample` and `detuneFactor` sit in the NoiseOsc3 object
+        // (checked beside and inside its plainParams). The path is relative to Serum's own sample
+        // folders, which we cannot see, so the sample is linked by that relative name only: the
+        // editor shows it as missing until the user drops the file on the Noise sample box. The
+        // detune unit is not known from the bytes seen so far, so it stays unmapped.
+        let sub = nse.get("NoiseOsc3").unwrap_or(nse);
+        let find = |k: &str| sub.get(k).or_else(|| sub.get("plainParams").and_then(|p| p.get(k)));
+        if let Some(path) = find("relativePathToNoiseSample").and_then(CborValue::as_str).filter(|p| !p.is_empty()) {
+            patch.params.insert(Pid::NoiseSmp.spec().id.to_string(), 1.0);
+            patch.blobs.noise_sample = Some(schachtel_core::patch::SampleSource::File(path.into()));
+            report.push(
+                "NoiseOsc3.relativePathToNoiseSample",
+                Some(Pid::NoiseSmp.spec().id),
+                MappingStatus::Approximated,
+                format!("noise sample mode on; sample '{path}' is relative to Serum's folders: drop the file on the Noise sample box"),
+            );
+            if let Some(d) = find("detuneFactor").and_then(CborValue::as_f32) {
+                report.push(
+                    "NoiseOsc3.detuneFactor",
+                    None::<&str>,
+                    MappingStatus::Dropped,
+                    format!("noise sample detune {d}: unit not known yet, Noise Smp Pitch/Fine stay at their defaults"),
+                );
+            }
+        }
+    }
+
+    // --- GranularOsc0..2: scalars seen in user-saved presets; the rest is listed ---
+    for idx in 0..3usize {
+        let ids = &schachtel_core::params::OSC_PIDS[idx];
+        let Some(osc) = root.get(&format!("Oscillator{idx}")) else { continue };
+        let ty = osc.get("plainParams").and_then(|p| p.get("kParamType")).and_then(CborValue::as_str);
+        let Some(gr) = osc.get(&format!("GranularOsc{idx}")).filter(|_| ty == Some("kOsc_Granular")) else {
+            continue;
+        };
+        let src = format!("Oscillator{idx}.GranularOsc{idx}");
+        let pp = gr.get("plainParams");
+        let get = |k: &str| pp.and_then(|p| p.get(k)).and_then(CborValue::as_f32);
+        // Percent values (as in the mod amounts) become fractions.
+        if let Some(v) = get("kParamRandomPan") {
+            set_p!(
+                &format!("{src}.kParamRandomPan"),
+                ids.gr_pan_spread,
+                v / 100.0,
+                MappingStatus::Approximated,
+                "pan spread (percent)"
+            );
+        }
+        if let Some(v) = get("kParamWindowSkew") {
+            set_p!(
+                &format!("{src}.kParamWindowSkew"),
+                ids.gr_ext[GrExt::WinSkew as usize],
+                v / 100.0,
+                MappingStatus::Approximated,
+                "window skew (percent)"
+            );
+        }
+        if let Some(v) = get("kParamRandomPitch") {
+            set_p!(
+                &format!("{src}.kParamRandomPitch"),
+                ids.gr_pitch_spread,
+                v,
+                MappingStatus::Approximated,
+                "pitch spread (unit assumed semitones)"
+            );
+        }
+        // Slice markers (79 seen): equal slices of the same count, since ours snap to an even grid.
+        let marks = osc.get("sliceMarkers").and_then(CborValue::as_array).map_or(0, <[_]>::len);
+        let slicing = osc.get("plainParams").and_then(|p| p.get("kParamSlicingEnabled")).and_then(CborValue::as_str);
+        if marks >= 2 && slicing.is_some_and(|s| s != "Off") {
+            set_p!(
+                &format!("Oscillator{idx}.sliceMarkers"),
+                ids.gr_slices,
+                marks.min(128) as f32,
+                MappingStatus::Approximated,
+                format!("{marks} slice markers become {} equal slices", marks.min(128)),
+            );
+        }
+        // The embedded audio becomes the preset's own sample (16-bit, when it fits).
+        let (chans, rate) = embedded_audio(gr);
+        if !chans.is_empty() {
+            match schachtel_core::ir::embed_planar(&chans, rate, 6 << 20) {
+                Ok(data) => {
+                    patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::Embedded {
+                        name: "Serum 2 embedded sample".into(),
+                        data,
+                    });
+                    set_p!(
+                        &format!("{src}.embedded_audio"),
+                        ids.gr_src,
+                        0.0,
+                        MappingStatus::Mapped,
+                        "embedded audio kept in the preset as the grain sample"
+                    );
+                    if let Some(n) = gr.get("baseNote").and_then(CborValue::as_f32) {
+                        set_p!(&format!("{src}.baseNote"), ids.root, n, MappingStatus::Mapped, "root note");
+                    }
+                }
+                Err(e) => report.push(
+                    format!("{src}.embedded_audio"),
+                    None::<&str>,
+                    MappingStatus::Dropped,
+                    format!("sample not kept: {e}"),
+                ),
+            }
+        }
+        // Density and length are in BPM units in the bytes seen; their scaling is not known yet.
+        let rest: Vec<String> = match pp {
+            Some(CborValue::Map(m)) => m
+                .iter()
+                .map(|(k, _)| k.as_str())
+                .filter(|k| !matches!(*k, "kParamRandomPan" | "kParamWindowSkew" | "kParamRandomPitch"))
+                .map(str::to_string)
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !rest.is_empty() {
+            report.push(
+                format!("{src}.plainParams"),
+                None::<&str>,
+                MappingStatus::Dropped,
+                format!("not imported yet (units need a diff preset): {}", rest.join(", ")),
+            );
+        }
+    }
+
+    // --- SampleOsc0..2: embedded audio and root note (the other sample fields are not read yet) ---
+    for idx in 0..3usize {
+        let ids = &schachtel_core::params::OSC_PIDS[idx];
+        let Some(osc) = root.get(&format!("Oscillator{idx}")) else { continue };
+        let ty = osc.get("plainParams").and_then(|p| p.get("kParamType")).and_then(CborValue::as_str);
+        let Some(smp) = osc.get(&format!("SampleOsc{idx}")).filter(|_| ty == Some("kOsc_Sample")) else { continue };
+        let src = format!("Oscillator{idx}.SampleOsc{idx}");
+        let (chans, rate) = embedded_audio(smp);
+        if chans.is_empty() {
+            continue;
+        }
+        match schachtel_core::ir::embed_planar(&chans, rate, 6 << 20) {
+            Ok(data) => {
+                patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::Embedded {
+                    name: "Serum 2 embedded sample".into(),
+                    data,
+                });
+                report.push(
+                    format!("{src}.embedded_audio"),
+                    Some(format!("blobs.samples[{idx}]")),
+                    MappingStatus::Mapped,
+                    "embedded audio kept in the preset as the sample",
+                );
+                if let Some(n) = smp.get("baseNote").and_then(CborValue::as_f32) {
+                    set_p!(&format!("{src}.baseNote"), ids.root, n, MappingStatus::Mapped, "root note");
+                }
+            }
+            Err(e) => report.push(
+                format!("{src}.embedded_audio"),
+                None::<&str>,
+                MappingStatus::Dropped,
+                format!("sample not kept: {e}"),
+            ),
+        }
+    }
+
+    // --- Sample loop mode (kTailed is the name it is saved under) ---
+    for idx in 0..3usize {
+        let ids = &schachtel_core::params::OSC_PIDS[idx];
+        let plain = root.get(&format!("Oscillator{idx}")).and_then(|o| o.get("plainParams"));
+        if let Some(rate) =
+            plain.and_then(|p| p.get("kParamScanRate")).and_then(CborValue::as_f32).filter(|r| *r != 0.0)
+        {
+            report.push(
+                format!("Oscillator{idx}.kParamScanRate"),
+                None::<&str>,
+                MappingStatus::Dropped,
+                format!("scan rate {rate}: unit not known yet, not imported"),
+            );
+        }
+        let Some(mode) = plain.and_then(|p| p.get("kParamLoopMode")).and_then(CborValue::as_str) else {
+            continue;
+        };
+        if mode == "kTailed" {
+            set_p!(
+                &format!("Oscillator{idx}.kParamLoopMode"),
+                ids.loop_ext,
+                2.0,
+                MappingStatus::Approximated,
+                "Tailed loop: loops the second half of the sample (our reading of the manual, APPROX)"
+            );
         }
     }
 
@@ -1508,6 +1724,24 @@ pub fn match_cleanroom_builtin_wavetable(rel: &str) -> &'static str {
     }
 }
 
+/// The `embedded_audio` of a sample or granular section as one float array per channel plus its
+/// sample rate in Hz (empty when there is none).
+fn embedded_audio(section: &CborValue) -> (Vec<Vec<f32>>, u32) {
+    let audio = section.get("embedded_audio");
+    let rate = audio.and_then(|a| a.get("sampleRate")).and_then(CborValue::as_f32).unwrap_or(0.0).max(0.0) as u32;
+    let chans = audio
+        .and_then(|a| a.get("data"))
+        .and_then(CborValue::as_array)
+        .map(|c| {
+            c.iter()
+                .filter_map(CborValue::as_array)
+                .map(|ch| ch.iter().filter_map(CborValue::as_f32).collect())
+                .collect()
+        })
+        .unwrap_or_default();
+    (chans, rate)
+}
+
 /// Decompress a zstd frame using the system `zstd` CLI (off the audio thread).
 fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, ImportError> {
     if compressed.len() < 4 || compressed[0..4] != ZSTD_MAGIC {
@@ -1524,10 +1758,20 @@ fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, I
         .spawn()
         .map_err(|e| ImportError::Io(format!("failed to invoke zstd CLI: {e}")))?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(compressed).map_err(|e| ImportError::Io(format!("zstd stdin write failed: {e}")))?;
-    }
+    // Feed stdin from a thread: a payload larger than the pipe buffers (embedded audio) would
+    // otherwise block here while zstd blocks writing its output.
+    let writer = child.stdin.take().map(|mut stdin| {
+        let data = compressed.to_vec();
+        std::thread::spawn(move || stdin.write_all(&data))
+    });
     let output = child.wait_with_output().map_err(|e| ImportError::Io(format!("zstd wait failed: {e}")))?;
+    if let Some(w) = writer {
+        if let Ok(Err(e)) = w.join() {
+            if output.status.success() {
+                return Err(ImportError::Io(format!("zstd stdin write failed: {e}")));
+            }
+        }
+    }
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         return Err(ImportError::InvalidContainer(format!("zstd decompression failed: {}", err.trim())));
