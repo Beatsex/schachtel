@@ -168,7 +168,7 @@ try {
         const tab = page.locator('[data-lfo-tab="1"]');
         const before = await page.evaluate(() => document.querySelector('[data-lfo-tab="0"]').getAttribute('aria-pressed'));
         const tb = await tab.boundingBox();
-        const kb = await page.locator('[data-param="osc2_level"] .dial').boundingBox();
+        const kb = await page.locator('[data-knob][data-param="osc2_level"] .dial').boundingBox();
         const dragTo = async () => {
           await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
           await page.mouse.down();
@@ -195,7 +195,7 @@ try {
         await page.locator('.src-more summary').click();
         const chip = page.locator('.src-chip[data-mod-source="M3"]');
         const cb = await chip.boundingBox();
-        const kb2 = await page.locator('[data-param="osc2_level"] .dial').boundingBox();
+        const kb2 = await page.locator('[data-knob][data-param="osc2_level"] .dial').boundingBox();
         await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);
         await page.mouse.down();
         await page.mouse.move(kb2.x + kb2.width / 2, kb2.y + kb2.height / 2, { steps: 8 });
@@ -980,6 +980,52 @@ try {
       await page.waitForTimeout(250);
       const z = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').at(-1)?.value, document.querySelector('#zoom-seg button[aria-pressed="true"]').dataset.zoom]);
       check(z[0] === 1.25 && z[1] === '1.25', 'Size asks the host for 125 % and shows it');
+      // Interface preferences: graph grid, Env zoom, LFO cycles, knob wheel, double-click typing, tooltips.
+      await page.click('[data-pref-seg="grid"] button[data-val="8"]');
+      const gridN = await page.evaluate(() => [document.querySelectorAll('#env-svg line.vg').length, document.querySelectorAll('#lfo-svg line.vg').length]);
+      check(gridN[0] === 14 && gridN[1] === 8, `Grid 8 draws 7+7 lines in the envelope and 7+zero line in the LFO (${gridN})`);
+      await page.click('[data-pref-seg="grid"] button[data-val="0"]');
+      const gridOff = await page.evaluate(() => [document.querySelectorAll('#env-svg line.vg').length, document.querySelectorAll('#lfo-svg line.vg').length]);
+      check(gridOff[0] === 0 && gridOff[1] === 1, `Grid off leaves only the LFO zero line (${gridOff})`);
+      await page.click('[data-pref-seg="grid"] button[data-val="4"]');
+      await page.click('[data-pref-seg="envZoom"] button[data-val="2"]');
+      check((await page.locator('#env-svg').getAttribute('viewBox')) === '0 0 160 120', 'Env zoom 2× shows the first half of the graph');
+      await page.click('[data-pref-seg="envZoom"] button[data-val="1"]');
+      await page.click('[data-pref-seg="lfoCycles"] button[data-val="8"]');
+      const lfoD8 = await page.locator('#lfo-path').getAttribute('d');
+      await page.click('[data-pref-seg="lfoCycles"] button[data-val="1"]');
+      const lfoD1 = await page.locator('#lfo-path').getAttribute('d');
+      check(lfoD8 !== lfoD1, 'LFO cycles change the drawn wave');
+      await page.click('[data-pref-seg="lfoCycles"] button[data-val="2"]');
+      // Wheel: off by default; on, one notch moves the knob through one gesture.
+      const wheelOnce = async () => {
+        const n0 = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.length);
+        await page.locator('[data-knob][data-param="osc2_level"] .dial').dispatchEvent('wheel', { deltaY: -100 });
+        await page.waitForTimeout(400);
+        return page.evaluate((n) => window.SCHACHTEL_MOCK_LOG.slice(n).map((m) => m.t + (m.id ? ':' + m.id : '')), n0);
+      };
+      check((await wheelOnce()).length === 0, 'the mouse wheel does nothing until it is switched on');
+      await page.check('[data-pref-check="wheel"]');
+      const wl = await wheelOnce();
+      check(wl.join(',') === 'begin:osc2_level,set:osc2_level,end:osc2_level', `a wheel notch is one begin, set, end (${wl})`);
+      await page.uncheck('[data-pref-check="wheel"]');
+      // Double-click on the dial resets; with "Double-click types" it opens the value field.
+      const editsBefore = await page.locator('[data-knob][data-param="osc2_level"] .val-edit').count();
+      await page.locator('[data-knob][data-param="osc2_level"] .dial').dispatchEvent('dblclick', { clientY: -1000, bubbles: true });
+      check((await page.locator('[data-knob][data-param="osc2_level"] .val-edit').count()) === editsBefore, 'a double-click on the dial does not type by default');
+      await page.check('[data-pref-check="dblType"]');
+      await page.locator('[data-knob][data-param="osc2_level"] .dial').dispatchEvent('dblclick');
+      check((await page.locator('[data-knob][data-param="osc2_level"] .val-edit').count()) === editsBefore + 1, 'with Double-click types, a double-click on the dial opens the value field');
+      await page.keyboard.press('Escape');
+      if (await page.locator('#settings').isHidden()) await page.click('#settings-btn');
+      await page.uncheck('[data-pref-check="dblType"]');
+      // Tooltips: off strips the title when the pointer arrives; on gives it back.
+      await page.uncheck('[data-pref-check="tips"]');
+      await page.locator('[data-knob][data-param="osc2_level"]').dispatchEvent('pointerover');
+      const tipOff = await page.evaluate(() => { const k = document.querySelector('[data-knob][data-param="osc2_level"]'); return [k.hasAttribute('title'), !!k.dataset.tip]; });
+      check(!tipOff[0] && tipOff[1], 'with tooltips off the title is parked on hover');
+      await page.check('[data-pref-check="tips"]');
+      check(await page.evaluate(() => document.querySelector('[data-knob][data-param="osc2_level"]').hasAttribute('title')), 'tooltips back on restores the title');
       // Corner grip: dragging out steps the size up, asked once on release; arrow keys step back.
       await page.keyboard.press('Escape');
       const gb = await page.locator('#resize-grip').boundingBox();

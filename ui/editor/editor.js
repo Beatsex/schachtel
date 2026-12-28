@@ -74,6 +74,20 @@
   }
   function oneShot(id, v) { begin(id); set(id, v); end(id); }
 
+  // ---- interface preferences (kept in the webview's storage, per user) -------------------------
+  /** wheel: mouse wheel changes knobs · dblType: double-click anywhere on a knob types a value ·
+   *  tips: native tooltips · envZoom / lfoCycles / grid: how the Env and LFO graphs are drawn. */
+  var prefs = { wheel: false, dblType: false, tips: true, envZoom: 1, lfoCycles: 2, grid: 4 };
+  (function loadPrefs() {
+    try {
+      var o = JSON.parse(localStorage.getItem('schachtel.prefs') || '{}');
+      Object.keys(prefs).forEach(function (k) { if (typeof o[k] === typeof prefs[k]) prefs[k] = o[k]; });
+    } catch (e) { /* no storage, or damaged: defaults */ }
+  })();
+  function savePrefs() {
+    try { localStorage.setItem('schachtel.prefs', JSON.stringify(prefs)); } catch (e) { /* no storage */ }
+  }
+
   // ---- knobs ----------------------------------------------------------------------------------
   function bindKnob(el, p) {
     el.dataset.default = p.def;
@@ -130,10 +144,26 @@
     });
     el.addEventListener('dblclick', function (e) {
       var val = $('.val', el), r = val.getBoundingClientRect();
-      if (e.clientY < r.top - 2 || e.clientY > r.bottom + 2) return;
+      // Default: only a double-click on the value types; the dial resets. With "double-click types"
+      // the whole knob types (Delete or Backspace still reset it).
+      if (!prefs.dblType && (e.clientY < r.top - 2 || e.clientY > r.bottom + 2)) return;
       e.stopPropagation();
       editValue(el, val, p);
     }, true);
+    // Optional mouse wheel: one notch = 1 % (a step on stepped parameters), Shift = 0.2 %. The
+    // gesture closes after a quiet moment, so a burst of notches is one undo step.
+    /** @type {number|undefined} */
+    var wheelTimer;
+    el.addEventListener('wheel', function (e) {
+      if (!prefs.wheel || !e.deltaY) return;
+      e.preventDefault();
+      var stepSize = p.steps ? 1 / p.steps : (e.shiftKey ? 0.002 : 0.01);
+      begin(p.id);
+      set(p.id, Math.max(0, Math.min(1, p.v + (e.deltaY < 0 ? stepSize : -stepSize))));
+      render(p.id);
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(function () { end(p.id); }, 250);
+    }, { passive: false });
     el.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.target.closest('.val-edit')) { e.preventDefault(); editValue(el, $('.val', el), p); }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); oneShot(p.id, p.def); render(p.id); }
@@ -1214,7 +1244,7 @@
       if (!drag) return;
       var h = drag.h, box = svg.getBoundingClientRect(), fine = e.shiftKey ? 0.2 : 1;
       var dx = (e.clientX - drag.x) * fine, dy = (e.clientY - drag.y) * fine;
-      if (h.x) move(h.x, drag.v[h.x] + dx * 320 / box.width / +(h.span || 1));
+      if (h.x) move(h.x, drag.v[h.x] + dx * svg.viewBox.baseVal.width / box.width / +(h.span || 1));
       if (h.y) move(h.y, drag.v[h.y] - dy * 120 / box.height / 80);
       if (h.curve) move(h.curve, drag.v[h.curve] + dy / 120);
     });
@@ -1253,7 +1283,7 @@
       var dp = params['lfo' + n + '_div'];
       rEl.textContent = sync && dp ? (dp.text + ' SYNC') : (rp ? rp.text : '1.00 Hz');
     }
-    var W = 220, H = 120, steps = 88, cycles = mode === 2 ? 1 : 2, d = '';
+    var W = 220, H = 120, steps = 88, cycles = mode === 2 ? 1 : prefs.lfoCycles, d = '';
     var svg = $('#lfo-svg'), nodesEl = $('#lfo-nodes'), bar = $('#mseg-bar'), pathBar = $('#path-bar');
     var custom = extShape === 0 && shape === 7;
     var isPath = extShape === 2;
@@ -1944,6 +1974,77 @@
    * Corner grip: dragging scales the editor from its current size and steps through ZOOMS; the
    * host is asked once, on release. Arrow keys step one size.
    */
+  /** Grid lines of a graph: `n` divisions each way (0 = none); the LFO keeps its zero line. */
+  function setGrid(svg, w, h, n, zeroLine) {
+    $$('line.vg', svg).forEach(function (l) { if (l.parentNode) l.parentNode.removeChild(l); });
+    var ns = 'http://www.w3.org/2000/svg', lines = [];
+    var add = function (x1, y1, x2, y2) {
+      var l = document.createElementNS(ns, 'line');
+      l.setAttribute('class', 'vg');
+      l.setAttribute('x1', String(x1)); l.setAttribute('y1', String(y1));
+      l.setAttribute('x2', String(x2)); l.setAttribute('y2', String(y2));
+      lines.push(l);
+    };
+    if (zeroLine) add(0, h / 2, w, h / 2);
+    for (var i = 1; i < n; i++) {
+      add(+(w * i / n).toFixed(2), 0, +(w * i / n).toFixed(2), h);
+      if (!zeroLine) add(0, +(h * i / n).toFixed(2), w, +(h * i / n).toFixed(2));
+    }
+    lines.reverse().forEach(function (l) { svg.insertBefore(l, svg.firstChild); });
+  }
+
+  /** Apply the view preferences to the Env and LFO graphs. */
+  function applyView() {
+    var env = $('#env-svg'), lfo = $('#lfo-svg');
+    if (env) {
+      var w = 320 / prefs.envZoom;
+      env.setAttribute('viewBox', '0 0 ' + w + ' 120');
+      setGrid(env, w, 120, prefs.grid, false);
+    }
+    if (lfo) setGrid(lfo, 220, 120, prefs.grid, true);
+    drawLfo();
+  }
+
+  /** Tooltips back on: titles parked in data-tip return. (Off: initPrefs parks them on hover, so
+   *  no native tooltip shows.) */
+  function applyTips() {
+    if (prefs.tips) $$('[data-tip]').forEach(function (el) { el.title = el.dataset.tip || ''; delete el.dataset.tip; });
+  }
+
+  function initPrefs() {
+    document.addEventListener('pointerover', function (e) {
+      if (prefs.tips || !(e.target instanceof Element)) return;
+      var el = e.target.closest('[title]');
+      if (el instanceof HTMLElement && el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); }
+    }, true);
+    var reflect = function () {
+      $$('[data-pref-seg]').forEach(function (seg) {
+        var key = seg.dataset.prefSeg || '';
+        $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(+(b.dataset.val || 0) === prefs[key])); });
+        placeThumb(seg);
+      });
+      $$('input[data-pref-check]').forEach(function (c) { c.checked = !!prefs[c.dataset.prefCheck || '']; });
+    };
+    $$('[data-pref-seg]').forEach(function (seg) {
+      seg.addEventListener('change', function (e) {
+        prefs[seg.dataset.prefSeg || ''] = +e.detail.button.dataset.val;
+        savePrefs();
+        applyView();
+      });
+    });
+    $$('input[data-pref-check]').forEach(function (c) {
+      c.addEventListener('change', function () {
+        prefs[c.dataset.prefCheck || ''] = c.checked;
+        savePrefs();
+        applyTips();
+      });
+    });
+    reflect();
+    applyView();
+    var btn = $('#settings-btn');
+    if (btn) btn.addEventListener('click', function () { requestAnimationFrame(reflect); });
+  }
+
   function initResizeGrip() {
     var grip = $('#resize-grip');
     if (!grip) return;
@@ -4521,6 +4622,7 @@
     });
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     initResizeGrip();
+    initPrefs();
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
     initModDrag();
     // FX modules: settings (lane, mode and type pickers) in a labelled column on the left,

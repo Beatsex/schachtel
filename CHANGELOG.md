@@ -23,6 +23,9 @@ marked **(sound)**.
 
 ### Added
 
+- Interface preferences in the settings popover: Env zoom (1×, 2×, 4×), LFO cycles (1, 2, 4, 8),
+  graph grid (off, 4, 8, 16), optional mouse wheel on knobs, "double-click types" anywhere on a
+  knob, and tooltips on or off. Stored per user, no effect on sound or presets.
 - Preset browser: presets can carry several tags (typed in the Save dialog, shown and filtered in
   Browse; tag filters combine), a star marks favorites (new Favorites bank, key F on a row), and
   Audition plays a short C4 note, optionally on every preset you select.

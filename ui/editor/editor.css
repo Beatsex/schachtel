@@ -1854,6 +1854,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 
 /* Drag an Env / LFO tab onto a knob to modulate it. */
+.pref-checks { display: flex; flex-direction: column; gap: 3px; font: 11px/16px var(--font-mono); color: var(--ink-2); }
+.pref-checks label { display: flex; align-items: center; gap: 6px; }
 .src-more { flex: none; border-top: 1px dashed var(--studio-rule); padding: 3px 4px 0; font: 11px/16px var(--font-mono); color: var(--ink-3); }
 .src-more summary { cursor: pointer; padding: 1px 2px; }
 .src-more[open] { color: var(--ink-2); }

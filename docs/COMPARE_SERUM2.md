@@ -70,7 +70,7 @@ planned yet; the user decides).
 | 10 LFOs (incl. Rössler 2D, Path XY X/Y, Dir, Mono, Anchor) | All 10 LFO tabs (`L1`–`L10`), 2D trajectory editor, Rössler chaos & `Lfo{1..10}Y` sources | HAVE (Wave 1A) |
 | 6 DAHDSR envelopes | Delay, Hold, Attack/Decay/Release curves, Tempo Sync & per-Env Legato across Env 1–6 | HAVE (Wave 1B) |
 | Extended filters, F1↔F2 blend, Env Untie | 23 extended Serum-2 filter models, Clean mode, Filter Level, per-source `F1↔F2` Blend, `UNTIE` filter tail release | HAVE (Wave 1C) |
-| Envelope / LFO view zoom and grid controls | | PLANNED (Wave 7) |
+| Envelope / LFO view zoom and grid controls | | DONE (Env zoom, LFO cycles, grid in settings) |
 
 ### Global and performance
 | Idea | Notes | State |
@@ -78,7 +78,7 @@ planned yet; the user decides).
 | Per-voice random / step values | `Random2`, `DiscreteRandom`, `Alt1`/`Alt2`, `VoiceIndex`, `ActiveVoices`, `Fixed` sources | HAVE (Wave 1B) |
 | Envelope and LFO time scaling | Env 1–6 Tempo Sync (`env*_sync`) + `Env{1..6}{Attack,Decay,Release}` mod targets | HAVE (Wave 1B) |
 | Tuning: A4 reference, tuning files | `tune_a4` + Scala `.scl`/`.kbm` dropped on the Global tab (`schachtel-core::tuning`, embedded in the preset); MTS-ESP not included (licence check open) | HAVE (Wave 7); MTS-ESP PLANNED |
-| UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | PLANNED (Wave 7) |
+| UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | DONE (wheel, double-click types, tooltips in settings) |
 | On-screen keyboard, clip / arp pattern slots | Clip slots (`12` patterns) + Arp importer | PLANNED (Wave 6) |
 
 ## Serum 2 Parity Roadmap (Waves 1–7)
