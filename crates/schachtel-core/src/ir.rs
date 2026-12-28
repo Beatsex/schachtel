@@ -136,6 +136,11 @@ pub fn prepare_user_ir(source: &IrSource, sample_rate: f32) -> Result<Arc<Prepar
             v
         })
         .collect();
+    if source.min_phase {
+        for path in &mut paths {
+            schachtel_dsp::fx::convolve::minimum_phase(path);
+        }
+    }
     let energy: f64 = paths.iter().flatten().map(|&x| x as f64 * x as f64).sum::<f64>() / used.min(2) as f64;
     let peak = paths.iter().flatten().fold(0.0f32, |m, x| m.max(x.abs()));
     // -90 dBFS peak: a file that quiet is silence plus dither, not an impulse response.

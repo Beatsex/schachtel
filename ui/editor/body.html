@@ -2033,11 +2033,13 @@
           <section class="panel fx-panel" data-fx="convolve" data-on="fx_conv_on" aria-label="Convolve">
             <h3>Convolve<span class="grow"></span><button class="tog" data-param="fx_conv_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="fx_conv_lane" aria-label="Convolve lane"></div></div>
-            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="ir-clear" title="Back to the built-in IR" aria-label="Remove the impulse response" hidden>×</button></div>
+            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="tog ir-min" title="Minimum-phase IR (real cepstrum)" aria-label="Minimum phase" hidden>ϕ Min</button><button class="ir-clear" title="Back to the built-in IR" aria-label="Remove the impulse response" hidden>×</button></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="fx_conv_ir" aria-label="Convolve IR"></select>
               <div data-knob tabindex="0" data-param="fx_conv_tone" data-label="Tone"></div>
               <div data-knob tabindex="0" data-param="fx_conv_pre" data-label="PreDly"></div>
+              <button class="tog" data-param="fx_conv_pre_sync" data-on-text="Sync" data-off-text="Sync" title="Sync the pre-delay to tempo">Sync</button>
+              <select class="st-win-sel" data-select data-param="fx_conv_pre_div" aria-label="Convolve pre-delay division"></select>
               <div data-knob tabindex="0" data-param="fx_conv_attack" data-label="Attack"></div>
               <div data-knob tabindex="0" data-param="fx_conv_decay" data-label="Decay"></div>
               <div data-knob tabindex="0" data-param="fx_conv_damp" data-label="Damp"></div>
@@ -2394,11 +2396,13 @@
           <section class="panel fx-panel" data-fx="convolve" data-on="bus1_conv_on" aria-label="Bus 1 Convolve">
             <h3>Convolve<span class="grow"></span><button class="tog" data-param="bus1_conv_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus1_conv_lane" aria-label="Bus 1 Convolve lane"></div></div>
-            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="Bus 1 IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="ir-clear" title="Back to the built-in IR" aria-label="Bus 1 Remove the impulse response" hidden>×</button></div>
+            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="Bus 1 IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="tog ir-min" title="Minimum-phase IR (real cepstrum)" aria-label="Bus 1 Minimum phase" hidden>ϕ Min</button><button class="ir-clear" title="Back to the built-in IR" aria-label="Bus 1 Remove the impulse response" hidden>×</button></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus1_conv_ir" aria-label="Bus 1 Convolve IR"></select>
               <div data-knob tabindex="0" data-param="bus1_conv_tone" data-label="Tone"></div>
               <div data-knob tabindex="0" data-param="bus1_conv_pre" data-label="PreDly"></div>
+              <button class="tog" data-param="bus1_conv_pre_sync" data-on-text="Sync" data-off-text="Sync" title="Sync the pre-delay to tempo">Sync</button>
+              <select class="st-win-sel" data-select data-param="bus1_conv_pre_div" aria-label="Bus 1 Convolve pre-delay division"></select>
               <div data-knob tabindex="0" data-param="bus1_conv_attack" data-label="Attack"></div>
               <div data-knob tabindex="0" data-param="bus1_conv_decay" data-label="Decay"></div>
               <div data-knob tabindex="0" data-param="bus1_conv_damp" data-label="Damp"></div>
@@ -2755,11 +2759,13 @@
           <section class="panel fx-panel" data-fx="convolve" data-on="bus2_conv_on" aria-label="Bus 2 Convolve">
             <h3>Convolve<span class="grow"></span><button class="tog" data-param="bus2_conv_on">On</button></h3>
             <div class="fx-lane"><span class="fx-lane-lbl">Splitter lane</span><div class="sg-seg is-flat" data-seg data-param="bus2_conv_lane" aria-label="Bus 2 Convolve lane"></div></div>
-            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="Bus 2 IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="ir-clear" title="Back to the built-in IR" aria-label="Bus 2 Remove the impulse response" hidden>×</button></div>
+            <div class="ir-box" title="Drag a WAV or FLAC impulse response here: mono, stereo, or 4 channels (LL LR RL RR). Without one, the built-in IR plays."><span class="ir-name">Drop impulse response</span><select class="ir-size" aria-label="Bus 2 IR size" title="IR size: length, tape-style" hidden><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option></select><button class="tog ir-min" title="Minimum-phase IR (real cepstrum)" aria-label="Bus 2 Minimum phase" hidden>ϕ Min</button><button class="ir-clear" title="Back to the built-in IR" aria-label="Bus 2 Remove the impulse response" hidden>×</button></div>
             <div class="inline">
               <select class="st-win-sel" data-select data-param="bus2_conv_ir" aria-label="Bus 2 Convolve IR"></select>
               <div data-knob tabindex="0" data-param="bus2_conv_tone" data-label="Tone"></div>
               <div data-knob tabindex="0" data-param="bus2_conv_pre" data-label="PreDly"></div>
+              <button class="tog" data-param="bus2_conv_pre_sync" data-on-text="Sync" data-off-text="Sync" title="Sync the pre-delay to tempo">Sync</button>
+              <select class="st-win-sel" data-select data-param="bus2_conv_pre_div" aria-label="Bus 2 Convolve pre-delay division"></select>
               <div data-knob tabindex="0" data-param="bus2_conv_attack" data-label="Attack"></div>
               <div data-knob tabindex="0" data-param="bus2_conv_decay" data-label="Decay"></div>
               <div data-knob tabindex="0" data-param="bus2_conv_damp" data-label="Damp"></div>

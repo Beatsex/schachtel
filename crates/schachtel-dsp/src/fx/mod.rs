@@ -29,7 +29,8 @@ use crate::CONTROL_BLOCK;
 
 pub use comp::{CompParams, Compressor, LIMIT_LOOKAHEAD_S};
 pub use convolve::{
-    Convolve, ConvolveParams, IrLayout, IrPreset, PreparedIr, MAX_IR_SECONDS, PART_SIZE as CONVOLVE_LATENCY,
+    minimum_phase, Convolve, ConvolveParams, IrLayout, IrPreset, PreparedIr, MAX_IR_SECONDS,
+    PART_SIZE as CONVOLVE_LATENCY,
 };
 pub use delay::{Delay, DelayMode, DelayParams};
 pub use disperser::{Disperser, DisperserParams, MAX_DISPERSER_STAGES};

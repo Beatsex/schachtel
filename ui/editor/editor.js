@@ -4,7 +4,7 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} · {t:"focus-host"} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
-//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?, min_phase?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
 //                {t:"samples", list, irs} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
@@ -391,7 +391,7 @@
     return r ? +(/** @type {HTMLElement} */ (r).dataset.rack || 0) : 0;
   }
 
-  /** @param {Array<{name: string, info: string, size: number}|null>} irs */
+  /** @param {Array<{name: string, info: string, size: number, min_phase: boolean}|null>} irs */
   function irBoxes(irs) {
     $$('.ir-box').forEach(function (box) {
       var ir = irs[irRack(box)] || null;
@@ -401,6 +401,11 @@
       var sel = /** @type {HTMLSelectElement} */ ($('.ir-size', box));
       sel.hidden = !ir;
       if (ir) sel.value = String(ir.size);
+      var min = /** @type {HTMLButtonElement} */ ($('.ir-min', box));
+      min.hidden = !ir;
+      var mp = !!(ir && ir.min_phase);
+      min.classList.toggle('on', mp);
+      min.setAttribute('aria-pressed', String(mp));
       $('.ir-clear', box).hidden = !ir;
     });
   }
@@ -411,6 +416,10 @@
       $('.ir-clear', box).addEventListener('click', function () { send({ t: 'ir', rack: rack, clear: true }); });
       $('.ir-size', box).addEventListener('change', function (e) {
         send({ t: 'ir', rack: rack, size: +/** @type {HTMLSelectElement} */ (e.target).value });
+      });
+      var min = /** @type {HTMLButtonElement} */ ($('.ir-min', box));
+      min.addEventListener('click', function () {
+        send({ t: 'ir', rack: rack, min_phase: !min.classList.contains('on') });
       });
     });
   }

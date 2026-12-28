@@ -387,6 +387,7 @@ fn samples_msg(params: &SchachtelParams) -> Value {
                             if ir.data.is_some() { " (embedded in the preset)" } else { " (path only)" }
                         ),
                         "size": ir.size,
+                        "min_phase": ir.min_phase,
                     }),
                     None => Value::Null,
                 })
@@ -710,7 +711,7 @@ impl Editor for WebEditor {
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }
                         // Convolve impulse response of rack `rack` (0 main, 1/2 bus): the first dropped file, or
-                        // clear, or a new SIZE (`size`, percent) for the file it already has.
+                        // clear, or a new SIZE (`size`, percent) or minimum-phase (`min_phase`) for the file it already has.
                         Some("ir") => {
                             let Some(rack) = msg["rack"].as_u64().map(|r| r as usize).filter(|r| *r < 3) else {
                                 return;
@@ -723,6 +724,10 @@ impl Editor for WebEditor {
                                 cur.size = (size as u16)
                                     .clamp(schachtel_core::ir::IR_SIZE_MIN, schachtel_core::ir::IR_SIZE_MAX);
                                 Some(cur)
+                            } else if let Some(min_phase) = msg["min_phase"].as_bool() {
+                                let Some(mut cur) = current else { return };
+                                cur.min_phase = min_phase;
+                                Some(cur)
                             } else {
                                 let Some(paths) = dropped.borrow_mut().take() else { return };
                                 let Some(first) = paths.first() else { return };
@@ -731,7 +736,8 @@ impl Editor for WebEditor {
                                 let data = schachtel_core::ir::embed(first).ok();
                                 Some(schachtel_core::IrSource {
                                     path: first.clone(),
-                                    size: current.map_or(100, |c| c.size),
+                                    size: current.as_ref().map_or(100, |c| c.size),
+                                    min_phase: current.as_ref().map_or(false, |c| c.min_phase),
                                     data,
                                 })
                             };

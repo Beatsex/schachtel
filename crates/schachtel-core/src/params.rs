@@ -3093,6 +3093,13 @@ registry! {
     // Whole-voice oversampling (appended after the v0.2.0 freeze).
     QualityUltra => choice("quality_ultra", "Quality Ultra", "Ultra", QUALITY_ULTRA_OPTIONS, 0,
         "Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note."),
+    // Convolve pre-delay BPM sync (issue #70, appended after the v0.2.0 freeze).
+    FxConvPreSync => boolean("fx_conv_pre_sync", "FX Convolve Pre-Delay Sync", "Cnv Snc", false, "Sync Convolve pre-delay to host tempo."),
+    FxConvPreDiv => choice("fx_conv_pre_div", "FX Convolve Pre-Delay Div", "Cnv Div", LFO_DIV_OPTIONS, 8, "Tempo-synced Convolve pre-delay (clamped to 250 ms)."),
+    Bus1ConvPreSync => boolean("bus1_conv_pre_sync", "Bus 1 Convolve Pre-Delay Sync", "1Cnv Snc", false, "FX bus 1: sync Convolve pre-delay to host tempo."),
+    Bus1ConvPreDiv => choice("bus1_conv_pre_div", "Bus 1 Convolve Pre-Delay Div", "1Cnv Div", LFO_DIV_OPTIONS, 8, "FX bus 1: tempo-synced Convolve pre-delay (clamped to 250 ms)."),
+    Bus2ConvPreSync => boolean("bus2_conv_pre_sync", "Bus 2 Convolve Pre-Delay Sync", "2Cnv Snc", false, "FX bus 2: sync Convolve pre-delay to host tempo."),
+    Bus2ConvPreDiv => choice("bus2_conv_pre_div", "Bus 2 Convolve Pre-Delay Div", "2Cnv Div", LFO_DIV_OPTIONS, 8, "FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms)."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -3440,6 +3447,13 @@ pub const SIG_FX_PIDS: [SigFxPids; 3] = [
         flttbl_lane: Pid::Bus2FlttblLane,
         flttbl_level: Pid::Bus2FlttblLevel,
     },
+];
+
+/// Convolve pre-delay tempo-sync `(sync, div)` parameter IDs for Main Rack (0), Bus 1 (1), and Bus 2 (2).
+pub const CONV_SYNC_PIDS: [(Pid, Pid); 3] = [
+    (Pid::FxConvPreSync, Pid::FxConvPreDiv),
+    (Pid::Bus1ConvPreSync, Pid::Bus1ConvPreDiv),
+    (Pid::Bus2ConvPreSync, Pid::Bus2ConvPreDiv),
 ];
 
 /// LFO waveform shape names (`lfo{1..10}_shape`). Order matches [`schachtel_dsp::lfo::LfoShape`].

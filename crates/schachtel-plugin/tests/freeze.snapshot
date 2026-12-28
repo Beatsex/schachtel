@@ -1908,3 +1908,9 @@ param lfo8_hi = bool default=false
 param lfo9_hi = bool default=false
 param lfo10_hi = bool default=false
 param quality_ultra = enum options=["Off", "2x", "4x"] default=0
+param fx_conv_pre_sync = bool default=false
+param fx_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus1_conv_pre_sync = bool default=false
+param bus1_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
+param bus2_conv_pre_sync = bool default=false
+param bus2_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8

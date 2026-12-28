@@ -173,3 +173,54 @@ fn embedded_ir_plays_without_the_file_and_survives_the_preset() {
     let bad = IrSource { data: Some("!!".into()), ..IrSource::new(&p) };
     assert!(prepare_user_ir(&bad, SR).is_err());
 }
+
+#[test]
+fn min_phase_roundtrip_and_front_loads_delayed_impulse() {
+    // JSON roundtrip: omitted when false, preserved when true.
+    let plain = IrSource::new("/x/room.wav");
+    let plain_json = serde_json::to_string(&plain).unwrap();
+    assert!(!plain_json.contains("min_phase"), "{plain_json}");
+    assert_eq!(serde_json::from_str::<IrSource>(&plain_json).unwrap(), plain);
+
+    let mp = IrSource { min_phase: true, ..IrSource::new("/x/room.wav") };
+    let mp_json = serde_json::to_string(&mp).unwrap();
+    assert!(mp_json.contains("\"min_phase\":true"), "{mp_json}");
+    assert_eq!(serde_json::from_str::<IrSource>(&mp_json).unwrap(), mp);
+
+    // Delayed impulse WAV: minimum-phase preparation succeeds and pulls the impulse forward.
+    let mut delayed = vec![0.0f32; 512];
+    delayed[200] = 1.0;
+    let p = write_wav("delayed_imp.wav", 48_000, &[delayed.clone(), delayed]);
+    let orig_ir = prepare_user_ir(&IrSource::new(&p), SR).unwrap();
+    let min_ir = prepare_user_ir(&IrSource { min_phase: true, ..IrSource::new(&p) }, SR).unwrap();
+    assert_eq!(orig_ir.layout(), min_ir.layout());
+
+    let render = |min_phase: bool| -> Vec<f32> {
+        let mut s = Synth::new();
+        s.set_param(Pid::Osc1Pos, 0.33);
+        s.set_param(Pid::Gain, 0.5);
+        s.set_param(Pid::FxConvOn, 1.0);
+        s.set_param(Pid::FxConvTone, 18_000.0);
+        s.set_param(Pid::FxConvMix, 1.0);
+        s.prepare(SR, 128);
+        s.table_loader().load_ir_blocking(0, Some(IrSource { min_phase, ..IrSource::new(&p) })).unwrap();
+        s.install_pending_tables();
+        let total = 1024;
+        let (mut l, mut r) = (vec![0.0f32; total], vec![0.0f32; total]);
+        s.queue_midi(0, [0x90, 60, 110]);
+        for off in (0..total).step_by(128) {
+            s.process(&mut l[off..off + 128], &mut r[off..off + 128]);
+        }
+        l
+    };
+
+    let out_orig = render(false);
+    let out_min = render(true);
+    let first_onset = |buf: &[f32]| buf.iter().position(|&x| x.abs() > 1e-3).unwrap();
+    let onset_orig = first_onset(&out_orig);
+    let onset_min = first_onset(&out_min);
+    assert!(
+        onset_min + 150 < onset_orig,
+        "minimum-phase IR should front-load the delayed impulse (orig={onset_orig}, min={onset_min})"
+    );
+}

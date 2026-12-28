@@ -11061,7 +11061,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1905 of the registry.
+/// Parameters 1856..1911 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11211,6 +11211,24 @@ pub struct ParamGroup29 {
     /// Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note.
     #[id = "quality_ultra"]
     pub quality_ultra: IntParam,
+    /// Sync Convolve pre-delay to host tempo.
+    #[id = "fx_conv_pre_sync"]
+    pub fx_conv_pre_sync: BoolParam,
+    /// Tempo-synced Convolve pre-delay (clamped to 250 ms).
+    #[id = "fx_conv_pre_div"]
+    pub fx_conv_pre_div: IntParam,
+    /// FX bus 1: sync Convolve pre-delay to host tempo.
+    #[id = "bus1_conv_pre_sync"]
+    pub bus1_conv_pre_sync: BoolParam,
+    /// FX bus 1: tempo-synced Convolve pre-delay (clamped to 250 ms).
+    #[id = "bus1_conv_pre_div"]
+    pub bus1_conv_pre_div: IntParam,
+    /// FX bus 2: sync Convolve pre-delay to host tempo.
+    #[id = "bus2_conv_pre_sync"]
+    pub bus2_conv_pre_sync: BoolParam,
+    /// FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms).
+    #[id = "bus2_conv_pre_div"]
+    pub bus2_conv_pre_div: IntParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11325,6 +11343,18 @@ impl Default for ParamGroup29 {
             quality_ultra: IntParam::new("Quality Ultra", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(1904))
                 .with_string_to_value(s2v_int(1904)),
+            fx_conv_pre_sync: BoolParam::new("FX Convolve Pre-Delay Sync", false),
+            fx_conv_pre_div: IntParam::new("FX Convolve Pre-Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1906))
+                .with_string_to_value(s2v_int(1906)),
+            bus1_conv_pre_sync: BoolParam::new("Bus 1 Convolve Pre-Delay Sync", false),
+            bus1_conv_pre_div: IntParam::new("Bus 1 Convolve Pre-Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1908))
+                .with_string_to_value(s2v_int(1908)),
+            bus2_conv_pre_sync: BoolParam::new("Bus 2 Convolve Pre-Delay Sync", false),
+            bus2_conv_pre_div: IntParam::new("Bus 2 Convolve Pre-Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
+                .with_value_to_string(v2s_int(1910))
+                .with_string_to_value(s2v_int(1910)),
         }
     }
 }
@@ -13237,5 +13267,11 @@ impl SchachtelParams {
         out[1902] = if self.g29.lfo9_hi.value() { 1.0 } else { 0.0 };
         out[1903] = if self.g29.lfo10_hi.value() { 1.0 } else { 0.0 };
         out[1904] = self.g29.quality_ultra.value() as f32;
+        out[1905] = if self.g29.fx_conv_pre_sync.value() { 1.0 } else { 0.0 };
+        out[1906] = self.g29.fx_conv_pre_div.value() as f32;
+        out[1907] = if self.g29.bus1_conv_pre_sync.value() { 1.0 } else { 0.0 };
+        out[1908] = self.g29.bus1_conv_pre_div.value() as f32;
+        out[1909] = if self.g29.bus2_conv_pre_sync.value() { 1.0 } else { 0.0 };
+        out[1910] = self.g29.bus2_conv_pre_div.value() as f32;
     }
 }
