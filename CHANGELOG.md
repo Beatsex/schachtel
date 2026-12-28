@@ -9,6 +9,9 @@ marked **(sound)**.
 
 ### Changed
 
+- Reverb models: all eight delay lines now move with their own slow LFO and Hermite-interpolated
+  reads (smoother tail, no ticks), depth follows Size and glides when Spin changes. Classic at
+  Spin 50 % is unchanged. Costs about 4 % more CPU in the reverb Swirl bench row.
 - LFO Smooth shows its time in ms (0 to 121 ms) instead of percent.
 - Wavetable phase warps use less CPU (about a quarter less on the HP Glitter Supersaw preset).
   The sound is unchanged.
