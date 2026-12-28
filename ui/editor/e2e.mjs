@@ -1005,6 +1005,15 @@ try {
   check(sent.length === 1 && sent[0].op === 'copy' && sent[0].from === 1 && sent[0].to === 3, 'clips: Paste sends one copy 1 -> 3');
   check(/Clip 3: stored · stored: 3/.test((await clipUi()).info), 'clips: the host reply marks clip 3 as stored');
 
+  // Note grid: a click on a cell sends the whole note list of the active clip; the reply is drawn.
+  await page.evaluate(() => { window.SCHACHTEL_MOCK_LOG.length = 0; window.schachtel.receive({ t: 'param', id: 'clip_active', v: 0, text: '1' }); });
+  await page.evaluate(() => document.querySelector('#nc-grid rect[data-c="2"][data-r="1"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  const ncSent = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'note-clip'));
+  check(ncSent.length === 1 && ncSent[0].slot === 1 && ncSent[0].len === 4 && JSON.stringify(ncSent[0].notes) === '[[0.5,0.25,1,100,0]]', 'note clip: a cell click adds one note on that key');
+  check((await page.locator('#nc-grid rect[fill="var(--mod)"]').count()) === 1 && /notes: 1/.test((await clipUi()).info), 'note clip: the host reply draws the note and lists the slot');
+  await page.evaluate(() => document.querySelector('#nc-grid rect[data-c="2"][data-r="1"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  check((await page.locator('#nc-grid rect[fill="var(--mod)"]').count()) === 0, 'note clip: clicking the note removes it');
+
   await page.click('.tabs button[data-page="osc"]');
   for (const [opener, box] of [['#settings-btn', 'settings'], ['[data-wte="0"]', 'wte-box'], ['#preset-save', 'save-box']]) {
     await page.locator(opener).first().focus();

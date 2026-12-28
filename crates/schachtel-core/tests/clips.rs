@@ -98,3 +98,39 @@ fn key_switch_selects_clips_and_does_not_sound() {
     run(&mut s, 80);
     assert_eq!(s.active_clip(), 6);
 }
+
+fn note_clip(len: f32, notes: &[(f32, f32, i8)]) -> schachtel_core::NoteClipSpec {
+    schachtel_core::NoteClipSpec {
+        len,
+        notes: notes
+            .iter()
+            .map(|&(start, l, key)| schachtel_core::NoteSpec { start, len: l, key, vel: 100, strum: 0 })
+            .collect(),
+    }
+}
+
+#[test]
+fn note_clips_roundtrip_play_and_clear() {
+    assert!(!Patch::default().to_json().contains("note_clips"));
+    let mut patch = Patch::default();
+    assert!(patch.blobs.set_note_clip(1, Some(note_clip(2.0, &[(0.0, 0.5, 0), (1.0, 0.5, 1)]))));
+    assert!(patch.blobs.set_note_clip(5, Some(note_clip(1.0, &[(0.0, 0.25, 2)]))));
+    assert_eq!(patch.blobs.note_clips.len(), 5);
+    let back = Patch::from_json(&patch.to_json()).unwrap();
+    assert_eq!(back.blobs.note_clips, patch.blobs.note_clips);
+    // An old-format file (no `note_clips`) still loads.
+    assert!(Patch::from_json(&Patch::default().to_json()).unwrap().blobs.note_clips.is_empty());
+
+    let mut s = synth();
+    s.apply_blobs(&back.blobs);
+    assert_eq!(s.note_clip(1).unwrap().count, 2);
+    assert_eq!(s.note_clip(5).unwrap().count, 1);
+    assert_eq!(s.note_clip(2).unwrap().count, 0);
+    s.queue_midi(0, [0x90, 60, 100]);
+    s.queue_midi(0, [0x90, 64, 100]);
+    assert!(run(&mut s, 200) > 0.01, "the note clip makes sound from the held keys");
+    // Loading a patch without note clips removes them.
+    s.apply_blobs(&Patch::default().blobs);
+    assert_eq!(s.note_clip(1).unwrap().count, 0);
+    assert_eq!(s.note_clip(5).unwrap().count, 0);
+}

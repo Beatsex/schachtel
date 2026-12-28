@@ -13,7 +13,8 @@ pub mod wavetable;
 pub mod wt_warp;
 
 pub use arp::{
-    default_steps, ArpEngine, ArpEvent, ArpMode, ArpParams, ClipData, ClipQuant, SeqStep, NUM_CLIPS, SEQ_STEPS,
+    default_steps, ArpEngine, ArpEvent, ArpMode, ArpParams, ClipData, ClipNote, ClipQuant, NoteClip, SeqStep, Strum,
+    MAX_CLIP_NOTES, NUM_CLIPS, SEQ_STEPS,
 };
 pub use engine::{Engine, ModFrame};
 pub use granular::{

@@ -1588,6 +1588,18 @@ fn clip_switching_allocates_nothing() {
             ..Default::default()
         });
     }
+    for slot in [1usize, 4, 9] {
+        let notes = (0..40)
+            .map(|i| schachtel_core::NoteSpec {
+                start: i as f32 * 0.25,
+                len: 0.2,
+                key: if i % 5 == 0 { -1 } else { (i % 4) as i8 },
+                vel: 90,
+                strum: (i % 3) as u8,
+            })
+            .collect();
+        patch.blobs.set_note_clip(slot, Some(schachtel_core::NoteClipSpec { len: 8.0, notes }));
+    }
     s.apply_blobs(&patch.blobs);
     let mut l = vec![0.0f32; 128];
     let mut r = vec![0.0f32; 128];

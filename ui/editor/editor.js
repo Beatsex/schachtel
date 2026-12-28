@@ -1116,8 +1116,67 @@
     var editable = c >= 2;
     /** @type {HTMLButtonElement} */ ($('#clip-paste')).disabled = !editable || !clipSource || clipSource === c;
     /** @type {HTMLButtonElement} */ ($('#clip-clear')).disabled = !editable || !clipUsed[c - 2];
+    drawNoteGrid();
+    var withNotes = [];
+    noteClips.forEach(function (n, i) { if (n.notes.length) withNotes.push(i + 1); });
     info.textContent = 'Clip ' + c + (c === 1 ? ': the Arp & Seq settings' : clipUsed[c - 2] ? ': stored' : ': empty') +
-      ' · stored: ' + (stored.length ? stored.join(', ') : 'none') + (clipSource ? ' · copied: ' + clipSource : '');
+      ' · stored: ' + (stored.length ? stored.join(', ') : 'none') + (withNotes.length ? ' · notes: ' + withNotes.join(', ') : '') + (clipSource ? ' · copied: ' + clipSource : '');
+  }
+  /** Note clips of slots 1..12 as the host reports them. @type {Array<{len: number, notes: number[][]}>} */
+  var noteClips = [];
+  var NC_STEP = 0.25;
+  /** @returns {{len: number, notes: number[][]}} */
+  function activeNoteClip() {
+    return noteClips[activeClip() - 1] || { len: 4, notes: [] };
+  }
+  function sendNoteClip(len, notes) {
+    send({ t: 'note-clip', slot: activeClip(), len: len, notes: notes });
+  }
+  function drawNoteGrid() {
+    var svg = $('#nc-grid');
+    if (!svg) return;
+    var nc = activeNoteClip();
+    var cols = Math.round(nc.len / NC_STEP);
+    var maxKey = 7;
+    nc.notes.forEach(function (n) { maxKey = Math.max(maxKey, n[2]); });
+    var rows = Math.min(16, maxKey + 1);
+    var W = 320, cw = W / cols, rh = 96 / rows;
+    var out = '';
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        out += '<rect x="' + (c * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - r) * rh + 0.5).toFixed(1) + '" width="' + (cw - 1).toFixed(1) +
+          '" height="' + (rh - 1).toFixed(1) + '" fill="var(--line)" opacity="' + (c % 4 === 0 ? 0.9 : 0.5) + '" data-c="' + c + '" data-r="' + r + '"/>';
+      }
+    }
+    nc.notes.forEach(function (n) {
+      if (n[2] >= rows) return;
+      out += '<rect x="' + (n[0] / NC_STEP * cw + 0.5).toFixed(1) + '" y="' + ((rows - 1 - n[2]) * rh + 0.5).toFixed(1) + '" width="' +
+        Math.max(2, n[1] / NC_STEP * cw - 1).toFixed(1) + '" height="' + (rh - 1).toFixed(1) + '" fill="var(--mod)" pointer-events="none"/>';
+    });
+    svg.innerHTML = out;
+    var sel = /** @type {HTMLSelectElement} */ ($('#nc-len'));
+    if (sel) sel.value = String(nc.len);
+  }
+  function bindNoteGrid() {
+    var svg = $('#nc-grid'), sel = $('#nc-len'), clr = $('#nc-clear');
+    if (!svg || !sel || !clr) return;
+    svg.addEventListener('click', function (e) {
+      var t = /** @type {Element} */ (e.target);
+      if (!t.hasAttribute || !t.hasAttribute('data-c')) return;
+      var start = +(t.getAttribute('data-c') || 0) * NC_STEP, key = +(t.getAttribute('data-r') || 0);
+      var nc = activeNoteClip();
+      var hit = nc.notes.findIndex(function (n) { return n[2] === key && start >= n[0] - 1e-6 && start < n[0] + n[1] - 1e-6; });
+      var notes = nc.notes.map(function (n) { return n.slice(); });
+      if (hit >= 0) notes.splice(hit, 1);
+      else notes.push([start, NC_STEP, key, 100, 0]);
+      sendNoteClip(nc.len, notes);
+    });
+    sel.addEventListener('change', function () {
+      var nc = activeNoteClip(), len = +/** @type {HTMLSelectElement} */ (sel).value;
+      sendNoteClip(len, nc.notes.filter(function (n) { return n[0] < len; }));
+    });
+    clr.addEventListener('click', function () { sendNoteClip(activeNoteClip().len, []); });
+    drawNoteGrid();
   }
   function bindClips() {
     var copy = $('#clip-copy'), paste = $('#clip-paste'), clr = $('#clip-clear');
@@ -1130,6 +1189,7 @@
       if (activeClip() >= 2) send({ t: 'clip', op: 'clear', to: activeClip() });
     });
     renderClips();
+    bindNoteGrid();
   }
   bindClips();
   function sendCurve(pts) {
@@ -3543,6 +3603,10 @@
         case 'params': if (m.theme) setTheme(m.theme, false); if (m.zoom) setZoom(m.zoom); build(m.list); renderClips(); break;
         case 'clips':
           clipUsed = m.used || [];
+          renderClips();
+          break;
+        case 'note-clips':
+          noteClips = m.clips || [];
           renderClips();
           break;
         case 'lfo-curves':

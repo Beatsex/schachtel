@@ -526,6 +526,7 @@ impl Editor for WebEditor {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
                                 out.push_back(page::clips_msg(&b));
+                                out.push_back(page::note_clips_msg(&b));
                                 out.push_back(page::lfo_paths_msg(&b.lfo_paths));
                                 out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                 out.extend(page::fx_order_msgs(&b));
@@ -783,6 +784,17 @@ impl Editor for WebEditor {
                                     viz.bump_routes();
                                 }
                                 outbox.borrow_mut().push_back(page::clips_msg(&b));
+                                outbox.borrow_mut().push_back(page::note_clips_msg(&b));
+                            }
+                        }
+                        // Edit the note clip of one slot (Wave 6).
+                        Some("note-clip") => {
+                            if let Ok(mut b) = params.blobs.write() {
+                                if page::apply_note_clip_msg(&mut b, &msg) {
+                                    viz.bump_routes();
+                                }
+                                outbox.borrow_mut().push_back(page::clips_msg(&b));
+                                outbox.borrow_mut().push_back(page::note_clips_msg(&b));
                             }
                         }
                         Some("lfo-path") => {
@@ -848,6 +860,7 @@ impl Editor for WebEditor {
                                 out.push_back(page::routes_msg(&b.mod_routes));
                                 out.push_back(page::lfo_curves_msg(&b.lfo_curves));
                                 out.push_back(page::clips_msg(&b));
+                                out.push_back(page::note_clips_msg(&b));
                                 out.push_back(page::lfo_paths_msg(&b.lfo_paths));
                                 out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                 out.extend(page::fx_order_msgs(&b));
@@ -878,6 +891,7 @@ impl Editor for WebEditor {
                                         out.push_back(page::routes_msg(&b.mod_routes));
                                         out.push_back(page::lfo_curves_msg(&b.lfo_curves));
                                         out.push_back(page::clips_msg(&b));
+                                        out.push_back(page::note_clips_msg(&b));
                                         out.push_back(page::lfo_paths_msg(&b.lfo_paths));
                                         out.push_back(page::vel_note_curves_msg(&b.vel_curve, &b.note_curve));
                                         out.extend(page::fx_order_msgs(&b));

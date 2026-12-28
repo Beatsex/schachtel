@@ -314,6 +314,58 @@ impl From<&ClipSpec> for schachtel_engines::ClipData {
     }
 }
 
+/// Serializable note of a note clip (Serum 2 `ArpClip` note, relative to the held keys).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NoteSpec {
+    /// Start in beats from the clip start.
+    pub start: f32,
+    /// Length in beats.
+    pub len: f32,
+    /// `>= 0`: held key index (lowest = 0); `< 0`: chord row on every held key.
+    #[serde(default)]
+    pub key: i8,
+    /// Velocity `1..=127`.
+    #[serde(default = "default_note_vel")]
+    pub vel: u8,
+    /// Strum of a chord row: `0` none, `1` up, `2` down.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub strum: u8,
+}
+
+fn default_note_vel() -> u8 {
+    100
+}
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
+/// Serializable note clip: a loop of `len` beats holding `notes` (at most 128).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NoteClipSpec {
+    /// Loop length in beats.
+    #[serde(default = "default_note_clip_len")]
+    pub len: f32,
+    /// Notes in any order.
+    #[serde(default)]
+    pub notes: Vec<NoteSpec>,
+}
+
+fn default_note_clip_len() -> f32 {
+    4.0
+}
+
+impl From<&NoteSpec> for schachtel_engines::ClipNote {
+    fn from(n: &NoteSpec) -> Self {
+        Self {
+            start: if n.start.is_finite() { n.start.max(0.0) } else { 0.0 },
+            len: if n.len.is_finite() { n.len.clamp(0.001, 64.0) } else { 0.25 },
+            key: n.key,
+            vel: n.vel.clamp(1, 127),
+            strum: schachtel_engines::Strum::from_index(n.strum),
+        }
+    }
+}
+
 impl ClipSpec {
     /// Clip 1 as the live parameters describe it: `values` indexed by `Pid`, `steps` the stored
     /// 32-step pattern (empty = the built-in default pattern).
@@ -358,6 +410,28 @@ impl PatchBlobs {
         let default = ClipSpec::default();
         while self.clips.last() == Some(&default) {
             self.clips.pop();
+        }
+        true
+    }
+
+    /// Note clip of slot `slot` (`1..=12`), if that slot has notes.
+    pub fn note_clip(&self, slot: usize) -> Option<&NoteClipSpec> {
+        slot.checked_sub(1).and_then(|i| self.note_clips.get(i)).filter(|c| !c.notes.is_empty())
+    }
+
+    /// Set or remove (`None`) the note clip of slot `slot` (`1..=12`); returns `false` for any
+    /// other slot. Trailing empty slots are dropped, so a patch without note clips writes none.
+    pub fn set_note_clip(&mut self, slot: usize, clip: Option<NoteClipSpec>) -> bool {
+        if !(1..=crate::NUM_CLIPS).contains(&slot) {
+            return false;
+        }
+        let i = slot - 1;
+        if self.note_clips.len() <= i {
+            self.note_clips.resize_with(i + 1, || NoteClipSpec { len: 4.0, notes: Vec::new() });
+        }
+        self.note_clips[i] = clip.unwrap_or(NoteClipSpec { len: 4.0, notes: Vec::new() });
+        while self.note_clips.last().is_some_and(|c| c.notes.is_empty()) {
+            self.note_clips.pop();
         }
         true
     }
@@ -407,6 +481,10 @@ pub struct PatchBlobs {
     /// Clips 2..=12 in order (Wave 6). Omitted when the patch uses only clip 1; missing clips stay default.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clips: Vec<ClipSpec>,
+    /// Note clips of slots 1..=12 in order (Wave 6). A slot with notes plays them instead of its
+    /// steps. Omitted when no slot has a note clip.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_clips: Vec<NoteClipSpec>,
     /// Custom MSEG LFO breakpoint curves for LFO 1..10 (`LfoShape::Custom`). Omitted when empty.
     #[serde(default, skip_serializing_if = "no_lfo_curves", deserialize_with = "deserialize_lfo_curves")]
     pub lfo_curves: [Vec<LfoPointSpec>; 10],

@@ -12,6 +12,10 @@ pub const MAX_ARP_NOTES: usize = 16;
 pub const SEQ_STEPS: usize = 32;
 /// Number of switchable arp / sequence clips (clip 1 is the live `arp_*` / `seq_*` parameter set).
 pub const NUM_CLIPS: usize = 12;
+/// Most notes in one note clip.
+pub const MAX_CLIP_NOTES: usize = 128;
+/// Delay between successive keys of a strummed chord row, in beats.
+pub const STRUM_BEATS: f64 = 1.0 / 32.0;
 /// Marker for "no clip switch pending".
 const NO_CLIP: u8 = u8::MAX;
 
@@ -143,6 +147,73 @@ impl ClipQuant {
     }
 }
 
+/// Direction of a strummed chord row in a note clip.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Strum {
+    /// All held keys at once.
+    #[default]
+    None = 0,
+    /// Lowest key first, each following key [`STRUM_BEATS`] later.
+    Up = 1,
+    /// Highest key first.
+    Down = 2,
+}
+
+impl Strum {
+    /// Decode from a stored index.
+    pub fn from_index(i: u8) -> Self {
+        match i {
+            1 => Self::Up,
+            2 => Self::Down,
+            _ => Self::None,
+        }
+    }
+}
+
+/// One note of a [`NoteClip`], relative to the held keys.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClipNote {
+    /// Start in beats from the clip start (`0..len_beats`).
+    pub start: f32,
+    /// Length in beats (`> 0`).
+    pub len: f32,
+    /// `>= 0`: index of a held key, lowest first (past the last key it wraps up an octave);
+    /// `< 0`: a chord row that plays every held key.
+    pub key: i8,
+    /// Velocity `1..=127`, scaled with the held key's velocity.
+    pub vel: u8,
+    /// Strum direction of a chord row (ignored for single keys).
+    pub strum: Strum,
+}
+
+/// An arp clip as a note list in beats (Serum 2 `ArpClip`); fixed size, no heap use while playing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoteClip {
+    /// Loop length in beats (`> 0`).
+    pub len_beats: f32,
+    /// Number of used entries of `notes`; `0` = no note clip in this slot.
+    pub count: usize,
+    /// Notes sorted by `start`.
+    pub notes: [ClipNote; MAX_CLIP_NOTES],
+}
+
+impl Default for NoteClip {
+    fn default() -> Self {
+        Self { len_beats: 4.0, count: 0, notes: [ClipNote::default(); MAX_CLIP_NOTES] }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct PendingNote {
+    active: bool,
+    delay: u32,
+    channel: u8,
+    note: u8,
+    velocity: u8,
+    gate: u32,
+}
+
 /// Stored settings of clips 2..=12 (clip 1 is the live parameter set); all fixed-size, no heap.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ClipData {
@@ -222,6 +293,18 @@ pub struct ArpEngine {
     steps: [SeqStep; SEQ_STEPS],
     /// Stored clips 2..=12 (index `clip - 2`).
     clips: [ClipData; NUM_CLIPS - 1],
+    /// Note clips of slots 1..=12 (index `clip - 1`); a slot with `count > 0` plays its notes.
+    note_clips: Box<[NoteClip; NUM_CLIPS]>,
+    /// Position inside the active note clip in beats.
+    clip_beat: f64,
+    /// Index of the next note to start in the active note clip.
+    next_note: usize,
+    /// A clip switch just landed: a note clip starts at beat 0 on the next sample.
+    note_restart: bool,
+    /// Strummed keys waiting for their delay.
+    pending_notes: [PendingNote; MAX_ARP_NOTES],
+    /// Whether any entry of `pending_notes` is active (skips the scan while idle).
+    any_pending: bool,
     /// Active clip, `0..12` (`0` = live parameters and `steps`).
     active_clip: u8,
     /// Requested clip waiting for its quantize point, or `NO_CLIP`.
@@ -268,6 +351,12 @@ impl ArpEngine {
             active_notes: [ActiveArpNote::default(); MAX_ARP_NOTES],
             steps,
             clips: [ClipData::default(); NUM_CLIPS - 1],
+            note_clips: Box::new([NoteClip::default(); NUM_CLIPS]),
+            clip_beat: 0.0,
+            next_note: 0,
+            note_restart: false,
+            pending_notes: [PendingNote::default(); MAX_ARP_NOTES],
+            any_pending: false,
             active_clip: 0,
             pending_clip: NO_CLIP,
             pending_quant: ClipQuant::Off,
@@ -284,8 +373,12 @@ impl ArpEngine {
     pub fn reset(&mut self) {
         self.held_len = 0;
         self.active_notes = [ActiveArpNote::default(); MAX_ARP_NOTES];
+        self.pending_notes = [PendingNote::default(); MAX_ARP_NOTES];
+        self.any_pending = false;
         self.step_idx = 0;
         self.phase_steps = 0.0;
+        self.clip_beat = 0.0;
+        self.next_note = 0;
         self.pending_first = false;
         self.prev_tied = false;
         self.mod_lanes = [0.5, 0.5];
@@ -348,10 +441,41 @@ impl ArpEngine {
         }
     }
 
+    /// Store the note clip of slot `clip` (`1..=12`); notes are sorted by start and the list is
+    /// cut at [`MAX_CLIP_NOTES`]. An empty `notes` removes the note clip. Real-time safe.
+    pub fn set_note_clip(&mut self, clip: usize, len_beats: f32, notes: &[ClipNote]) {
+        if !(1..=NUM_CLIPS).contains(&clip) {
+            return;
+        }
+        let dst = &mut self.note_clips[clip - 1];
+        let n = notes.len().min(MAX_CLIP_NOTES);
+        dst.notes[..n].copy_from_slice(&notes[..n]);
+        dst.notes[..n].sort_unstable_by(|a, b| a.start.total_cmp(&b.start));
+        dst.count = n;
+        dst.len_beats = if len_beats.is_finite() { len_beats.max(0.25) } else { 4.0 };
+    }
+
+    /// Note clip of slot `clip` (`1..=12`); `count == 0` means none.
+    pub fn note_clip(&self, clip: usize) -> Option<&NoteClip> {
+        if (1..=NUM_CLIPS).contains(&clip) {
+            Some(&self.note_clips[clip - 1])
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    fn plays_notes(&self) -> bool {
+        self.note_clips[self.active_clip as usize].count > 0
+    }
+
     fn apply_pending(&mut self) {
         if self.pending_clip != NO_CLIP {
             self.active_clip = self.pending_clip;
             self.pending_clip = NO_CLIP;
+            self.clip_beat = 0.0;
+            self.next_note = 0;
+            self.note_restart = true;
             // A new clip starts at its first step; the beat clock keeps running.
             self.step_idx = 0;
             self.prev_tied = false;
@@ -493,8 +617,36 @@ impl ArpEngine {
                 }
             }
 
+            // Strummed keys whose delay ran out.
+            if self.any_pending {
+                let mut left = false;
+                for i in 0..MAX_ARP_NOTES {
+                    if self.pending_notes[i].active {
+                        if self.pending_notes[i].delay == 0 {
+                            let p = self.pending_notes[i];
+                            self.pending_notes[i].active = false;
+                            count = self.emit_note(s, p.channel, p.note, p.velocity, p.gate, out, count);
+                        } else {
+                            self.pending_notes[i].delay -= 1;
+                            left = true;
+                        }
+                    }
+                }
+                self.any_pending = left;
+            }
+
             if self.held_len == 0 {
                 self.pending_first = false;
+                continue;
+            }
+
+            if self.plays_notes() {
+                count = self.note_clip_sample(s, bpm, sr, base, &mut params, out, count);
+                if !self.plays_notes() {
+                    step_samples = Self::step_samples(&params, bpm, sr);
+                    steps_per_sample = 1.0 / step_samples;
+                    swing = params.swing.clamp(0.0, 0.75) as f64;
+                }
                 continue;
             }
 
@@ -530,12 +682,140 @@ impl ArpEngine {
                         step_samples = Self::step_samples(&params, bpm, sr);
                         steps_per_sample = 1.0 / step_samples;
                         swing = params.swing.clamp(0.0, 0.75) as f64;
+                        if self.plays_notes() {
+                            // The new clip is a note clip: it takes over from the next sample.
+                            continue;
+                        }
                     }
                 }
                 count = self.trigger_step(s, step_samples, &params, out, count);
             }
         }
         count
+    }
+
+    /// One sample of the active note clip: advance the beat clock, apply a pending clip switch at
+    /// its quantize point and start every note that is due.
+    #[allow(clippy::too_many_arguments)]
+    fn note_clip_sample(
+        &mut self,
+        s: usize,
+        bpm: f64,
+        sr: f32,
+        base: &ArpParams,
+        params: &mut ArpParams,
+        out: &mut [ArpEvent],
+        mut count: usize,
+    ) -> usize {
+        let slot = self.active_clip as usize;
+        let len = self.note_clips[slot].len_beats.max(0.25) as f64;
+        let prev = self.clip_beat;
+        let restart = self.pending_first || self.note_restart;
+        self.pending_first = false;
+        self.note_restart = false;
+        if restart {
+            self.clip_beat = 0.0;
+            self.next_note = 0;
+        } else {
+            self.clip_beat += bpm / 60.0 / sr as f64;
+            if self.clip_beat >= len {
+                self.clip_beat -= len;
+                self.next_note = 0;
+            }
+        }
+        if self.pending_clip != NO_CLIP && !restart {
+            let q = if self.pending_quant == ClipQuant::Bar { 4.0 } else { 0.25 };
+            let wrapped = self.clip_beat < prev;
+            if wrapped || (prev / q).floor() != (self.clip_beat / q).floor() {
+                self.apply_pending();
+                *params = self.effective_params(base);
+                if !self.plays_notes() {
+                    // Back to a step clip: it starts at its first step on the next sample.
+                    self.note_restart = false;
+                    self.pending_first = true;
+                    self.phase_steps = 0.0;
+                }
+                // (A note clip restarts at beat 0 on the next sample: `apply_pending` set the flag.)
+                return count;
+            }
+        }
+        let slot = self.active_clip as usize;
+        while self.next_note < self.note_clips[slot].count
+            && self.note_clips[slot].notes[self.next_note].start as f64 <= self.clip_beat
+        {
+            let n = self.note_clips[slot].notes[self.next_note];
+            self.next_note += 1;
+            count = self.start_clip_note(&n, s, bpm, sr, out, count);
+        }
+        count
+    }
+
+    /// Start one clip note on the held keys at sample `s`.
+    fn start_clip_note(
+        &mut self,
+        n: &ClipNote,
+        s: usize,
+        bpm: f64,
+        sr: f32,
+        out: &mut [ArpEvent],
+        mut count: usize,
+    ) -> usize {
+        let nh = self.held_len;
+        if nh == 0 {
+            return count;
+        }
+        let mut pool = [HeldNote::default(); MAX_ARP_NOTES];
+        pool[..nh].copy_from_slice(&self.held[..nh]);
+        for i in 1..nh {
+            let key = pool[i];
+            let mut j = i;
+            while j > 0 && pool[j - 1].note > key.note {
+                pool[j] = pool[j - 1];
+                j -= 1;
+            }
+            pool[j] = key;
+        }
+        let secs = n.len.max(0.001) as f64 * 60.0 / bpm;
+        let gate = (secs * sr as f64).max(2.0) as u32;
+        let vel = |h: &HeldNote| ((h.velocity as f32 * n.vel as f32 / 127.0).round() as u8).clamp(1, 127);
+        if n.key >= 0 {
+            let k = n.key as usize;
+            let h = pool[k % nh];
+            let note = (h.note as i32 + 12 * (k / nh) as i32).clamp(0, 127) as u8;
+            return self.emit_note(s, h.channel, note, vel(&h), gate, out, count);
+        }
+        let strum = (STRUM_BEATS * 60.0 / bpm * sr as f64) as u32;
+        for j in 0..nh {
+            let h = pool[if n.strum == Strum::Down { nh - 1 - j } else { j }];
+            let delay = if n.strum == Strum::None { 0 } else { j as u32 * strum };
+            if delay == 0 {
+                count = self.emit_note(s, h.channel, h.note, vel(&h), gate, out, count);
+            } else if let Some(p) = self.pending_notes.iter_mut().find(|p| !p.active) {
+                *p = PendingNote { active: true, delay, channel: h.channel, note: h.note, velocity: vel(&h), gate };
+                self.any_pending = true;
+            }
+        }
+        count
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_note(
+        &mut self,
+        offset: usize,
+        channel: u8,
+        note: u8,
+        velocity: u8,
+        gate: u32,
+        out: &mut [ArpEvent],
+        count: usize,
+    ) -> usize {
+        if count < out.len() {
+            out[count] = ArpEvent { offset, is_note_on: true, channel, note, velocity };
+            self.push_active(channel, note, gate);
+            count + 1
+        } else {
+            count
+        }
     }
 
     #[inline]
@@ -811,5 +1091,83 @@ mod tests {
         arp.request_clip(0, ClipQuant::Off);
         assert_eq!(arp.effective_params(&p).rate_div, 2);
         assert!(arp.clip(1).is_none() && arp.clip(13).is_none() && arp.clip(2).is_some());
+    }
+
+    fn note_clip_events(strum: Strum, blocks: usize) -> Vec<(usize, u8, bool)> {
+        let mut arp = ArpEngine::new();
+        let note = |start: f32, len: f32, key: i8, strum: Strum| ClipNote { start, len, key, vel: 127, strum };
+        // Out of order on purpose: the engine sorts by start.
+        arp.set_note_clip(
+            1,
+            4.0,
+            &[note(2.0, 0.5, -1, strum), note(1.0, 0.5, 1, Strum::None), note(0.0, 0.5, 0, Strum::None)],
+        );
+        let p = ArpParams { on: true, ..ArpParams::default() };
+        for n in [67, 60, 64] {
+            arp.note_on(1, n, 127, &p);
+        }
+        let mut evs = [ArpEvent { offset: 0, is_note_on: false, channel: 0, note: 0, velocity: 0 }; 32];
+        let mut out = Vec::new();
+        for b in 0..blocks {
+            let k = arp.advance(32, 48_000.0, 120.0, &p, &mut evs);
+            for e in &evs[..k] {
+                out.push((b * 32 + e.offset, e.note, e.is_note_on));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn note_clip_plays_keys_and_chord_rows_on_the_beat_clock() {
+        // 120 BPM at 48 kHz: one beat is 24000 samples. Two bars = 192000 samples.
+        let ev = note_clip_events(Strum::Up, 6200);
+        let on: Vec<_> = ev.iter().filter(|e| e.2).map(|e| (e.0, e.1)).collect();
+        let near = |a: usize, b: usize| (a as i64 - b as i64).abs() <= 2;
+        assert!(near(on[0].0, 0) && on[0].1 == 60, "{on:?}");
+        assert!(near(on[1].0, 24_000) && on[1].1 == 64, "{on:?}");
+        // Chord row at beat 2 strummed up: 1/32 beat = 750 samples between keys.
+        assert!(near(on[2].0, 48_000) && on[2].1 == 60);
+        assert!(near(on[3].0, 48_750) && on[3].1 == 64);
+        assert!(near(on[4].0, 49_500) && on[4].1 == 67);
+        // The clip loops after 4 beats.
+        assert!(near(on[5].0, 96_000) && on[5].1 == 60, "{on:?}");
+        // Gate: the first note ends half a beat later.
+        let off = ev.iter().find(|e| !e.2).unwrap();
+        assert!(near(off.0, 12_000) && off.1 == 60);
+        // Down strum starts on the highest key.
+        let down = note_clip_events(Strum::Down, 2000);
+        let on: Vec<_> = down.iter().filter(|e| e.2).map(|e| e.1).collect();
+        assert_eq!(&on[2..5], &[67, 64, 60]);
+    }
+
+    #[test]
+    fn switching_between_step_and_note_clips_keeps_timing() {
+        let mut arp = ArpEngine::new();
+        let note = ClipNote { start: 0.0, len: 0.25, key: 0, vel: 100, strum: Strum::None };
+        arp.set_note_clip(3, 1.0, &[note]);
+        let p = ArpParams { on: true, ..ArpParams::default() };
+        arp.note_on(1, 60, 100, &p);
+        let mut evs = [ArpEvent { offset: 0, is_note_on: false, channel: 0, note: 0, velocity: 0 }; 32];
+        let mut hits = Vec::new();
+        for b in 0..1600 {
+            if b == 100 {
+                arp.request_clip(2, ClipQuant::Off);
+            }
+            if b == 800 {
+                arp.request_clip(0, ClipQuant::Off);
+            }
+            let k = arp.advance(32, 48_000.0, 120.0, &p, &mut evs);
+            for e in &evs[..k] {
+                if e.is_note_on {
+                    hits.push((b, e.offset));
+                }
+            }
+        }
+        // Step clip: one note per 6000 samples before block 100; the note clip then fires every beat
+        // (24000 samples = 750 blocks) from the switch; clip 1 resumes after block 800.
+        let in_note_clip: Vec<_> = hits.iter().filter(|h| h.0 >= 100 && h.0 < 800).collect();
+        assert_eq!(in_note_clip.len(), 1, "{hits:?}");
+        assert_eq!(*in_note_clip[0], (100, 0));
+        assert!(hits.iter().any(|h| h.0 >= 800), "step clip resumes");
     }
 }

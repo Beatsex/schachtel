@@ -1202,7 +1202,104 @@ pub fn import_serum2(
         set_p!("mpePitchBendRange", Pid::MpeBendRange, br, MappingStatus::Mapped, "MPE bend range");
     }
 
+    import_arp_clips(&root, &mut patch, &mut report);
+
     Ok((patch, report))
+}
+
+/// Serum 2 `ArpClip0..11`: note lists in beats (`timeStamp`, `length`, `noteNum`, `attributes[0]` =
+/// velocity 0..1). A note number `>= 0` is the step number of the pattern editor, i.e. the held
+/// key it plays (0 = lowest). Negative numbers are skipped and reported: -26 with `strumType` is
+/// most likely the Strum lane, -1 a step below the first key. Clip settings (step mode, wrap,
+/// gate, retrigger rate, velocity lanes) are not imported.
+pub fn import_arp_clips(root: &CborValue, patch: &mut Patch, report: &mut ImportReport) {
+    use schachtel_core::{NoteClipSpec, NoteSpec, MAX_CLIP_NOTES, NUM_CLIPS};
+    let mut any = false;
+    for slot in 1..=NUM_CLIPS {
+        let key = format!("ArpClip{}", slot - 1);
+        let Some(notes) = root.get(&key).and_then(|c| c.get("clip")).and_then(|c| c.get("notes")) else { continue };
+        let Some(list) = notes.as_array() else { continue };
+        let mut out: Vec<NoteSpec> = Vec::new();
+        let mut skipped = 0usize;
+        let mut end = 0.0f32;
+        for n in list {
+            let num = n.get("noteNum").and_then(CborValue::as_i64);
+            let start = n.get("timeStamp").and_then(CborValue::as_f32);
+            let len = n.get("length").and_then(CborValue::as_f32);
+            let (Some(num), Some(start), Some(len)) = (num, start, len) else {
+                skipped += 1;
+                continue;
+            };
+            if !(0..=127).contains(&num) || !start.is_finite() || !len.is_finite() || len <= 0.0 || start < 0.0 {
+                skipped += 1;
+                continue;
+            }
+            if out.len() >= MAX_CLIP_NOTES {
+                skipped += 1;
+                continue;
+            }
+            let vel = n
+                .get("attributes")
+                .and_then(CborValue::as_array)
+                .and_then(|a| a.first())
+                .and_then(CborValue::as_f32)
+                .map_or(100, |v| (v.clamp(0.0, 1.0) * 127.0).round() as u8)
+                .clamp(1, 127);
+            end = end.max(start + len);
+            out.push(NoteSpec { start, len, key: num as i8, vel, strum: 0 });
+        }
+        let region = root
+            .get(&key)
+            .and_then(|c| c.get("clip"))
+            .and_then(|c| c.get("regionEndBeats"))
+            .and_then(CborValue::as_f32)
+            .filter(|r| r.is_finite() && *r > 0.0);
+        let len = region.unwrap_or_else(|| ((end * 4.0).ceil() / 4.0).max(0.25));
+        let kept = out.len();
+        if kept > 0 {
+            patch.blobs.set_note_clip(slot, Some(NoteClipSpec { len, notes: out }));
+            any = true;
+        }
+        if kept > 0 || skipped > 0 {
+            report.push(
+                key,
+                Some(format!("note_clips[{}]", slot - 1)),
+                if skipped == 0 { MappingStatus::Mapped } else { MappingStatus::Approximated },
+                format!(
+                    "{kept} notes, {len} beats{}",
+                    if skipped > 0 {
+                        format!("; {skipped} notes skipped (the Strum lane, steps below the first held key and other negative note numbers are not supported yet)")
+                    } else {
+                        String::new()
+                    }
+                ),
+            );
+        }
+    }
+    if any {
+        if let Some(on) = root.get("Arp0").and_then(|a| a.get("plainParams")).and_then(|p| p.get("kParamEnabled")) {
+            if let Some(v) = on.as_f32() {
+                let pid = Pid::ArpOn;
+                patch.params.insert(pid.spec().id.to_string(), pid.spec().sanitize(if v >= 0.5 { 1.0 } else { 0.0 }));
+                report.push("Arp0.kParamEnabled", Some(pid.spec().id), MappingStatus::Mapped, "arp on");
+            }
+        }
+        if let Some(id) = root
+            .get("Arp0")
+            .and_then(|a| a.get("plainParams"))
+            .and_then(|p| p.get("kParamActiveClipID"))
+            .and_then(CborValue::as_f32)
+        {
+            let pid = Pid::ClipActive;
+            patch.params.insert(pid.spec().id.to_string(), pid.spec().sanitize(id + 1.0));
+            report.push(
+                "Arp0.kParamActiveClipID",
+                Some(pid.spec().id),
+                MappingStatus::Approximated,
+                "active clip (the id is taken as 0-based)",
+            );
+        }
+    }
 }
 
 /// The second instance's copy of rack parameter `pid` (`fx_<tag>_x` → `fx_<tag>2_x`), if any.
@@ -1649,5 +1746,57 @@ mod filter_type_tests {
         assert_eq!(serum2_dual_pair("BN"), Some(8.0));
         assert_eq!(serum2_dual_pair("NN"), Some(11.0));
         assert_eq!(serum2_dual_pair("N12"), None);
+    }
+
+    #[test]
+    fn arp_clips_import_notes_and_skip_what_is_not_understood() {
+        use schachtel_core::Patch;
+        let note = |num: i64, start: f64, len: f64, vel: f64| {
+            CborValue::Map(vec![
+                ("noteNum".into(), CborValue::Int(num)),
+                ("timeStamp".into(), CborValue::Float(start)),
+                ("length".into(), CborValue::Float(len)),
+                ("attributes".into(), CborValue::Array(vec![CborValue::Float(vel)])),
+                ("strumType".into(), CborValue::Text("Up".into())),
+            ])
+        };
+        let clip = |region: Option<f64>, notes: Vec<CborValue>| {
+            let mut c = vec![("notes".to_string(), CborValue::Array(notes))];
+            if let Some(r) = region {
+                c.push(("regionEndBeats".into(), CborValue::Float(r)));
+            }
+            CborValue::Map(vec![("clip".into(), CborValue::Map(c))])
+        };
+        let root = CborValue::Map(vec![
+            (
+                "ArpClip0".into(),
+                clip(Some(2.0), vec![note(0, 0.0, 0.25, 1.0), note(-26, 0.5, 0.25, 0.5), note(3, 1.0, 0.5, 0.5)]),
+            ),
+            ("ArpClip1".into(), clip(None, vec![note(1, 0.0, 0.75, 0.25)])),
+            ("ArpClip2".into(), CborValue::Map(vec![("clip".into(), CborValue::Map(vec![]))])),
+            (
+                "Arp0".into(),
+                CborValue::Map(vec![(
+                    "plainParams".into(),
+                    CborValue::Map(vec![
+                        ("kParamEnabled".into(), CborValue::Float(1.0)),
+                        ("kParamActiveClipID".into(), CborValue::Float(1.0)),
+                    ]),
+                )]),
+            ),
+        ]);
+        let mut patch = Patch::default();
+        let mut report = ImportReport::new(ImportFormat::Serum2, "t");
+        import_arp_clips(&root, &mut patch, &mut report);
+        let c1 = patch.blobs.note_clip(1).unwrap();
+        assert_eq!((c1.len, c1.notes.len()), (2.0, 2), "the -26 row is skipped");
+        assert_eq!((c1.notes[0].key, c1.notes[0].vel), (0, 127));
+        assert_eq!((c1.notes[1].key, c1.notes[1].start, c1.notes[1].vel), (3, 1.0, 64));
+        let c2 = patch.blobs.note_clip(2).unwrap();
+        assert_eq!(c2.len, 0.75, "no regionEndBeats: the end of the last note");
+        assert!(patch.blobs.note_clip(3).is_none());
+        assert_eq!(patch.params.get("arp_on"), Some(&1.0));
+        assert_eq!(patch.params.get("clip_active"), Some(&2.0));
+        assert!(report.items.iter().any(|i| i.source == "ArpClip0" && i.note.contains("1 notes skipped")));
     }
 }

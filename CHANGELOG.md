@@ -29,6 +29,13 @@ marked **(sound)**.
   parameter or with key-switch notes (`clip_key_switch`, from `clip_key_base`, default C1; they do
   not sound). `clip_quant` makes a switch land at once, on the next step or on the next bar; a new
   clip starts at its first step. Presets without clips play as before.
+- **Note clips:** every clip slot can instead hold a note list in beats (`note_clips` in the
+  preset): each note has a start, a length and the held key it plays (0 = the lowest held key, the
+  next keys follow, past the last key it wraps up an octave). The loop length is 1 to 64 beats; the
+  clip restarts when a chord starts and follows the host tempo. A small grid in the Clips card adds
+  and removes notes (16th steps, 1 to 8 beats); Copy, Paste and Clear take the notes along.
+  Importing a Serum 2 preset fills the slots from `ArpClip0` to `ArpClip11`; the Strum lane and
+  steps below the first key are not imported yet and show up in the import report.
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

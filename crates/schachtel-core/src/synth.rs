@@ -34,12 +34,13 @@ use schachtel_dsp::window::WindowShape;
 use schachtel_dsp::{CONTROL_BLOCK, MAX_VOICES};
 use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
-    ArpEngine, ArpEvent, ArpMode, ArpParams, ClipData, ClipQuant, DensityMode, Engine, GrainLoop, GranularSettings,
-    GranularSource, GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind,
-    PhaseWarpExt, PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep,
-    SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource,
+    ArpEngine, ArpEvent, ArpMode, ArpParams, ClipData, ClipNote, ClipQuant, DensityMode, Engine, GrainLoop,
+    GranularSettings, GranularSource, GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult,
+    OscEngine, OscKind, PhaseWarpExt, PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode,
+    SeqStep, SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource,
     SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonMode,
-    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, NUM_CLIPS, SEQ_STEPS,
+    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, MAX_CLIP_NOTES, NUM_CLIPS,
+    SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -1303,6 +1304,11 @@ impl Synth {
         self.arp.clip(clip)
     }
 
+    /// Note clip of slot `slot` (`1..=12`); `count == 0` means the slot plays its steps.
+    pub fn note_clip(&self, slot: usize) -> Option<&schachtel_engines::NoteClip> {
+        self.arp.note_clip(slot)
+    }
+
     /// Active arp / sequence clip, `0..12` (`0` = clip 1).
     pub fn active_clip(&self) -> usize {
         self.arp.active_clip()
@@ -1381,6 +1387,19 @@ impl Synth {
         }
         for (rack, ids) in self.bus_racks.iter_mut().zip(&blobs.bus_fx_order) {
             rack.set_order(parse_fx_order(ids).unwrap_or(DEFAULT_FX_ORDER));
+        }
+        for slot in 1..=NUM_CLIPS {
+            let mut notes = [ClipNote::default(); MAX_CLIP_NOTES];
+            let mut n = 0;
+            let mut len = 4.0;
+            if let Some(nc) = blobs.note_clip(slot) {
+                len = nc.len;
+                for (dst, src) in notes.iter_mut().zip(nc.notes.iter()) {
+                    *dst = src.into();
+                    n += 1;
+                }
+            }
+            self.arp.set_note_clip(slot, len, &notes[..n]);
         }
         for clip in 2..=NUM_CLIPS {
             let data = blobs.clips.get(clip - 2).map(ClipData::from).unwrap_or_default();
