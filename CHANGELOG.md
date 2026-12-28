@@ -10,6 +10,8 @@ marked **(sound)**.
 ### Changed
 
 - LFO Smooth shows its time in ms (0 to 121 ms) instead of percent.
+- Wavetable phase warps use less CPU (about a quarter less on the HP Glitter Supersaw preset).
+  The sound is unchanged.
 
 ### Added
 

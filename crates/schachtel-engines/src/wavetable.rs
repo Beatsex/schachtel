@@ -8,8 +8,8 @@ use schachtel_dsp::interp::{hermite, InterpMode};
 use schachtel_dsp::math::fast_exp2;
 use schachtel_dsp::pan::pan_gains;
 use schachtel_dsp::phase_warp::{
-    apply_phase_warp, default_remap_lut, effective_freq_scale, hard_clip_ad, ExtAmp, ExtPhase, PhaseWarpSlot,
-    PreparedExt, PreparedWarp, REMAP_POINTS,
+    apply_block, apply_phase_warp, default_remap_lut, effective_freq_scale, hard_clip_ad, ExtAmp, ExtPhase,
+    PhaseWarpSlot, PreparedExt, PreparedWarp, REMAP_POINTS,
 };
 use schachtel_dsp::rng::XorShift32;
 use schachtel_dsp::wavetable::{max_harmonic, Frame, SpectralWarpMode, Wavetable, FRAME_SIZE};
@@ -601,16 +601,28 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
     let mut p = *phase;
     let mut inc = inc;
     let mut m = m0;
-    for (j, (l, r)) in tl.iter_mut().zip(tr.iter_mut()).enumerate() {
+    // Phases first, then one warp at a time over the whole block, then the table taps.
+    debug_assert!(tl.len() <= CONTROL_BLOCK);
+    let n = tl.len().min(CONTROL_BLOCK);
+    let mut wu = [0.0f32; CONTROL_BLOCK];
+    let mut sg = [1.0f32; CONTROL_BLOCK];
+    for (j, u) in wu[..n].iter_mut().enumerate() {
         let pe = if let Some(pm_buf) = pm {
             let x = p + pm_buf[j] as f64 * RAD_TO_SAMPLES;
             x - (x * (1.0 / N)).floor() * N
         } else {
             p
         };
-        let u = (pe as f32 * INV_N).clamp(0.0, 0.999_999);
-        let (wu, sign) = apply_phase_warp(u, warps, remap_lut);
-        let wp = wu * FRAME_SIZE as f32;
+        *u = (pe as f32 * INV_N).clamp(0.0, 0.999_999);
+        p += inc;
+        inc += dinc;
+        p -= (p * (1.0 / N)).floor() * N;
+    }
+    for w in warps {
+        apply_block(w, &mut wu[..n], &mut sg[..n], remap_lut);
+    }
+    for (j, (l, r)) in tl.iter_mut().zip(tr.iter_mut()).enumerate().take(n) {
+        let wp = wu[j] * FRAME_SIZE as f32;
         let xi = wp as usize;
         let t = wp - xi as f32;
         let i = xi & (FRAME_SIZE - 1);
@@ -628,15 +640,12 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
             s
         } else {
             a
-        } * sign;
+        } * sg[j];
         *l += s * gl;
         *r += s * gr;
         if MONO {
             tm[j] += s * gm;
         }
-        p += inc;
-        inc += dinc;
-        p -= (p * (1.0 / N)).floor() * N;
     }
     *phase = p;
 }
@@ -1432,6 +1441,37 @@ fn step_setup<const HERMITE: bool, const KERNEL: u8>(
             let ls = &mut s.lane_st[u];
             x = apply_ext_amp(ext[0], k[0], ls, 0, x);
             x = apply_ext_amp(ext[1], k[1], ls, 1, x);
+            l += x * lanes.gl[u];
+            r += x * lanes.gr[u];
+            mono += x;
+            s.phase[u] = wrap_phase(s.phase[u] + inc * lanes.ratio[u] as f64);
+        }
+        return [l, r, mono * lanes.gm];
+    }
+    if KERNEL == K_WARP {
+        const INV_N: f32 = 1.0 / FRAME_SIZE as f32;
+        let mut wu = [0.0f32; MAX_UNISON];
+        let mut sg = [1.0f32; MAX_UNISON];
+        for (u, ph) in wu[..n].iter_mut().zip(&s.phase[..n]) {
+            *u = (wrap_phase(*ph + pm) as f32 * INV_N).clamp(0.0, 0.999_999);
+        }
+        for w in warps {
+            apply_block(*w, &mut wu[..n], &mut sg[..n], lut);
+        }
+        for u in 0..n {
+            let wp = wu[u] * FRAME_SIZE as f32;
+            let xi = wp as usize;
+            let t = wp - xi as f32;
+            let i = xi & (FRAME_SIZE - 1);
+            let tap = |f: &Frame| {
+                if HERMITE {
+                    hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+                } else {
+                    f[i + 1] + (f[i + 2] - f[i + 1]) * t
+                }
+            };
+            let a = tap(fa);
+            let x = if s.morph { a + (tap(fb) - a) * m } else { a } * sg[u];
             l += x * lanes.gl[u];
             r += x * lanes.gr[u];
             mono += x;

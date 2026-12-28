@@ -257,6 +257,34 @@ impl PreparedWarp {
     }
 }
 
+/// [`PreparedWarp::apply`] over many phases `u` in `[0, 1)`, multiplying each amplitude sign into
+/// `sign`. The mode is picked once, so each loop holds only that mode's math.
+#[inline]
+pub fn apply_block(w: PreparedWarp, u: &mut [f32], sign: &mut [f32], remap_lut: &[f32; REMAP_POINTS]) {
+    macro_rules! run {
+        ($mode:ident) => {{
+            let w = PreparedWarp { mode: PhaseWarpMode::$mode, ..w };
+            for (u, sign) in u.iter_mut().zip(sign) {
+                let (wu, s) = w.apply(*u, remap_lut);
+                *u = wu;
+                *sign *= s;
+            }
+        }};
+    }
+    match w.mode {
+        PhaseWarpMode::Off => {}
+        PhaseWarpMode::Sync => run!(Sync),
+        PhaseWarpMode::BendPlus => run!(BendPlus),
+        PhaseWarpMode::BendMinus => run!(BendMinus),
+        PhaseWarpMode::BendBi => run!(BendBi),
+        PhaseWarpMode::Mirror => run!(Mirror),
+        PhaseWarpMode::Pwm => run!(Pwm),
+        PhaseWarpMode::Quantize => run!(Quantize),
+        PhaseWarpMode::Flip => run!(Flip),
+        PhaseWarpMode::Remap => run!(Remap),
+    }
+}
+
 /// Apply one phase-warp slot to normalized phase `u` in `[0, 1)`.
 /// Returns `(warped_u in [0, 1), amplitude_sign_mul)`. Prepares the slot on every call; per-sample
 /// loops use [`PreparedWarp`] instead.
@@ -658,6 +686,25 @@ mod tests {
                         assert_eq!(apply_phase_warp(u, w, &lut), (u2, g1 * g2), "{m1} {m2} {a} {u}");
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn apply_block_matches_apply() {
+        let lut = default_remap_lut();
+        for mode in 0..10 {
+            let w = PreparedWarp::new(PhaseWarpSlot {
+                mode: PhaseWarpMode::from_index(mode),
+                amount: 0.7,
+                ..Default::default()
+            });
+            let mut u: [f32; 64] = core::array::from_fn(|i| i as f32 / 64.0);
+            let mut sign = [-1.0f32; 64];
+            apply_block(w, &mut u, &mut sign, &lut);
+            for (i, (&u, &sign)) in u.iter().zip(&sign).enumerate() {
+                let (want, s) = w.apply(i as f32 / 64.0, &lut);
+                assert_eq!((u, sign), (want, -s), "mode {mode} sample {i}");
             }
         }
     }
