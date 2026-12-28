@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1892 parameters.
+1905 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1902,3 +1902,16 @@ never changes. Ranges and defaults are shown in display units.
 | Noise Sample One Shot | `noise_smp_oneshot` | Off, On | Off | Noise sample plays once (off = loops the whole sample). |
 | Noise Sample Start | `noise_smp_start` | 0 % to 100 % | 0 % | Noise sample start point. |
 | Noise Sample Random Start | `noise_smp_rand` | 0 % to 100 % | 100 % | Noise sample: random offset added to the start per note (100 % = anywhere in the sample). |
+| Filter 1 Stage Saturation | `flt1_stage_sat` | 0 % to 100 % | 0 % | Filter 1 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder. |
+| Filter 2 Stage Saturation | `flt2_stage_sat` | 0 % to 100 % | 0 % | Filter 2 stage saturation: each of the four ladder stages soft-clips its input, so the resonance compresses and thickens like a transistor ladder. Ladder types only; 0 keeps the clean ladder. |
+| LFO 1 High Rate | `lfo1_hi` | Off, On | Off | LFO 1 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 2 High Rate | `lfo2_hi` | Off, On | Off | LFO 2 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 3 High Rate | `lfo3_hi` | Off, On | Off | LFO 3 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 4 High Rate | `lfo4_hi` | Off, On | Off | LFO 4 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 5 High Rate | `lfo5_hi` | Off, On | Off | LFO 5 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 6 High Rate | `lfo6_hi` | Off, On | Off | LFO 6 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 7 High Rate | `lfo7_hi` | Off, On | Off | LFO 7 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 8 High Rate | `lfo8_hi` | Off, On | Off | LFO 8 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 9 High Rate | `lfo9_hi` | Off, On | Off | LFO 9 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| LFO 10 High Rate | `lfo10_hi` | Off, On | Off | LFO 10 runs 25x faster (up to 1000 Hz) for audio-rate modulation; the modulation then runs at a finer control rate while any such LFO is routed. |
+| Quality Ultra | `quality_ultra` | Off, 2x, 4x | Off | Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note. |

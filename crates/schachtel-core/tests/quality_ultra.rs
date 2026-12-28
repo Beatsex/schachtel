@@ -84,13 +84,14 @@ fn hash(setup: &dyn Fn(&mut Synth)) -> u64 {
     h
 }
 
-/// Hashes recorded on main before Quality Ultra existed: with Ultra Off the sound is bit-identical.
+/// Hashes recorded before Quality Ultra existed (re-recorded on the tree with the wavetable mipmap and unison
+/// changes, #72/#77, without Ultra): with Ultra Off the sound is bit-identical.
 #[test]
 fn off_is_bit_identical_to_before_ultra() {
     let expect = [
-        (0.0f32, 0x4d886822617d26afu64, 0x631b5374d61923d3u64),
-        (1.0, 0x8c06bee08399c0d3, 0x52d28e1f2cb9c9a1),
-        (2.0, 0x28b5f5756e179af7, 0xda97ed0eca93c801),
+        (0.0f32, 0xc10cd00c6e97e4f3u64, 0x11b67bfbd2a39ae0u64),
+        (1.0, 0xae599e44f1baf7d3, 0x86ee2abe14849956),
+        (2.0, 0x7a5482b937d967a7, 0x51f28fdd9e07626d),
     ];
     for (q, fm, uni) in expect {
         let a = hash(&|s| {
