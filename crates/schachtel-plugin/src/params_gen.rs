@@ -80,6 +80,8 @@ pub struct SchachtelParams {
     pub g28: Arc<ParamGroup28>,
     #[nested]
     pub g29: Arc<ParamGroup29>,
+    #[nested]
+    pub g30: Arc<ParamGroup30>,
 }
 
 impl Default for SchachtelParams {
@@ -117,6 +119,7 @@ impl Default for SchachtelParams {
             g27: Arc::default(),
             g28: Arc::default(),
             g29: Arc::default(),
+            g30: Arc::default(),
         }
     }
 }
@@ -11061,7 +11064,7 @@ impl Default for ParamGroup28 {
     }
 }
 
-/// Parameters 1856..1905 of the registry.
+/// Parameters 1856..1920 of the registry.
 #[derive(Params)]
 pub struct ParamGroup29 {
     /// Bus 2: Shaper lane.
@@ -11211,6 +11214,51 @@ pub struct ParamGroup29 {
     /// Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note.
     #[id = "quality_ultra"]
     pub quality_ultra: IntParam,
+    /// Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice.
+    #[id = "osc1_sp_uni_on"]
+    pub osc1_sp_uni_on: BoolParam,
+    /// Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %).
+    #[id = "osc1_sp_uni_span"]
+    pub osc1_sp_uni_span: FloatParam,
+    /// Spectral unison: spread of the Warp 1 amount across the lanes.
+    #[id = "osc1_sp_uni_w1"]
+    pub osc1_sp_uni_w1: FloatParam,
+    /// Spectral unison: spread of the Warp 2 amount across the lanes.
+    #[id = "osc1_sp_uni_w2"]
+    pub osc1_sp_uni_w2: FloatParam,
+    /// Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc1_sp_warp1_mode"]
+    pub osc1_sp_warp1_mode: IntParam,
+    /// Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps).
+    #[id = "osc1_sp_warp1_amt"]
+    pub osc1_sp_warp1_amt: FloatParam,
+    /// Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc1_sp_warp2_mode"]
+    pub osc1_sp_warp2_mode: IntParam,
+    /// Spectral: warp slot 2 amount.
+    #[id = "osc1_sp_warp2_amt"]
+    pub osc1_sp_warp2_amt: FloatParam,
+    /// Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice.
+    #[id = "osc2_sp_uni_on"]
+    pub osc2_sp_uni_on: BoolParam,
+    /// Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %).
+    #[id = "osc2_sp_uni_span"]
+    pub osc2_sp_uni_span: FloatParam,
+    /// Spectral unison: spread of the Warp 1 amount across the lanes.
+    #[id = "osc2_sp_uni_w1"]
+    pub osc2_sp_uni_w1: FloatParam,
+    /// Spectral unison: spread of the Warp 2 amount across the lanes.
+    #[id = "osc2_sp_uni_w2"]
+    pub osc2_sp_uni_w2: FloatParam,
+    /// Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc2_sp_warp1_mode"]
+    pub osc2_sp_warp1_mode: IntParam,
+    /// Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps).
+    #[id = "osc2_sp_warp1_amt"]
+    pub osc2_sp_warp1_amt: FloatParam,
+    /// Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc2_sp_warp2_mode"]
+    pub osc2_sp_warp2_mode: IntParam,
 }
 
 impl Default for ParamGroup29 {
@@ -11325,6 +11373,111 @@ impl Default for ParamGroup29 {
             quality_ultra: IntParam::new("Quality Ultra", 0, IntRange::Linear { min: 0, max: 2 })
                 .with_value_to_string(v2s_int(1904))
                 .with_string_to_value(s2v_int(1904)),
+            osc1_sp_uni_on: BoolParam::new("Osc 1 Spectral Unison", false),
+            osc1_sp_uni_span: FloatParam::new("Osc 1 Spectral Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1906))
+                .with_string_to_value(s2v(1906)),
+            osc1_sp_uni_w1: FloatParam::new("Osc 1 Spectral Unison Warp 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1907))
+                .with_string_to_value(s2v(1907)),
+            osc1_sp_uni_w2: FloatParam::new("Osc 1 Spectral Unison Warp 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1908))
+                .with_string_to_value(s2v(1908)),
+            osc1_sp_warp1_mode: IntParam::new("Osc 1 Spectral Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1909))
+                .with_string_to_value(s2v_int(1909)),
+            osc1_sp_warp1_amt: FloatParam::new("Osc 1 Spectral Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1910))
+                .with_string_to_value(s2v(1910)),
+            osc1_sp_warp2_mode: IntParam::new("Osc 1 Spectral Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1911))
+                .with_string_to_value(s2v_int(1911)),
+            osc1_sp_warp2_amt: FloatParam::new("Osc 1 Spectral Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1912))
+                .with_string_to_value(s2v(1912)),
+            osc2_sp_uni_on: BoolParam::new("Osc 2 Spectral Unison", false),
+            osc2_sp_uni_span: FloatParam::new("Osc 2 Spectral Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1914))
+                .with_string_to_value(s2v(1914)),
+            osc2_sp_uni_w1: FloatParam::new("Osc 2 Spectral Unison Warp 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1915))
+                .with_string_to_value(s2v(1915)),
+            osc2_sp_uni_w2: FloatParam::new("Osc 2 Spectral Unison Warp 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1916))
+                .with_string_to_value(s2v(1916)),
+            osc2_sp_warp1_mode: IntParam::new("Osc 2 Spectral Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1917))
+                .with_string_to_value(s2v_int(1917)),
+            osc2_sp_warp1_amt: FloatParam::new("Osc 2 Spectral Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1918))
+                .with_string_to_value(s2v(1918)),
+            osc2_sp_warp2_mode: IntParam::new("Osc 2 Spectral Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1919))
+                .with_string_to_value(s2v_int(1919)),
+        }
+    }
+}
+
+/// Parameters 1920..1929 of the registry.
+#[derive(Params)]
+pub struct ParamGroup30 {
+    /// Spectral: warp slot 2 amount.
+    #[id = "osc2_sp_warp2_amt"]
+    pub osc2_sp_warp2_amt: FloatParam,
+    /// Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice.
+    #[id = "osc3_sp_uni_on"]
+    pub osc3_sp_uni_on: BoolParam,
+    /// Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %).
+    #[id = "osc3_sp_uni_span"]
+    pub osc3_sp_uni_span: FloatParam,
+    /// Spectral unison: spread of the Warp 1 amount across the lanes.
+    #[id = "osc3_sp_uni_w1"]
+    pub osc3_sp_uni_w1: FloatParam,
+    /// Spectral unison: spread of the Warp 2 amount across the lanes.
+    #[id = "osc3_sp_uni_w2"]
+    pub osc3_sp_uni_w2: FloatParam,
+    /// Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc3_sp_warp1_mode"]
+    pub osc3_sp_warp1_mode: IntParam,
+    /// Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps).
+    #[id = "osc3_sp_warp1_amt"]
+    pub osc3_sp_warp1_amt: FloatParam,
+    /// Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb).
+    #[id = "osc3_sp_warp2_mode"]
+    pub osc3_sp_warp2_mode: IntParam,
+    /// Spectral: warp slot 2 amount.
+    #[id = "osc3_sp_warp2_amt"]
+    pub osc3_sp_warp2_amt: FloatParam,
+}
+
+impl Default for ParamGroup30 {
+    fn default() -> Self {
+        Self {
+            osc2_sp_warp2_amt: FloatParam::new("Osc 2 Spectral Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1920))
+                .with_string_to_value(s2v(1920)),
+            osc3_sp_uni_on: BoolParam::new("Osc 3 Spectral Unison", false),
+            osc3_sp_uni_span: FloatParam::new("Osc 3 Spectral Unison Span", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1922))
+                .with_string_to_value(s2v(1922)),
+            osc3_sp_uni_w1: FloatParam::new("Osc 3 Spectral Unison Warp 1", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1923))
+                .with_string_to_value(s2v(1923)),
+            osc3_sp_uni_w2: FloatParam::new("Osc 3 Spectral Unison Warp 2", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1924))
+                .with_string_to_value(s2v(1924)),
+            osc3_sp_warp1_mode: IntParam::new("Osc 3 Spectral Warp 1 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1925))
+                .with_string_to_value(s2v_int(1925)),
+            osc3_sp_warp1_amt: FloatParam::new("Osc 3 Spectral Warp 1 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1926))
+                .with_string_to_value(s2v(1926)),
+            osc3_sp_warp2_mode: IntParam::new("Osc 3 Spectral Warp 2 Mode", 0, IntRange::Linear { min: 0, max: 4 })
+                .with_value_to_string(v2s_int(1927))
+                .with_string_to_value(s2v_int(1927)),
+            osc3_sp_warp2_amt: FloatParam::new("Osc 3 Spectral Warp 2 Amt", 0.0_f32, FloatRange::Linear { min: -1.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1928))
+                .with_string_to_value(s2v(1928)),
         }
     }
 }
@@ -13237,5 +13390,29 @@ impl SchachtelParams {
         out[1902] = if self.g29.lfo9_hi.value() { 1.0 } else { 0.0 };
         out[1903] = if self.g29.lfo10_hi.value() { 1.0 } else { 0.0 };
         out[1904] = self.g29.quality_ultra.value() as f32;
+        out[1905] = if self.g29.osc1_sp_uni_on.value() { 1.0 } else { 0.0 };
+        out[1906] = self.g29.osc1_sp_uni_span.value();
+        out[1907] = self.g29.osc1_sp_uni_w1.value();
+        out[1908] = self.g29.osc1_sp_uni_w2.value();
+        out[1909] = self.g29.osc1_sp_warp1_mode.value() as f32;
+        out[1910] = self.g29.osc1_sp_warp1_amt.value();
+        out[1911] = self.g29.osc1_sp_warp2_mode.value() as f32;
+        out[1912] = self.g29.osc1_sp_warp2_amt.value();
+        out[1913] = if self.g29.osc2_sp_uni_on.value() { 1.0 } else { 0.0 };
+        out[1914] = self.g29.osc2_sp_uni_span.value();
+        out[1915] = self.g29.osc2_sp_uni_w1.value();
+        out[1916] = self.g29.osc2_sp_uni_w2.value();
+        out[1917] = self.g29.osc2_sp_warp1_mode.value() as f32;
+        out[1918] = self.g29.osc2_sp_warp1_amt.value();
+        out[1919] = self.g29.osc2_sp_warp2_mode.value() as f32;
+        out[1920] = self.g30.osc2_sp_warp2_amt.value();
+        out[1921] = if self.g30.osc3_sp_uni_on.value() { 1.0 } else { 0.0 };
+        out[1922] = self.g30.osc3_sp_uni_span.value();
+        out[1923] = self.g30.osc3_sp_uni_w1.value();
+        out[1924] = self.g30.osc3_sp_uni_w2.value();
+        out[1925] = self.g30.osc3_sp_warp1_mode.value() as f32;
+        out[1926] = self.g30.osc3_sp_warp1_amt.value();
+        out[1927] = self.g30.osc3_sp_warp2_mode.value() as f32;
+        out[1928] = self.g30.osc3_sp_warp2_amt.value();
     }
 }

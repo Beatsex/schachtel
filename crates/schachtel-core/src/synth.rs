@@ -36,10 +36,10 @@ use schachtel_engines::midi::{self, MidiMessage};
 use schachtel_engines::{
     ArpEngine, ArpEvent, ArpMode, ArpParams, DensityMode, Engine, GrainLoop, GranularSettings, GranularSource,
     GranularVoiceMod, LengthMode, LoopMode, ModFrame, NoteOffAction, NoteOnResult, OscEngine, OscKind, PhaseWarpExt,
-    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpawnPattern,
-    SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource, SpectralVoiceMod,
-    SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonMode, UnisonSettings,
-    UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
+    PhaseWarpMode, PhaseWarpSlot, SampleMap, SampleSettings, SamplerEngine, ScanMode, SeqStep, SpWarpMode,
+    SpawnPattern, SpectralFilterMode, SpectralModMode, SpectralModSource, SpectralSettings, SpectralSource,
+    SpectralVoiceMod, SpectralWarpMode, StretchSettings, StretchSource, StretchVoiceMod, UnisonCurve, UnisonMode,
+    UnisonSettings, UnisonStack, VoiceAllocator, VoiceMode, VoiceState, WavetableEngine, SEQ_STEPS,
 };
 
 use crate::drift::{drift_pos, DriftRates, VoiceDrift, DRIFT_PITCH_CENTS, DRIFT_STATIC_CENTS};
@@ -751,6 +751,21 @@ impl Synth {
             flt_sharp: sx(SpExt::FltSharp),
             flt_mix: sx(SpExt::FltMix),
             flt_wt_pos: v(ids.pos),
+            warp_mode: [
+                SpWarpMode::from_index(sx(SpExt::Warp1Mode) as u32),
+                SpWarpMode::from_index(sx(SpExt::Warp2Mode) as u32),
+            ],
+            warp_amt: [sx(SpExt::Warp1Amt), sx(SpExt::Warp2Amt)],
+            uni_on: sx(SpExt::UniOn) >= 0.5,
+            uni: UnisonSettings {
+                curve: UnisonCurve::from_index(v(ids.uni_curve) as u32),
+                blend: v(ids.uni_blend),
+                mode: UnisonMode::from_index(v(ids.uni_mode) as u32),
+                ..UnisonSettings::default()
+            },
+            uni_span: sx(SpExt::UniSpan),
+            uni_warp: [sx(SpExt::UniW1), sx(SpExt::UniW2)],
+            ..SpectralSettings::default()
         };
         let st_settings = StretchSettings {
             source: StretchSource::from_index(v(ids.st_src) as u32),
@@ -2882,6 +2897,9 @@ impl Synth {
                                     phase_rand: m1.get(t.8),
                                     mod_amt: m1.get(t.9),
                                     motion_depth: m1.get(t.10),
+                                    warp_amt: [m1.get(SP_WARP_TGTS[s][0]), m1.get(SP_WARP_TGTS[s][1])],
+                                    flt_cut_oct: m1.get(SP_WARP_TGTS[s][2]) * 4.0,
+                                    flt_mix: m1.get(SP_WARP_TGTS[s][3]),
                                 },
                             );
                             slot_v[s].st_pos[0] = (slot_v[s].st_pos[0] + m0.get(t.11)).clamp(0.0, 1.0);
@@ -2900,6 +2918,27 @@ impl Synth {
                                 },
                             );
                         }
+                        // Spectral warps and filter: only a block's end value matters (frame rate).
+                        const SP_WARP_TGTS: [[ModTarget; 4]; 3] = [
+                            [
+                                ModTarget::Osc1SpWarp1,
+                                ModTarget::Osc1SpWarp2,
+                                ModTarget::Osc1SpFltCut,
+                                ModTarget::Osc1SpFltMix,
+                            ],
+                            [
+                                ModTarget::Osc2SpWarp1,
+                                ModTarget::Osc2SpWarp2,
+                                ModTarget::Osc2SpFltCut,
+                                ModTarget::Osc2SpFltMix,
+                            ],
+                            [
+                                ModTarget::Osc3SpWarp1,
+                                ModTarget::Osc3SpWarp2,
+                                ModTarget::Osc3SpFltCut,
+                                ModTarget::Osc3SpFltMix,
+                            ],
+                        ];
                         const PW_MOD_TGTS: [(ModTarget, ModTarget); 3] = [
                             (ModTarget::Osc1Warp1Amt, ModTarget::Osc1Warp2Amt),
                             (ModTarget::Osc2Warp1Amt, ModTarget::Osc2Warp2Amt),

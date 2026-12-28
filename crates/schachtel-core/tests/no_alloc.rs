@@ -1570,3 +1570,58 @@ fn audio_rate_lfo_process_allocates_nothing() {
     });
     assert!(peak > 0.01, "expected audible output, peak={peak}");
 }
+
+/// Spectral unison (lanes start and stop mid-note), warps and their mod targets: the lane
+/// slots, the filter mask rebuild and the warp scratch allocate nothing.
+#[test]
+fn spectral_unison_warps_and_mod_targets_allocate_nothing() {
+    use schachtel_core::{ModRoute, ModSource, ModTarget};
+    let mut s = Synth::new();
+    s.prepare(48_000.0, 128);
+    s.set_param(Pid::Osc1Type, 3.0);
+    s.set_param(Pid::Osc1SpUniOn, 1.0);
+    s.set_param(Pid::Osc1Unison, 6.0);
+    s.set_param(Pid::Osc1Detune, 30.0);
+    s.set_param(Pid::Osc1SpUniSpan, 0.5);
+    s.set_param(Pid::Osc1SpUniW1, 0.5);
+    s.set_param(Pid::Osc1SpWarp1Mode, 2.0);
+    s.set_param(Pid::Osc1SpWarp2Mode, 4.0);
+    s.set_param(Pid::Osc1SpFltMode, 1.0);
+    s.set_param(Pid::Osc1SpFltCut, 2_000.0);
+    s.set_param(Pid::Lfo1Rate, 3.0);
+    s.set_mod_routes(&[
+        ModRoute::new(ModSource::Lfo1, ModTarget::Osc1SpWarp1, 0.8),
+        ModRoute::new(ModSource::Lfo2, ModTarget::Osc1SpWarp2, 0.8),
+        ModRoute::new(ModSource::Lfo1, ModTarget::Osc1SpFltCut, 0.5),
+        ModRoute::new(ModSource::Lfo2, ModTarget::Osc1SpFltMix, 0.5),
+    ]);
+    let mut l = vec![0.0f32; 128];
+    let mut r = vec![0.0f32; 128];
+    let mut late = 0.0f32;
+    assert_no_alloc(|| {
+        for block in 0..900u32 {
+            if block == 0 {
+                for k in 0..4u8 {
+                    s.queue_midi(0, [0x90, 48 + 7 * k, 100]);
+                }
+            }
+            if block == 300 {
+                s.set_param(Pid::Osc1Unison, 2.0); // lanes stop
+            }
+            if block == 450 {
+                s.set_param(Pid::Osc1Unison, 8.0); // lanes start mid-note
+            }
+            if block == 600 {
+                s.set_param(Pid::Osc1SpUniOn, 0.0);
+            }
+            s.process(&mut l, &mut r);
+            for &x in l.iter().chain(r.iter()) {
+                assert!(x.is_finite());
+                if block >= 800 {
+                    late = late.max(x.abs());
+                }
+            }
+        }
+    });
+    assert!(late > 0.01, "expected audible output, late peak={late}");
+}

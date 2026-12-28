@@ -463,3 +463,62 @@ fn spectral_filter_params_and_position_reach_the_engine() {
     let saw_frame = level(&wt_setup, &|s| s.set_param(Pid::Osc1Pos, 0.5));
     assert!(saw_frame > sine_frame * 3.0, "Pos drives the wavetable mask: {sine_frame} -> {saw_frame}");
 }
+
+#[test]
+fn spectral_unison_warps_and_their_mod_targets_reach_the_engine() {
+    use schachtel_core::{ModRoute, ModSource, ModTarget};
+
+    let play = |set: &dyn Fn(&mut Synth)| {
+        let mut s = synth();
+        s.set_param(Pid::Osc1Type, 3.0);
+        s.set_param(Pid::Osc1SpBlur, 0.0);
+        set(&mut s);
+        s.queue_midi(0, [0x90, 69, 100]);
+        render_stereo(&mut s, 24_000).0
+    };
+    let plain = play(&|_| {});
+    let rp = rms(&plain[8_000..]);
+    assert!(rp > 0.02);
+
+    // Unison voices on the Spectral engine only run with `Spectral Unison` on: presets saved
+    // before it existed (unison > 1, switch off) keep sounding the same.
+    let legacy = play(&|s| {
+        s.set_param(Pid::Osc1Unison, 4.0);
+        s.set_param(Pid::Osc1Detune, 40.0);
+    });
+    assert_eq!(plain, legacy, "unison knobs alone change nothing on the Spectral engine");
+    let uni = play(&|s| {
+        s.set_param(Pid::Osc1Unison, 4.0);
+        s.set_param(Pid::Osc1Detune, 40.0);
+        s.set_param(Pid::Osc1SpUniOn, 1.0);
+    });
+    assert_ne!(plain, uni);
+    assert!(rms(&uni[8_000..]) > rp * 0.3 && rms(&uni[8_000..]) < rp * 2.5, "unison keeps a sane level");
+
+    // A negative Comb warp removes the fundamental of the default sine.
+    let comb = |amt: f32| {
+        move |s: &mut Synth| {
+            s.set_param(Pid::Osc1SpWarp1Mode, 4.0);
+            s.set_param(Pid::Osc1SpWarp1Amt, amt);
+        }
+    };
+    assert!(rms(&play(&comb(-1.0))[8_000..]) < rp * 0.15, "comb −1 removes the sine");
+    assert!(rms(&play(&comb(1.0))[8_000..]) > rp * 0.8, "comb +1 keeps it");
+
+    // The same through the mod matrix: a macro at full routes −1 into the warp amount.
+    let modded = play(&|s| {
+        s.set_param(Pid::Osc1SpWarp1Mode, 4.0);
+        s.set_param(Pid::Macro1, 1.0);
+        s.set_mod_routes(&[ModRoute::new(ModSource::Macro1, ModTarget::Osc1SpWarp1, -1.0)]);
+    });
+    assert!(rms(&modded[8_000..]) < rp * 0.15, "O1 SP WRP1 reaches the engine");
+    // Filter cutoff target: a low-pass at 3 kHz pulled six octaves down silences the sine.
+    let filtered = play(&|s| {
+        s.set_param(Pid::Osc1SpFltMode, 1.0);
+        s.set_param(Pid::Osc1SpFltCut, 3_000.0);
+        s.set_param(Pid::Osc1SpFltSharp, 1.0);
+        s.set_param(Pid::Macro1, 1.0);
+        s.set_mod_routes(&[ModRoute::new(ModSource::Macro1, ModTarget::Osc1SpFltCut, -1.0)]);
+    });
+    assert!(rms(&filtered[8_000..]) < rp * 0.3, "O1 SP FLT CUT reaches the engine");
+}

@@ -520,6 +520,8 @@ pub const PHASE_WARP_EXT_OPTIONS: &[&str] = &[
 pub const UNI_STACK_OPTIONS: &[&str] = &["Off", "Octave", "Fifth", "Oct +/-", "Power"];
 /// Options of `osc*_uni_curve`.
 pub const UNI_CURVE_OPTIONS: &[&str] = &["Linear", "Exp"];
+/// Spectral warp slot modes (`oscN_sp_warp{1,2}_mode`).
+pub const SP_WARP_OPTIONS: &[&str] = &["Off", "Shift", "Stretch", "Smear", "Comb"];
 /// Options of `osc*_uni_mode`.
 pub const UNI_MODE_OPTIONS: &[&str] = &["Curve", "Super", "Inverse", "Random"];
 /// Options of `voice_mode`.
@@ -3093,6 +3095,55 @@ registry! {
     // Whole-voice oversampling (appended after the v0.2.0 freeze).
     QualityUltra => choice("quality_ultra", "Quality Ultra", "Ultra", QUALITY_ULTRA_OPTIONS, 0,
         "Whole-voice oversampling for exports: oscillators (warps, sync, FM) and filters render at 2x or 4x. High CPU. Off keeps the Quality setting; a sounding note switches at its next note."),
+    // Spectral engine parity (Serum 2 parity Wave 4), appended after the v0.2.0 freeze.
+    Osc1SpUniOn => boolean("osc1_sp_uni_on", "Osc 1 Spectral Unison", "O1 SUni", false,
+        "Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice."),
+    Osc1SpUniSpan => float("osc1_sp_uni_span", "Osc 1 Spectral Unison Span", "O1 SUSp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %)."),
+    Osc1SpUniW1 => float("osc1_sp_uni_w1", "Osc 1 Spectral Unison Warp 1", "O1 SUW1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: spread of the Warp 1 amount across the lanes."),
+    Osc1SpUniW2 => float("osc1_sp_uni_w2", "Osc 1 Spectral Unison Warp 2", "O1 SUW2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: spread of the Warp 2 amount across the lanes."),
+    Osc1SpWarp1Mode => choice("osc1_sp_warp1_mode", "Osc 1 Spectral Warp 1 Mode", "O1 SW1M", SP_WARP_OPTIONS, 0,
+        "Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb)."),
+    Osc1SpWarp1Amt => float("osc1_sp_warp1_amt", "Osc 1 Spectral Warp 1 Amt", "O1 SW1A", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps)."),
+    Osc1SpWarp2Mode => choice("osc1_sp_warp2_mode", "Osc 1 Spectral Warp 2 Mode", "O1 SW2M", SP_WARP_OPTIONS, 0,
+        "Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb)."),
+    Osc1SpWarp2Amt => float("osc1_sp_warp2_amt", "Osc 1 Spectral Warp 2 Amt", "O1 SW2A", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Spectral: warp slot 2 amount."),
+    Osc2SpUniOn => boolean("osc2_sp_uni_on", "Osc 2 Spectral Unison", "O2 SUni", false,
+        "Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice."),
+    Osc2SpUniSpan => float("osc2_sp_uni_span", "Osc 2 Spectral Unison Span", "O2 SUSp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %)."),
+    Osc2SpUniW1 => float("osc2_sp_uni_w1", "Osc 2 Spectral Unison Warp 1", "O2 SUW1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: spread of the Warp 1 amount across the lanes."),
+    Osc2SpUniW2 => float("osc2_sp_uni_w2", "Osc 2 Spectral Unison Warp 2", "O2 SUW2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: spread of the Warp 2 amount across the lanes."),
+    Osc2SpWarp1Mode => choice("osc2_sp_warp1_mode", "Osc 2 Spectral Warp 1 Mode", "O2 SW1M", SP_WARP_OPTIONS, 0,
+        "Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb)."),
+    Osc2SpWarp1Amt => float("osc2_sp_warp1_amt", "Osc 2 Spectral Warp 1 Amt", "O2 SW1A", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps)."),
+    Osc2SpWarp2Mode => choice("osc2_sp_warp2_mode", "Osc 2 Spectral Warp 2 Mode", "O2 SW2M", SP_WARP_OPTIONS, 0,
+        "Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb)."),
+    Osc2SpWarp2Amt => float("osc2_sp_warp2_amt", "Osc 2 Spectral Warp 2 Amt", "O2 SW2A", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Spectral: warp slot 2 amount."),
+    Osc3SpUniOn => boolean("osc3_sp_uni_on", "Osc 3 Spectral Unison", "O3 SUni", false,
+        "Spectral: run the Unison voices, Detune, Width, Blend, Mode and Curve of this osc on the Spectral engine (every lane is a full spectral voice: costs CPU per lane). Off = one voice."),
+    Osc3SpUniSpan => float("osc3_sp_uni_span", "Osc 3 Spectral Unison Span", "O3 SUSp", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: fixed position offset between lanes (outer lanes ±25 % of the sample or table at 100 %)."),
+    Osc3SpUniW1 => float("osc3_sp_uni_w1", "Osc 3 Spectral Unison Warp 1", "O3 SUW1", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: spread of the Warp 1 amount across the lanes."),
+    Osc3SpUniW2 => float("osc3_sp_uni_w2", "Osc 3 Spectral Unison Warp 2", "O3 SUW2", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Spectral unison: spread of the Warp 2 amount across the lanes."),
+    Osc3SpWarp1Mode => choice("osc3_sp_warp1_mode", "Osc 3 Spectral Warp 1 Mode", "O3 SW1M", SP_WARP_OPTIONS, 0,
+        "Spectral: warp slot 1 mode (Off, Shift, Stretch, Smear, Comb)."),
+    Osc3SpWarp1Amt => float("osc3_sp_warp1_amt", "Osc 3 Spectral Warp 1 Amt", "O3 SW1A", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Spectral: warp slot 1 amount (Shift ±500 Hz, Stretch ±1 octave, Smear 0..24 bins, Comb: + keeps the harmonics, − the gaps)."),
+    Osc3SpWarp2Mode => choice("osc3_sp_warp2_mode", "Osc 3 Spectral Warp 2 Mode", "O3 SW2M", SP_WARP_OPTIONS, 0,
+        "Spectral: warp slot 2 mode (Off, Shift, Stretch, Smear, Comb)."),
+    Osc3SpWarp2Amt => float("osc3_sp_warp2_amt", "Osc 3 Spectral Warp 2 Amt", "O3 SW2A", Unit::Percent, (-1.0, 1.0, 0.0, 1.0), SMOOTH,
+        "Spectral: warp slot 2 amount."),
 }
 
 /// Main-rack level parameter of each FX module, in `FxModuleId` order.
@@ -3997,7 +4048,7 @@ pub enum GrExt {
 }
 
 /// Number of appended spectral parameters per oscillator ([`OscPids::sp_ext`]).
-pub const SP_EXT_COUNT: usize = 11;
+pub const SP_EXT_COUNT: usize = 19;
 
 /// Index into [`OscPids::sp_ext`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -4013,6 +4064,14 @@ pub enum SpExt {
     FltCut,
     FltSharp,
     FltMix,
+    UniOn,
+    UniSpan,
+    UniW1,
+    UniW2,
+    Warp1Mode,
+    Warp1Amt,
+    Warp2Mode,
+    Warp2Amt,
 }
 
 /// Parameter IDs of one oscillator slot.
@@ -4204,6 +4263,14 @@ pub const OSC_PIDS: [OscPids; 3] = [
             Pid::Osc1SpFltCut,
             Pid::Osc1SpFltSharp,
             Pid::Osc1SpFltMix,
+            Pid::Osc1SpUniOn,
+            Pid::Osc1SpUniSpan,
+            Pid::Osc1SpUniW1,
+            Pid::Osc1SpUniW2,
+            Pid::Osc1SpWarp1Mode,
+            Pid::Osc1SpWarp1Amt,
+            Pid::Osc1SpWarp2Mode,
+            Pid::Osc1SpWarp2Amt,
         ],
         st_src: Pid::Osc1StSrc,
         st_win: Pid::Osc1StWin,
@@ -4325,6 +4392,14 @@ pub const OSC_PIDS: [OscPids; 3] = [
             Pid::Osc2SpFltCut,
             Pid::Osc2SpFltSharp,
             Pid::Osc2SpFltMix,
+            Pid::Osc2SpUniOn,
+            Pid::Osc2SpUniSpan,
+            Pid::Osc2SpUniW1,
+            Pid::Osc2SpUniW2,
+            Pid::Osc2SpWarp1Mode,
+            Pid::Osc2SpWarp1Amt,
+            Pid::Osc2SpWarp2Mode,
+            Pid::Osc2SpWarp2Amt,
         ],
         st_src: Pid::Osc2StSrc,
         st_win: Pid::Osc2StWin,
@@ -4446,6 +4521,14 @@ pub const OSC_PIDS: [OscPids; 3] = [
             Pid::Osc3SpFltCut,
             Pid::Osc3SpFltSharp,
             Pid::Osc3SpFltMix,
+            Pid::Osc3SpUniOn,
+            Pid::Osc3SpUniSpan,
+            Pid::Osc3SpUniW1,
+            Pid::Osc3SpUniW2,
+            Pid::Osc3SpWarp1Mode,
+            Pid::Osc3SpWarp1Amt,
+            Pid::Osc3SpWarp2Mode,
+            Pid::Osc3SpWarp2Amt,
         ],
         st_src: Pid::Osc3StSrc,
         st_win: Pid::Osc3StWin,
