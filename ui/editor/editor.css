@@ -1850,6 +1850,12 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 
 /* Drag an Env / LFO tab onto a knob to modulate it. */
+.src-more { flex: none; border-top: 1px dashed var(--studio-rule); padding: 3px 4px 0; font: 11px/16px var(--font-mono); color: var(--ink-3); }
+.src-more summary { cursor: pointer; padding: 1px 2px; }
+.src-more[open] { color: var(--ink-2); }
+.src-chips { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 0 4px; }
+.src-chip { border: 1px solid var(--studio-rule); background: none; color: var(--ink-2); border-radius: 9px; font: 11px/15px var(--font-mono); padding: 0 6px; cursor: grab; touch-action: none; }
+.src-chip:hover, .src-chip:focus-visible { color: var(--ink); border-color: var(--sg-accent, var(--mod)); }
 .mod-ghost {
   position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none;
   padding: 3px 8px; border-radius: 4px;

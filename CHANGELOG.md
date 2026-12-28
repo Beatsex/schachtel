@@ -23,6 +23,9 @@ marked **(sound)**.
 
 ### Added
 
+- Drag a modulation source onto a knob to create a route: besides the Env and LFO tabs this now
+  works for macros, MIDI CC A to D, velocity, note, random, mod wheel, bend, pressure, slide, lift
+  and the sequencer sources (open "Sources" under the Matrix).
 - Microtuning: drop a Scala `.scl` scale (and an optional `.kbm` keyboard map) on the editor to
   tune every note; the files are saved inside the preset. New A4 Reference parameter (400 to
   480 Hz) on the Global tab. 12-TET at 440 Hz sounds exactly as before. MTS-ESP is not included.

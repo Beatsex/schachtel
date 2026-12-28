@@ -123,7 +123,7 @@ try {
         const out = [], cv = document.createElement('canvas').getContext('2d');
         for (const el of document.querySelectorAll('.app *')) {
           const r = el.getBoundingClientRect();
-          if (!r.width || !r.height || el.closest('.sr-only')) continue;
+          if (!r.width || !r.height || el.closest('.sr-only') || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
           const cs = getComputedStyle(el);
           if (el.tagName === 'SELECT') {
             const t = el.options[el.selectedIndex]?.text || '';
@@ -190,6 +190,22 @@ try {
         await dragTo();
         check((await adds()).length === 1, 'dropping the same source on the same knob again adds no second route');
         check(!(await page.evaluate(() => document.documentElement.classList.contains('is-mod-dragging'))), 'drag state cleared after drop');
+
+        // Source chips (macros, CC, velocity, ...) drag onto knobs the same way.
+        await page.locator('.src-more summary').click();
+        const chip = page.locator('.src-chip[data-mod-src="M3"]');
+        const cb = await chip.boundingBox();
+        const kb2 = await page.locator('[data-param="osc2_level"] .dial').boundingBox();
+        await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(kb2.x + kb2.width / 2, kb2.y + kb2.height / 2, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(50);
+        const adds2 = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.op === 'add'));
+        const meta2 = await page.evaluate(() => window.SCHACHTEL_MOCK_MOD_META);
+        const want2 = [meta2.sources.find((x) => x.label === 'M3').i, meta2.targets.find((x) => x.p === 'osc2_level').i];
+        check(adds2.length === 2 && adds2[1].src === want2[0] && adds2[1].dst === want2[1], `dropping the M3 chip on Osc 2 Level adds that route (${JSON.stringify(adds2.at(-1))})`);
+        check((await page.locator('.src-chip').count()) >= 20, 'the source chip strip lists macros, CCs and performance sources');
       }
 
       // Drag a knob: begin, sets, end, in that order, for one parameter.

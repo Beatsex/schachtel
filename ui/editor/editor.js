@@ -1832,7 +1832,7 @@
   }
 
   /**
-   * Drag an envelope or LFO tab onto a knob to add a route (source → that knob's mod target).
+   * Drag an envelope or LFO tab, or a source chip (macros, CC, velocity, note, mod wheel, ...), onto a knob to add a route (source → that knob's mod target).
    * Pointer events, not HTML drag and drop, so it behaves the same in every host webview.
    * While dragging, knobs that can be modulated are marked; a short drag stays a tab click.
    */
@@ -1880,14 +1880,19 @@
       }
       drag = null;
     }
-    $$('[data-env-tab], [data-lfo-tab]').forEach(function (tab) {
+    // Env and LFO tabs name their source by index; other chips carry the source label itself.
+    var srcLabel = function (tab) {
+      if (tab.dataset.modSrc) return tab.dataset.modSrc;
+      return tab.dataset.envTab !== undefined ? 'ENV ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+    };
+    $$('[data-env-tab], [data-lfo-tab], [data-mod-src]').forEach(function (tab) {
       tab.title = 'Drag onto a knob to modulate it';
       tab.addEventListener('click', function (ev) {
         if (Date.now() < swallowUntil) { ev.stopImmediatePropagation(); ev.preventDefault(); }
       }, true);
       tab.addEventListener('pointerdown', function (e) {
         if (e.button !== 0) return;
-        var label = tab.dataset.envTab !== undefined ? 'ENV ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+        var label = srcLabel(tab);
         drag = { tab: tab, label: label, x: e.clientX, y: e.clientY, active: false, ghost: null, hover: null };
         tab.setPointerCapture(e.pointerId);
       });
@@ -1898,7 +1903,7 @@
           drag.active = true;
           var g = document.createElement('div');
           g.className = 'mod-ghost';
-          g.textContent = tab.dataset.envTab !== undefined ? 'Env ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+          g.textContent = tab.dataset.modSrc || (tab.dataset.envTab !== undefined ? 'Env ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1));
           g.style.setProperty('--ghost-c', srcVar(srcIndex(drag.label)) || 'var(--mod)');
           document.body.appendChild(g);
           drag.ghost = g;

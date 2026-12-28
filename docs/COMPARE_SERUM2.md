@@ -38,7 +38,7 @@ planned yet; the user decides).
 | Output/scale column (post-curve gain) | **Output** 0–100 % per route, after curve, amount and aux | HAVE |
 | Lock Matrix toggle | **Lock Matrix** header button freezes route edits against accidental changes | HAVE (Wave 1B) |
 | Route-count badge on each source (macro, LFO, env) | Number on the ENV / LFO tabs and beside the macro and CC labels | HAVE |
-| Drag a source onto a knob to create a route | | PLANNED (Wave 7) |
+| Drag a source onto a knob to create a route | Env/LFO tabs and the source chips under the Matrix (`initModDrag`) | HAVE (Wave 7) |
 
 ### Browser
 | Idea | Notes | State |
