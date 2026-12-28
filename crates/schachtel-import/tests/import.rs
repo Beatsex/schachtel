@@ -556,3 +556,117 @@ fn exported_tables_carry_a_clm_chunk() {
     // hound (and so most other readers) still opens it.
     assert_eq!(hound::WavReader::new(Cursor::new(&bytes)).unwrap().duration(), 3 * 2048);
 }
+
+/// Wrap `payload` as a Serum 2 container (zstd CLI) and import it.
+fn import_serum2_cbor_for_test(
+    payload: &schachtel_import::cbor::CborValue,
+) -> (schachtel_core::Patch, schachtel_import::ImportReport) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let cbor_bytes = schachtel_import::cbor::encode(payload);
+    let mut child = Command::new("zstd")
+        .args(["-c", "-1", "--no-progress"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("zstd CLI required for Serum 2 test");
+    child.stdin.take().unwrap().write_all(&cbor_bytes).unwrap();
+    let compressed = child.wait_with_output().unwrap().stdout;
+    let header_json = r#"{"fileType":"SerumPreset","product":"Serum2","presetName":"T","presetAuthor":"test"}"#;
+    let mut container = Vec::new();
+    container.extend_from_slice(b"XferJson\0");
+    container.extend_from_slice(&(header_json.len() as u64).to_le_bytes());
+    container.extend_from_slice(header_json.as_bytes());
+    container.extend_from_slice(&(cbor_bytes.len() as u32).to_le_bytes());
+    container.extend_from_slice(&2u32.to_le_bytes());
+    container.extend_from_slice(&compressed);
+    import_with_dir(&container, "t.SerumPreset", None).unwrap()
+}
+
+#[test]
+fn serum2_noise_sample_and_granular_fields_reach_the_patch() {
+    use schachtel_import::cbor::CborValue;
+    let map = |v: Vec<(&str, CborValue)>| CborValue::Map(v.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let f = CborValue::Float;
+    let ch = |n: usize| CborValue::Array((0..n).map(|i| f((i as f64 * 0.1).sin() * 0.5)).collect());
+    let payload = map(vec![
+        (
+            "Oscillator0",
+            map(vec![
+                (
+                    "plainParams",
+                    map(vec![
+                        ("kParamEnable", f(1.0)),
+                        ("kParamType", CborValue::Text("kOsc_Granular".into())),
+                        ("kParamSlicingEnabled", CborValue::Text("Auto".into())),
+                        ("kParamLoopMode", CborValue::Text("kTailed".into())),
+                    ]),
+                ),
+                ("sliceMarkers", CborValue::Array(vec![f(0.0), f(0.25), f(0.5), f(0.75)])),
+                (
+                    "GranularOsc0",
+                    map(vec![
+                        (
+                            "plainParams",
+                            map(vec![
+                                ("kParamRandomPan", f(40.0)),
+                                ("kParamWindowSkew", f(-90.0)),
+                                ("kParamDensity", f(119.0)),
+                            ]),
+                        ),
+                        ("baseNote", CborValue::Int(57)),
+                        (
+                            "embedded_audio",
+                            map(vec![("sampleRate", f(44100.0)), ("data", CborValue::Array(vec![ch(2000), ch(2000)]))]),
+                        ),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "Oscillator3",
+            map(vec![
+                ("plainParams", CborValue::Text("default".into())),
+                (
+                    "NoiseOsc3",
+                    map(vec![
+                        ("relativePathToNoiseSample", CborValue::Text("Factory/Noise/hum.wav".into())),
+                        ("detuneFactor", f(0.25)),
+                        ("plainParams", CborValue::Text("default".into())),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "ModSlot0",
+            map(vec![
+                ("destModuleID", CborValue::Int(0)),
+                ("destModuleParamName", CborValue::Text("kParamRandomPan".into())),
+                ("destModuleTypeString", CborValue::Text("GranularOsc".into())),
+                ("plainParams", map(vec![("kParamAmount", f(50.0))])),
+                ("source", CborValue::Array(vec![CborValue::Int(26), CborValue::Int(0)])),
+            ]),
+        ),
+    ]);
+    let (patch, report) = import_serum2_cbor_for_test(&payload);
+    // Noise: sample mode on, linked by its relative name; the detune unit stays open.
+    assert_eq!(patch.params.get("noise_smp").copied(), Some(1.0));
+    assert!(matches!(
+        patch.blobs.noise_sample,
+        Some(schachtel_core::patch::SampleSource::File(ref p)) if p.ends_with("hum.wav")
+    ));
+    assert!(report.items.iter().any(|i| i.source == "NoiseOsc3.detuneFactor"));
+    // Granular scalars, slices, root, tailed loop, embedded audio and the mod route.
+    assert!((patch.params["osc1_gr_pan_spread"] - 0.4).abs() < 1e-6);
+    assert!((patch.params["osc1_gr_win_skew"] + 0.9).abs() < 1e-6);
+    assert_eq!(patch.params["osc1_gr_slices"], 4.0);
+    assert_eq!(patch.params["osc1_root"], 57.0);
+    assert_eq!(patch.params["osc1_loop_ext"], 2.0);
+    assert_eq!(patch.params["osc1_gr_src"], 0.0);
+    assert!(matches!(patch.blobs.samples[0], Some(schachtel_core::patch::SampleSource::Embedded { .. })));
+    assert_eq!(patch.blobs.mod_routes.len(), 1);
+    assert_eq!(patch.blobs.mod_routes[0].dst, ModTarget::Osc1GrPanSpread);
+    let gr = report.items.iter().find(|i| i.source == "Oscillator0.GranularOsc0.plainParams").expect("rest listed");
+    assert!(gr.note.contains("kParamDensity"));
+}

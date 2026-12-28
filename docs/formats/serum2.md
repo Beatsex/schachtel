@@ -76,3 +76,11 @@ Sections are named modules, numbered by instance. A module whose `plainParams` i
 
 ## Probe (how this was found)
 Read u64 JSON length at offset 9 → parse header → skip two u32 → zstd-decompress → CBOR-decode → print the key tree. Re-implement in Rust in `schachtel-import`; keep the probe out of the repo's test fixtures.
+
+## Granular, sample and noise sections (seen in a user-saved preset, #93)
+
+- `Oscillator<n>.GranularOsc<n>`: `plainParams` holds only non-default values (a default section is the text `"default"`): `kParamDensity` (+ `kParamDensityMode: kDensityBPM`), `kParamGrainLength` (+ `kParamLengthMode: kLengthBPM`), `kParamRandomPan` (percent), `kParamRandomPitch`, `kParamWindowSkew` (percent, bipolar). Also `baseNote`, `gain`, `edgeFadeMs`, `numChannels`, `numFrames`, `sampleRate`, `samplePath` and `embedded_audio` (`data`: one float array per channel, `sampleRate`, `table_name`).
+- `Oscillator<n>.plainParams`: `kParamSlicingEnabled` (`Auto`), `kParamAutoSliceThreshold`, `kParamLoopMode` (`kTailed`), `kParamScanRate`; `Oscillator<n>.sliceMarkers`: positions 0..1.
+- `Oscillator3.NoiseOsc3`: `relativePathToNoiseSample` (e.g. `Organics/AC hum1.wav`), `detuneFactor`, `numFrames`, `sampleRate`.
+- Mod destinations (`destModuleTypeString: GranularOsc`): `kParamRandomDir`, `kParamRandomOffset`, `kParamRandomPan`, `kParamRandomGrainLength`, `kParamRandomGain`, `kParamRandomPitch`, `kParamDensity`.
+- `Oscillator<n>.SampleOsc<n>` (sample osc, seen in a second user-saved preset): `embedded_audio` as above (mono: one array), `numChannels`, `numFrames`, `sampleRate`, `samplePath`; the osc's `plainParams` held `kParamLoopMode: kTailed`, `kParamScanRate` (200.0, unit unknown), `kParamUnison`, `kParamDetune`. Loop start and end were not stored (defaults). How Tailed sounds is not in the bytes.
