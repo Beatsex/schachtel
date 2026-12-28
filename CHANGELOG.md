@@ -106,6 +106,10 @@ marked **(sound)**.
 - Convolve: Pre-Delay (up to 250 ms), Attack (fade-in of the IR), Decay (fade-out, 100 % = none),
   Damp (highs die away faster along the IR) and IR Gain. Shape changes crossfade and the
   pre-delay glides, so changes don't click. Existing presets sound the same.
+- Convolve: drop your own impulse response (WAV, FLAC or AIFF; mono, stereo or four-channel
+  true stereo) onto a Convolve panel, in the main rack or either bus. A size menu (25 to 400 %)
+  stretches the IR like a tape. The preset stores the file's path, so keep the file where it is.
+  Without an IR the built-in ones play as before.
 - FX racks: a second instance of Distortion, Multiband, EQ, Chorus, Flanger, Phaser, Delay,
   Reverb, Frequency Shifter, Utility and Filter, in the main rack and both buses (for example two
   delays in series). Each has its own parameters (`fx_dly2_time`, `bus1_rev2_size`, …) and goes

@@ -10,6 +10,7 @@
   list.forEach(function (p) { byId[p.id] = p; });
   var log = (window.SCHACHTEL_MOCK_LOG = []);
   var samples = [null, null, null];
+  var irs = [null, null, null];
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
     if (p.labels) return p.labels[Math.round(p.v * p.steps)];
@@ -180,6 +181,18 @@
           else samples[m.slot] = makeSampleEntry([{ name: window.SCHACHTEL_MOCK_DROP || 'sample.wav' }]);
           recv({ t: 'samples', list: samples.slice() });
           break;
+        case 'ir': {
+          // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) becomes rack `m.rack`'s IR.
+          var cur = irs[m.rack] || null;
+          if (m.clear) irs[m.rack] = null;
+          else if (m.size) { if (cur) irs[m.rack] = Object.assign({}, cur, { size: m.size }); }
+          else {
+            var nm = Array.isArray(window.SCHACHTEL_MOCK_DROP) ? window.SCHACHTEL_MOCK_DROP[0].name : (window.SCHACHTEL_MOCK_DROP || 'ir.wav');
+            irs[m.rack] = { name: nm, info: '/mock/' + nm, size: cur ? cur.size : 100 };
+          }
+          recv({ t: 'samples', list: samples.slice(), irs: irs.slice() });
+          break;
+        }
         case 'zone': {
           var cur = samples[m.slot];
           if (cur && cur.zones && cur.zones[m.index]) {

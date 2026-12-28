@@ -17,6 +17,8 @@ pub struct Core {
     pub synth: Box<Synth>,
     /// Table sources last requested, so re-initialization doesn't reload unchanged tables.
     requested: Option<PatchBlobs>,
+    /// Sample rate the user IRs were last requested for (0 = none yet).
+    ir_rate: f32,
 }
 
 impl Default for Core {
@@ -28,7 +30,7 @@ impl Default for Core {
 impl Core {
     /// New core (allocates; spawns the table worker).
     pub fn new() -> Self {
-        Self { synth: Box::new(Synth::new()), requested: None }
+        Self { synth: Box::new(Synth::new()), requested: None, ir_rate: 0.0 }
     }
 
     /// Request every slot's wavetable from the worker without waiting, only if the sources changed
@@ -57,6 +59,11 @@ impl Core {
         if old.map_or(blobs.noise_sample.is_some(), |o| o.noise_sample != blobs.noise_sample) {
             loader.load_sample_detached(NOISE_SLOT, blobs.noise_sample.clone());
         }
+        for (rack, ir) in blobs.convolve_ir.iter().enumerate() {
+            if old.map_or(ir.is_some(), |o| &o.convolve_ir[rack] != ir) {
+                loader.load_ir_detached(rack, ir.clone());
+            }
+        }
         self.requested = Some(blobs.clone());
     }
 
@@ -76,7 +83,10 @@ impl Core {
             .load_sample_blocking(NOISE_SLOT, blobs.noise_sample.clone())
             .err()
             .map(|e| format!("noise sample: {e}"));
-        tables.chain(samples).chain(noise).collect()
+        let irs = blobs.convolve_ir.iter().enumerate().filter_map(|(rack, ir)| {
+            loader.load_ir_blocking(rack, ir.clone()).err().map(|e| format!("convolve IR {}: {e}", rack + 1))
+        });
+        tables.chain(samples).chain(noise).chain(irs).collect()
     }
 
     /// Apply the host's current values without smoothing and prepare for `sample_rate` / `max_block`.
@@ -87,6 +97,18 @@ impl Core {
         }
         // prepare() resets voices and snaps the smoothers to these values.
         self.synth.prepare(sample_rate, max_block);
+        // User IRs are built for one rate: build them again for a new one.
+        if sample_rate != self.ir_rate {
+            self.ir_rate = sample_rate;
+            if let Some(b) = &self.requested {
+                let loader = self.synth.table_loader();
+                for (rack, ir) in b.convolve_ir.iter().enumerate() {
+                    if ir.is_some() {
+                        loader.load_ir_detached(rack, ir.clone());
+                    }
+                }
+            }
+        }
         self.synth.install_pending_tables();
     }
 

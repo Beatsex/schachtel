@@ -371,7 +371,25 @@ fn samples_msg(params: &SchachtelParams) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    json!({"t": "samples", "list": list})
+    // The user impulse responses of the Convolve in the main rack, bus 1 and bus 2.
+    let irs: Vec<Value> = params
+        .blobs
+        .read()
+        .map(|b| {
+            b.convolve_ir
+                .iter()
+                .map(|ir| match ir {
+                    Some(ir) => json!({
+                        "name": ir.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        "info": ir.path.display().to_string(),
+                        "size": ir.size,
+                    }),
+                    None => Value::Null,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({"t": "samples", "list": list, "irs": irs})
 }
 
 /// Set every host parameter whose target (normalized, by registry index) differs from its value,
@@ -684,6 +702,34 @@ impl Editor for WebEditor {
                                     Some(s) => *s = source,
                                     None => b.noise_sample = source,
                                 }
+                            }
+                            outbox.borrow_mut().push_back(samples_msg(&params));
+                        }
+                        // Convolve impulse response of rack `rack` (0 main, 1/2 bus): the first dropped file, or
+                        // clear, or a new SIZE (`size`, percent) for the file it already has.
+                        Some("ir") => {
+                            let Some(rack) = msg["rack"].as_u64().map(|r| r as usize).filter(|r| *r < 3) else {
+                                return;
+                            };
+                            let current = params.blobs.read().ok().and_then(|b| b.convolve_ir[rack].clone());
+                            let source = if msg["clear"].as_bool() == Some(true) {
+                                None
+                            } else if let Some(size) = msg["size"].as_u64() {
+                                let Some(mut cur) = current else { return };
+                                cur.size = (size as u16)
+                                    .clamp(schachtel_core::ir::IR_SIZE_MIN, schachtel_core::ir::IR_SIZE_MAX);
+                                Some(cur)
+                            } else {
+                                let Some(paths) = dropped.borrow_mut().take() else { return };
+                                let Some(first) = paths.first() else { return };
+                                Some(schachtel_core::IrSource {
+                                    path: first.clone(),
+                                    size: current.map_or(100, |c| c.size),
+                                })
+                            };
+                            loader.load_ir_detached(rack, source.clone());
+                            if let Ok(mut b) = params.blobs.write() {
+                                b.convolve_ir[rack] = source;
                             }
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }

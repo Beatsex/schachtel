@@ -6,6 +6,7 @@ mod b64;
 pub mod cycles;
 pub mod drift;
 pub mod expression;
+pub mod ir;
 pub mod mod_matrix;
 pub mod params;
 pub mod patch;
@@ -22,7 +23,7 @@ pub use mod_matrix::{
 pub use params::{
     ParamKind, ParamSpec, Pid, Unit, BUS_FX_BASE, BUS_LEVELS, BUS_SENDS, FX_RACK_PARAMS, NUM_PARAMS, PARAMS,
 };
-pub use patch::{LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, WtImport, ZoneSpec};
+pub use patch::{IrSource, LfoPointSpec, Patch, PatchBlobs, SampleSource, SeqStepSpec, TableRef, WtImport, ZoneSpec};
 pub use schachtel_dsp::fx::{
     FxLane, FxModuleId, FxRack, IrLayout, PreparedIr, CONVOLVE_LATENCY, DEFAULT_FX_ORDER, FX_SLOTS,
 };
