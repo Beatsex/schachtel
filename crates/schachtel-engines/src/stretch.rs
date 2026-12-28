@@ -758,8 +758,7 @@ fn fill_wavetable_window(table: &Wavetable, pos: f32, sample_rate: f32, dst: &mu
     let fsize = FRAME_SIZE as f64;
     for out in dst.iter_mut() {
         let p = phase * fsize;
-        let i0 = (p as usize) & (FRAME_SIZE - 1);
-        let t = (p - (i0 as f64)) as f32;
+        let (i0, t) = a.locate(p);
         let k = i0 + GUARD_PRE;
         let sa = a[k] + (a[k + 1] - a[k]) * t;
         let sb = b[k] + (b[k + 1] - b[k]) * t;

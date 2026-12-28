@@ -12,7 +12,7 @@ use schachtel_dsp::phase_warp::{
     PhaseWarpSlot, PreparedExt, PreparedWarp, REMAP_POINTS,
 };
 use schachtel_dsp::rng::XorShift32;
-use schachtel_dsp::wavetable::{max_harmonic, Frame, SpectralWarpMode, Wavetable, FRAME_SIZE};
+use schachtel_dsp::wavetable::{max_harmonic, FrameId, FrameRef, SpectralWarpMode, Wavetable, FRAME_SIZE};
 use schachtel_dsp::{CONTROL_BLOCK, MAX_UNISON, MAX_VOICES};
 use wide::f32x8;
 
@@ -382,8 +382,8 @@ impl WavetableEngine {
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn render_lane<const HERMITE: bool, const MORPH: bool>(
-    fa: &Frame,
-    fb: &Frame,
+    fa: FrameRef,
+    fb: FrameRef,
     phase: &mut f64,
     inc: f64,
     dinc: f64,
@@ -399,9 +399,7 @@ fn render_lane<const HERMITE: bool, const MORPH: bool>(
     let mut inc = inc;
     let mut m = m0;
     for (l, r) in tl.iter_mut().zip(tr.iter_mut()) {
-        let xi = p as usize;
-        let t = (p - xi as f64) as f32;
-        let i = xi & (FRAME_SIZE - 1);
+        let (i, t) = fa.locate(p);
         let a =
             if HERMITE { hermite(fa[i], fa[i + 1], fa[i + 2], fa[i + 3], t) } else { linear(fa[i + 1], fa[i + 2], t) };
         let s = if MORPH {
@@ -433,8 +431,8 @@ fn render_lane<const HERMITE: bool, const MORPH: bool>(
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool, const MONO: bool>(
-    fa: &Frame,
-    fb: &Frame,
+    fa: FrameRef,
+    fb: FrameRef,
     phase: &mut f64,
     inc: f64,
     dinc: f64,
@@ -465,22 +463,19 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool, co
             // The pitch-ramp term costs two multiplies per sample and lane: only when bending.
             let pk = if RAMP { p + j * inc + dinc * (j * (j - 1.0) * 0.5) } else { p + j * inc };
             let pk = pk - (pk * INV_N).floor() * N;
-            let xi = pk as usize;
-            t[k] = (pk - xi as f64) as f32;
-            let i = xi & (FRAME_SIZE - 1);
-            if HERMITE {
-                a0[k] = fa[i];
-                a3[k] = fa[i + 3];
-            }
-            a1[k] = fa[i + 1];
-            a2[k] = fa[i + 2];
+            let (i, tk) = fa.locate(pk);
+            t[k] = tk;
+            let ta = fa.taps(i);
+            a0[k] = ta[0];
+            a1[k] = ta[1];
+            a2[k] = ta[2];
+            a3[k] = ta[3];
             if MORPH {
-                if HERMITE {
-                    b0[k] = fb[i];
-                    b3[k] = fb[i + 3];
-                }
-                b1[k] = fb[i + 1];
-                b2[k] = fb[i + 2];
+                let tb = fb.taps(i);
+                b0[k] = tb[0];
+                b1[k] = tb[1];
+                b2[k] = tb[2];
+                b3[k] = tb[3];
             }
         }
         let vt = f32x8::from(t);
@@ -526,8 +521,8 @@ fn render_lane_simd<const HERMITE: bool, const MORPH: bool, const RAMP: bool, co
 /// sample (`pm.len()` samples are rendered). `MONO` as in [`render_lane_simd`].
 #[allow(clippy::too_many_arguments)]
 fn render_lane_pm<const HERMITE: bool, const MONO: bool>(
-    fa: &Frame,
-    fb: &Frame,
+    fa: FrameRef,
+    fb: FrameRef,
     phase: &mut f64,
     inc: f64,
     dinc: f64,
@@ -549,12 +544,13 @@ fn render_lane_pm<const HERMITE: bool, const MONO: bool>(
     for (j, ((l, r), &pmv)) in tl.iter_mut().zip(tr.iter_mut()).zip(pm).enumerate() {
         let pe = p + pmv as f64 * RAD_TO_SAMPLES;
         let pe = pe - (pe * (1.0 / N)).floor() * N;
-        let xi = pe as usize;
-        let t = (pe - xi as f64) as f32;
-        let i = xi & (FRAME_SIZE - 1);
-        let tap = |f: &Frame| {
+        let (i, t) = fa.locate(pe);
+        let tap = |f: FrameRef| {
             if HERMITE {
-                hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+                {
+                    let [a, b, c, d] = f.taps(i);
+                    hermite(a, b, c, d, t)
+                }
             } else {
                 f[i + 1] + (f[i + 2] - f[i + 1]) * t
             }
@@ -578,8 +574,8 @@ fn render_lane_pm<const HERMITE: bool, const MONO: bool>(
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
-    fa: &Frame,
-    fb: &Frame,
+    fa: FrameRef,
+    fb: FrameRef,
     phase: &mut f64,
     inc: f64,
     dinc: f64,
@@ -622,13 +618,13 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
         apply_block(w, &mut wu[..n], &mut sg[..n], remap_lut);
     }
     for (j, (l, r)) in tl.iter_mut().zip(tr.iter_mut()).enumerate().take(n) {
-        let wp = wu[j] * FRAME_SIZE as f32;
-        let xi = wp as usize;
-        let t = wp - xi as f32;
-        let i = xi & (FRAME_SIZE - 1);
-        let tap = |f: &Frame| {
+        let (i, t) = fa.locate_unit(wu[j]);
+        let tap = |f: FrameRef| {
             if HERMITE {
-                hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+                {
+                    let [a, b, c, d] = f.taps(i);
+                    hermite(a, b, c, d, t)
+                }
             } else {
                 f[i + 1] + (f[i + 2] - f[i + 1]) * t
             }
@@ -652,14 +648,14 @@ fn render_lane_warped<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
 
 /// Table lookup + morph for extended phase-warp kernels at normalized phase `wu` in `[0, 1)`.
 #[inline(always)]
-fn lookup_ext<const HERMITE: bool>(fa: &Frame, fb: &Frame, morph: bool, m: f32, wu: f32) -> f32 {
-    let wp = wu * FRAME_SIZE as f32;
-    let xi = wp as usize;
-    let t = wp - xi as f32;
-    let i = xi & (FRAME_SIZE - 1);
-    let tap = |f: &Frame| {
+fn lookup_ext<const HERMITE: bool>(fa: FrameRef, fb: FrameRef, morph: bool, m: f32, wu: f32) -> f32 {
+    let (i, t) = fa.locate_unit(wu);
+    let tap = |f: FrameRef| {
         if HERMITE {
-            hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+            {
+                let [a, b, c, d] = f.taps(i);
+                hermite(a, b, c, d, t)
+            }
         } else {
             f[i + 1] + (f[i + 2] - f[i + 1]) * t
         }
@@ -677,8 +673,8 @@ fn lookup_ext<const HERMITE: bool>(fa: &Frame, fb: &Frame, morph: bool, m: f32, 
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn eval_ext_phase_and_tap<const HERMITE: bool>(
-    fa: &Frame,
-    fb: &Frame,
+    fa: FrameRef,
+    fb: FrameRef,
     morph: bool,
     m: f32,
     pe: f64,
@@ -779,8 +775,8 @@ fn apply_ext_amp(e: PreparedExt, k: f32, st: &mut LaneState, slot: usize, s: f32
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn render_lane_warped_ext<const HERMITE: bool, const MORPH: bool, const MONO: bool>(
-    fa: &Frame,
-    fb: &Frame,
+    fa: FrameRef,
+    fb: FrameRef,
     phase: &mut f64,
     inc: f64,
     dinc: f64,
@@ -831,8 +827,8 @@ fn render_lane_warped_ext<const HERMITE: bool, const MORPH: bool, const MONO: bo
 
 /// Per-block inputs shared by every unison lane.
 struct LaneParams<'a> {
-    fa: &'a Frame,
-    fb: &'a Frame,
+    fa: FrameRef<'a>,
+    fb: FrameRef<'a>,
     base_inc: f64,
     /// Per-sample change of `base_inc` (linear pitch ramp across the block).
     dbase: f64,
@@ -1123,8 +1119,8 @@ impl WavetableEngine {
         };
         let table = self.warp.table_at(warp_step);
         let setup = |level: usize, frame: usize, m: (f32, f32, bool), lanes: Lanes| StepSetup {
-            fa: table.frame_index(level, frame),
-            fb: table.frame_index(level, frame + 1),
+            fa: table.frame_id(level, frame),
+            fb: table.frame_id(level, frame + 1),
             m0: m.0,
             dm: m.1,
             morph: m.2,
@@ -1159,7 +1155,7 @@ impl WavetableEngine {
         let j = st.j as f32;
         let inc = st.base_inc + st.dbase * st.j as f64;
         let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
-        let frames = self.warp.table_at(st.warp_step).frames();
+        let frames = self.warp.table_at(st.warp_step).samples();
         let (warps, ext, lut) = (&st.warps, &st.ext, &self.remap_lut);
         let step_fn = st.step_fn;
         let sample = |s: &mut StepSetup| step_fn(frames, s, j, inc, pm, warps, ext, lut);
@@ -1185,7 +1181,7 @@ impl WavetableEngine {
         let jf = j as f32;
         let inc = st.base_inc + st.dbase * j as f64;
         let pm = pm as f64 * (FRAME_SIZE as f64 / std::f64::consts::TAU);
-        let frames = self.warp.table_at(st.warp_step).frames();
+        let frames = self.warp.table_at(st.warp_step).samples();
         let (warps, ext, lut) = (&st.warps, &st.ext, &self.remap_lut);
         let sync_fn = st.sync_fn;
         let reset = |s: &mut StepSetup| sync_fn(frames, s, jf, inc, pm, t, warps, ext, lut);
@@ -1224,8 +1220,8 @@ impl WavetableEngine {
 #[derive(Clone, Copy)]
 struct StepSetup {
     /// Indices into the table's frames of the pair (see [`Wavetable::frame_index`]).
-    fa: usize,
-    fb: usize,
+    fa: FrameId,
+    fb: FrameId,
     m0: f32,
     dm: f32,
     morph: bool,
@@ -1279,18 +1275,10 @@ const K_WARP: u8 = 1;
 /// Extended phase-warp stages (phase + amp/per-lane filter) run alongside legacy slots.
 const K_EXT: u8 = 2;
 
-type StepFn = fn(
-    &[Frame],
-    &mut StepSetup,
-    f32,
-    f64,
-    f64,
-    &[PreparedWarp; 2],
-    &[PreparedExt; 2],
-    &[f32; REMAP_POINTS],
-) -> [f32; 3];
+type StepFn =
+    fn(&[f32], &mut StepSetup, f32, f64, f64, &[PreparedWarp; 2], &[PreparedExt; 2], &[f32; REMAP_POINTS]) -> [f32; 3];
 type SyncFn = fn(
-    &[Frame],
+    &[f32],
     &mut StepSetup,
     f32,
     f64,
@@ -1326,7 +1314,7 @@ fn pick_sync(hermite: bool, warped: bool, ext_on: bool) -> SyncFn {
 /// Waveform of setup `s` at table phase `p` (table samples) and morph `m`.
 #[inline(always)]
 fn sample_at<const HERMITE: bool, const KERNEL: u8>(
-    frames: &[Frame],
+    frames: &[f32],
     s: &StepSetup,
     p: f64,
     m: f32,
@@ -1334,18 +1322,20 @@ fn sample_at<const HERMITE: bool, const KERNEL: u8>(
     ext: &[PreparedExt; 2],
     lut: &[f32; REMAP_POINTS],
 ) -> f32 {
-    let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
+    let (fa, fb) = (FrameRef::new(frames, s.fa), FrameRef::new(frames, s.fb));
     let pe = wrap_phase(p);
     if KERNEL == K_EXT {
         let mut x = eval_ext_phase_and_tap::<HERMITE>(fa, fb, s.morph, m, pe, warps, ext, lut);
         x = ext[0].amp_pure(x);
         return ext[1].amp_pure(x);
     }
-    let (xi, t, sign) = tap_pos::<KERNEL>(pe, warps, lut);
-    let i = xi & (FRAME_SIZE - 1);
-    let tap = |f: &Frame| {
+    let (i, t, sign) = tap_pos::<KERNEL>(fa, pe, warps, lut);
+    let tap = |f: FrameRef| {
         if HERMITE {
-            hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+            {
+                let [a, b, c, d] = f.taps(i);
+                hermite(a, b, c, d, t)
+            }
         } else {
             f[i + 1] + (f[i + 2] - f[i + 1]) * t
         }
@@ -1359,17 +1349,21 @@ fn sample_at<const HERMITE: bool, const KERNEL: u8>(
 /// sign. With `K_WARP` the phase goes through the phase-warp slots exactly as in
 /// `render_lane_warped`; without it the sign is 1 and the position is the plain phase.
 #[inline(always)]
-fn tap_pos<const KERNEL: u8>(pe: f64, warps: &[PreparedWarp; 2], lut: &[f32; REMAP_POINTS]) -> (usize, f32, f32) {
+fn tap_pos<const KERNEL: u8>(
+    fa: FrameRef,
+    pe: f64,
+    warps: &[PreparedWarp; 2],
+    lut: &[f32; REMAP_POINTS],
+) -> (usize, f32, f32) {
     if KERNEL == K_WARP {
         const INV_N: f32 = 1.0 / FRAME_SIZE as f32;
         let u = (pe as f32 * INV_N).clamp(0.0, 0.999_999);
         let (wu, sign) = apply_phase_warp(u, *warps, lut);
-        let wp = wu * FRAME_SIZE as f32;
-        let xi = wp as usize;
-        (xi, wp - xi as f32, sign)
+        let (i, t) = fa.locate_unit(wu);
+        (i, t, sign)
     } else {
-        let xi = pe as usize;
-        (xi, (pe - xi as f64) as f32, 1.0)
+        let (i, t) = fa.locate(pe);
+        (i, t, 1.0)
     }
 }
 
@@ -1379,7 +1373,7 @@ fn tap_pos<const KERNEL: u8>(pe: f64, warps: &[PreparedWarp; 2], lut: &[f32; REM
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn sync_setup<const HERMITE: bool, const KERNEL: u8>(
-    frames: &[Frame],
+    frames: &[f32],
     s: &mut StepSetup,
     j: f32,
     inc: f64,
@@ -1419,7 +1413,7 @@ fn wrap_phase(x: f64) -> f64 {
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn step_setup<const HERMITE: bool, const KERNEL: u8>(
-    frames: &[Frame],
+    frames: &[f32],
     s: &mut StepSetup,
     j: f32,
     inc: f64,
@@ -1428,7 +1422,7 @@ fn step_setup<const HERMITE: bool, const KERNEL: u8>(
     ext: &[PreparedExt; 2],
     lut: &[f32; REMAP_POINTS],
 ) -> [f32; 3] {
-    let (fa, fb) = (&frames[s.fa], &frames[s.fb]);
+    let (fa, fb) = (FrameRef::new(frames, s.fa), FrameRef::new(frames, s.fb));
     let m = s.m0 + s.dm * j;
     let lanes = &s.lanes;
     let n = lanes.count;
@@ -1459,13 +1453,13 @@ fn step_setup<const HERMITE: bool, const KERNEL: u8>(
             apply_block(*w, &mut wu[..n], &mut sg[..n], lut);
         }
         for u in 0..n {
-            let wp = wu[u] * FRAME_SIZE as f32;
-            let xi = wp as usize;
-            let t = wp - xi as f32;
-            let i = xi & (FRAME_SIZE - 1);
-            let tap = |f: &Frame| {
+            let (i, t) = fa.locate_unit(wu[u]);
+            let tap = |f: FrameRef| {
                 if HERMITE {
-                    hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+                    {
+                        let [a, b, c, d] = f.taps(i);
+                        hermite(a, b, c, d, t)
+                    }
                 } else {
                     f[i + 1] + (f[i + 2] - f[i + 1]) * t
                 }
@@ -1483,11 +1477,13 @@ fn step_setup<const HERMITE: bool, const KERNEL: u8>(
         s.phase[..n].iter_mut().zip(&lanes.ratio[..n]).zip(&lanes.gl[..n]).zip(&lanes.gr[..n])
     {
         let pe = wrap_phase(*ph + pm);
-        let (xi, t, sign) = tap_pos::<KERNEL>(pe, warps, lut);
-        let i = xi & (FRAME_SIZE - 1);
-        let tap = |f: &Frame| {
+        let (i, t, sign) = tap_pos::<KERNEL>(fa, pe, warps, lut);
+        let tap = |f: FrameRef| {
             if HERMITE {
-                hermite(f[i], f[i + 1], f[i + 2], f[i + 3], t)
+                {
+                    let [a, b, c, d] = f.taps(i);
+                    hermite(a, b, c, d, t)
+                }
             } else {
                 f[i + 1] + (f[i + 2] - f[i + 1]) * t
             }
@@ -1718,6 +1714,103 @@ mod tests {
             outl.extend_from_slice(&l);
         }
         outl
+    }
+
+    /// Saw frame of Basic Shapes (frame 31 of 64).
+    const SAW_POS: f32 = 31.0 / 63.0;
+
+    #[test]
+    fn saw_at_midi_108_stays_alias_free() {
+        let table = Arc::new(basic_shapes());
+        let mut e = WavetableEngine::new(table);
+        e.prepare(48_000.0, 128);
+        e.note_on(0, 108, 1.0, 1);
+        let f = 440.0 * 2f64.powf((108.0 - 69.0) / 12.0);
+        let out = render(&mut e, &mf(f as f32, [SAW_POS, SAW_POS]), 1200, false);
+        let db = schachtel_dsp::spectrum::alias_ratio_db(&out[4800..4800 + (1 << 15)], f, 48_000.0);
+        assert!(db < -60.0, "alias {db} dB");
+    }
+
+    /// Energy of `x` above `hz`, in dB re the whole signal.
+    fn energy_above_db(x: &[f32], hz: f64, sr: f64) -> f32 {
+        let m = schachtel_dsp::spectrum::bh_magnitudes(x);
+        let bin_hz = sr / x.len() as f64;
+        let (mut hi, mut all) = (0.0f64, 1e-30f64);
+        for (k, v) in m.iter().enumerate() {
+            let p = (*v as f64).powi(2);
+            all += p;
+            if k as f64 * bin_hz > hz {
+                hi += p;
+            }
+        }
+        (10.0 * (hi.max(1e-30) / all).log10()) as f32
+    }
+
+    #[test]
+    fn saw_keeps_content_above_18k_where_it_fits() {
+        let sr = 48_000.0;
+        // Old layout: A1 (55 Hz) was cut at 14 kHz, C5 (523 Hz) at ~16.7 kHz; now both keep a
+        // top harmonic above 18 kHz (and nothing above Nyquist, checked by the alias test).
+        for f in [55.0f32, 110.0, 261.63, 523.25, 880.0] {
+            let table = Arc::new(basic_shapes());
+            let mut e = WavetableEngine::new(table);
+            e.prepare(sr, 128);
+            e.note_on(0, 60, 1.0, 1);
+            let out = render(&mut e, &mf(f, [SAW_POS, SAW_POS]), 1200, false);
+            let hi = energy_above_db(&out[4800..4800 + (1 << 15)], 17_500.0, sr as f64);
+            // A 1/k saw has ~ -50 dB above 17.5 kHz at 55 Hz and less higher up; a table cut
+            // at 14 kHz would be below -90 dB there.
+            assert!(hi > -75.0, "f={f}: only {hi} dB above 17.5 kHz");
+        }
+    }
+
+    #[test]
+    fn pitch_sweep_across_mip_levels_has_no_clicks() {
+        let sr = 48_000.0f32;
+        let table = Arc::new(basic_shapes());
+        let mut e = WavetableEngine::new(table);
+        e.prepare(sr, 128);
+        e.note_on(0, 36, 1.0, 1);
+        // Two octaves up and down in small steps: crosses ~12 level boundaries each way.
+        let blocks = 4000;
+        let mut out = vec![];
+        let mut levels = std::collections::BTreeSet::new();
+        let freq_at = |b: usize| {
+            let x = b as f32 / blocks as f32;
+            let tri = if x < 0.5 { x * 2.0 } else { 2.0 - x * 2.0 };
+            80.0 * 2.0f32.powf(tri * 4.0)
+        };
+        for b in 0..blocks {
+            let m = ModFrame { freq_hz: [freq_at(b), freq_at(b + 1)], ..mf(0.0, [SAW_POS, SAW_POS]) };
+            levels.insert(Wavetable::level_for(freq_at(b), sr));
+            out.extend(render(&mut e, &m, 1, false));
+        }
+        assert!(levels.len() >= 12, "sweep crossed only {} levels", levels.len());
+        // Band-limited saw: the wrap jump is ≤ ~2; a level switch click would add on top of it.
+        let max_step = out.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+        assert!(max_step < 2.2, "step {max_step}");
+        // No NaN/Inf and bounded.
+        assert!(out.iter().all(|v| v.is_finite() && v.abs() < 1.6));
+    }
+
+    #[test]
+    fn saw_alias_floor_across_the_keyboard() {
+        // The v0.2.0 floor was about -88 dB (Hermite); decimated mipmaps must not raise it
+        // noticeably, with the linear (Eco) reader too.
+        for (interp, limit) in [(InterpMode::Hermite, -78.0f32), (InterpMode::Linear, -68.0)] {
+            for note in (48..=108).step_by(2) {
+                let table = Arc::new(basic_shapes());
+                let mut e = WavetableEngine::new(table);
+                e.prepare(48_000.0, 128);
+                e.note_on(0, note as u8, 1.0, 1);
+                let f = 440.0 * 2f64.powf((note as f64 - 69.0) / 12.0);
+                let m = ModFrame { interp, ..mf(f as f32, [SAW_POS, SAW_POS]) };
+                let out = render(&mut e, &m, 1200, false);
+                let db = schachtel_dsp::spectrum::alias_ratio_db(&out[4800..4800 + (1 << 15)], f, 48_000.0);
+                eprintln!("ALIAS {interp:?} {note} {db:.1}");
+                assert!(db < limit, "{interp:?} note {note}: alias {db} dB");
+            }
+        }
     }
 
     #[test]
