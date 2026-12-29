@@ -6,3 +6,5 @@ tests/fixtures/private/
 /target
 *.wav.tmp
 crates/*/target/
+__pycache__/
+*.pyc

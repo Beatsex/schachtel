@@ -42,7 +42,6 @@ docs/formats/         # our own notes on third-party file formats (no copied cod
 docs/STATUS.md        # open items per milestone + milestone log (what was built, numbers, fixed findings)
 docs/*.md             # specs moved out of CLAUDE.md (index in CLAUDE.md "Where to read more")
 installer/           # Windows installer, macOS beta zip and Linux zip files incl. THIRD_PARTY_NOTICES.txt
-prototypes/          # throwaway UI prototypes (not shipped)
 scripts/              # wrap_clap.sh / .ps1 (VST3/AU); later build_mac.sh / build_win.ps1 for the external
 tests/golden/         # golden render files
 device/               # (L-track, not created yet) schachtel.amxd + .maxpat, externals/, ui/ strip visuals

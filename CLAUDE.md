@@ -11,7 +11,7 @@
 Not in 1.0: Live edition (L-track), innovation backlog. Work that moves none of the four points waits.
 
 # Docs (read the one matching the task)
-`docs/ARCHITECTURE.md` (layout, voices, modulation, DSP per engine) · `SOUND_DESIGN.md` (feature set) · `MPE.md` · `PERFORMANCE.md` · `IMPORT.md` + `formats/` · `TESTING.md` (definition of done) · `COMMANDS.md` · `STATUS.md` (open items, milestone log) · `UI_UX.md` + `/DESIGN.md` · `PARAMETERS.md` (generated) · `VERSIONING.md` + `/CONTRIBUTING.md` · `LICENSES.md` · `/BUILDING.md`, `TROUBLESHOOTING.md` · `INNOVATIONS.md` · `/PROMPT.md` (milestone prompts) · `CODING_GUIDELINES.md` (think first, minimal and surgical changes, verifiable goals) · issues/labels/domain: `docs/agents/`.
+`docs/ARCHITECTURE.md` (layout, voices, modulation, DSP per engine) · `SOUND_DESIGN.md` (feature set) · `MPE.md` · `PERFORMANCE.md` · `IMPORT.md` + `formats/` · `TESTING.md` (definition of done) · `COMMANDS.md` · `STATUS.md` (open items, milestone log) · `UI_UX.md` + `/DESIGN.md` · `PARAMETERS.md` (generated) · `VERSIONING.md` + `/CONTRIBUTING.md` · `LICENSES.md` · `/BUILDING.md`, `TROUBLESHOOTING.md` · `INNOVATIONS.md` · `CODING_GUIDELINES.md` (think first, minimal and surgical changes, verifiable goals).
 
 # Hard rules
 ## Architecture
@@ -56,7 +56,7 @@ Every audio change keeps or improves bench numbers; report before/after from alt
 - Push only to the branch the user named; `git fetch` + rebase first. No PRs unless asked; PRs stay draft.
 - CI minutes are scarce: run fmt, clippy, tests, editor e2e (and `tsc`) locally; push in batches. Never start Windows, macOS or bench CI runs.
 - **Contributors:** only Beatsex appears as author, committer and sign-off. No `Co-Authored-By: Claude`, no `Claude-Session` trailer in commits, no "Generated with Claude Code" line in PR bodies (keep the "Requested by" line).
-- Keep issues current (`gh api`, `docs/agents/issue-tracker.md`); record closed milestones in `docs/STATUS.md`, user-facing changes in `CHANGELOG.md`.
+- Keep issues current (`gh api`); record closed milestones in `docs/STATUS.md`, user-facing changes in `CHANGELOG.md`.
 - **Save tokens:** short answers, no recaps; read only the files and line ranges you need.
 - Talk to Victor in **German**; code, docs, commits and issues in **English**.
 
