@@ -217,10 +217,11 @@ pub fn serum2_filter_type(code: &str) -> (f32, f32, MappingStatus) {
 /// Map Serum 2 numeric mod source ID (`source[0]` / `source[1]`) to schachtel [`ModSource`].
 pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
     match id {
-        1 => Some(ModSource::Env1),
-        2 => Some(ModSource::Env2),
-        3 => Some(ModSource::Env3),
-        4 => Some(ModSource::Env4),
+        1 => Some(ModSource::ModWheel),
+        2 => Some(ModSource::Env1),
+        3 => Some(ModSource::Env2),
+        4 => Some(ModSource::Env3),
+        5 => Some(ModSource::Env4),
         6 => Some(ModSource::Lfo1),
         7 => Some(ModSource::Lfo2),
         8 => Some(ModSource::Lfo3),
@@ -239,6 +240,15 @@ pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
         30 => Some(ModSource::Macro6),
         31 => Some(ModSource::Macro7),
         32 => Some(ModSource::Macro8),
+        16 => Some(ModSource::Velocity),
+        17 => Some(ModSource::Keytrack),
+        // Channel and poly aftertouch, and MPE Z (press).
+        18 | 19 | 36 => Some(ModSource::Aftertouch),
+        // NoteOn Rand 1, Rand 2 and discrete random.
+        21 | 22 | 59 => Some(ModSource::Random),
+        33 => Some(ModSource::PitchBend),
+        35 => Some(ModSource::Slide),
+        37 => Some(ModSource::Lift),
         _ => None,
     }
 }
@@ -1093,6 +1103,8 @@ pub fn import_serum2(
                 // Serum's Fine knob spans 200 cents, our pitch target +-24 semitones.
                 let fine = dst_param == "kParamFine";
                 let amount = if fine { amount / 12.0 } else { amount };
+                // shortcut: our key tracking is centred on C4, Serum's Note# is not; rescale once measured.
+                let approx = fine || src == ModSource::Keytrack;
                 patch.blobs.mod_routes.push(ModRoute {
                     src,
                     aux,
@@ -1106,7 +1118,7 @@ pub fn import_serum2(
                 report.push(
                     format!("{key}:{src_id}->{dst_mod}.{dst_param}"),
                     Some(format!("{src:?}->{dst:?}")),
-                    if fine { MappingStatus::Approximated } else { MappingStatus::Mapped },
+                    if approx { MappingStatus::Approximated } else { MappingStatus::Mapped },
                     "mod route",
                 );
             }
@@ -1189,6 +1201,23 @@ pub fn import_serum2(
                                     set_p!("FXDistortion.shape", Pid::FxDistShape, shape, st, mode_s);
                                 }
                             }
+                            // Saved as 1 = Pre, 2 = Post (assumed); absent = filter off.
+                            if let Some(pos) = fx_f32(fx, "kParamPrePost") {
+                                set_p!(
+                                    "FXDistortion.kParamPrePost",
+                                    Pid::FxDistFlt,
+                                    pos,
+                                    MappingStatus::Mapped,
+                                    "filter"
+                                );
+                                // Exponential 8 Hz..22.05 kHz knob; 0.6083 reads 1000 Hz in Serum.
+                                let (hz, note) = match fx_f32(fx, "kParamFreq") {
+                                    Some(v) => (8.0 * (22_050.0_f32 / 8.0).powf(v), "filter freq"),
+                                    None => (425.0, "filter freq (Serum default)"),
+                                };
+                                let st = MappingStatus::Approximated;
+                                set_p!("FXDistortion.kParamFreq", Pid::FxDistFltFreq, hz, st, note);
+                            }
                             Some(FxModuleId::Distortion)
                         }
                         1 => {
@@ -1267,6 +1296,21 @@ pub fn import_serum2(
                             }
                             if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
                                 set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
+                            }
+                            // Sync is on unless saved as 0; free times are in seconds.
+                            if fx_f32(fx, "kParamBeatSync").is_some_and(|v| v < 0.5) {
+                                let st = MappingStatus::Mapped;
+                                set_p!("FXDelay.kParamBeatSync", Pid::FxDlySync, 0.0, st, "free time");
+                                if let Some(l) = fx_f32(fx, "kParamTimeL") {
+                                    set_p!("FXDelay.kParamTimeL", Pid::FxDlyTime, l, st, "left time");
+                                    if let Some(r) = fx_f32(fx, "kParamTimeR").filter(|r| (r - l).abs() > 1e-4) {
+                                        let scale = r / l;
+                                        let st =
+                                            if (0.5..=2.0).contains(&scale) { st } else { MappingStatus::Approximated };
+                                        set_p!("FXDelay.link", Pid::FxDlyLink, 0.0, st, "unlinked times");
+                                        set_p!("FXDelay.kParamTimeR", Pid::FxDlyOffR, scale, st, "right time");
+                                    }
+                                }
                             }
                             Some(FxModuleId::Delay)
                         }

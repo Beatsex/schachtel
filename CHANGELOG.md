@@ -9,6 +9,7 @@ marked **(sound)**.
 
 ### Changed
 
+- Serum 2 import: the Mod Wheel was read as Env 1 and Env 2–4 were shifted by one. Fixed; Velocity, Note, Aftertouch, Random, Pitch Bend, MPE Y/Z and Release Velocity now import as mod sources, plus free delay times and the distortion filter.
 - **(sound)** Serum 2 import takes over more settings: modulation of noise, sub, fine tune,
   envelope times and LFO rates, the multiband compressor band gains, the EQ bands, the Convolve
   module, the frequency shifter, the utility module, the reverb predelay and the FM-from-noise

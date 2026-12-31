@@ -989,3 +989,32 @@ fn a_later_import_keeps_the_earlier_wavetable() {
     assert_eq!(first, path_of(2048), "the same content reuses the file");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Source IDs and FX keys read from presets saved with one known setting each.
+#[test]
+fn serum2_mod_source_ids_delay_times_and_distortion_filter_import() {
+    use schachtel_import::cbor::CborValue as V;
+    use schachtel_import::serum2::serum2_mod_source;
+    let ids = [1, 2, 5, 6, 15, 16, 17, 18, 21, 33, 35, 37, 59];
+    use ModSource::*;
+    let want =
+        [ModWheel, Env1, Env4, Lfo1, Lfo10, Velocity, Keytrack, Aftertouch, Random, PitchBend, Slide, Lift, Random];
+    assert_eq!(ids.map(serum2_mod_source), want.map(Some));
+
+    let map = |v: Vec<(&str, V)>| V::Map(v.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let fx = |name: &str, ty: i64, p: Vec<(&str, V)>| {
+        map(vec![("type", V::Int(ty)), (name, map(vec![("plainParams", map(p))]))])
+    };
+    let f = V::Float;
+    let rack = V::Array(vec![
+        fx("FXDelay", 4, vec![("kParamBeatSync", f(0.0)), ("kParamTimeL", f(0.5)), ("kParamTimeR", f(0.25))]),
+        fx("FXDistortion", 0, vec![("kParamPrePost", f(1.0)), ("kParamFreq", f(0.6082813739776611))]),
+    ]);
+    let (patch, _) = import_serum2_cbor_for_test(&map(vec![("FXRack0", map(vec![("FX", rack)]))]));
+    assert_eq!(patch.params["fx_dly_sync"], 0.0);
+    assert_eq!(patch.params["fx_dly_time"], 0.5);
+    assert_eq!(patch.params["fx_dly_link"], 0.0);
+    assert_eq!(patch.params["fx_dly_off_r"], 0.5);
+    assert_eq!(patch.params["fx_dist_flt"], 1.0);
+    assert!((patch.params["fx_dist_flt_freq"] - 1000.0).abs() < 15.0);
+}

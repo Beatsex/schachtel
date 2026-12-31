@@ -45,21 +45,30 @@ Sections are named modules, numbered by instance. A module whose `plainParams` i
 - **Embedded wavetables:** user tables are **embedded** as `WTOsc<n>.embeddedWTData` = CBOR array of **float32 samples**, frames of **2048** (seen: 2048 = 1 frame, 10240 = 5, 524288 = 256), plus `tableDisplayName`, `interpolateAfterLoad`, and the original `relativePathToWT` (e.g. `User/...`). Presets with embedded tables carry the tag `Embedded-Data` and are 2–6 MB decompressed. **Factory tables** (`S2 Tables/…`, `Analog/…`, `Spectral/…`) are referenced by path only.
 - **Samples:** `SampleOsc<n>.samplePathRelative` (e.g. `Factory/Plucked/Harp Higher.flac`) → by path only; **FLAC** appears → the sample loader must read FLAC (symphonia does). Sample params seen: `kParamStart`, `kParamEnd`, `kParamLoopStart`, `kParamLoopEnd`, `kParamLoopCrossfade`, `kParamLoopMode` (`kTailed`), `kParamLinkLoopLength`, `kParamPosition`, `baseNote`.
 - **Engines used:** `WTOsc` (24 slots), `SampleOsc` (2), `SpectralOsc` (2), selected via `kParamType` (`kOsc_Sample`, `kOsc_Spectral`; wavetable is the default).
-- **Mod source IDs** (`source[0]`), inferred by correlating active modules with IDs used — **hypothesis, confirm with the differential presets in I3**:
-  | ID | Source | Evidence |
-  |---|---|---|
-  | 1–4 | Env 1–4 | presets with Env 2/3 active use 3/4 |
-  | 6–15 | LFO 1–10 (ID = 5 + n) | LFO1→6 (5 presets), LFO2→7, LFO3→8, LFO4→9 all match |
-  | 25–32 | Macro 1–8 | macro names VERB/DELAY/BRIGHT/RELEASE line up with 25–28 driving reverb/delay/filter/release |
-  | 16, 17 | unknown (velocity / note / aftertouch?) | — |
-  | 0, 5, 18–24 | unseen | — |
+- **Mod source IDs** (`source[0]`), read from presets saved with one matrix row per source:
+  | ID | Source |
+  |---|---|
+  | 1 | Mod Wheel |
+  | 2–5 | Env 1–4 |
+  | 6–15 | LFO 1–10 (ID = 5 + n) |
+  | 16, 17 | Velocity, Note# |
+  | 18, 19 | Aftertouch, Poly Aftertouch |
+  | 20 | Noise OSC (not imported) |
+  | 21, 22, 59 | NoteOn Rand 1, Rand 2, Rand (discrete) |
+  | 23, 24 | NoteOn Alt 1, 2 (not imported) |
+  | 25–32 | Macro 1–8 (inferred from macro names, not from the test preset) |
+  | 33 | Pitch Bend |
+  | 34–36 | MPE X (not imported), Y, Z |
+  | 37, 38 | Release Velocity, Fixed (38 not imported) |
+  | 49–54 | OSC A–C, Sub, Filter 1–2 as sources (not imported) |
+  | 55–58 | Active Voices, Voice Mod 1–2, Voice Index (not imported) |
   `source[1]` is usually 0; one route had `[9, 25]` → likely the **aux source** (Macro 1 scaling LFO 4).
 - **Warp menu values seen** (`kParamWarpMenu`, second slot `kParamWarpMenu2`): `kSync`, `kBendPos`, `kBendNeg`, `kBendPosNeg`, `kPWM`, `kQuantize`, `kRemap_2`, `kFM_SUB`, `kRM_SUB`, `kAM_NOISE`, `kPD_OSC`, `kDistHardClip`, `kDistDiode2`, `kDistTube`, `kSmear`, `kAddharmonics`, `kASYMPos`, `kDLM`, `kSpectralShift` (spectral osc).
 - **Filter types seen** (`VoiceFilter`/`FXFilter` `kParamType`): `N12`, `H12`, `B24`, `MgL6`, `MgL12` (ladder-style), `CombN`.
 - **FX `type` integers:** 0 Distortion, 1 Flanger, 2 Phaser, 3 Chorus, 4 Delay, 5 Comp, 6 Reverb, 7 EQ, 8 Filter, 9 HyperD, 11 Convolve (`FXConv`: `kParamDecay`, `kParamTone`, `kParamWet`, `relativePathToIR` e.g. `Factory/Cab/…flac`, `sampleRate`, `numFrames`; not imported), 12 Utility (`FXUtils`: `kParamLFMono`, `kParamLFXover`), 13 two-way splitter (`FXSplit`: `kParamFreq`, `kParamModuleCount1/2`), 14 three-way splitter (`FXSplit3`: `kParamFreq`, `kParamFreq2`, `kParamModuleCount1–3`; the modules follow in the same list; imported as the Splitter: counts = modules per band rack, those modules follow in the same list and get lane A/B/C, APPROX).
 - **FX entry layout (user-saved presets, Dec 2026):** `{type, FX<Name>: {plainParams: {…}}, kUIParamMixOrGain?}` (`kUIParamMixOrGain` is 0.0 on 47 of 47 modules whatever their `kParamWet` (percent) is: a display switch, not the mix) the parameters sit under `FX<Name>.plainParams`, not on the entry. Only values that differ from the default are stored, so an absent key means the default. `kParamEnable: 0.0` inside `FX<Name>.plainParams` marks a switched-off module. A rack is `{FX: [...], displayName, plainParams: "default"}`; `FXRack1/2` can hold a full list.
 - **Mapped since the 1005-preset gap list:** mod destinations `Oscillator` 3/4 (noise/sub volume, pan), `Oscillator` fine (Serum 200 ct span, APPROX), `Env` 0-3 attack/decay/release, `LFO` rate, `FXConv` wet; warps `kFM_NOISE`, `kAM_SUB`, `kRM_NOISE`; multiband `kParamGain0..2` and makeup; EQ bands `kParamFreq/Gain/Type/Reso1-2` (type numbers and Reso-to-Q APPROX); `FXConv` on/mix (not its impulse response).
-- **From value statistics of 1010 presets:** `NoiseOsc3.detuneFactor` 0.475822 is the default (1004 presets). `FXReverb.kParamDelay` = predelay in ms (0-250). Type 10 = `FXBode` (frequency shifter; Shift as percent of `kParamRange`, APPROX), 12 = `FXUtils` (width %, balance, HPF/LPF Hz, mono bass, polarity), 15 = `FXSplitMS` (not imported). `FXDelay.kParamTimeL/R`, `BW`, distortion filter keys: unit unknown.
+- **From value statistics of 1010 presets:** `NoiseOsc3.detuneFactor` 0.475822 is the default (1004 presets). `FXReverb.kParamDelay` = predelay in ms (0-250). Type 10 = `FXBode` (frequency shifter; Shift as percent of `kParamRange`, APPROX), 12 = `FXUtils` (width %, balance, HPF/LPF Hz, mono bass, polarity), 15 = `FXSplitMS` (not imported). `FXDelay.kParamTimeL/R` = seconds, used when `kParamBeatSync` is 0 (absent = synced). `FXDistortion.kParamPrePost` 1 = Pre (2 = Post, assumed); `kParamFreq` 0..1, exponential 8 Hz..22.05 kHz (one point measured: 0.6083 = 1000 Hz). Delay `BW`: unit unknown.
 - **FXComp:** `kParamMultiband: 1.0` = Multiband; **absent = Single**. Seen: `kParamAttack`, `kParamRelease` (ms), `kParamRatio` (plain, e.g. 3.0), `kParamMakeup` (dB), `kParamThresh` (0.47–0.64: 0 % = 0 dB … 100 % = −120 dB per the manual; curve between not given, imported as `-120·x^3.32`, which puts 50 % at about −12 dB, APPROX), `kParamRatioBelow`, `kParamGain0/2`, `kParamRatio0`, `kParamXoverLow/Hi`, `kParamThreshUD2`, `kParamCompensatedWetDry`, `kParamLevelOut` (0–1, unit unknown). How **Limit** is stored is still unseen.
 - **Bus sends:** `RoutingSlot<n>.plainParams.kParamFXBus1Level` (percent, seen: 68.42); Bus 2 is assumed to be `kParamFXBus2Level`. Slot order follows the `Oscillator<n>` keys: 0 Osc A, 1 Osc B, 2 Osc C, 3 Noise, 4 Sub (slots 5/6 presumably Filter 1/2, unseen). Bus level and output keys unseen (no preset had a non-default one). Distortion `kParamMode`: `kSoftClip`, `kHardClip`, `kDiode1`, `kDownsample`, `kZeroSquare`. Reverb `kParamType`: `kHall`.
 - **Other enums:** `kParamDetuneMode` `kDetuneRandom` (maps to `oscN_uni_mode` Random; other names unseen, Curve), `kParamPhaseMemory` `kPerVoice`, `kParamRoutingDest` `kRoutingDestFilter` / `kRoutingDestMaster`, `kParamShape` `kRoundRect`, `kParamUnisonStack` `kOctave1`.
