@@ -3226,6 +3226,9 @@ registry! {
     Bus1ConvPreDiv => choice("bus1_conv_pre_div", "Bus 1 Convolve Pre-Delay Div", "1Cnv Div", LFO_DIV_OPTIONS, 8, "FX bus 1: tempo-synced Convolve pre-delay (clamped to 250 ms)."),
     Bus2ConvPreSync => boolean("bus2_conv_pre_sync", "Bus 2 Convolve Pre-Delay Sync", "2Cnv Snc", false, "FX bus 2: sync Convolve pre-delay to host tempo."),
     Bus2ConvPreDiv => choice("bus2_conv_pre_div", "Bus 2 Convolve Pre-Delay Div", "2Cnv Div", LFO_DIV_OPTIONS, 8, "FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms)."),
+    // Microtuning (Wave 7, appended).
+    TuneA4 => float("tune_a4", "A4 Reference", "A4 Hz", Unit::None, (400.0, 480.0, 440.0, 1.0), 0.0,
+        "Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference."),
 }
 
 /// Options of `clip_quant`.

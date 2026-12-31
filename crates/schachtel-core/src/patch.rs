@@ -513,6 +513,9 @@ pub struct PatchBlobs {
     /// writes; X writes the grain position. Editor-only, omitted when none is set.
     #[serde(default, skip_serializing_if = "no_xy")]
     pub gr_xy_y: [Option<String>; 3],
+    /// Microtuning (Scala `.scl` and optional `.kbm` text); `None` = 12-TET. Omitted when `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tuning: Option<crate::tuning::TuningSource>,
     /// 64-slot modulation matrix routes (M5a). Omitted from files without any routes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mod_routes: Vec<crate::mod_matrix::ModRoute>,
@@ -609,6 +612,9 @@ pub struct PatchMeta {
     /// Free text.
     #[serde(default)]
     pub comment: String,
+    /// Browser tags (a preset can have several); omitted when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 /// A complete synth state.

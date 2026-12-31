@@ -39,10 +39,15 @@ pub(crate) enum Payload {
     Sample(Arc<SampleMap>),
     /// A user impulse response for the Convolve of rack `slot - IR_SLOT_BASE`; `None` = built-in.
     Ir(Option<Arc<PreparedIr>>),
+    /// The microtuning table; `None` = 12-TET.
+    Tuning(Option<Arc<crate::tuning::Tuning>>),
 }
 
 /// `TableMsg::slot` of the first rack's IR (main, bus 1, bus 2 follow).
 pub(crate) const IR_SLOT_BASE: usize = 100;
+
+/// `TableMsg::slot` of the tuning table.
+pub(crate) const TUNING_SLOT: usize = 200;
 
 /// Finished data for an osc slot, travelling to the audio thread.
 pub(crate) struct TableMsg {
@@ -79,6 +84,11 @@ enum Request {
     LoadIr {
         rack: usize,
         source: Option<IrSource>,
+        done: Done,
+    },
+    /// The microtuning (`None` = 12-TET), parsed and built on the worker.
+    LoadTuning {
+        source: Option<crate::tuning::TuningSource>,
         done: Done,
     },
     Shutdown,
@@ -197,6 +207,28 @@ impl TableLoader {
         self.load_ir(rack, source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
     }
 
+    /// Load the microtuning (`None` = 12-TET) in the background: the Scala files are parsed and
+    /// turned into a note table on the worker, never on the audio thread.
+    pub fn load_tuning(&self, source: Option<crate::tuning::TuningSource>) -> mpsc::Receiver<Result<(), String>> {
+        let (done, rx) = mpsc::channel();
+        if self.tx.send(Request::LoadTuning { source, done: Some(done) }).is_err() {
+            let (d, r) = mpsc::channel();
+            let _ = d.send(Err("table worker is not running".into()));
+            return r;
+        }
+        rx
+    }
+
+    /// Fire-and-forget [`load_tuning`](Self::load_tuning) (never blocks).
+    pub fn load_tuning_detached(&self, source: Option<crate::tuning::TuningSource>) {
+        let _ = self.tx.send(Request::LoadTuning { source, done: None });
+    }
+
+    /// Like [`load_tuning`](Self::load_tuning) but waits for the result (never on the audio thread).
+    pub fn load_tuning_blocking(&self, source: Option<crate::tuning::TuningSource>) -> Result<(), String> {
+        self.load_tuning(source).recv().unwrap_or_else(|_| Err("table worker stopped".into()))
+    }
+
     /// Fire-and-forget [`load_sample`](Self::load_sample) (never blocks).
     pub fn load_sample_detached(&self, slot: usize, source: Option<SampleSource>) {
         let _ = self.tx.send(Request::LoadSample { slot, source, done: None });
@@ -278,6 +310,16 @@ fn worker_loop(
                 };
                 match built {
                     Ok(ir) => pending.push_back((TableMsg { slot: IR_SLOT_BASE + rack, data: Payload::Ir(ir) }, done)),
+                    Err(e) => fail(e, done),
+                }
+            }
+            Ok(Request::LoadTuning { source, done }) => {
+                let built = match &source {
+                    Some(src) => guard(|| crate::tuning::Tuning::from_source(src)).map(|t| Some(Arc::new(t))),
+                    None => Ok(None),
+                };
+                match built {
+                    Ok(t) => pending.push_back((TableMsg { slot: TUNING_SLOT, data: Payload::Tuning(t) }, done)),
                     Err(e) => fail(e, done),
                 }
             }

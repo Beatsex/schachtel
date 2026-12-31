@@ -44,6 +44,8 @@ pub struct VizTap {
     synth_on: AtomicU32,
     /// The editor shows the Mix page (its level meters want data).
     levels_on: AtomicU32,
+    /// Editor: an audition note was requested (taken by the audio thread).
+    audition: AtomicU32,
     /// Peak per level channel since the editor last read it (f32 bits; a non-negative float's bits
     /// order like the float, so `fetch_max` keeps the peak).
     levels: [AtomicU32; LEVELS],
@@ -67,6 +69,7 @@ impl Default for VizTap {
             routes_gen: AtomicU32::new(0),
             synth_on: AtomicU32::new(1),
             levels_on: AtomicU32::new(0),
+            audition: AtomicU32::new(0),
             levels: std::array::from_fn(|_| AtomicU32::new(0)),
         }
     }
@@ -77,6 +80,18 @@ impl VizTap {
     #[allow(dead_code)]
     pub fn bump_routes(&self) {
         self.routes_gen.fetch_add(1, Ordering::Release);
+    }
+
+    /// Editor: ask for a short test note (preset audition).
+    #[allow(dead_code)]
+    pub fn request_audition(&self) {
+        self.audition.store(1, Ordering::Release);
+    }
+
+    /// Audio thread: true once per audition request.
+    #[inline]
+    pub fn take_audition(&self) -> bool {
+        self.audition.swap(0, Ordering::Acquire) != 0
     }
 
     /// Audio thread: current `mod_routes` generation counter.
@@ -275,8 +290,78 @@ impl VizTap {
     }
 }
 
+/// Preset audition on the audio thread: a request becomes a note-on, and the note-off follows
+/// `AUDITION_SECONDS` later. Allocation-free.
+pub struct Audition {
+    /// Samples left before the note-off; `0` = no note held.
+    left: u32,
+}
+
+/// MIDI note of the audition (middle C) and its velocity.
+const AUDITION_NOTE: u8 = 60;
+const AUDITION_VELOCITY: u8 = 100;
+/// How long the audition note is held.
+const AUDITION_SECONDS: f32 = 1.5;
+
+impl Audition {
+    /// No note held.
+    pub const fn new() -> Self {
+        Self { left: 0 }
+    }
+
+    /// MIDI events for the next block of `len` samples at `sample_rate`: a new request restarts
+    /// the note (off, then on, at the block start); the off follows when the time is up.
+    pub fn events(&mut self, requested: bool, len: usize, sample_rate: f32) -> [Option<[u8; 3]>; 2] {
+        let mut out = [None, None];
+        if requested {
+            if self.left > 0 {
+                out[0] = Some([0x80, AUDITION_NOTE, 0]);
+            }
+            out[1] = Some([0x90, AUDITION_NOTE, AUDITION_VELOCITY]);
+            self.left = (AUDITION_SECONDS * sample_rate) as u32;
+        } else if self.left > 0 {
+            if self.left as usize <= len {
+                out[0] = Some([0x80, AUDITION_NOTE, 0]);
+                self.left = 0;
+            } else {
+                self.left -= len as u32;
+            }
+        }
+        out
+    }
+}
+
+impl Default for Audition {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn audition_plays_one_note_and_releases_it() {
+        let mut a = super::Audition::new();
+        assert_eq!(a.events(false, 512, 48_000.0), [None, None]);
+        assert_eq!(a.events(true, 512, 48_000.0), [None, Some([0x90, 60, 100])]);
+        // 1.5 s = 72 000 samples: held for 140 blocks of 512, released in the next.
+        let mut blocks = 0;
+        loop {
+            let e = a.events(false, 512, 48_000.0);
+            blocks += 1;
+            if e[0].is_some() {
+                assert_eq!(e[0], Some([0x80, 60, 0]));
+                break;
+            }
+            assert!(blocks < 200);
+        }
+        assert!((140..=142).contains(&blocks), "{blocks}");
+        assert_eq!(a.events(false, 512, 48_000.0), [None, None]);
+        // A second request while held restarts the note.
+        a.events(true, 512, 48_000.0);
+        assert_eq!(a.events(true, 512, 48_000.0), [Some([0x80, 60, 0]), Some([0x90, 60, 100])]);
+    }
+
     use super::*;
 
     #[test]

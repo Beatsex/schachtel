@@ -41,6 +41,7 @@ use crate::import_bridge;
 use crate::page::{self, PAGE};
 use crate::presets;
 use crate::samples;
+use crate::tuning_files;
 use crate::viz::{VizTap, VIZ_POINTS};
 use crate::SchachtelParams;
 
@@ -413,7 +414,14 @@ fn samples_msg(params: &SchachtelParams) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    json!({"t": "samples", "list": list, "irs": irs, "gr_xy": gr_xy})
+    // The loaded microtuning (name and scale description), or null for 12-TET.
+    let tuning = params.blobs.read().ok().and_then(|b| {
+        b.tuning.as_ref().map(|t| {
+            let desc = schachtel_core::Scale::parse(&t.scl).map(|s| s.description).unwrap_or_default();
+            json!({"name": t.name, "info": desc, "map": !t.kbm.is_empty()})
+        })
+    });
+    json!({"t": "samples", "list": list, "irs": irs, "gr_xy": gr_xy, "tuning": tuning})
 }
 
 /// Set every host parameter whose target (normalized, by registry index) differs from its value,
@@ -472,15 +480,21 @@ impl Editor for WebEditor {
             // the page to name the osc slot and whether they become a sample or a wavetable.
             let dropped: Rc<RefCell<Option<Vec<PathBuf>>>> = Rc::default();
             let dropped_preset: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+            // Scala files (.scl, .kbm) dropped on the window, waiting for the page's `tuning` message.
+            let dropped_tuning: Rc<RefCell<Option<Vec<PathBuf>>>> = Rc::default();
             // Dropped wavetables being built on the worker.
             let pending_tables: Rc<RefCell<Vec<PendingTable>>> = Rc::default();
             let pending_frames: Rc<RefCell<Vec<PendingFrames>>> = Rc::default();
             let on_drop = {
                 let (outbox, dropped, dropped_preset) = (outbox.clone(), dropped.clone(), dropped_preset.clone());
+                let dropped_tuning = dropped_tuning.clone();
                 move |e: wry::DragDropEvent| {
                     if let wry::DragDropEvent::Drop { paths, .. } = e {
                         let mut out = outbox.borrow_mut();
-                        if let Some(preset_path) = import_bridge::dropped_preset(&paths) {
+                        if paths.iter().any(|p| tuning_files::is_tuning_file(p)) {
+                            *dropped_tuning.borrow_mut() = Some(paths.clone());
+                            out.push_back(json!({"t": "dropped-tuning"}));
+                        } else if let Some(preset_path) = import_bridge::dropped_preset(&paths) {
                             *dropped_preset.borrow_mut() = Some(preset_path);
                             out.push_back(json!({"t": "dropped-preset"}));
                         } else {
@@ -506,6 +520,7 @@ impl Editor for WebEditor {
             let ipc = {
                 let (outbox, shared, ptrs, context) = (outbox.clone(), shared.clone(), ptrs.clone(), context.clone());
                 let (dropped, dropped_preset) = (dropped.clone(), dropped_preset.clone());
+                let dropped_tuning = dropped_tuning.clone();
                 let (pending_tables, pending_frames) = (pending_tables.clone(), pending_frames.clone());
                 let (params, loader, viz) = (params.clone(), loader.clone(), viz_w.clone());
                 move |req: wry::http::Request<String>| {
@@ -798,6 +813,25 @@ impl Editor for WebEditor {
                             }
                             outbox.borrow_mut().push_back(samples_msg(&params));
                         }
+                        // Microtuning: the Scala files dropped last, or clear (back to 12-TET).
+                        Some("tuning") => {
+                            let source = if msg["clear"].as_bool() == Some(true) {
+                                Ok(None)
+                            } else {
+                                let Some(paths) = dropped_tuning.borrow_mut().take() else { return };
+                                tuning_files::source_from_paths(&paths).map(Some)
+                            };
+                            match source {
+                                Ok(source) => {
+                                    loader.load_tuning_detached(source.clone());
+                                    if let Ok(mut b) = params.blobs.write() {
+                                        b.tuning = source;
+                                    }
+                                    outbox.borrow_mut().push_back(samples_msg(&params));
+                                }
+                                Err(text) => outbox.borrow_mut().push_back(json!({"t": "tuning-error", "text": text})),
+                            }
+                        }
                         // Edit or remove one zone of osc `slot`.
                         Some("zone") => {
                             let Some(slot) = msg["slot"].as_u64().map(|s| s as usize).filter(|s| *s < 3) else {
@@ -1006,6 +1040,7 @@ impl Editor for WebEditor {
                             patch.meta.author = text("author", 64);
                             patch.meta.category = text("category", 32);
                             patch.meta.comment = text("comment", 1000);
+                            patch.meta.tags = presets::parse_tags(&text("tags", 400));
                             let dir = presets::user_dir();
                             let result = match &dir {
                                 Some(d) => presets::save(d, name, patch, overwrite),
@@ -1028,6 +1063,16 @@ impl Editor for WebEditor {
                                 }
                             }
                         }
+                        // Star or unstar a preset (a small file next to the user presets).
+                        Some("preset-fav") => {
+                            let dir = presets::user_dir();
+                            if let (Some(d), Some(key)) = (&dir, msg["key"].as_str()) {
+                                let _ = presets::set_favorite(d, key, msg["on"].as_bool().unwrap_or(false));
+                            }
+                            outbox.borrow_mut().push_back(page::presets_msg(dir.as_deref(), None));
+                        }
+                        // Audition: a short test note, played by the audio thread.
+                        Some("audition") => viz.request_audition(),
                         // Rename or delete a user preset (GUI thread file I/O; factory presets are refused).
                         Some("preset-rename" | "preset-delete") => {
                             let dir = presets::user_dir();

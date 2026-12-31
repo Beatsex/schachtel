@@ -24,6 +24,8 @@ mod page;
 mod presets;
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 mod samples;
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+mod tuning_files;
 pub mod viz;
 #[rustfmt::skip]
 mod params_gen;
@@ -41,6 +43,8 @@ pub struct Schachtel {
     last_latency: u32,
     /// Last `VizTap::routes_gen` synced into `core.synth`.
     last_routes_gen: u32,
+    /// Preset audition note (requested from the editor through `viz`).
+    audition: viz::Audition,
 }
 
 impl Default for Schachtel {
@@ -52,6 +56,7 @@ impl Default for Schachtel {
             sample_rate: 48_000.0,
             last_latency: 0,
             last_routes_gen: 0,
+            audition: viz::Audition::new(),
         }
     }
 }
@@ -162,7 +167,13 @@ impl Plugin for Schachtel {
             self.core.synth.set_viz_enabled(metering);
             let levels = self.viz.levels_on();
             self.core.synth.set_meters(levels);
-            let events = std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event);
+            let audition = self.audition.events(self.viz.take_audition(), l.len(), self.sample_rate);
+            // Audition events sit at the block start, so they go ahead of the host's (later) events.
+            let events = audition
+                .into_iter()
+                .flatten()
+                .map(|b| (0u32, b))
+                .chain(std::iter::from_fn(|| context.next_event()).filter_map(adapter::midi_from_event));
             self.core.process(&values, transport, events, l, r);
             let lat = self.core.synth.latency_samples();
             if lat != self.last_latency {

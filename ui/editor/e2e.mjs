@@ -123,7 +123,7 @@ try {
         const out = [], cv = document.createElement('canvas').getContext('2d');
         for (const el of document.querySelectorAll('.app *')) {
           const r = el.getBoundingClientRect();
-          if (!r.width || !r.height || el.closest('.sr-only')) continue;
+          if (!r.width || !r.height || el.closest('.sr-only') || (el.closest('details:not([open])') && !el.closest('summary'))) continue;
           const cs = getComputedStyle(el);
           if (el.tagName === 'SELECT') {
             const t = el.options[el.selectedIndex]?.text || '';
@@ -168,7 +168,7 @@ try {
         const tab = page.locator('[data-lfo-tab="1"]');
         const before = await page.evaluate(() => document.querySelector('[data-lfo-tab="0"]').getAttribute('aria-pressed'));
         const tb = await tab.boundingBox();
-        const kb = await page.locator('[data-param="osc2_level"] .dial').boundingBox();
+        const kb = await page.locator('[data-knob][data-param="osc2_level"] .dial').boundingBox();
         const dragTo = async () => {
           await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
           await page.mouse.down();
@@ -190,6 +190,22 @@ try {
         await dragTo();
         check((await adds()).length === 1, 'dropping the same source on the same knob again adds no second route');
         check(!(await page.evaluate(() => document.documentElement.classList.contains('is-mod-dragging'))), 'drag state cleared after drop');
+
+        // Source chips (macros, CC, velocity, ...) drag onto knobs the same way.
+        await page.locator('.src-more summary').click();
+        const chip = page.locator('.src-chip[data-mod-source="M3"]');
+        const cb = await chip.boundingBox();
+        const kb2 = await page.locator('[data-knob][data-param="osc2_level"] .dial').boundingBox();
+        await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(kb2.x + kb2.width / 2, kb2.y + kb2.height / 2, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(50);
+        const adds2 = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.op === 'add'));
+        const meta2 = await page.evaluate(() => window.SCHACHTEL_MOCK_MOD_META);
+        const want2 = [meta2.sources.find((x) => x.label === 'M3').i, meta2.targets.find((x) => x.p === 'osc2_level').i];
+        check(adds2.length === 2 && adds2[1].src === want2[0] && adds2[1].dst === want2[1], `dropping the M3 chip on Osc 2 Level adds that route (${JSON.stringify(adds2.at(-1))})`);
+        check((await page.locator('.src-chip').count()) >= 20, 'the source chip strip lists macros, CCs and performance sources');
       }
 
       // Drag a knob: begin, sets, end, in that order, for one parameter.
@@ -428,6 +444,20 @@ try {
       await irBox.locator('.ir-clear').dispatchEvent('click');
       await page.waitForTimeout(50);
       check((await irBox.locator('.ir-name').textContent()) === 'Drop impulse response', 'clearing returns to the built-in IR');
+
+      // Scala files dropped on the window become the tuning; a wrong file is refused; clear returns to 12-TET.
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'just.scl'; });
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped-tuning' }));
+      await page.waitForTimeout(100);
+      check((await page.locator('#tuning-name').textContent()) === 'just.scl', 'a dropped .scl names the tuning');
+      check(await page.locator('#tuning-clear').evaluate((b) => !b.hidden), 'the tuning can be removed');
+      await page.locator('#tuning-clear').dispatchEvent('click');
+      await page.waitForTimeout(50);
+      check((await page.locator('#tuning-name').textContent()) === 'Drop .scl / .kbm', 'clearing returns to 12-TET');
+      await page.evaluate(() => { window.SCHACHTEL_MOCK_DROP = 'notes.txt'; });
+      await page.evaluate(() => window.schachtel.receive({ t: 'dropped-tuning' }));
+      await page.waitForTimeout(100);
+      check((await page.locator('#status').textContent()).includes('.scl'), 'a file that is not Scala shows an error');
 
       // A drop on a wavetable osc shows import zones; the zone under the pointer picks the mode.
       const wtViz = page.locator('.mod-viz[data-drop-slot="0"]');
@@ -850,6 +880,20 @@ try {
       await page.waitForTimeout(50);
       const nAfter = await page.evaluate(() => document.querySelectorAll('#mxp-rows .mxp-row').length);
       check(nAfter === nRows[0] + 1, `+ Route adds a row (${nAfter})`);
+      // A breakpoint target (LFO n POINT) swaps the slew fields for a curve-point number.
+      const lastDst = page.locator('#mxp-rows .mxp-row:last-child select[aria-label$="destination"]');
+      const slewIn = () => page.locator('#mxp-rows .mxp-row:last-child .mxp-slew-in');
+      check((await slewIn().count()) === 2, 'a normal route shows Rise and Fall');
+      await lastDst.selectOption({ label: 'LFO 2 POINT' });
+      await page.waitForTimeout(80);
+      check((await slewIn().count()) === 1 && (await slewIn().inputValue()) === '1', 'an LFO POINT route shows one point number (1)');
+      await slewIn().fill('5');
+      await slewIn().dispatchEvent('change');
+      await page.waitForTimeout(80);
+      const ptSet = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'route' && m.point !== undefined).at(-1));
+      check(ptSet && ptSet.point === 4 && (await slewIn().inputValue()) === '5', `the point number is stored 0-based and shown 1-based (${JSON.stringify(ptSet)})`);
+      await lastDst.selectOption({ index: 2 });
+      await page.waitForTimeout(80);
       const rc = await page.evaluate(() => {
         const want = window.SCHACHTEL_MOCK_ROUTES().filter((r) => r.src === 4).length;
         return [want, document.querySelector('[data-lfo-tab="0"]').dataset.rc, document.querySelector('.bay-macros [data-param="macro_5"]').dataset.rc];
@@ -916,10 +960,39 @@ try {
       await page.fill('#save-cat', 'Keys');
       await page.fill('#save-author', 'Tester');
       await page.fill('#save-notes', 'Made by the e2e check.');
+      await page.fill('#save-tags', 'warm, Pluck ,warm');
       await page.click('#save-ok');
       await page.waitForTimeout(100);
       const sv = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'save').at(-1), ['cat', 'author', 'comment'].map((k) => document.querySelector('#br-i-' + k).textContent)]);
       check(sv[0].category === 'Keys' && sv[0].author === 'Tester' && sv[0].comment === 'Made by the e2e check.' && sv[1].join('|') === 'Keys|Tester|Made by the e2e check.', `save sends category, author and notes (${sv[1].join(' | ')})`);
+      // Tags typed in the save dialog become a filter; a star marks a favourite; Audition asks for a note.
+      const tg = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'save').at(-1)?.tags, document.querySelector('#br-i-tags').textContent]);
+      check(tg[0] === 'warm, Pluck ,warm' && tg[1] === 'warm, Pluck', `Save sends the tags and Browse shows them (${tg.join(' | ')})`);
+      await page.click('#br-tags button:has-text("warm")');
+      const tagRows = await page.evaluate(() => [...document.querySelectorAll('#br-rows .br-row')].map((r) => r.dataset.key));
+      check(tagRows.length === 1 && tagRows[0] === 'user/E2E Keys.schachtel', `a tag filter keeps only presets with that tag (${tagRows})`);
+      await page.click('#br-tags button:has-text("Pluck")');
+      check((await page.locator('#br-rows .br-row').count()) === 1, 'two tags together still match the one preset');
+      await page.click('#br-tags button:has-text("warm")');
+      await page.click('#br-tags button:has-text("Pluck")');
+      await page.locator('#br-rows .br-row[data-key="user/E2E Keys.schachtel"] .br-star').click();
+      await page.waitForTimeout(100);
+      const favMsg = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'preset-fav').at(-1));
+      check(favMsg && favMsg.key === 'user/E2E Keys.schachtel' && favMsg.on === true, 'the star asks the host to favourite the preset');
+      await page.click('#br-banks button:has-text("Favorites")');
+      const favRows = await page.evaluate(() => [...document.querySelectorAll('#br-rows .br-row')].map((r) => r.dataset.key));
+      check(favRows.length === 1 && favRows[0] === 'user/E2E Keys.schachtel', `the Favorites bank lists only starred presets (${favRows})`);
+      await page.click('#br-banks button:has-text("All")');
+      await page.click('#br-audition');
+      check(await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.some((m) => m.t === 'audition')), 'Audition asks the host for a test note');
+      await page.check('#br-aud-auto');
+      const audBefore = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'audition').length);
+      await page.click('#br-rows .br-row:first-child');
+      await page.waitForTimeout(400);
+      check((await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'audition').length)) === audBefore + 1, 'Play on select sends a test note after a row loads');
+      await page.uncheck('#br-aud-auto');
+      await page.click('#br-rows .br-row[data-key="user/E2E Keys.schachtel"]');
+      await page.waitForTimeout(300);
       await page.click('#br-rename');
       await page.fill('#br-i-name .br-rename-in', 'E2E Organ');
       await page.keyboard.press('Enter');
@@ -942,6 +1015,53 @@ try {
       await page.waitForTimeout(250);
       const z = await page.evaluate(() => [window.SCHACHTEL_MOCK_LOG.filter((m) => m.t === 'zoom').at(-1)?.value, document.querySelector('#zoom-seg button[aria-pressed="true"]').dataset.zoom]);
       check(z[0] === 1.25 && z[1] === '1.25', 'Size asks the host for 125 % and shows it');
+      // Interface preferences: graph grid, Env zoom, LFO cycles, knob wheel, double-click typing, tooltips.
+      await page.click('[data-pref-seg="grid"] button[data-val="8"]');
+      const gridN = await page.evaluate(() => [document.querySelectorAll('#env-svg line.vg').length, document.querySelectorAll('#lfo-svg line.vg').length]);
+      check(gridN[0] === 14 && gridN[1] === 8, `Grid 8 draws 7+7 lines in the envelope and 7+zero line in the LFO (${gridN})`);
+      await page.click('[data-pref-seg="grid"] button[data-val="0"]');
+      const gridOff = await page.evaluate(() => [document.querySelectorAll('#env-svg line.vg').length, document.querySelectorAll('#lfo-svg line.vg').length]);
+      check(gridOff[0] === 0 && gridOff[1] === 1, `Grid off leaves only the LFO zero line (${gridOff})`);
+      await page.click('[data-pref-seg="grid"] button[data-val="4"]');
+      await page.click('[data-pref-seg="envZoom"] button[data-val="2"]');
+      check((await page.locator('#env-svg').getAttribute('viewBox')) === '0 0 160 120', 'Env zoom 2× shows the first half of the graph');
+      await page.click('[data-pref-seg="envZoom"] button[data-val="1"]');
+      await page.click('[data-pref-seg="lfoCycles"] button[data-val="8"]');
+      const lfoD8 = await page.locator('#lfo-path').getAttribute('d');
+      await page.click('[data-pref-seg="lfoCycles"] button[data-val="1"]');
+      const lfoD1 = await page.locator('#lfo-path').getAttribute('d');
+      check(lfoD8 !== lfoD1, 'LFO cycles change the drawn wave');
+      await page.click('[data-pref-seg="lfoCycles"] button[data-val="2"]');
+      // Wheel: off by default; on, one notch moves the knob through one gesture.
+      const wheelOnce = async () => {
+        const n0 = await page.evaluate(() => window.SCHACHTEL_MOCK_LOG.length);
+        await page.locator('[data-knob][data-param="osc2_level"] .dial').dispatchEvent('wheel', { deltaY: -100 });
+        await page.waitForTimeout(400);
+        // focus-host is the click's delayed hand-back and can land mid-gesture.
+        return page.evaluate((n) => window.SCHACHTEL_MOCK_LOG.slice(n).filter((m) => m.t !== 'focus-host').map((m) => m.t + (m.id ? ':' + m.id : '')), n0);
+      };
+      check((await wheelOnce()).length === 0, 'the mouse wheel does nothing until it is switched on');
+      await page.check('[data-pref-check="wheel"]');
+      const wl = await wheelOnce();
+      check(wl.join(',') === 'begin:osc2_level,set:osc2_level,end:osc2_level', `a wheel notch is one begin, set, end (${wl})`);
+      await page.uncheck('[data-pref-check="wheel"]');
+      // Double-click on the dial resets; with "Double-click types" it opens the value field.
+      const editsBefore = await page.locator('[data-knob][data-param="osc2_level"] .val-edit').count();
+      await page.locator('[data-knob][data-param="osc2_level"] .dial').dispatchEvent('dblclick', { clientY: -1000, bubbles: true });
+      check((await page.locator('[data-knob][data-param="osc2_level"] .val-edit').count()) === editsBefore, 'a double-click on the dial does not type by default');
+      await page.check('[data-pref-check="dblType"]');
+      await page.locator('[data-knob][data-param="osc2_level"] .dial').dispatchEvent('dblclick');
+      check((await page.locator('[data-knob][data-param="osc2_level"] .val-edit').count()) === editsBefore + 1, 'with Double-click types, a double-click on the dial opens the value field');
+      await page.keyboard.press('Escape');
+      if (await page.locator('#settings').isHidden()) await page.click('#settings-btn');
+      await page.uncheck('[data-pref-check="dblType"]');
+      // Tooltips: off strips the title when the pointer arrives; on gives it back.
+      await page.uncheck('[data-pref-check="tips"]');
+      await page.locator('[data-knob][data-param="osc2_level"]').dispatchEvent('pointerover');
+      const tipOff = await page.evaluate(() => { const k = document.querySelector('[data-knob][data-param="osc2_level"]'); return [k.hasAttribute('title'), !!k.dataset.tip]; });
+      check(!tipOff[0] && tipOff[1], 'with tooltips off the title is parked on hover');
+      await page.check('[data-pref-check="tips"]');
+      check(await page.evaluate(() => document.querySelector('[data-knob][data-param="osc2_level"]').hasAttribute('title')), 'tooltips back on restores the title');
       // Corner grip: dragging out steps the size up, asked once on release; arrow keys step back.
       await page.keyboard.press('Escape');
       const gb = await page.locator('#resize-grip').boundingBox();

@@ -58,6 +58,21 @@ marked **(sound)**.
   scan and loop settings are still reported as dropped.
 
 - **Convolve:** user impulse responses can be converted to minimum phase (`ϕ Min`, real cepstrum off the audio thread, stored in the preset alongside SIZE); Pre-Delay can now sync to host tempo (`Sync` + division, main rack and both buses, clamped to 250 ms).
+- Per-point LFO modulation: new targets LFO 1 to 10 POINT move one breakpoint of a custom LFO
+  curve (the route's point number picks it). Global sources only (macros, mod wheel, bend, CC,
+  voices). Costs nothing without such routes. Old presets are unaffected.
+- Interface preferences in the settings popover: Env zoom (1×, 2×, 4×), LFO cycles (1, 2, 4, 8),
+  graph grid (off, 4, 8, 16), optional mouse wheel on knobs, "double-click types" anywhere on a
+  knob, and tooltips on or off. Stored per user, no effect on sound or presets.
+- Preset browser: presets can carry several tags (typed in the Save dialog, shown and filtered in
+  Browse; tag filters combine), a star marks favorites (new Favorites bank, key F on a row), and
+  Audition plays a short C4 note, optionally on every preset you select.
+- Drag a modulation source onto a knob to create a route: besides the Env and LFO tabs this now
+  works for macros, MIDI CC A to D, velocity, note, random, mod wheel, bend, pressure, slide, lift
+  and the sequencer sources (open "Sources" under the Matrix).
+- Microtuning: drop a Scala `.scl` scale (and an optional `.kbm` keyboard map) on the editor to
+  tune every note; the files are saved inside the preset. New A4 Reference parameter (400 to
+  480 Hz) on the Global tab. 12-TET at 440 Hz sounds exactly as before. MTS-ESP is not included.
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

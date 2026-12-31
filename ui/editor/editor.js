@@ -4,7 +4,7 @@
 //   page → host  window.ipc.postMessage(JSON): {t:"hello"} · {t:"begin"|"set"|"end", id, v} · {t:"focus-host"} ·
 //                {t:"text", id, text} · {t:"theme", name} · {t:"preset", key} ·
 //                {t:"save", name, overwrite} · {t:"apply", values:{id:v}} · {t:"ab", state} ·
-//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?, min_phase?} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
+//                {t:"zoom", value} · {t:"sample", slot, clear?} · {t:"ir", rack, clear?, size?, min_phase?} · {t:"tuning", clear?} · {t:"preset-fav", key, on} · {t:"audition"} · {t:"wavetable-file", slot, mode, from_sample?} · {t:"wt-get", slot} · {t:"wt-set", slot, name, frames, data} · {t:"zone", slot, index, ...}
 //   host → page  window.schachtel.receive(msg): {t:"params", list, theme, zoom} · {t:"zoom", value, ok} ·
 //                {t:"param", id, v, text} · {t:"preset", ...} · {t:"saved", ...} · {t:"ab", state} ·
 //                {t:"samples", list, irs} · {t:"dropped"} · {t:"sample-error", text, slot?} · {t:"viz", pts} ·
@@ -74,6 +74,20 @@
   }
   function oneShot(id, v) { begin(id); set(id, v); end(id); }
 
+  // ---- interface preferences (kept in the webview's storage, per user) -------------------------
+  /** wheel: mouse wheel changes knobs · dblType: double-click anywhere on a knob types a value ·
+   *  tips: native tooltips · envZoom / lfoCycles / grid: how the Env and LFO graphs are drawn. */
+  var prefs = { wheel: false, dblType: false, tips: true, envZoom: 1, lfoCycles: 2, grid: 4 };
+  (function loadPrefs() {
+    try {
+      var o = JSON.parse(localStorage.getItem('schachtel.prefs') || '{}');
+      Object.keys(prefs).forEach(function (k) { if (typeof o[k] === typeof prefs[k]) prefs[k] = o[k]; });
+    } catch (e) { /* no storage, or damaged: defaults */ }
+  })();
+  function savePrefs() {
+    try { localStorage.setItem('schachtel.prefs', JSON.stringify(prefs)); } catch (e) { /* no storage */ }
+  }
+
   // ---- knobs ----------------------------------------------------------------------------------
   function bindKnob(el, p) {
     el.dataset.default = p.def;
@@ -130,10 +144,26 @@
     });
     el.addEventListener('dblclick', function (e) {
       var val = $('.val', el), r = val.getBoundingClientRect();
-      if (e.clientY < r.top - 2 || e.clientY > r.bottom + 2) return;
+      // Default: only a double-click on the value types; the dial resets. With "double-click types"
+      // the whole knob types (Delete or Backspace still reset it).
+      if (!prefs.dblType && (e.clientY < r.top - 2 || e.clientY > r.bottom + 2)) return;
       e.stopPropagation();
       editValue(el, val, p);
     }, true);
+    // Optional mouse wheel: one notch = 1 % (a step on stepped parameters), Shift = 0.2 %. The
+    // gesture closes after a quiet moment, so a burst of notches is one undo step.
+    /** @type {number|undefined} */
+    var wheelTimer;
+    el.addEventListener('wheel', function (e) {
+      if (!prefs.wheel || !e.deltaY) return;
+      e.preventDefault();
+      var stepSize = p.steps ? 1 / p.steps : (e.shiftKey ? 0.002 : 0.01);
+      begin(p.id);
+      set(p.id, Math.max(0, Math.min(1, p.v + (e.deltaY < 0 ? stepSize : -stepSize))));
+      render(p.id);
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(function () { end(p.id); }, 250);
+    }, { passive: false });
     el.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.target.closest('.val-edit')) { e.preventDefault(); editValue(el, $('.val', el), p); }
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); oneShot(p.id, p.def); render(p.id); }
@@ -408,7 +438,19 @@
     });
   }
 
+  /** Show the loaded Scala tuning (name, scale description) or the empty drop hint. */
+  function tuningBox(t) {
+    var box = $('#tuning-box');
+    if (!box) return;
+    $('#tuning-name').textContent = t ? t.name : 'Drop .scl / .kbm';
+    box.title = t ? (t.info || t.name) + (t.map ? ' (with keyboard map)' : '') : box.title;
+    box.classList.toggle('has', !!t);
+    $('#tuning-clear').hidden = !t;
+  }
+
   function initIrBoxes() {
+    var tc = $('#tuning-clear');
+    if (tc) tc.addEventListener('click', function () { send({ t: 'tuning', clear: true }); });
     $$('.ir-box').forEach(function (box) {
       var rack = irRack(box);
       $('.ir-clear', box).addEventListener('click', function () { send({ t: 'ir', rack: rack, clear: true }); });
@@ -1453,7 +1495,7 @@
       if (!drag) return;
       var h = drag.h, box = svg.getBoundingClientRect(), fine = e.shiftKey ? 0.2 : 1;
       var dx = (e.clientX - drag.x) * fine, dy = (e.clientY - drag.y) * fine;
-      if (h.x) move(h.x, drag.v[h.x] + dx * 320 / box.width / +(h.span || 1));
+      if (h.x) move(h.x, drag.v[h.x] + dx * svg.viewBox.baseVal.width / box.width / +(h.span || 1));
       if (h.y) move(h.y, drag.v[h.y] - dy * 120 / box.height / 80);
       if (h.curve) move(h.curve, drag.v[h.curve] + dy / 120);
     });
@@ -1492,7 +1534,7 @@
       var dp = params['lfo' + n + '_div'];
       rEl.textContent = sync && dp ? (dp.text + ' SYNC') : (rp ? rp.text : '1.00 Hz');
     }
-    var W = 220, H = 120, steps = 88, cycles = mode === 2 ? 1 : 2, d = '';
+    var W = 220, H = 120, steps = 88, cycles = mode === 2 ? 1 : prefs.lfoCycles, d = '';
     var svg = $('#lfo-svg'), nodesEl = $('#lfo-nodes'), bar = $('#mseg-bar'), pathBar = $('#path-bar');
     var custom = extShape === 0 && shape === 7;
     var isPath = extShape === 2;
@@ -2116,7 +2158,7 @@
   }
 
   /**
-   * Drag an envelope or LFO tab onto a knob to add a route (source → that knob's mod target).
+   * Drag an envelope or LFO tab, or a source chip (macros, CC, velocity, note, mod wheel, ...), onto a knob to add a route (source → that knob's mod target).
    * Pointer events, not HTML drag and drop, so it behaves the same in every host webview.
    * While dragging, knobs that can be modulated are marked; a short drag stays a tab click.
    */
@@ -2164,14 +2206,19 @@
       }
       drag = null;
     }
-    $$('[data-env-tab], [data-lfo-tab]').forEach(function (tab) {
+    // Env and LFO tabs name their source by index; other chips carry the source label itself.
+    var srcLabel = function (tab) {
+      if (tab.dataset.modSource) return tab.dataset.modSource;
+      return tab.dataset.envTab !== undefined ? 'ENV ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+    };
+    $$('[data-env-tab], [data-lfo-tab], [data-mod-source]').forEach(function (tab) {
       tab.title = 'Drag onto a knob to modulate it';
       tab.addEventListener('click', function (ev) {
         if (Date.now() < swallowUntil) { ev.stopImmediatePropagation(); ev.preventDefault(); }
       }, true);
       tab.addEventListener('pointerdown', function (e) {
         if (e.button !== 0) return;
-        var label = tab.dataset.envTab !== undefined ? 'ENV ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+        var label = srcLabel(tab);
         drag = { tab: tab, label: label, x: e.clientX, y: e.clientY, active: false, ghost: null, hover: null };
         tab.setPointerCapture(e.pointerId);
       });
@@ -2182,7 +2229,7 @@
           drag.active = true;
           var g = document.createElement('div');
           g.className = 'mod-ghost';
-          g.textContent = tab.dataset.envTab !== undefined ? 'Env ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1);
+          g.textContent = tab.dataset.modSource || (tab.dataset.envTab !== undefined ? 'Env ' + (+tab.dataset.envTab + 1) : 'LFO ' + (+tab.dataset.lfoTab + 1));
           g.style.setProperty('--ghost-c', srcVar(srcIndex(drag.label)) || 'var(--mod)');
           document.body.appendChild(g);
           drag.ghost = g;
@@ -2223,6 +2270,77 @@
    * Corner grip: dragging scales the editor from its current size and steps through ZOOMS; the
    * host is asked once, on release. Arrow keys step one size.
    */
+  /** Grid lines of a graph: `n` divisions each way (0 = none); the LFO keeps its zero line. */
+  function setGrid(svg, w, h, n, zeroLine) {
+    $$('line.vg', svg).forEach(function (l) { if (l.parentNode) l.parentNode.removeChild(l); });
+    var ns = 'http://www.w3.org/2000/svg', lines = [];
+    var add = function (x1, y1, x2, y2) {
+      var l = document.createElementNS(ns, 'line');
+      l.setAttribute('class', 'vg');
+      l.setAttribute('x1', String(x1)); l.setAttribute('y1', String(y1));
+      l.setAttribute('x2', String(x2)); l.setAttribute('y2', String(y2));
+      lines.push(l);
+    };
+    if (zeroLine) add(0, h / 2, w, h / 2);
+    for (var i = 1; i < n; i++) {
+      add(+(w * i / n).toFixed(2), 0, +(w * i / n).toFixed(2), h);
+      if (!zeroLine) add(0, +(h * i / n).toFixed(2), w, +(h * i / n).toFixed(2));
+    }
+    lines.reverse().forEach(function (l) { svg.insertBefore(l, svg.firstChild); });
+  }
+
+  /** Apply the view preferences to the Env and LFO graphs. */
+  function applyView() {
+    var env = $('#env-svg'), lfo = $('#lfo-svg');
+    if (env) {
+      var w = 320 / prefs.envZoom;
+      env.setAttribute('viewBox', '0 0 ' + w + ' 120');
+      setGrid(env, w, 120, prefs.grid, false);
+    }
+    if (lfo) setGrid(lfo, 220, 120, prefs.grid, true);
+    drawLfo();
+  }
+
+  /** Tooltips back on: titles parked in data-tip return. (Off: initPrefs parks them on hover, so
+   *  no native tooltip shows.) */
+  function applyTips() {
+    if (prefs.tips) $$('[data-tip]').forEach(function (el) { el.title = el.dataset.tip || ''; delete el.dataset.tip; });
+  }
+
+  function initPrefs() {
+    document.addEventListener('pointerover', function (e) {
+      if (prefs.tips || !(e.target instanceof Element)) return;
+      var el = e.target.closest('[title]');
+      if (el instanceof HTMLElement && el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); }
+    }, true);
+    var reflect = function () {
+      $$('[data-pref-seg]').forEach(function (seg) {
+        var key = seg.dataset.prefSeg || '';
+        $$('button', seg).forEach(function (b) { b.setAttribute('aria-pressed', String(+(b.dataset.val || 0) === prefs[key])); });
+        placeThumb(seg);
+      });
+      $$('input[data-pref-check]').forEach(function (c) { c.checked = !!prefs[c.dataset.prefCheck || '']; });
+    };
+    $$('[data-pref-seg]').forEach(function (seg) {
+      seg.addEventListener('change', function (e) {
+        prefs[seg.dataset.prefSeg || ''] = +e.detail.button.dataset.val;
+        savePrefs();
+        applyView();
+      });
+    });
+    $$('input[data-pref-check]').forEach(function (c) {
+      c.addEventListener('change', function () {
+        prefs[c.dataset.prefCheck || ''] = c.checked;
+        savePrefs();
+        applyTips();
+      });
+    });
+    reflect();
+    applyView();
+    var btn = $('#settings-btn');
+    if (btn) btn.addEventListener('click', function () { requestAnimationFrame(reflect); });
+  }
+
   function initResizeGrip() {
     var grip = $('#resize-grip');
     if (!grip) return;
@@ -2270,7 +2388,7 @@
   }
 
   // ---- presets --------------------------------------------------------------------------------
-  /** @type {{key: string, name: string, list: Array<{key: string, name: string, group: string, category?: string, author?: string, comment?: string}>, values: Object<string, any>, comment?: string}} */
+  /** @type {{key: string, name: string, list: Array<{key: string, name: string, group: string, category?: string, author?: string, comment?: string, tags?: string[], fav?: boolean}>, values: Object<string, any>, comment?: string}} */
   var preset = { key: 'init', name: 'Init', list: [], values: {} };
   function presetModified() {
     for (var id in preset.values) {
@@ -2337,6 +2455,7 @@
     var lastAuthor = '';
     try { lastAuthor = localStorage.getItem('schachtel.author') || ''; } catch (e) { /* no storage */ }
     $('#save-cat').value = cur.category || '';
+    $('#save-tags').value = (cur.tags || []).join(', ');
     $('#save-author').value = cur.group === 'user' && cur.author && cur.author !== 'user' ? cur.author : lastAuthor;
     $('#save-notes').value = cur.comment || (preset.key === 'init' ? '' : preset.comment) || '';
     var dl = $('#save-cats'), seen = {};
@@ -2366,10 +2485,10 @@
     try { if (author) localStorage.setItem('schachtel.author', author); } catch (e) { /* no storage */ }
     send({
       t: 'save', name: name, overwrite: saveOverwrite,
-      category: $('#save-cat').value.trim(), author: author, comment: $('#save-notes').value.trim(),
+      category: $('#save-cat').value.trim(), tags: $('#save-tags').value.trim(), author: author, comment: $('#save-notes').value.trim(),
     });
   }
-  /** @returns {{key?: string, name: string, group?: string, category?: string, author?: string, comment?: string}} */
+  /** @returns {{key?: string, name: string, group?: string, category?: string, author?: string, comment?: string, tags?: string[], fav?: boolean}} */
   function currentEntry() {
     return preset.list.filter(function (e) { return e.key === preset.key; })[0] || { name: preset.name };
   }
@@ -3871,7 +3990,14 @@
         case 'ab':
           if (m.state && m.state.slots) { ab = m.state; renderAB(); }
           break;
-        case 'samples': if (m.gr_xy) grXy = [m.gr_xy[0] || null, m.gr_xy[1] || null, m.gr_xy[2] || null]; samples(m.list || []); if (m.irs) irBoxes(m.irs); break;
+        case 'samples': if (m.gr_xy) grXy = [m.gr_xy[0] || null, m.gr_xy[1] || null, m.gr_xy[2] || null]; samples(m.list || []); if (m.irs) irBoxes(m.irs); if (m.tuning !== undefined) tuningBox(m.tuning); break;
+        case 'dropped-tuning':
+          hideDropZones();
+          send({ t: 'tuning' });
+          break;
+        case 'tuning-error':
+          $('#status').textContent = m.text;
+          break;
         case 'dropped':
           $$('.sample').forEach(function (b) { b.classList.remove('drag'); });
           $$('#wte-frames canvas.is-drop').forEach(function (el) { el.classList.remove('is-drop'); });
@@ -4377,8 +4503,20 @@
         });
         return inp;
       };
-      slew.appendChild(mkSlew('rise', 'Rise'));
-      slew.appendChild(mkSlew('fall', 'Fall'));
+      if (/^LFO \d+ POINT$/.test(((modMeta.targets || [])[r.dst] || {}).label || '')) {
+        // A breakpoint route moves one point of the LFO's drawn curve; slew does not apply.
+        var pt = mkSlew('point', 'Point');
+        pt.min = '1';
+        pt.max = '64';
+        pt.value = String((r.point || 0) + 1);
+        pt.title = 'Route ' + n + ': number of the LFO curve point it moves (1 = first)';
+        pt.setAttribute('aria-label', 'Route ' + n + ' curve point');
+        pt.onchange = function () { setR({ point: Math.max(0, Math.min(63, Math.round(+pt.value || 1) - 1)) }); };
+        slew.appendChild(pt);
+      } else {
+        slew.appendChild(mkSlew('rise', 'Rise'));
+        slew.appendChild(mkSlew('fall', 'Fall'));
+      }
       row.appendChild(slew);
       var outCell = document.createElement('span');
       outCell.className = 'mxp-amt mxp-out';
@@ -4397,16 +4535,29 @@
   }
 
   // ---- Browse page: preset browser ------------------------------------------------------------
-  /** @type {{q: string, bank: string, cat: string | null, sort: string, dir: number}} */
-  var br = { q: '', bank: 'all', cat: null, sort: 'name', dir: 1 };
-  var BANKS = [['all', 'All'], ['factory', 'Factory'], ['user', 'User']];
+  /** @type {{q: string, bank: string, cat: string | null, tags: string[], sort: string, dir: number}} */
+  var br = { q: '', bank: 'all', cat: null, tags: [], sort: 'name', dir: 1 };
+  var BANKS = [['all', 'All'], ['fav', 'Favorites'], ['factory', 'Factory'], ['user', 'User']];
+
+  /** Case-insensitive tag test. */
+  function brHasTag(e, t) {
+    return (e.tags || []).some(function (x) { return x.toLowerCase() === t.toLowerCase(); });
+  }
 
   function brMatches(e, ignoreCat) {
-    if (br.bank !== 'all' && e.group !== br.bank) return false;
+    if (br.bank === 'fav' ? !e.fav : br.bank !== 'all' && e.group !== br.bank) return false;
+    if (!br.tags.every(function (t) { return brHasTag(e, t); })) return false;
     if (!ignoreCat && br.cat !== null && (e.category || '') !== br.cat) return false;
     if (!br.q) return true;
     var q = br.q.toLowerCase();
     return [e.name, e.category, e.author, e.comment].some(function (t) { return (t || '').toLowerCase().indexOf(q) >= 0; });
+  }
+
+  /** Load a preset from the browser; with "Play on select" a test note follows once it has loaded. */
+  function browseLoad(key) {
+    loadPreset(key);
+    var auto = $('#br-aud-auto');
+    if (auto && auto.checked) setTimeout(function () { send({ t: 'audition' }); }, 150);
   }
 
   function brItem(text, count, pressed, onClick) {
@@ -4442,9 +4593,30 @@
     var banks = $('#br-banks');
     banks.innerHTML = '';
     BANKS.forEach(function (bk) {
-      var n = list.filter(function (e) { return bk[0] === 'all' || e.group === bk[0]; }).length;
+      var n = list.filter(function (e) { return bk[0] === 'all' || (bk[0] === 'fav' ? e.fav : e.group === bk[0]); }).length;
       banks.appendChild(brItem(bk[1], n, br.bank === bk[0], function () { br.bank = bk[0]; br.cat = null; renderBrowse(); }));
     });
+
+    // Tags: any number can be on; a preset must carry all of them. Counts follow the other filters.
+    var tagBox = $('#br-tags'), tagCounts = {};
+    if (tagBox) {
+      tagBox.innerHTML = '';
+      list.forEach(function (e) {
+        if (!brMatches(e, false)) return;
+        (e.tags || []).forEach(function (t) { var k = t.toLowerCase(); tagCounts[k] = tagCounts[k] || { name: t, n: 0 }; tagCounts[k].n++; });
+      });
+      br.tags.forEach(function (t) { if (!tagCounts[t.toLowerCase()]) tagCounts[t.toLowerCase()] = { name: t, n: 0 }; });
+      var tagKeys = Object.keys(tagCounts).sort();
+      tagBox.hidden = !tagKeys.length;
+      $('#br-tags-h').hidden = !tagKeys.length;
+      tagKeys.forEach(function (k) {
+        var on = br.tags.some(function (t) { return t.toLowerCase() === k; });
+        tagBox.appendChild(brItem(tagCounts[k].name, tagCounts[k].n, on, function () {
+          br.tags = on ? br.tags.filter(function (t) { return t.toLowerCase() !== k; }) : br.tags.concat([tagCounts[k].name]);
+          renderBrowse();
+        }));
+      });
+    }
 
     var cats = $('#br-cats'), counts = {};
     cats.innerHTML = '';
@@ -4474,7 +4646,16 @@
         c.textContent = t;
         row.appendChild(c);
       });
-      row.addEventListener('click', function () { loadPreset(e.key); });
+      row.addEventListener('click', function () { browseLoad(e.key); });
+      var star = document.createElement('button');
+      star.className = 'br-star';
+      star.tabIndex = -1;
+      star.textContent = e.fav ? '★' : '☆';
+      star.setAttribute('aria-pressed', String(!!e.fav));
+      star.setAttribute('aria-label', (e.fav ? 'Remove ' : 'Add ') + e.name + (e.fav ? ' from favorites' : ' to favorites'));
+      star.title = e.fav ? 'Remove from favorites' : 'Add to favorites';
+      star.addEventListener('click', function (ev) { ev.stopPropagation(); send({ t: 'preset-fav', key: e.key, on: !e.fav }); });
+      row.appendChild(star);
       if (e.key === preset.key) current = row;
       box.appendChild(row);
     });
@@ -4495,6 +4676,7 @@
     $('#br-delete').hidden = !isUser;
     if (brDelArmed !== preset.key) disarmDelete();
     $('#br-i-cat').textContent = cur.category || '—';
+    $('#br-i-tags').textContent = (cur.tags || []).join(', ') || '—';
     $('#br-i-author').textContent = cur.author || '—';
     $('#br-i-bank').textContent = cur.group === 'user' ? 'User' : 'Factory';
     $('#br-i-comment').textContent = cur.comment || preset.comment || '—';
@@ -4608,9 +4790,16 @@
       if (!rows.length) return;
       var i = rows.findIndex(function (r) { return r.key === preset.key; });
       var d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (d) { e.preventDefault(); loadPreset(rows[Math.max(0, Math.min(rows.length - 1, i + d))].key); }
-      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); loadPreset(rows[e.key === 'Home' ? 0 : rows.length - 1].key); }
+      if (d) { e.preventDefault(); browseLoad(rows[Math.max(0, Math.min(rows.length - 1, i + d))].key); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); browseLoad(rows[e.key === 'Home' ? 0 : rows.length - 1].key); }
+      else if (e.key === 'f' || e.key === 'F') { var cu = rows[i]; if (cu) { e.preventDefault(); send({ t: 'preset-fav', key: cu.key, on: !cu.fav }); } }
     });
+    var audAuto = $('#br-aud-auto');
+    try { audAuto.checked = localStorage.getItem('schachtel.audition') === '1'; } catch (e) { /* no storage */ }
+    audAuto.addEventListener('change', function () {
+      try { localStorage.setItem('schachtel.audition', audAuto.checked ? '1' : '0'); } catch (e) { /* no storage */ }
+    });
+    $('#br-audition').addEventListener('click', function () { send({ t: 'audition' }); });
     $('#br-save').addEventListener('click', function () { openSave(); });
     $('#br-rename').addEventListener('click', startRename);
     $('#br-delete').addEventListener('click', function () {
@@ -4776,6 +4965,7 @@
     });
     $('#zoom-seg').addEventListener('change', function (e) { send({ t: 'zoom', value: +e.detail.button.dataset.zoom }); });
     initResizeGrip();
+    initPrefs();
     $('#theme-seg').addEventListener('change', function (e) { setTheme(e.detail.button.dataset.themeName, true); });
     initModDrag();
     // FX modules: settings (lane, mode and type pickers) in a labelled column on the left,
