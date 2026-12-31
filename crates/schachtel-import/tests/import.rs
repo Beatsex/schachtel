@@ -717,6 +717,9 @@ fn serum2_common_mod_destinations_and_fx_bands_import() {
                     fx("FXComp", 5, vec![("kParamMultiband", f(1.0)), ("kParamGain2", f(-8.0))]),
                     fx("FXEQ", 7, vec![("kParamFreq1", f(120.0)), ("kParamType1", f(2.0)), ("kParamGain2", f(3.0))]),
                     fx("FXConv", 11, vec![("kParamWet", f(25.0))]),
+                    fx("FXBode", 10, vec![("kParamShift", f(50.0)), ("kParamRange", f(200.0))]),
+                    fx("FXUtils", 12, vec![("kParamWidth", f(150.0)), ("kParamLFMono", f(1.0))]),
+                    fx("FXReverb", 6, vec![("kParamDelay", f(30.0))]),
                 ]),
             )]),
         ),
@@ -733,6 +736,10 @@ fn serum2_common_mod_destinations_and_fx_bands_import() {
     assert_eq!(patch.params["fx_eq_hi_gain"], 3.0);
     assert_eq!(patch.params["fx_conv_on"], 1.0);
     assert!((patch.params["fx_conv_mix"] - 0.25).abs() < 1e-6);
+    assert_eq!(patch.params["fx_fsh_hz"], -100.0);
+    assert_eq!(patch.params["fx_util_width"], 1.5);
+    assert_eq!(patch.params["fx_util_mono"], 120.0);
+    assert!((patch.params["fx_rev_pre"] - 0.03).abs() < 1e-6);
 }
 
 #[test]

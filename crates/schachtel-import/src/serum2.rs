@@ -732,7 +732,8 @@ pub fn import_serum2(
                 MappingStatus::Approximated,
                 format!("noise sample mode on; sample '{path}' is relative to Serum's folders: drop the file on the Noise sample box"),
             );
-            if let Some(d) = find("detuneFactor").and_then(CborValue::as_f32) {
+            // 0.475822 is in 1004 of 1010 presets, so it is Serum's default: nothing to report.
+            if let Some(d) = find("detuneFactor").and_then(CborValue::as_f32).filter(|d| (d - 0.475_822).abs() > 1e-4) {
                 report.push(
                     "NoiseOsc3.detuneFactor",
                     None::<&str>,
@@ -1416,6 +1417,11 @@ pub fn import_serum2(
                                 let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
                                 set_p!("FXReverb.pre", Pid::FxRevPre, sec, MappingStatus::Mapped, "predelay");
                             }
+                            // Saved presets use `kParamDelay` in ms (0-250); ours ends at 100 ms.
+                            if let Some(ms) = fx_f32(fx, "kParamDelay") {
+                                let st = if ms > 100.0 { MappingStatus::Approximated } else { MappingStatus::Mapped };
+                                set_p!("FXReverb.delay", Pid::FxRevPre, (ms / 1000.0).clamp(0.0, 0.1), st, "predelay");
+                            }
                             Some(FxModuleId::Reverb)
                         }
                         7 => {
@@ -1574,6 +1580,56 @@ pub fn import_serum2(
                                 );
                             }
                             Some(FxModuleId::HyperDim)
+                        }
+                        10 => {
+                            use MappingStatus::Approximated as A;
+                            set_p!("FXRack0.FXBode", Pid::FxFshOn, 1.0, MappingStatus::Mapped, "FX Frequency Shifter");
+                            if let Some(m) = mix {
+                                set_p!("FXBode.mix", Pid::FxFshMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            // Shift is read as percent of Range; the Range default is unseen, so both
+                            // must be saved. Our positive shift moves down, hence the sign.
+                            if let (Some(sh), Some(range)) = (fx_f32(fx, "kParamShift"), fx_f32(fx, "kParamRange")) {
+                                let hz = (-sh / 100.0 * range).clamp(-1000.0, 1000.0);
+                                set_p!("FXBode.shift", Pid::FxFshHz, hz, A, "shift");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXBode.fb", Pid::FxFshFb, norm01(fb) * 0.85, A, "feedback");
+                            }
+                            Some(FxModuleId::FreqShifter)
+                        }
+                        12 => {
+                            use MappingStatus::{Approximated as A, Mapped as M};
+                            set_p!("FXRack0.FXUtils", Pid::FxUtilOn, 1.0, M, "FX Utility");
+                            if let Some(m) = mix {
+                                set_p!("FXUtils.mix", Pid::FxUtilMix, m, M, "mix");
+                            }
+                            if let Some(w) = fx_f32(fx, "kParamWidth") {
+                                let st = if w > 200.0 { A } else { M };
+                                set_p!("FXUtils.width", Pid::FxUtilWidth, (w / 100.0).clamp(0.0, 2.0), st, "width");
+                            }
+                            if let Some(b) = fx_f32(fx, "kParamBalance") {
+                                set_p!("FXUtils.pan", Pid::FxUtilPan, (b / 100.0).clamp(-1.0, 1.0), A, "balance");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamHPF") {
+                                set_p!("FXUtils.hpf", Pid::FxUtilHpf, f.clamp(20.0, 2000.0), M, "high-pass");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamLPF") {
+                                set_p!("FXUtils.lpf", Pid::FxUtilLpf, f.clamp(200.0, 20_000.0), M, "low-pass");
+                            }
+                            if fx_f32(fx, "kParamLFMono").is_some_and(|v| v >= 0.5) {
+                                let hz = fx_f32(fx, "kParamLFXover");
+                                let st = if hz.is_some() { M } else { A };
+                                set_p!("FXUtils.mono", Pid::FxUtilMono, hz.unwrap_or(120.0), st, "mono bass");
+                            }
+                            for (key, pid) in
+                                [("kParamPolarityL", Pid::FxUtilInvL), ("kParamPolarityR", Pid::FxUtilInvR)]
+                            {
+                                if let Some(v) = fx_f32(fx, key) {
+                                    set_p!(key, pid, v, M, "polarity");
+                                }
+                            }
+                            Some(FxModuleId::Utility)
                         }
                         11 => {
                             set_p!("FXRack0.FXConv", Pid::FxConvOn, 1.0, MappingStatus::Mapped, "FX Convolve");
