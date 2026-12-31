@@ -1007,7 +1007,16 @@ fn serum2_mod_source_ids_delay_times_and_distortion_filter_import() {
     };
     let f = V::Float;
     let rack = V::Array(vec![
-        fx("FXDelay", 4, vec![("kParamBeatSync", f(0.0)), ("kParamTimeL", f(0.5)), ("kParamTimeR", f(0.25))]),
+        fx(
+            "FXDelay",
+            4,
+            vec![
+                ("kParamBeatSync", f(0.0)),
+                ("kParamTimeL", f(0.5)),
+                ("kParamTimeR", f(0.25)),
+                ("kParamFreq", f(650.0)),
+            ],
+        ),
         fx("FXDistortion", 0, vec![("kParamPrePost", f(1.0)), ("kParamFreq", f(0.6082813739776611))]),
     ]);
     let (patch, _) = import_serum2_cbor_for_test(&map(vec![("FXRack0", map(vec![("FX", rack)]))]));
@@ -1015,6 +1024,8 @@ fn serum2_mod_source_ids_delay_times_and_distortion_filter_import() {
     assert_eq!(patch.params["fx_dly_time"], 0.5);
     assert_eq!(patch.params["fx_dly_link"], 0.0);
     assert_eq!(patch.params["fx_dly_off_r"], 0.5);
+    assert_eq!(patch.params["fx_dly_bp"], 1.0);
+    assert_eq!(patch.params["fx_dly_bp_freq"], 650.0);
     assert_eq!(patch.params["fx_dist_flt"], 1.0);
     assert!((patch.params["fx_dist_flt_freq"] - 1000.0).abs() < 15.0);
 }

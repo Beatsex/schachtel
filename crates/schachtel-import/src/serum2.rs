@@ -1294,23 +1294,41 @@ pub fn import_serum2(
                                 };
                                 set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
                             }
-                            if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
+                            if let Some(damp) = fx_f32(fx, "kParamHighCut") {
                                 set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
                             }
+                            // Serum's delay filter is a band-pass in Hz; the unit of its width (BW) is unknown.
+                            if let Some(hz) = fx_f32(fx, "kParamFreq") {
+                                let st = MappingStatus::Approximated;
+                                set_p!("FXDelay.bp", Pid::FxDlyBp, 1.0, st, "band-pass");
+                                set_p!("FXDelay.kParamFreq", Pid::FxDlyBpFreq, hz, st, "band-pass frequency");
+                            }
                             // Sync is on unless saved as 0; free times are in seconds.
+                            let mut r_over_l = 1.0;
                             if fx_f32(fx, "kParamBeatSync").is_some_and(|v| v < 0.5) {
                                 let st = MappingStatus::Mapped;
                                 set_p!("FXDelay.kParamBeatSync", Pid::FxDlySync, 0.0, st, "free time");
                                 if let Some(l) = fx_f32(fx, "kParamTimeL") {
                                     set_p!("FXDelay.kParamTimeL", Pid::FxDlyTime, l, st, "left time");
-                                    if let Some(r) = fx_f32(fx, "kParamTimeR").filter(|r| (r - l).abs() > 1e-4) {
-                                        let scale = r / l;
-                                        let st =
-                                            if (0.5..=2.0).contains(&scale) { st } else { MappingStatus::Approximated };
-                                        set_p!("FXDelay.link", Pid::FxDlyLink, 0.0, st, "unlinked times");
-                                        set_p!("FXDelay.kParamTimeR", Pid::FxDlyOffR, scale, st, "right time");
-                                    }
+                                    r_over_l = fx_f32(fx, "kParamTimeR").map_or(1.0, |r| r / l);
                                 }
+                            }
+                            // Offsets scale each side (1.5 = dotted), in free and synced mode.
+                            let off_l = fx_f32(fx, "kParamOffsetL").unwrap_or(1.0);
+                            let off_r = fx_f32(fx, "kParamOffsetR").unwrap_or(1.0) * r_over_l;
+                            let status = |v: f32| {
+                                if (0.5..=2.0).contains(&v) {
+                                    MappingStatus::Mapped
+                                } else {
+                                    MappingStatus::Approximated
+                                }
+                            };
+                            if off_l != 1.0 {
+                                set_p!("FXDelay.kParamOffsetL", Pid::FxDlyOffL, off_l, status(off_l), "left offset");
+                            }
+                            if (off_r - off_l).abs() > 1e-4 {
+                                set_p!("FXDelay.link", Pid::FxDlyLink, 0.0, status(off_r), "unlinked times");
+                                set_p!("FXDelay.kParamOffsetR", Pid::FxDlyOffR, off_r, status(off_r), "right offset");
                             }
                             Some(FxModuleId::Delay)
                         }
