@@ -34,8 +34,12 @@ use std::sync::{Arc, Mutex};
 
 use baseview::{Event, EventStatus, Size, Window, WindowHandler, WindowOpenOptions, WindowScalePolicy};
 use nih_plug::prelude::*;
+#[cfg(target_os = "macos")]
+use objc2_app_kit::NSView;
 use raw_window_handle::{HasRawWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
+#[cfg(target_os = "macos")]
+use wry::WebViewExtMacOS;
 
 use crate::import_bridge;
 use crate::page::{self, PAGE};
@@ -448,6 +452,11 @@ impl Editor for WebEditor {
         #[cfg(target_os = "windows")]
         let host_hwnd = match parent {
             ParentWindowHandle::Win32Hwnd(h) => h as isize,
+            _ => 0,
+        };
+        #[cfg(target_os = "macos")]
+        let host_view = match parent {
+            ParentWindowHandle::AppKitNsView(v) => v as usize,
             _ => 0,
         };
         let scale = f32::from_bits(shared.scale.load(Ordering::Relaxed));
@@ -1083,6 +1092,18 @@ impl Editor for WebEditor {
             };
             let mut web_context = wry::WebContext::new(webview_data_dir());
             let webview = window.raw_window_handle();
+            // macOS: baseview attaches its view to the host only after this closure returns, and wry
+            // needs a view that is already in a window. Build on the host view, then move it over.
+            #[cfg(target_os = "macos")]
+            let own_view = convert(webview);
+            #[cfg(target_os = "macos")]
+            let webview = if host_view == 0 {
+                webview
+            } else {
+                let mut h = raw_window_handle::AppKitWindowHandle::empty();
+                h.ns_view = host_view as *mut std::ffi::c_void;
+                RawWindowHandle::AppKit(h)
+            };
             let webview = convert(webview).and_then(|h| {
                 let built = wry::WebViewBuilder::new_with_web_context(&mut web_context)
                     .with_html(PAGE)
@@ -1103,6 +1124,14 @@ impl Editor for WebEditor {
                     }
                 }
             });
+            #[cfg(target_os = "macos")]
+            if let (Some(rwh06::RawWindowHandle::AppKit(own)), Some(v)) = (own_view, &webview) {
+                // SAFETY: baseview's view is alive for this closure, which runs on the main thread.
+                let view = v.webview();
+                unsafe { own.ns_view.cast::<NSView>().as_ref() }.addSubview(&view);
+                // Not `set_bounds`: it unwraps the window, which baseview's view doesn't have yet.
+                view.setFrameOrigin(Default::default());
+            }
             if let Some(v) = &webview {
                 let _ = v.zoom(zoom as f64);
             }

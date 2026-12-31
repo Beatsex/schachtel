@@ -9,10 +9,10 @@
 //! - `21+J..25+J`: `u32` LE payload kind (`2`)
 //! - `25+J..`: zstd-compressed CBOR map (`28 B5 2F FD`)
 
-use std::io::Write;
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
+use ruzstd::decoding::StreamingDecoder;
 use schachtel_core::params::GrExt;
 use schachtel_core::{
     FxModuleId, LfoPointSpec, ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, TableRef, DEFAULT_FX_ORDER,
@@ -22,7 +22,7 @@ use schachtel_dsp::wavetable::FRAME_SIZE;
 use serde_json::Value;
 
 use crate::cbor::{self, CborValue};
-use crate::wavetable::{resample_frame_to_2048, write_wavetable_wav};
+use crate::wavetable::{resample_frame_to_2048, wavetable_wav_bytes, write_hashed_wav};
 use crate::{ImportError, ImportFormat, ImportReport, MappingStatus};
 
 const MAGIC: &[u8; 9] = b"XferJson\0";
@@ -589,9 +589,8 @@ pub fn import_serum2(
                             frames.push(resample_frame_to_2048(&samples[start..end]));
                         }
                         if let Some(dir) = export_dir {
-                            std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-                            let out_path = dir.join(format!("osc{}_serum2_wt.wav", idx + 1));
-                            write_wavetable_wav(&out_path, &frames)?;
+                            let stem = format!("osc{}_serum2_wt", idx + 1);
+                            let out_path = write_hashed_wav(dir, &stem, &wavetable_wav_bytes(&frames))?;
                             patch.blobs.wavetables[idx] = TableRef::File { path: out_path };
                         }
                         report.push(
@@ -612,10 +611,8 @@ pub fn import_serum2(
                             let linked_path = if let Some(dir) = export_dir {
                                 if let Ok(raw) = std::fs::read(&local_path) {
                                     if let Ok(parsed) = crate::wavetable::read_wavetable_wav(&raw, None) {
-                                        std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-                                        let out_path = dir.join(format!("osc{}_serum2_local_wt.wav", idx + 1));
-                                        write_wavetable_wav(&out_path, &parsed.frames)?;
-                                        out_path
+                                        let stem = format!("osc{}_serum2_local_wt", idx + 1);
+                                        write_hashed_wav(dir, &stem, &wavetable_wav_bytes(&parsed.frames))?
                                     } else {
                                         local_path.clone()
                                     }
@@ -2162,41 +2159,26 @@ fn embedded_audio(section: &CborValue) -> (Vec<Vec<f32>>, u32) {
     (chans, rate)
 }
 
-/// Decompress a zstd frame using the system `zstd` CLI (off the audio thread).
+/// Largest CBOR payload a preset may unpack to.
+const MAX_PAYLOAD: usize = 32 * 1024 * 1024;
+
+/// Decompress a zstd frame (off the audio thread), never to more than [`MAX_PAYLOAD`] bytes.
 fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, ImportError> {
     if compressed.len() < 4 || compressed[0..4] != ZSTD_MAGIC {
         return Err(ImportError::InvalidContainer("payload does not start with zstd magic 28 B5 2F FD".into()));
     }
-    if expected_size > 32 * 1024 * 1024 {
+    if expected_size > MAX_PAYLOAD {
         return Err(ImportError::InvalidContainer("declared uncompressed payload exceeds 32 MB safety limit".into()));
     }
-    let mut child = Command::new("zstd")
-        .args(["-d", "-c", "--no-progress"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| ImportError::Io(format!("failed to invoke zstd CLI: {e}")))?;
-
-    // Feed stdin from a thread: a payload larger than the pipe buffers (embedded audio) would
-    // otherwise block here while zstd blocks writing its output.
-    let writer = child.stdin.take().map(|mut stdin| {
-        let data = compressed.to_vec();
-        std::thread::spawn(move || stdin.write_all(&data))
-    });
-    let output = child.wait_with_output().map_err(|e| ImportError::Io(format!("zstd wait failed: {e}")))?;
-    if let Some(w) = writer {
-        if let Ok(Err(e)) = w.join() {
-            if output.status.success() {
-                return Err(ImportError::Io(format!("zstd stdin write failed: {e}")));
-            }
-        }
+    let fail = |e: String| ImportError::InvalidContainer(format!("zstd decompression failed: {e}"));
+    let decoder = StreamingDecoder::new(compressed).map_err(|e| fail(e.to_string()))?;
+    let mut out = Vec::with_capacity(expected_size);
+    // One byte over the limit tells "too large" from "exactly the limit".
+    decoder.take(MAX_PAYLOAD as u64 + 1).read_to_end(&mut out).map_err(|e| fail(e.to_string()))?;
+    if out.len() > MAX_PAYLOAD {
+        return Err(fail("more than 32 MB".into()));
     }
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr);
-        return Err(ImportError::InvalidContainer(format!("zstd decompression failed: {}", err.trim())));
-    }
-    Ok(output.stdout)
+    Ok(out)
 }
 
 /// Pure-Rust RFC 1321 MD5 hex digest (for verifying Serum 2 `header.hash` integrity checksum).
@@ -2305,9 +2287,8 @@ fn import_spectral_osc(
         let frames = chans.iter().map(Vec::len).min().unwrap_or(0);
         if frames >= 16 && rate >= 8_000.0 {
             if let Some(dir) = export_dir {
-                std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-                let out_path = dir.join(format!("osc{}_serum2_spectral.wav", idx + 1));
-                write_float_wav(&out_path, &chans, frames, rate as u32)?;
+                let stem = format!("osc{}_serum2_spectral", idx + 1);
+                let out_path = write_hashed_wav(dir, &stem, &float_wav_bytes(&chans, frames, rate as u32))?;
                 patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::File(out_path));
                 report.push(
                     format!("{sp_key}.embedded_audio"),
@@ -2360,8 +2341,8 @@ fn import_spectral_osc(
     Ok(())
 }
 
-/// Write `chans` (1 or 2 equal-length channels) as a 32-bit float WAV file.
-fn write_float_wav(path: &Path, chans: &[Vec<f32>], frames: usize, rate: u32) -> Result<(), ImportError> {
+/// `chans` (1 or 2 equal-length channels) as the bytes of a 32-bit float WAV file.
+fn float_wav_bytes(chans: &[Vec<f32>], frames: usize, rate: u32) -> Vec<u8> {
     let n = chans.len().clamp(1, 2) as u16;
     let data_len = frames as u32 * n as u32 * 4;
     let mut b = Vec::with_capacity(44 + data_len as usize);
@@ -2382,11 +2363,21 @@ fn write_float_wav(path: &Path, chans: &[Vec<f32>], frames: usize, rate: u32) ->
             b.extend_from_slice(&ch[i].clamp(-4.0, 4.0).to_le_bytes());
         }
     }
-    std::fs::write(path, b).map_err(|e| ImportError::Io(e.to_string()))
+    b
 }
 
 #[cfg(test)]
 mod filter_type_tests {
+    #[test]
+    fn zstd_is_decoded_without_the_command_line_tool() {
+        let frame: &[u8] = &[
+            0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x58, 0x85, 0x00, 0x00, 0x50, 0x73, 0x63, 0x68, 0x61, 0x63, 0x68, 0x74, 0x65,
+            0x6c, 0x20, 0x01, 0x00, 0x4d, 0x0a, 0x12, 0xb4, 0x19, 0xa9, 0x7e,
+        ];
+        assert_eq!(super::decompress_zstd(frame, 64).unwrap(), b"schachtel schachtel schachtel");
+        assert!(super::decompress_zstd(&frame[..frame.len() - 6], 64).is_err());
+    }
+
     use super::*;
 
     #[test]

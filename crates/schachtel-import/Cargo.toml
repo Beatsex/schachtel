@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 hound.workspace = true
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 schachtel-core.workspace = true
 schachtel-dsp.workspace = true
 serde.workspace = true
