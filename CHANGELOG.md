@@ -7,6 +7,12 @@ marked **(sound)**.
 
 ## [Unreleased]
 
+### Added
+
+- Global tab, Voice Control: per-note random pan, detune, cutoff and envelope speed; envelope time
+  and LFO rate scaling; disable parameter smoothing; silence voices and tails when the transport
+  stops. All default to off / 100 %, so existing presets sound the same (#97).
+
 ### Changed
 
 - **(sound)** Serum 2 import: `FXRack1/2` now fill the two FX buses (FX list, order, per-FX settings)

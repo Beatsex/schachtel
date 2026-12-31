@@ -11410,7 +11410,7 @@ impl Default for ParamGroup29 {
     }
 }
 
-/// Parameters 1920..1964 of the registry.
+/// Parameters 1920..1972 of the registry.
 #[derive(Params)]
 pub struct ParamGroup30 {
     /// Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
@@ -11545,6 +11545,30 @@ pub struct ParamGroup30 {
     /// Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference.
     #[id = "tune_a4"]
     pub tune_a4: FloatParam,
+    /// Random stereo position per note for the oscillators, sub and noise (100 % = up to hard left/right).
+    #[id = "voice_pan_rand"]
+    pub voice_pan_rand: FloatParam,
+    /// Random pitch offset per note (100 % = up to +/-50 cents).
+    #[id = "voice_detune_rand"]
+    pub voice_detune_rand: FloatParam,
+    /// Random cutoff offset of Filter 1 and 2 per note (100 % = up to +/-1 octave).
+    #[id = "voice_cutoff_rand"]
+    pub voice_cutoff_rand: FloatParam,
+    /// Random envelope speed per note: attack, decay and release of all envelopes (100 % = half to double).
+    #[id = "voice_env_rand"]
+    pub voice_env_rand: FloatParam,
+    /// Scales the times of all envelopes (100 % = as set).
+    #[id = "env_scale"]
+    pub env_scale: FloatParam,
+    /// Scales the rate of all LFOs, free and tempo-synced (100 % = as set).
+    #[id = "lfo_scale"]
+    pub lfo_scale: FloatParam,
+    /// Parameter changes apply at once instead of gliding (can click).
+    #[id = "smoothing_off"]
+    pub smoothing_off: BoolParam,
+    /// Silences voices and effect tails when the host transport stops.
+    #[id = "stop_on_transport"]
+    pub stop_on_transport: BoolParam,
 }
 
 impl Default for ParamGroup30 {
@@ -11656,6 +11680,26 @@ impl Default for ParamGroup30 {
             tune_a4: FloatParam::new("A4 Reference", 440.0_f32, FloatRange::Linear { min: 400.0_f32, max: 480.0_f32 })
                 .with_value_to_string(v2s(1963))
                 .with_string_to_value(s2v(1963)),
+            voice_pan_rand: FloatParam::new("Voice Pan Random", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1964))
+                .with_string_to_value(s2v(1964)),
+            voice_detune_rand: FloatParam::new("Voice Detune Random", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1965))
+                .with_string_to_value(s2v(1965)),
+            voice_cutoff_rand: FloatParam::new("Voice Cutoff Random", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1966))
+                .with_string_to_value(s2v(1966)),
+            voice_env_rand: FloatParam::new("Voice Env Random", 0.0_f32, FloatRange::Linear { min: 0.0_f32, max: 1.0_f32 })
+                .with_value_to_string(v2s(1967))
+                .with_string_to_value(s2v(1967)),
+            env_scale: FloatParam::new("Env Time Scale", 1.0_f32, FloatRange::Skewed { min: 0.25_f32, max: 4.0_f32, factor: 0.4307_f32 })
+                .with_value_to_string(v2s(1968))
+                .with_string_to_value(s2v(1968)),
+            lfo_scale: FloatParam::new("LFO Rate Scale", 1.0_f32, FloatRange::Skewed { min: 0.25_f32, max: 4.0_f32, factor: 0.4307_f32 })
+                .with_value_to_string(v2s(1969))
+                .with_string_to_value(s2v(1969)),
+            smoothing_off: BoolParam::new("Disable Smoothing", false),
+            stop_on_transport: BoolParam::new("Silence On Stop", false),
         }
     }
 }
@@ -13627,5 +13671,13 @@ impl SchachtelParams {
         out[1961] = if self.g30.bus2_conv_pre_sync.value() { 1.0 } else { 0.0 };
         out[1962] = self.g30.bus2_conv_pre_div.value() as f32;
         out[1963] = self.g30.tune_a4.value();
+        out[1964] = self.g30.voice_pan_rand.value();
+        out[1965] = self.g30.voice_detune_rand.value();
+        out[1966] = self.g30.voice_cutoff_rand.value();
+        out[1967] = self.g30.voice_env_rand.value();
+        out[1968] = self.g30.env_scale.value();
+        out[1969] = self.g30.lfo_scale.value();
+        out[1970] = if self.g30.smoothing_off.value() { 1.0 } else { 0.0 };
+        out[1971] = if self.g30.stop_on_transport.value() { 1.0 } else { 0.0 };
     }
 }

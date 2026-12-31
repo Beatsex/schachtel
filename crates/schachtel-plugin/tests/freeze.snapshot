@@ -1967,3 +1967,11 @@ param bus1_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T"
 param bus2_conv_pre_sync = bool default=false
 param bus2_conv_pre_div = enum options=["1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1 Bar", "2 Bars", "4 Bars", "8 Bars"] default=8
 param tune_a4 = float min=400.0 max=480.0 step=none skew=1.0 default=440.0
+param voice_pan_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param voice_detune_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param voice_cutoff_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param voice_env_rand = float min=0.0 max=1.0 step=none skew=1.0 default=0.0
+param env_scale = float min=0.25 max=4.0 step=none skew=0.4307 default=1.0
+param lfo_scale = float min=0.25 max=4.0 step=none skew=0.4307 default=1.0
+param smoothing_off = bool default=false
+param stop_on_transport = bool default=false

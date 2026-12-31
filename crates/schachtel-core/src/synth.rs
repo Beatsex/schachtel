@@ -536,6 +536,8 @@ pub struct Synth {
     meter_peak: [f32; METER_CHANNELS],
     /// Remaining tail samples while FX tails (Delay/Reverb/Convolve) ring out after notes end.
     fx_tail_samples: u32,
+    /// Samples left of the fade after a transport stop (0 = none).
+    stop_fade: u32,
     /// FX bus racks (M5f), fed by the sends.
     bus_racks: [FxRack; 2],
     /// Rack parameter → second-instance offset ([`crate::params::fx2_map`]), built once.
@@ -653,6 +655,7 @@ impl Synth {
             meter_acc: [[[0.0; CONTROL_BLOCK]; 2]; METER_CHANNELS],
             meter_peak: [0.0; METER_CHANNELS],
             fx_tail_samples: 0,
+            stop_fade: 0,
             bus_racks: [FxRack::new(48_000.0), FxRack::new(48_000.0)],
             fx2_map: crate::params::fx2_map(),
             bus_acc: [[[0.0; CONTROL_BLOCK]; 2]; 2],
@@ -916,6 +919,7 @@ impl Synth {
         }
         self.fx_rack.reset();
         self.fx_tail_samples = 0;
+        self.stop_fade = 0;
         for r in self.bus_racks.iter_mut() {
             r.reset();
         }
@@ -1123,7 +1127,7 @@ impl Synth {
         }
         self.values[index] = v;
         self.ramp_dirty[index / 64] |= 1 << (index % 64);
-        if spec.smoothing_ms > 0.0 {
+        if spec.smoothing_ms > 0.0 && self.values[Pid::SmoothingOff as usize] < 0.5 {
             let ramp = (spec.smoothing_ms * 0.001 * self.sample_rate) as u32;
             self.smooth[index].set_target(v, ramp);
         } else {
@@ -1141,6 +1145,7 @@ impl Synth {
                 | Pid::Env1DecCurve
                 | Pid::Env1RelCurve
                 | Pid::Env1Sync
+                | Pid::EnvScale
         ) {
             self.adsr_dirty = true;
         }
@@ -1158,6 +1163,7 @@ impl Synth {
                 ext.dec_curve,
                 ext.rel_curve,
                 ext.sync,
+                Pid::EnvScale,
             ]
             .contains(&pid)
             {
@@ -1297,7 +1303,7 @@ impl Synth {
             shape,
             mode: LfoMode::from_index(v(p.mode) as u32),
             sync: v(p.sync) >= 0.5,
-            rate_hz: v(p.rate),
+            rate_hz: v(p.rate) * v(Pid::LfoScale),
             sync_div: v(p.div) as usize,
             phase_offset: v(p.phase),
             delay_s: v(p.delay),
@@ -1568,7 +1574,36 @@ impl Synth {
 
     /// Transport for the next block.
     pub fn set_transport(&mut self, t: Transport) {
+        if self.transport.playing && !t.playing && self.values[Pid::StopOnTransport as usize] >= 0.5 {
+            self.kill_all();
+            self.arp.reset();
+            self.stop_fade = self.stop_fade_len();
+        }
         self.transport = t;
+    }
+
+    /// Length of the output fade before the effect tails are cleared (5 ms).
+    fn stop_fade_len(&self) -> u32 {
+        (0.005 * self.sample_rate) as u32 + 1
+    }
+
+    /// Fade `l`/`r` out after a transport stop, then clear every effect tail.
+    fn apply_stop_fade(&mut self, l: &mut [f32], r: &mut [f32]) {
+        let step = 1.0 / self.stop_fade_len() as f32;
+        for (a, b) in l.iter_mut().zip(r.iter_mut()) {
+            self.stop_fade = self.stop_fade.saturating_sub(1);
+            let g = self.stop_fade as f32 * step;
+            *a *= g;
+            *b *= g;
+        }
+        if self.stop_fade == 0 {
+            self.fx_rack.reset();
+            for rack in self.bus_racks.iter_mut() {
+                rack.reset();
+            }
+            self.fx_tail_samples = 0;
+            self.bus_tail = [0; 2];
+        }
     }
 
     /// Last transport set.
@@ -1621,7 +1656,8 @@ impl Synth {
         {
             if *dirty {
                 let ext = ENV_EXT_PIDS[i + 1];
-                let scale = if self.values[ext.sync as usize] >= 0.5 { (120.0 / bpm) as f32 } else { 1.0 };
+                let sync = if self.values[ext.sync as usize] >= 0.5 { (120.0 / bpm) as f32 } else { 1.0 };
+                let scale = sync * self.values[Pid::EnvScale as usize];
                 *adsr = AdsrCoefs::new_dahdsr(
                     self.values[ext.delay as usize] * scale,
                     self.values[p.attack as usize] * scale,
@@ -1641,6 +1677,10 @@ impl Synth {
         // Pick up `clip_active` changes made while idle, before any key-switch note in this block.
         self.sync_clip_param();
 
+        // Nothing sounding: no fade left to do.
+        if self.stop_fade > 0 && !self.voices.any_active() && self.fx_tail_samples == 0 {
+            self.stop_fade = 0;
+        }
         // Idle early-out: nothing sounding, no FX tail ringing, no arp active, and nothing to start.
         if self.events.len == 0 && !self.voices.any_active() && self.fx_tail_samples == 0 && !self.arp.is_active() {
             for s in self.smooth.iter_mut() {
@@ -1732,6 +1772,9 @@ impl Synth {
             pos = end;
         }
         self.out_limiter.process(&mut out_l[..n], &mut out_r[..n]);
+        if self.stop_fade > 0 {
+            self.apply_stop_fade(&mut out_l[..n], &mut out_r[..n]);
+        }
         // Events past the end of the buffer apply at its end.
         while ev < self.events.len {
             let e = self.events.events[ev];
@@ -1797,7 +1840,7 @@ impl Synth {
 
     fn release_ctx(&self) -> ReleaseCtx {
         ReleaseCtx {
-            release_s: self.values[Pid::AmpRelease as usize],
+            release_s: self.values[Pid::AmpRelease as usize] * self.values[Pid::EnvScale as usize],
             lift_amt: self.values[Pid::LiftAmt as usize],
             sample_rate: self.sample_rate,
         }
@@ -1811,7 +1854,7 @@ impl Synth {
             (120.0 / bpm) as f32
         } else {
             1.0
-        };
+        } * self.values[Pid::EnvScale as usize];
         self.adsr = AdsrCoefs::new_dahdsr(
             self.values[ext.delay as usize] * scale,
             self.values[Pid::AmpAttack as usize] * scale,
@@ -2523,6 +2566,12 @@ impl Synth {
         } else {
             None
         };
+        // LFO Rate Scale for tempo-synced LFOs (free rates are scaled in `lfo_params`).
+        let lfo_scale = val(Pid::LfoScale) as f64;
+        let (lfo_bpm, lfo_beats) = (bpm * lfo_scale, block_beats.map(|b| b * lfo_scale));
+        // Global voice control: per-note random amounts.
+        let (pan_rand, det_rand) = (val(Pid::VoicePanRand), val(Pid::VoiceDetuneRand));
+        let (cut_rand, env_rand) = (val(Pid::VoiceCutoffRand), val(Pid::VoiceEnvRand));
         let mut global_lfo_start = [0.0f32; NUM_LFOS];
         let mut global_lfo_val = [0.0f32; NUM_LFOS];
         let mut global_lfo_start_y = [0.0f32; NUM_LFOS];
@@ -2575,8 +2624,8 @@ impl Synth {
                         Some(&self.lfo_paths[i]),
                         sr,
                         len,
-                        bpm,
-                        block_beats,
+                        lfo_bpm,
+                        lfo_beats,
                     );
                     global_lfo_val[i] = vx;
                     global_lfo_val_y[i] = vy;
@@ -2754,12 +2803,18 @@ impl Synth {
             } else {
                 ModOffsets::default()
             };
-            let e1 = if mod_active && self.mod_matrix.env_time_modulated(0) {
+            // Envelope time factor of this note, in octaves (0 = as set).
+            let r_env = if env_rand > 0.0 {
+                (XorShift32::new(hash_seed(d.voice_seed, 0xE27F)).next_unipolar() * 2.0 - 1.0) * env_rand
+            } else {
+                0.0
+            };
+            let e1 = if r_env != 0.0 || (mod_active && self.mod_matrix.env_time_modulated(0)) {
                 let [ta, td, tr] = ENV_TIME_TARGETS[0];
                 let c = self.adsr.scaled(
-                    fast_exp2((prev.get(ta) * 2.0).clamp(-4.0, 4.0)),
-                    fast_exp2((prev.get(td) * 2.0).clamp(-4.0, 4.0)),
-                    fast_exp2((prev.get(tr) * 2.0).clamp(-4.0, 4.0)),
+                    fast_exp2((prev.get(ta) * 2.0).clamp(-4.0, 4.0) + r_env),
+                    fast_exp2((prev.get(td) * 2.0).clamp(-4.0, 4.0) + r_env),
+                    fast_exp2((prev.get(tr) * 2.0).clamp(-4.0, 4.0) + r_env),
                     sr,
                 );
                 d.env.advance(&c, len)
@@ -2773,12 +2828,12 @@ impl Synth {
                 src.v[ModSource::Env1 as usize] = e1;
                 for (i, s) in MOD_ENV_SOURCES.iter().enumerate() {
                     if self.mod_matrix.env_used(i) {
-                        src.v[*s as usize] = if self.mod_matrix.env_time_modulated(i + 1) {
+                        src.v[*s as usize] = if r_env != 0.0 || self.mod_matrix.env_time_modulated(i + 1) {
                             let [ta, td, tr] = ENV_TIME_TARGETS[i + 1];
                             let c = self.mod_adsr[i].scaled(
-                                fast_exp2((prev.get(ta) * 2.0).clamp(-4.0, 4.0)),
-                                fast_exp2((prev.get(td) * 2.0).clamp(-4.0, 4.0)),
-                                fast_exp2((prev.get(tr) * 2.0).clamp(-4.0, 4.0)),
+                                fast_exp2((prev.get(ta) * 2.0).clamp(-4.0, 4.0) + r_env),
+                                fast_exp2((prev.get(td) * 2.0).clamp(-4.0, 4.0) + r_env),
+                                fast_exp2((prev.get(tr) * 2.0).clamp(-4.0, 4.0) + r_env),
                                 sr,
                             );
                             d.mod_envs[i].advance(&c, len)
@@ -2805,8 +2860,8 @@ impl Synth {
                                 Some(&self.lfo_paths[i]),
                                 sr,
                                 len,
-                                bpm,
-                                block_beats,
+                                lfo_bpm,
+                                lfo_beats,
                             )
                         };
                         src.v[LFO_SOURCES[i] as usize] = vx;
@@ -2862,7 +2917,19 @@ impl Synth {
                 vr.fill(0.0);
                 // Microtuning and the A4 reference shift the note (in semitones); both are exactly 0
                 // by default, so plain 12-TET at 440 Hz renders as before.
-                let note = info.note as f32 + tune_semis(self.tuning.as_deref(), info.note, a4_semis);
+                // This note's random offsets, each −amount..amount.
+                let seed = d.voice_seed;
+                let rnd = |salt: u32, amt: f32| {
+                    if amt > 0.0 {
+                        (XorShift32::new(hash_seed(seed, salt)).next_unipolar() * 2.0 - 1.0) * amt
+                    } else {
+                        0.0
+                    }
+                };
+                let (r_pan, r_cut) = (rnd(0x9A17, pan_rand), rnd(0xC07F, cut_rand));
+                let note = info.note as f32
+                    + tune_semis(self.tuning.as_deref(), info.note, a4_semis)
+                    + rnd(0xDE70, det_rand) * 0.5;
                 let (mut f1_l, mut f1_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                 let (mut f2_l, mut f2_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
                 let (mut dir_l, mut dir_r) = ([0.0f32; CONTROL_BLOCK], [0.0f32; CONTROL_BLOCK]);
@@ -2881,6 +2948,13 @@ impl Synth {
                     let mut noise_tone_v = noise_tone;
                     let mut noise_gl_v = noise_gl;
                     let mut noise_gr_v = noise_gr;
+                    if r_pan != 0.0 {
+                        for sb in slot_v.iter_mut() {
+                            sb.pan = (sb.pan + r_pan).clamp(-1.0, 1.0);
+                        }
+                        (sub_gl_v, sub_gr_v) = pan_gains((val(Pid::SubPan) + r_pan).clamp(-1.0, 1.0));
+                        (noise_gl_v, noise_gr_v) = pan_gains((val(Pid::NoisePan) + r_pan).clamp(-1.0, 1.0));
+                    }
                     // Per-osc keytrack (off = pitch fixed at C4 + offsets) and key range (outside = muted
                     // in the mix like level 0; the osc still runs if it modulates another one). The range
                     // applies at once on a voice's first block, and fades over 5 ms when it changes later
@@ -2980,7 +3054,7 @@ impl Synth {
                         if sub_on_v {
                             let sp = m1.get(ModTarget::SubPan);
                             if sp != 0.0 {
-                                (sub_gl_v, sub_gr_v) = pan_gains((val(Pid::SubPan) + sp).clamp(-1.0, 1.0));
+                                (sub_gl_v, sub_gr_v) = pan_gains((val(Pid::SubPan) + sp + r_pan).clamp(-1.0, 1.0));
                             }
                         }
                         let nl0 =
@@ -2994,7 +3068,8 @@ impl Synth {
                             noise_tone_v[1] = (noise_tone_v[1] + m1.get(ModTarget::NoiseTone)).clamp(-1.0, 1.0);
                             let np = m1.get(ModTarget::NoisePan);
                             if np != 0.0 {
-                                (noise_gl_v, noise_gr_v) = pan_gains((val(Pid::NoisePan) + np).clamp(-1.0, 1.0));
+                                (noise_gl_v, noise_gr_v) =
+                                    pan_gains((val(Pid::NoisePan) + np + r_pan).clamp(-1.0, 1.0));
                             }
                         }
                         // FM matrix modulation targets.
@@ -3723,8 +3798,10 @@ impl Synth {
                 if route_any {
                     // Helper: compute modulated cutoff [start, end] with amp-env (±4 oct), keytrack, & matrix.
                     let mod_cut = |base: [f32; 2], env_amt: [f32; 2], keytrk: [f32; 2], m_oct: [f32; 2]| -> [f32; 2] {
-                        let oct0 = e0 * env_amt[0] * 4.0 + (note + p0 - 60.0) * keytrk[0] * (1.0 / 12.0) + m_oct[0];
-                        let oct1 = e1 * env_amt[1] * 4.0 + (note + p1 - 60.0) * keytrk[1] * (1.0 / 12.0) + m_oct[1];
+                        let oct0 =
+                            e0 * env_amt[0] * 4.0 + (note + p0 - 60.0) * keytrk[0] * (1.0 / 12.0) + m_oct[0] + r_cut;
+                        let oct1 =
+                            e1 * env_amt[1] * 4.0 + (note + p1 - 60.0) * keytrk[1] * (1.0 / 12.0) + m_oct[1] + r_cut;
                         [
                             (base[0] * fast_exp2(oct0)).clamp(20.0, 22_050.0),
                             (base[1] * fast_exp2(oct1)).clamp(20.0, 22_050.0),

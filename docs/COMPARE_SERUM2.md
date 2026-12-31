@@ -18,7 +18,7 @@ planned yet; the user decides).
 | MATRIX: full-page route list | **Matrix tab**: number, source, curve, amount, polarity, destination, aux source, mute, remove; same routes as the bay | NEW |
 | Preset browser | **Browse tab**: search, banks, categories with counts, sortable list, details, Save as…, multi-tag filters, favorites bank, audition (Wave 7) | NEW |
 | FX: rack list + module panels | FX tab (reorderable chain, one module shown) | HAVE |
-| GLOBAL: UI settings, voice control, quality, tuning | Global tab (output, voicing, arp/seq, MPE, expression) + settings popover (theme, size) | partly |
+| GLOBAL: UI settings, voice control, quality, tuning | Global tab (output, voicing, arp/seq, MPE, expression) + settings popover (theme, size, graph and knob preferences), voice control (per-note random, env/LFO scaling, smoothing off, silence on stop); no MIDI CC map, no per-voice step sequence, no user-wide MPE default | partly |
 | Wavetable editor | — | GAP |
 
 ## Gaps by area

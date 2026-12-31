@@ -3229,6 +3229,23 @@ registry! {
     // Microtuning (Wave 7, appended).
     TuneA4 => float("tune_a4", "A4 Reference", "A4 Hz", Unit::None, (400.0, 480.0, 440.0, 1.0), 0.0,
         "Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference."),
+    // Global voice control (appended).
+    VoicePanRand => float("voice_pan_rand", "Voice Pan Random", "V Pan", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Random stereo position per note for the oscillators, sub and noise (100 % = up to hard left/right)."),
+    VoiceDetuneRand => float("voice_detune_rand", "Voice Detune Random", "V Det", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Random pitch offset per note (100 % = up to +/-50 cents)."),
+    VoiceCutoffRand => float("voice_cutoff_rand", "Voice Cutoff Random", "V Cut", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Random cutoff offset of Filter 1 and 2 per note (100 % = up to +/-1 octave)."),
+    VoiceEnvRand => float("voice_env_rand", "Voice Env Random", "V Env", Unit::Percent, (0.0, 1.0, 0.0, 1.0), 0.0,
+        "Random envelope speed per note: attack, decay and release of all envelopes (100 % = half to double)."),
+    EnvScale => float("env_scale", "Env Time Scale", "Env x", Unit::Percent, (0.25, 4.0, 1.0, 0.4307), 0.0,
+        "Scales the times of all envelopes (100 % = as set)."),
+    LfoScale => float("lfo_scale", "LFO Rate Scale", "LFO x", Unit::Percent, (0.25, 4.0, 1.0, 0.4307), 0.0,
+        "Scales the rate of all LFOs, free and tempo-synced (100 % = as set)."),
+    SmoothingOff => boolean("smoothing_off", "Disable Smoothing", "NoSmooth", false,
+        "Parameter changes apply at once instead of gliding (can click)."),
+    StopOnTransport => boolean("stop_on_transport", "Silence On Stop", "StopMute", false,
+        "Silences voices and effect tails when the host transport stops."),
 }
 
 /// Options of `clip_quant`.

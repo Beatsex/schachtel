@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1964 parameters.
+1972 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1974,3 +1974,11 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 2 Convolve Pre-Delay Sync | `bus2_conv_pre_sync` | Off, On | Off | FX bus 2: sync Convolve pre-delay to host tempo. |
 | Bus 2 Convolve Pre-Delay Div | `bus2_conv_pre_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms). |
 | A4 Reference | `tune_a4` | 400.00 to 480.00 | 440.00 | Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference. |
+| Voice Pan Random | `voice_pan_rand` | 0 % to 100 % | 0 % | Random stereo position per note for the oscillators, sub and noise (100 % = up to hard left/right). |
+| Voice Detune Random | `voice_detune_rand` | 0 % to 100 % | 0 % | Random pitch offset per note (100 % = up to +/-50 cents). |
+| Voice Cutoff Random | `voice_cutoff_rand` | 0 % to 100 % | 0 % | Random cutoff offset of Filter 1 and 2 per note (100 % = up to +/-1 octave). |
+| Voice Env Random | `voice_env_rand` | 0 % to 100 % | 0 % | Random envelope speed per note: attack, decay and release of all envelopes (100 % = half to double). |
+| Env Time Scale | `env_scale` | 25 % to 400 % | 100 % | Scales the times of all envelopes (100 % = as set). |
+| LFO Rate Scale | `lfo_scale` | 25 % to 400 % | 100 % | Scales the rate of all LFOs, free and tempo-synced (100 % = as set). |
+| Disable Smoothing | `smoothing_off` | Off, On | Off | Parameter changes apply at once instead of gliding (can click). |
+| Silence On Stop | `stop_on_transport` | Off, On | Off | Silences voices and effect tails when the host transport stops. |
