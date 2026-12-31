@@ -9,6 +9,9 @@ marked **(sound)**.
 
 ### Changed
 
+- **(sound)** Serum 2 import takes over more settings: modulation of noise, sub, fine tune,
+  envelope times and LFO rates, the multiband compressor band gains, the EQ bands, the Convolve
+  module and the FM-from-noise warps. Re-import a preset to get them.
 - **(sound)** Serum 2 import: `FXRack1/2` now fill the two FX buses (FX list, order, per-FX settings)
   and the Osc sends come from `RoutingSlot<n>.kParamFXBus<b>Level`. An `FXComp` without
   `kParamMultiband` is a single-band compressor (Serum stores only non-defaults), so presets that

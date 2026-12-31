@@ -689,6 +689,53 @@ fn serum2_noise_sample_and_granular_fields_reach_the_patch() {
 }
 
 #[test]
+fn serum2_common_mod_destinations_and_fx_bands_import() {
+    use schachtel_import::cbor::CborValue as V;
+    let map = |v: Vec<(&str, V)>| V::Map(v.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let slot = |module: &str, id: i64, param: &str| {
+        map(vec![
+            ("destModuleID", V::Int(id)),
+            ("destModuleParamName", V::Text(param.into())),
+            ("destModuleTypeString", V::Text(module.into())),
+            ("plainParams", map(vec![("kParamAmount", V::Float(48.0))])),
+            ("source", V::Array(vec![V::Int(6), V::Int(0)])),
+        ])
+    };
+    let fx = |name: &str, ty: i64, p: Vec<(&str, V)>| {
+        map(vec![("type", V::Int(ty)), (name, map(vec![("plainParams", map(p))]))])
+    };
+    let f = V::Float;
+    let payload = map(vec![
+        ("ModSlot0", slot("Oscillator", 3, "kParamVolume")),
+        ("ModSlot1", slot("Oscillator", 1, "kParamFine")),
+        ("ModSlot2", slot("Env", 1, "kParamDecay")),
+        (
+            "FXRack0",
+            map(vec![(
+                "FX",
+                V::Array(vec![
+                    fx("FXComp", 5, vec![("kParamMultiband", f(1.0)), ("kParamGain2", f(-8.0))]),
+                    fx("FXEQ", 7, vec![("kParamFreq1", f(120.0)), ("kParamType1", f(2.0)), ("kParamGain2", f(3.0))]),
+                    fx("FXConv", 11, vec![("kParamWet", f(25.0))]),
+                ]),
+            )]),
+        ),
+    ]);
+    let (patch, _) = import_serum2_cbor_for_test(&payload);
+    let routes = &patch.blobs.mod_routes;
+    assert_eq!(routes[0].dst, ModTarget::NoiseLevel);
+    assert_eq!(routes[1].dst, ModTarget::Osc2Pitch);
+    assert!((routes[1].amount - 0.04).abs() < 1e-6);
+    assert_eq!(routes[2].dst, ModTarget::Env2Decay);
+    assert_eq!(patch.params["fx_mb_high"], -8.0);
+    assert_eq!(patch.params["fx_eq_lo_freq"], 120.0);
+    assert_eq!(patch.params["fx_eq_lo_type"], 2.0);
+    assert_eq!(patch.params["fx_eq_hi_gain"], 3.0);
+    assert_eq!(patch.params["fx_conv_on"], 1.0);
+    assert!((patch.params["fx_conv_mix"] - 0.25).abs() < 1e-6);
+}
+
+#[test]
 fn serum2_bus_racks_and_compressor_kinds_import() {
     use schachtel_import::cbor::CborValue as V;
 

@@ -54,8 +54,11 @@ pub fn serum2_warp_ext(menu: &str) -> Option<f32> {
         "kDistTube" => 8.0,
         "kDistSinFold" => 9.0,
         "kFM_SUB" => 16.0,
+        "kFM_NOISE" => 17.0,
+        "kAM_SUB" => 24.0,
         "kAM_NOISE" => 25.0,
         "kRM_SUB" => 29.0,
+        "kRM_NOISE" => 30.0,
         _ => return None,
     })
 }
@@ -217,6 +220,7 @@ pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
         1 => Some(ModSource::Env1),
         2 => Some(ModSource::Env2),
         3 => Some(ModSource::Env3),
+        4 => Some(ModSource::Env4),
         6 => Some(ModSource::Lfo1),
         7 => Some(ModSource::Lfo2),
         8 => Some(ModSource::Lfo3),
@@ -306,6 +310,37 @@ pub fn serum2_mod_target(module: &str, id: i64, param: &str) -> Option<ModTarget
         ("FXDelay", _, "kParamWet") => Some(ModTarget::FxDlyMix),
         ("FXReverb", _, "kParamDecay") => Some(ModTarget::FxRevDecay),
         ("FXReverb", _, "kParamWet") => Some(ModTarget::FxRevMix),
+        // `Oscillator3` is the noise and `Oscillator4` the sub.
+        ("Oscillator", 3, "kParamVolume") => Some(ModTarget::NoiseLevel),
+        ("Oscillator", 3, "kParamPan") => Some(ModTarget::NoisePan),
+        ("Oscillator", 4, "kParamVolume") => Some(ModTarget::SubLevel),
+        ("Oscillator", 4, "kParamPan") => Some(ModTarget::SubPan),
+        ("Oscillator", 0, "kParamFine") => Some(ModTarget::Osc1Pitch),
+        ("Oscillator", 1, "kParamFine") => Some(ModTarget::Osc2Pitch),
+        ("Oscillator", 2, "kParamFine") => Some(ModTarget::Osc3Pitch),
+        ("Env", 0, "kParamAttack") => Some(ModTarget::Env1Attack),
+        ("Env", 0, "kParamDecay") => Some(ModTarget::Env1Decay),
+        ("Env", 0, "kParamRelease") => Some(ModTarget::Env1Release),
+        ("Env", 1, "kParamAttack") => Some(ModTarget::Env2Attack),
+        ("Env", 1, "kParamDecay") => Some(ModTarget::Env2Decay),
+        ("Env", 1, "kParamRelease") => Some(ModTarget::Env2Release),
+        ("Env", 2, "kParamAttack") => Some(ModTarget::Env3Attack),
+        ("Env", 2, "kParamDecay") => Some(ModTarget::Env3Decay),
+        ("Env", 2, "kParamRelease") => Some(ModTarget::Env3Release),
+        ("Env", 3, "kParamAttack") => Some(ModTarget::Env4Attack),
+        ("Env", 3, "kParamDecay") => Some(ModTarget::Env4Decay),
+        ("Env", 3, "kParamRelease") => Some(ModTarget::Env4Release),
+        ("LFO", 0, "kParamRate") => Some(ModTarget::Lfo1Rate),
+        ("LFO", 1, "kParamRate") => Some(ModTarget::Lfo2Rate),
+        ("LFO", 2, "kParamRate") => Some(ModTarget::Lfo3Rate),
+        ("LFO", 3, "kParamRate") => Some(ModTarget::Lfo4Rate),
+        ("LFO", 4, "kParamRate") => Some(ModTarget::Lfo5Rate),
+        ("LFO", 5, "kParamRate") => Some(ModTarget::Lfo6Rate),
+        ("LFO", 6, "kParamRate") => Some(ModTarget::Lfo7Rate),
+        ("LFO", 7, "kParamRate") => Some(ModTarget::Lfo8Rate),
+        ("LFO", 8, "kParamRate") => Some(ModTarget::Lfo9Rate),
+        ("LFO", 9, "kParamRate") => Some(ModTarget::Lfo10Rate),
+        ("FXConv", _, "kParamWet") => Some(ModTarget::FxConvMix),
         ("Global", _, "kParamMasterVolume") => Some(ModTarget::AmpLevel),
         _ => None,
     }
@@ -1054,6 +1089,9 @@ pub fn import_serum2(
 
         match (serum2_mod_source(src_id), serum2_mod_target(dst_mod, dst_id, dst_param)) {
             (Some(src), Some(dst)) => {
+                // Serum's Fine knob spans 200 cents, our pitch target +-24 semitones.
+                let fine = dst_param == "kParamFine";
+                let amount = if fine { amount / 12.0 } else { amount };
                 patch.blobs.mod_routes.push(ModRoute {
                     src,
                     aux,
@@ -1067,7 +1105,7 @@ pub fn import_serum2(
                 report.push(
                     format!("{key}:{src_id}->{dst_mod}.{dst_param}"),
                     Some(format!("{src:?}->{dst:?}")),
-                    MappingStatus::Mapped,
+                    if fine { MappingStatus::Approximated } else { MappingStatus::Mapped },
                     "mod route",
                 );
             }
@@ -1310,14 +1348,18 @@ pub fn import_serum2(
                                 let amt = if g <= 1.0 { g } else { (g / 24.0).clamp(0.0, 1.0) };
                                 set_p!("FXComp.amt", Pid::FxMbAmt, amt, MappingStatus::Approximated, "OTT depth");
                             }
-                            if let Some(lo) = fx_f32(fx, "kParamLowGain") {
-                                set_p!("FXComp.low", Pid::FxMbLow, lo, MappingStatus::Mapped, "low band gain");
+                            // Saved presets use `kParamGain0..2` (dB, low to high); the named keys are unseen.
+                            for (key, old, pid, what) in [
+                                ("kParamGain0", "kParamLowGain", Pid::FxMbLow, "low band gain"),
+                                ("kParamGain1", "kParamMidGain", Pid::FxMbMid, "mid band gain"),
+                                ("kParamGain2", "kParamHighGain", Pid::FxMbHigh, "high band gain"),
+                            ] {
+                                if let Some(g) = fx_f32(fx, key).or_else(|| fx_f32(fx, old)) {
+                                    set_p!(key, pid, g, MappingStatus::Approximated, what);
+                                }
                             }
-                            if let Some(mid) = fx_f32(fx, "kParamMidGain") {
-                                set_p!("FXComp.mid", Pid::FxMbMid, mid, MappingStatus::Mapped, "mid band gain");
-                            }
-                            if let Some(hi) = fx_f32(fx, "kParamHighGain") {
-                                set_p!("FXComp.high", Pid::FxMbHigh, hi, MappingStatus::Mapped, "high band gain");
+                            if let Some(g) = fx_f32(fx, "kParamMakeup") {
+                                set_p!("FXComp.out", Pid::FxMbOut, g, MappingStatus::Approximated, "make-up gain (dB)");
                             }
                             Some(FxModuleId::MultibandComp)
                         }
@@ -1411,6 +1453,27 @@ pub fn import_serum2(
                                             "pass direction the band can't do",
                                         ),
                                     }
+                                }
+                            }
+                            // Saved presets number the two bands: 1 = low, 2 = high. The type numbers
+                            // (absent = shelf, 1 = peak, 2 = pass) and the Reso-to-Q curve are not confirmed.
+                            for (n, freq, gain, ty_pid, q_pid) in [
+                                (1, Pid::FxEqLoFreq, Pid::FxEqLoGain, Pid::FxEqLoType, Pid::FxEqLoQ),
+                                (2, Pid::FxEqHiFreq, Pid::FxEqHiGain, Pid::FxEqHiType, Pid::FxEqHiQ),
+                            ] {
+                                if let Some(f) = fx_f32(fx, &format!("kParamFreq{n}")) {
+                                    set_p!("FXEQ.freq", freq, f, MappingStatus::Mapped, "band freq");
+                                }
+                                if let Some(g) = fx_f32(fx, &format!("kParamGain{n}")) {
+                                    set_p!("FXEQ.gain", gain, g, MappingStatus::Mapped, "band gain");
+                                }
+                                if let Some(t) = fx_f32(fx, &format!("kParamType{n}")) {
+                                    let t = t.round().clamp(0.0, 2.0);
+                                    set_p!("FXEQ.type", ty_pid, t, MappingStatus::Approximated, "band type");
+                                }
+                                if let Some(r) = fx_f32(fx, &format!("kParamReso{n}")) {
+                                    let q = 0.1 * 100.0f32.powf((r / 100.0).clamp(0.0, 1.0));
+                                    set_p!("FXEQ.q", q_pid, q, MappingStatus::Approximated, "band Q");
                                 }
                             }
                             Some(FxModuleId::Eq4)
@@ -1511,6 +1574,19 @@ pub fn import_serum2(
                                 );
                             }
                             Some(FxModuleId::HyperDim)
+                        }
+                        11 => {
+                            set_p!("FXRack0.FXConv", Pid::FxConvOn, 1.0, MappingStatus::Mapped, "FX Convolve");
+                            if let Some(m) = mix {
+                                set_p!("FXConv.mix", Pid::FxConvMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            report.push(
+                                "FXRack0.type(11).impulse",
+                                None::<&str>,
+                                MappingStatus::Dropped,
+                                "Serum's impulse response is not available; ours stays at its default",
+                            );
+                            Some(FxModuleId::Convolve)
                         }
                         13 | 14 if primary_split => {
                             // Splitter L/H (13) or L/M/H (14): crossover Hz from kParamFreq(2); the band racks
