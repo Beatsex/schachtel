@@ -913,3 +913,25 @@ fn spectral_osc_imports_its_embedded_audio_root_and_transients() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Saved presets point at the extracted files, so importing another preset must not change them.
+#[test]
+fn a_later_import_keeps_the_earlier_wavetable() {
+    let dir = std::env::temp_dir().join(format!("schachtel_two_imports_{}", std::process::id()));
+    let path_of = |len: usize| {
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data".to_vec();
+        wav.extend_from_slice(&(len as u32 * 2).to_le_bytes());
+        wav.extend((0..len).flat_map(|i| (((i * 40_000 / len) as i32 - 20_000) as i16).to_le_bytes()));
+        let (patch, _) = schachtel_import::import_with_dir(&wav, "same.wav", Some(&dir)).unwrap();
+        match &patch.blobs.wavetables[0] {
+            schachtel_core::TableRef::File { path } => path.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let first = path_of(2048);
+    let kept = std::fs::read(&first).unwrap();
+    assert_ne!(first, path_of(4096));
+    assert_eq!(std::fs::read(&first).unwrap(), kept);
+    assert_eq!(first, path_of(2048), "the same content reuses the file");
+    let _ = std::fs::remove_dir_all(&dir);
+}

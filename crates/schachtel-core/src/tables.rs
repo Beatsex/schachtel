@@ -331,7 +331,7 @@ fn worker_loop(
             if last.elapsed() < SAMPLE_RETRY_EVERY {
                 continue;
             }
-            match cache.sample_map(Some(source)) {
+            match guard(|| cache.sample_map(Some(source))) {
                 Ok(sample) => {
                     pending.push_back((TableMsg { slot, data: Payload::Sample(sample) }, None));
                     *r = None;

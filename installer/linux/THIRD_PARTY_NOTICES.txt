@@ -96,6 +96,7 @@ rtrb 0.3.6                              MIT OR Apache-2.0
 rustc-demangle 0.1.28                   MIT/Apache-2.0
 rustfft 6.4.1                           MIT OR Apache-2.0
 rustix 1.1.6                            Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+ruzstd 0.9.1                            MIT
 safe_arch 1.2.0                         Zlib OR Apache-2.0 OR MIT
 scopeguard 1.2.0                        MIT OR Apache-2.0
 serde 1.0.229                           MIT OR Apache-2.0
@@ -4772,6 +4773,32 @@ Used by: rustfft 6.4.1, strength_reduce 0.2.4
 ==============================================================================
 
 Copyright (c) 2015 The RustFFT Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+Used by: ruzstd 0.9.1
+==============================================================================
+
+MIT License
+
+Copyright (c) 2019 Moritz Borcherding
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

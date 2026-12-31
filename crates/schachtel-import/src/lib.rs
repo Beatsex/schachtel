@@ -156,9 +156,7 @@ fn import_wav(
         format!("Imported wavetable ({} frames, source frame size {}).", wt.frames.len(), wt.source_frame_size);
     let mut report = ImportReport::new(ImportFormat::WavetableWav, stem);
     if let Some(dir) = export_dir {
-        std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-        let out_path = dir.join(format!("{stem}.wav"));
-        wavetable::write_wavetable_wav(&out_path, &wt.frames)?;
+        let out_path = wavetable::write_hashed_wav(dir, stem, &wavetable::wavetable_wav_bytes(&wt.frames))?;
         patch.blobs.wavetables[0] = schachtel_core::TableRef::File { path: out_path };
     }
     report.push(

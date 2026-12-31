@@ -10,7 +10,7 @@ use schachtel_core::{ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, Table
 use schachtel_dsp::wavetable::FRAME_SIZE;
 use serde_json::Value;
 
-use crate::wavetable::{resample_frame_to_2048, write_wavetable_wav};
+use crate::wavetable::{resample_frame_to_2048, wavetable_wav_bytes, write_hashed_wav};
 use crate::{ImportError, ImportFormat, ImportReport, MappingStatus};
 
 /// Convert Vital MIDI-note cutoff (`8..136`) to frequency in Hz (`20..20000`).
@@ -520,9 +520,8 @@ pub fn import_vital(
                 continue;
             }
             if let Some(dir) = export_dir {
-                std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-                let out_path = dir.join(format!("osc{}_wavetable.wav", slot + 1));
-                write_wavetable_wav(&out_path, &frames)?;
+                let stem = format!("osc{}_wavetable", slot + 1);
+                let out_path = write_hashed_wav(dir, &stem, &wavetable_wav_bytes(&frames))?;
                 patch.blobs.wavetables[slot] = TableRef::File { path: out_path };
             }
             report.push(

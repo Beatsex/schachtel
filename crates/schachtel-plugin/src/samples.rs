@@ -175,11 +175,9 @@ fn parse_float_val(v: &Value, unit: &str) -> Option<f32> {
         return f.is_finite().then_some(f);
     }
     let s = v.as_str()?.trim();
-    let stripped = if s.len() >= unit.len() && s[s.len() - unit.len()..].eq_ignore_ascii_case(unit) {
-        s[..s.len() - unit.len()].trim()
-    } else {
-        s
-    };
+    // `get`, not a slice: typed text may have a multi-byte character where the unit would start.
+    let cut = s.len().wrapping_sub(unit.len());
+    let stripped = if s.get(cut..).is_some_and(|t| t.eq_ignore_ascii_case(unit)) { s[..cut].trim() } else { s };
     let f: f32 = stripped.parse().ok()?;
     f.is_finite().then_some(f)
 }
@@ -303,6 +301,14 @@ mod tests {
         // Removing the last zone clears the slot.
         assert!(apply_zone_edit(&mut src, &json!({"index": 0, "remove": true})));
         assert!(src.is_none());
+    }
+
+    #[test]
+    fn typed_non_ascii_is_rejected_without_panicking() {
+        for text in ["é1", "1é", "é", ""] {
+            assert_eq!(parse_float_val(&json!(text), "ct"), None, "{text:?}");
+        }
+        assert_eq!(parse_float_val(&json!("3 CT"), "ct"), Some(3.0));
     }
 
     #[test]
