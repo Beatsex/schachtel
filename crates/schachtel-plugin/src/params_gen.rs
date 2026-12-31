@@ -11410,7 +11410,7 @@ impl Default for ParamGroup29 {
     }
 }
 
-/// Parameters 1920..1963 of the registry.
+/// Parameters 1920..1964 of the registry.
 #[derive(Params)]
 pub struct ParamGroup30 {
     /// Granular: Osc 1 cuts the source into this many equal slices and the position jumps from slice start to slice start (0 or 1 = off, smooth position).
@@ -11542,6 +11542,9 @@ pub struct ParamGroup30 {
     /// FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms).
     #[id = "bus2_conv_pre_div"]
     pub bus2_conv_pre_div: IntParam,
+    /// Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference.
+    #[id = "tune_a4"]
+    pub tune_a4: FloatParam,
 }
 
 impl Default for ParamGroup30 {
@@ -11650,6 +11653,9 @@ impl Default for ParamGroup30 {
             bus2_conv_pre_div: IntParam::new("Bus 2 Convolve Pre-Delay Div", 8, IntRange::Linear { min: 0, max: 14 })
                 .with_value_to_string(v2s_int(1962))
                 .with_string_to_value(s2v_int(1962)),
+            tune_a4: FloatParam::new("A4 Reference", 440.0_f32, FloatRange::Linear { min: 400.0_f32, max: 480.0_f32 })
+                .with_value_to_string(v2s(1963))
+                .with_string_to_value(s2v(1963)),
         }
     }
 }
@@ -13620,5 +13626,6 @@ impl SchachtelParams {
         out[1960] = self.g30.bus1_conv_pre_div.value() as f32;
         out[1961] = if self.g30.bus2_conv_pre_sync.value() { 1.0 } else { 0.0 };
         out[1962] = self.g30.bus2_conv_pre_div.value() as f32;
+        out[1963] = self.g30.tune_a4.value();
     }
 }

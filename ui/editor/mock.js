@@ -14,6 +14,7 @@
   var grXy = [null, null, null];
   /** @type {Array<{name: string, info: string, size: number} | null>} */
   var irs = [null, null, null];
+  var tuning = null;
   var recv = function (m) { setTimeout(function () { window.schachtel.receive(m); }, 0); };
   function text(p) {
     if (p.labels) return p.labels[Math.round(p.v * p.steps)];
@@ -80,7 +81,7 @@
     var prev = {};
     (all[0].list || []).forEach(function (e) { prev[e.key] = e; });
     var l = all.map(function (x) {
-      return meta[x.key] || prev[x.key] || { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory', author: '', category: '', comment: x.comment || '' };
+      return meta[x.key] || prev[x.key] || { key: x.key, name: x.name, group: x.key.indexOf('user/') === 0 ? 'user' : 'factory', author: '', category: '', comment: x.comment || '', tags: [], fav: false };
     });
     all.forEach(function (x) { x.list = l; });
   }
@@ -144,13 +145,22 @@
           var entry = { t: 'preset', key: key, name: m.name, comment: m.comment || '', values: values };
           if (!exists) all.push(entry); else all[all.findIndex(function (x) { return x.key === key; })] = entry;
           var meta = {};
-          meta[key] = { key: key, name: m.name, group: 'user', author: m.author || 'user', category: m.category || '', comment: m.comment || '' };
+          meta[key] = { key: key, name: m.name, group: 'user', author: m.author || 'user', category: m.category || '', comment: m.comment || '', tags: String(m.tags || '').split(/[,;]/).map(function (t) { return t.trim(); }).filter(function (t, i, all) { return t && all.findIndex(function (u) { return u.toLowerCase() === t.toLowerCase(); }) === i; }), fav: false };
           mockRelist(meta);
           mockCurrent = key;
           recv({ t: 'saved', ok: true, key: key });
           recv(entry);
           break;
         }
+        case 'preset-fav': {
+          var pl = (window.SCHACHTEL_MOCK_PRESETS || [])[0].list.map(function (e) { return e.key === m.key ? Object.assign({}, e, { fav: !!m.on }) : e; });
+          var favMeta = {};
+          pl.forEach(function (e) { favMeta[e.key] = e; });
+          mockRelist(favMeta);
+          recv({ t: 'presets', list: (window.SCHACHTEL_MOCK_PRESETS || [])[0].list });
+          break;
+        }
+        case 'audition': break;
         case 'preset-rename':
         case 'preset-delete': {
           var ps = window.SCHACHTEL_MOCK_PRESETS || [];
@@ -210,6 +220,18 @@
           if (m.slot >= 0 && m.slot < 3) grXy[m.slot] = m.y || null;
           recv({ t: 'samples', list: samples.slice(), gr_xy: grXy.slice() });
           break;
+        case 'tuning': {
+          // Like the plugin: the file(s) dropped last (SCHACHTEL_MOCK_DROP) become the tuning; a
+          // non-Scala name is refused.
+          if (m.clear) tuning = null;
+          else {
+            var tn = Array.isArray(window.SCHACHTEL_MOCK_DROP) ? window.SCHACHTEL_MOCK_DROP[0].name : (window.SCHACHTEL_MOCK_DROP || 'tuning.scl');
+            if (!/\.scl$/i.test(tn)) { recv({ t: 'tuning-error', text: 'Drop a .scl file (and a .kbm).' }); break; }
+            tuning = { name: tn, info: 'Mock scale', map: false };
+          }
+          recv({ t: 'samples', list: samples.slice(), irs: irs.slice(), tuning: tuning });
+          break;
+        }
         case 'ir': {
           // Like the plugin: the file dropped last (SCHACHTEL_MOCK_DROP) becomes rack `m.rack`'s IR.
           var curIr = irs[m.rack] || null;
@@ -295,6 +317,7 @@
             if (m.bipolar !== undefined) rt.bipolar = m.bipolar;
             if (m.muted !== undefined) rt.muted = m.muted;
             if (m.aux_inv !== undefined) rt.aux_inv = m.aux_inv;
+            if (m.point !== undefined) rt.point = Math.max(0, Math.min(63, m.point | 0));
             if (m.out !== undefined) rt.out = Math.max(0, Math.min(1, m.out));
             if (m.pts !== undefined) rt.pts = m.pts.slice(0, 16).map(function (p) { return p.slice(); }).sort(function (a, b) { return a[0] - b[0]; });
           } else if (m.op === 'del' && m.index >= 0 && m.index < mockRoutes.length) {

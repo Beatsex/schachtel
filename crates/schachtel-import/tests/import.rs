@@ -689,6 +689,60 @@ fn serum2_noise_sample_and_granular_fields_reach_the_patch() {
 }
 
 #[test]
+fn serum2_common_mod_destinations_and_fx_bands_import() {
+    use schachtel_import::cbor::CborValue as V;
+    let map = |v: Vec<(&str, V)>| V::Map(v.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let slot = |module: &str, id: i64, param: &str| {
+        map(vec![
+            ("destModuleID", V::Int(id)),
+            ("destModuleParamName", V::Text(param.into())),
+            ("destModuleTypeString", V::Text(module.into())),
+            ("plainParams", map(vec![("kParamAmount", V::Float(48.0))])),
+            ("source", V::Array(vec![V::Int(6), V::Int(0)])),
+        ])
+    };
+    let fx = |name: &str, ty: i64, p: Vec<(&str, V)>| {
+        map(vec![("type", V::Int(ty)), (name, map(vec![("plainParams", map(p))]))])
+    };
+    let f = V::Float;
+    let payload = map(vec![
+        ("ModSlot0", slot("Oscillator", 3, "kParamVolume")),
+        ("ModSlot1", slot("Oscillator", 1, "kParamFine")),
+        ("ModSlot2", slot("Env", 1, "kParamDecay")),
+        (
+            "FXRack0",
+            map(vec![(
+                "FX",
+                V::Array(vec![
+                    fx("FXComp", 5, vec![("kParamMultiband", f(1.0)), ("kParamGain2", f(-8.0))]),
+                    fx("FXEQ", 7, vec![("kParamFreq1", f(120.0)), ("kParamType1", f(2.0)), ("kParamGain2", f(3.0))]),
+                    fx("FXConv", 11, vec![("kParamWet", f(25.0))]),
+                    fx("FXBode", 10, vec![("kParamShift", f(50.0)), ("kParamRange", f(200.0))]),
+                    fx("FXUtils", 12, vec![("kParamWidth", f(150.0)), ("kParamLFMono", f(1.0))]),
+                    fx("FXReverb", 6, vec![("kParamDelay", f(30.0))]),
+                ]),
+            )]),
+        ),
+    ]);
+    let (patch, _) = import_serum2_cbor_for_test(&payload);
+    let routes = &patch.blobs.mod_routes;
+    assert_eq!(routes[0].dst, ModTarget::NoiseLevel);
+    assert_eq!(routes[1].dst, ModTarget::Osc2Pitch);
+    assert!((routes[1].amount - 0.04).abs() < 1e-6);
+    assert_eq!(routes[2].dst, ModTarget::Env2Decay);
+    assert_eq!(patch.params["fx_mb_high"], -8.0);
+    assert_eq!(patch.params["fx_eq_lo_freq"], 120.0);
+    assert_eq!(patch.params["fx_eq_lo_type"], 2.0);
+    assert_eq!(patch.params["fx_eq_hi_gain"], 3.0);
+    assert_eq!(patch.params["fx_conv_on"], 1.0);
+    assert!((patch.params["fx_conv_mix"] - 0.25).abs() < 1e-6);
+    assert_eq!(patch.params["fx_fsh_hz"], -100.0);
+    assert_eq!(patch.params["fx_util_width"], 1.5);
+    assert_eq!(patch.params["fx_util_mono"], 120.0);
+    assert!((patch.params["fx_rev_pre"] - 0.03).abs() < 1e-6);
+}
+
+#[test]
 fn serum2_bus_racks_and_compressor_kinds_import() {
     use schachtel_import::cbor::CborValue as V;
 
@@ -912,4 +966,66 @@ fn spectral_osc_imports_its_embedded_audio_root_and_transients() {
         "a foreign sample path never ends up in the report"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Saved presets point at the extracted files, so importing another preset must not change them.
+#[test]
+fn a_later_import_keeps_the_earlier_wavetable() {
+    let dir = std::env::temp_dir().join(format!("schachtel_two_imports_{}", std::process::id()));
+    let path_of = |len: usize| {
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\xbb\0\0\0\x77\x01\0\x02\0\x10\0data".to_vec();
+        wav.extend_from_slice(&(len as u32 * 2).to_le_bytes());
+        wav.extend((0..len).flat_map(|i| (((i * 40_000 / len) as i32 - 20_000) as i16).to_le_bytes()));
+        let (patch, _) = schachtel_import::import_with_dir(&wav, "same.wav", Some(&dir)).unwrap();
+        match &patch.blobs.wavetables[0] {
+            schachtel_core::TableRef::File { path } => path.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let first = path_of(2048);
+    let kept = std::fs::read(&first).unwrap();
+    assert_ne!(first, path_of(4096));
+    assert_eq!(std::fs::read(&first).unwrap(), kept);
+    assert_eq!(first, path_of(2048), "the same content reuses the file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Source IDs and FX keys read from presets saved with one known setting each.
+#[test]
+fn serum2_mod_source_ids_delay_times_and_distortion_filter_import() {
+    use schachtel_import::cbor::CborValue as V;
+    use schachtel_import::serum2::serum2_mod_source;
+    let ids = [1, 2, 5, 6, 15, 16, 17, 18, 21, 33, 35, 37, 59];
+    use ModSource::*;
+    let want =
+        [ModWheel, Env1, Env4, Lfo1, Lfo10, Velocity, Keytrack, Aftertouch, Random, PitchBend, Slide, Lift, Random];
+    assert_eq!(ids.map(serum2_mod_source), want.map(Some));
+
+    let map = |v: Vec<(&str, V)>| V::Map(v.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let fx = |name: &str, ty: i64, p: Vec<(&str, V)>| {
+        map(vec![("type", V::Int(ty)), (name, map(vec![("plainParams", map(p))]))])
+    };
+    let f = V::Float;
+    let rack = V::Array(vec![
+        fx(
+            "FXDelay",
+            4,
+            vec![
+                ("kParamBeatSync", f(0.0)),
+                ("kParamTimeL", f(0.5)),
+                ("kParamTimeR", f(0.25)),
+                ("kParamFreq", f(650.0)),
+            ],
+        ),
+        fx("FXDistortion", 0, vec![("kParamPrePost", f(1.0)), ("kParamFreq", f(0.6082813739776611))]),
+    ]);
+    let (patch, _) = import_serum2_cbor_for_test(&map(vec![("FXRack0", map(vec![("FX", rack)]))]));
+    assert_eq!(patch.params["fx_dly_sync"], 0.0);
+    assert_eq!(patch.params["fx_dly_time"], 0.5);
+    assert_eq!(patch.params["fx_dly_link"], 0.0);
+    assert_eq!(patch.params["fx_dly_off_r"], 0.5);
+    assert_eq!(patch.params["fx_dly_bp"], 1.0);
+    assert_eq!(patch.params["fx_dly_bp_freq"], 650.0);
+    assert_eq!(patch.params["fx_dist_flt"], 1.0);
+    assert!((patch.params["fx_dist_flt_freq"] - 1000.0).abs() < 15.0);
 }

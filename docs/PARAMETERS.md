@@ -6,7 +6,7 @@ Do not edit by hand: run `cargo run -p gen-params`. -->
 Every schachtel parameter as hosts see it. The **ID** is what automation and presets store; it
 never changes. Ranges and defaults are shown in display units.
 
-1963 parameters.
+1964 parameters.
 
 | Name | ID | Range | Default | Description |
 |---|---|---|---|---|
@@ -1973,3 +1973,4 @@ never changes. Ranges and defaults are shown in display units.
 | Bus 1 Convolve Pre-Delay Div | `bus1_conv_pre_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 1: tempo-synced Convolve pre-delay (clamped to 250 ms). |
 | Bus 2 Convolve Pre-Delay Sync | `bus2_conv_pre_sync` | Off, On | Off | FX bus 2: sync Convolve pre-delay to host tempo. |
 | Bus 2 Convolve Pre-Delay Div | `bus2_conv_pre_div` | 1/32, 1/16T, 1/16, 1/16D, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1 Bar, 2 Bars, 4 Bars, 8 Bars | 1/4 | FX bus 2: tempo-synced Convolve pre-delay (clamped to 250 ms). |
+| A4 Reference | `tune_a4` | 400.00 to 480.00 | 440.00 | Frequency of A4 in Hz (400-480, default 440). A loaded Scala tuning keeps its own reference. |

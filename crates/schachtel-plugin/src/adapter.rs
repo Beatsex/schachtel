@@ -64,6 +64,9 @@ impl Core {
                 loader.load_ir_detached(rack, ir.clone());
             }
         }
+        if old.map_or(blobs.tuning.is_some(), |o| o.tuning != blobs.tuning) {
+            loader.load_tuning_detached(blobs.tuning.clone());
+        }
         self.requested = Some(blobs.clone());
     }
 
@@ -86,7 +89,8 @@ impl Core {
         let irs = blobs.convolve_ir.iter().enumerate().filter_map(|(rack, ir)| {
             loader.load_ir_blocking(rack, ir.clone()).err().map(|e| format!("convolve IR {}: {e}", rack + 1))
         });
-        tables.chain(samples).chain(noise).chain(irs).collect()
+        let tuning = loader.load_tuning_blocking(blobs.tuning.clone()).err().map(|e| format!("tuning: {e}"));
+        tables.chain(samples).chain(noise).chain(irs).chain(tuning).collect()
     }
 
     /// Apply the host's current values without smoothing and prepare for `sample_rate` / `max_block`.

@@ -30,5 +30,8 @@ wry = { version = "=0.58.0", default-features = false, features = ["os-webview"]
 raw-window-handle = "0.5"
 rwh06 = { package = "raw-window-handle", version = "0.6" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSView", "NSResponder", "objc2-core-foundation"] }
+
 [dev-dependencies]
 schachtel-render.workspace = true

@@ -28,6 +28,7 @@
       <label class="field"><span>Category</span><input id="save-cat" type="text" maxlength="32" list="save-cats" spellcheck="false" autocomplete="off"></label>
       <label class="field"><span>Author</span><input id="save-author" type="text" maxlength="64" spellcheck="false" autocomplete="off"></label>
     </div>
+    <label class="field"><span>Tags</span><input id="save-tags" type="text" maxlength="400" placeholder="warm, pluck, 90s" spellcheck="false" autocomplete="off"></label>
     <datalist id="save-cats"></datalist>
     <label class="field"><span>Notes</span><textarea id="save-notes" maxlength="1000" rows="3" spellcheck="true"></textarea></label>
     <div class="save-row"><span class="save-msg body" id="save-msg" role="status"></span><button class="sg-btn is-sm" id="save-cancel">Cancel</button><button class="sg-btn is-sm is-filled" id="save-ok">Save</button></div>
@@ -40,6 +41,18 @@
     </div>
     <div class="field-row"><span class="section">Size</span>
       <div class="sg-seg is-flat" id="zoom-seg" data-seg aria-label="Editor size"><button aria-pressed="false" data-zoom="0.75">75</button><button aria-pressed="false" data-zoom="0.9">90</button><button aria-pressed="true" data-zoom="1">100</button><button aria-pressed="false" data-zoom="1.25">125</button><button aria-pressed="false" data-zoom="1.5">150</button></div>
+    </div>
+    <div class="field-row"><span class="section">Env zoom</span>
+      <div class="sg-seg is-flat" data-seg data-pref-seg="envZoom" aria-label="Envelope graph zoom"><button aria-pressed="true" data-val="1">1×</button><button aria-pressed="false" data-val="2">2×</button><button aria-pressed="false" data-val="4">4×</button></div>
+    </div>
+    <div class="field-row"><span class="section">LFO cycles</span>
+      <div class="sg-seg is-flat" data-seg data-pref-seg="lfoCycles" aria-label="LFO graph cycles shown"><button aria-pressed="false" data-val="1">1</button><button aria-pressed="true" data-val="2">2</button><button aria-pressed="false" data-val="4">4</button><button aria-pressed="false" data-val="8">8</button></div>
+    </div>
+    <div class="field-row"><span class="section">Graph grid</span>
+      <div class="sg-seg is-flat" data-seg data-pref-seg="grid" aria-label="Graph grid divisions"><button aria-pressed="false" data-val="0">Off</button><button aria-pressed="true" data-val="4">4</button><button aria-pressed="false" data-val="8">8</button><button aria-pressed="false" data-val="16">16</button></div>
+    </div>
+    <div class="field-row"><span class="section">Knobs</span>
+      <div class="pref-checks"><label><input type="checkbox" data-pref-check="wheel"> Mouse wheel</label><label><input type="checkbox" data-pref-check="dblType"> Double-click types</label><label><input type="checkbox" data-pref-check="tips"> Tooltips</label></div>
     </div>
     <div class="body zoom-msg" id="zoom-msg" role="status"></div>
   </div>
@@ -1751,6 +1764,7 @@
           </div>
           <div class="mx-head"><span>Src</span><span>Dest</span><span>Amt</span><span></span></div>
           <div class="mx-rows" id="mx-rows"></div>
+          <details class="src-more"><summary>Sources: drag onto a knob</summary><div class="src-chips"><button class="src-chip" data-mod-source="M1" aria-label="M1 source: drag onto a knob">M1</button><button class="src-chip" data-mod-source="M2" aria-label="M2 source: drag onto a knob">M2</button><button class="src-chip" data-mod-source="M3" aria-label="M3 source: drag onto a knob">M3</button><button class="src-chip" data-mod-source="M4" aria-label="M4 source: drag onto a knob">M4</button><button class="src-chip" data-mod-source="M5" aria-label="M5 source: drag onto a knob">M5</button><button class="src-chip" data-mod-source="M6" aria-label="M6 source: drag onto a knob">M6</button><button class="src-chip" data-mod-source="M7" aria-label="M7 source: drag onto a knob">M7</button><button class="src-chip" data-mod-source="M8" aria-label="M8 source: drag onto a knob">M8</button><button class="src-chip" data-mod-source="CC A" aria-label="CC A source: drag onto a knob">CC A</button><button class="src-chip" data-mod-source="CC B" aria-label="CC B source: drag onto a knob">CC B</button><button class="src-chip" data-mod-source="CC C" aria-label="CC C source: drag onto a knob">CC C</button><button class="src-chip" data-mod-source="CC D" aria-label="CC D source: drag onto a knob">CC D</button><button class="src-chip" data-mod-source="VELO" aria-label="Velocity source: drag onto a knob">Vel</button><button class="src-chip" data-mod-source="NOTE" aria-label="Key source: drag onto a knob">Key</button><button class="src-chip" data-mod-source="RAND" aria-label="Random source: drag onto a knob">Rand</button><button class="src-chip" data-mod-source="MOD W" aria-label="Mod wheel source: drag onto a knob">Mod</button><button class="src-chip" data-mod-source="BEND" aria-label="Bend source: drag onto a knob">Bend</button><button class="src-chip" data-mod-source="PRESS" aria-label="Pressure source: drag onto a knob">Press</button><button class="src-chip" data-mod-source="SLIDE" aria-label="Slide source: drag onto a knob">Slide</button><button class="src-chip" data-mod-source="LIFT" aria-label="Lift source: drag onto a knob">Lift</button><button class="src-chip" data-mod-source="SEQ 1" aria-label="Seq 1 source: drag onto a knob">Seq 1</button><button class="src-chip" data-mod-source="SEQ 2" aria-label="Seq 2 source: drag onto a knob">Seq 2</button></div></details>
         </div>
       </section>
     </section>
@@ -3045,6 +3059,11 @@
           <div class="gl-knobs"><div data-knob tabindex="0" data-param="voice_limit" data-label="Voices"></div><div data-knob tabindex="0" data-param="glide_time" data-label="Glide"></div><div data-knob tabindex="0" data-param="drift" data-label="Drift"></div></div>
           <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Mode</span><div class="sg-seg is-flat" data-seg data-param="voice_mode" aria-label="Voice mode"></div></div><div class="ctl-field"><span class="ctl-field-lbl">Glide mode</span><div class="sg-seg is-flat" data-seg data-param="glide_mode" aria-label="Glide mode"></div></div><div class="ctl-field"><span class="ctl-field-lbl">Glide type</span><div class="sg-seg is-flat" data-seg data-param="glide_type" aria-label="Glide type"></div></div></div>
         </section>
+        <section class="panel gl-card" aria-label="Tuning">
+          <h3>Tuning</h3>
+          <div class="gl-knobs"><div data-knob tabindex="0" data-param="tune_a4" data-label="A4 Hz"></div></div>
+          <div class="gl-fields"><div class="ctl-field"><span class="ctl-field-lbl">Scala</span><div class="tuning-box" id="tuning-box" title="Drag a .scl file (and a .kbm keyboard map) here. Without one, notes are 12-tone equal temperament."><span class="ir-name" id="tuning-name">Drop .scl / .kbm</span><button class="ir-clear" id="tuning-clear" title="Back to 12-tone equal temperament" aria-label="Remove the tuning" hidden>×</button></div></div></div>
+        </section>
         <section class="panel gl-card gl-tall" data-on="arp_on" aria-label="Arpeggiator and Step Sequencer">
           <h3>Arp &amp; Seq<span class="grow"></span><button class="tog" data-param="seq_on" data-on-text="Seq" data-off-text="Seq">Seq</button><button class="tog" data-param="arp_latch" data-on-text="Latch" data-off-text="Latch">Latch</button><button class="tog" data-param="arp_retrig" data-on-text="Retrig" data-off-text="Retrig">Retrig</button><button class="tog" data-param="arp_on">On</button></h3>
           <div class="gl-knobs"><div data-knob tabindex="0" data-param="arp_octaves" data-label="Oct"></div><div data-knob tabindex="0" data-param="arp_gate" data-label="Gate"></div><div data-knob tabindex="0" data-param="arp_swing" data-label="Swing"></div><div data-knob tabindex="0" data-param="seq_len" data-label="Steps"></div></div>
@@ -3083,10 +3102,12 @@
           <ul class="br-cats" id="br-banks"></ul>
           <div class="br-sec">Categories</div>
           <ul class="br-cats" id="br-cats"></ul>
+          <div class="br-sec" id="br-tags-h" hidden>Tags</div>
+          <ul class="br-cats" id="br-tags" hidden></ul>
         </nav>
         <section class="panel br-list" aria-label="Presets">
           <div class="br-head" id="br-head">
-            <button data-sort="name" aria-sort="ascending">Name</button><button data-sort="category">Category</button><button data-sort="author">Author</button><button data-sort="group">Bank</button>
+            <button data-sort="name" aria-sort="ascending">Name</button><button data-sort="category">Category</button><button data-sort="author">Author</button><button data-sort="group">Bank</button><span aria-hidden="true"></span>
           </div>
           <div class="br-rows" id="br-rows" role="listbox" tabindex="0" aria-label="Preset list"></div>
           <div class="br-foot" id="br-foot"></div>
@@ -3096,11 +3117,14 @@
           <dl class="br-dl">
             <dt>Name</dt><dd id="br-i-name">—</dd>
             <dt>Category</dt><dd id="br-i-cat">—</dd>
+            <dt>Tags</dt><dd id="br-i-tags">—</dd>
             <dt>Author</dt><dd id="br-i-author">—</dd>
             <dt>Bank</dt><dd id="br-i-bank">—</dd>
             <dt>Notes</dt><dd id="br-i-comment" class="br-comment">—</dd>
           </dl>
           <div class="br-acts">
+            <button class="sg-btn is-sm" id="br-audition" title="Play a short C4 note with the current sound">Audition</button>
+            <label class="br-aud"><input type="checkbox" id="br-aud-auto"> Play on select</label>
             <button class="sg-btn is-sm" id="br-save" title="Save the current sound as a user preset">Save as…</button>
             <button class="sg-btn is-sm" id="br-rename" title="Rename this user preset" hidden>Rename</button>
             <button class="sg-btn is-sm" id="br-delete" title="Delete this user preset file" hidden>Delete</button>

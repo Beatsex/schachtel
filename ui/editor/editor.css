@@ -1499,18 +1499,22 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .br-cats button[aria-pressed="true"] .br-n { color: inherit; }
 .br-n { flex: none; font: 600 11px/1 var(--font-mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .br-list { padding: 0; overflow: hidden; }
-.br-head, .br-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 64px; gap: var(--space-2); align-items: center; padding: 0 var(--space-3); }
+.br-head, .br-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 64px 22px; gap: var(--space-2); align-items: center; padding: 0 var(--space-3); }
 .br-head { flex: none; height: 30px; border-bottom: 1px solid var(--studio-rule); }
 .br-head button { min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; font: 600 11px/14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); cursor: pointer; }
 .br-head button[aria-sort="ascending"]::after { content: " ↑"; }
 .br-head button[aria-sort="descending"]::after { content: " ↓"; }
 .br-head button:not([aria-sort="none"]) { color: var(--ink); }
+.br-star { border: 0; background: none; padding: 0; color: var(--ink-3); font-size: 13px; line-height: 16px; cursor: pointer; }
+.br-star[aria-pressed="true"] { color: var(--sg-accent, var(--ink)); }
+.br-star:hover { color: var(--ink); }
+.br-aud { display: inline-flex; align-items: center; gap: 4px; font: 11px/16px var(--font-mono); color: var(--ink-3); }
 .br-rows { flex: 1; min-height: 0; overflow: auto; outline: none; }
 .br-rows:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .br-row { height: 28px; border-bottom: 1px solid var(--track); font: 400 12px/16px var(--font-sans); color: var(--ink-2); cursor: pointer; }
 .br-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .br-row > span:first-child { font-weight: 600; color: var(--ink); }
-.br-row > span:last-child { font: 600 11px/1 var(--font-mono); text-transform: uppercase; color: var(--ink-3); }
+.br-row > span:last-of-type { font: 600 11px/1 var(--font-mono); text-transform: uppercase; color: var(--ink-3); }
 .br-row:hover { background: var(--studio-well); }
 .br-row[aria-selected="true"] { background: var(--ink); }
 .br-row[aria-selected="true"] > span { color: var(--studio-surface); }
@@ -1852,6 +1856,14 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 }
 
 /* Drag an Env / LFO tab onto a knob to modulate it. */
+.pref-checks { display: flex; flex-direction: column; gap: 3px; font: 11px/16px var(--font-mono); color: var(--ink-2); }
+.pref-checks label { display: flex; align-items: center; gap: 6px; }
+.src-more { flex: none; border-top: 1px dashed var(--studio-rule); padding: 3px 4px 0; font: 11px/16px var(--font-mono); color: var(--ink-3); }
+.src-more summary { cursor: pointer; padding: 1px 2px; }
+.src-more[open] { color: var(--ink-2); }
+.src-chips { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 0 4px; }
+.src-chip { border: 1px solid var(--studio-rule); background: none; color: var(--ink-2); border-radius: 9px; font: 11px/15px var(--font-mono); padding: 0 6px; cursor: grab; touch-action: none; }
+.src-chip:hover, .src-chip:focus-visible { color: var(--ink); border-color: var(--sg-accent, var(--mod)); }
 .mod-ghost {
   position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none;
   padding: 3px 8px; border-radius: 4px;
@@ -1885,8 +1897,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: 
 .app .stepper > .step-btn:first-child::after { left: -6px; }
 .app .stepper > .step-btn:last-child::after { right: -6px; }
 
-.ir-box { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 2px 6px; border-top: 1px dashed var(--studio-rule); color: var(--ink-3); font: 11px/16px var(--font-mono); }
-.ir-box.has { border-top-style: solid; color: var(--ink); }
+.ir-box, .tuning-box { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 2px 6px; border-top: 1px dashed var(--studio-rule); color: var(--ink-3); font: 11px/16px var(--font-mono); }
+.ir-box.has, .tuning-box.has { border-top-style: solid; color: var(--ink); }
 .ir-box.drag { border-top-color: var(--sg-accent); color: var(--sg-accent); }
 .ir-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ir-size { flex: none; font: inherit; background: transparent; color: inherit; border: 1px solid var(--studio-rule); }

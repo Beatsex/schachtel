@@ -16,7 +16,7 @@ planned yet; the user decides).
 | OSC: all sources side by side, modulation panel below | Osc page (rack + modulation bay) | HAVE |
 | MIX: one channel per source with routing, pan, fader | **Mix tab**: Osc 1–3, Sub, Noise, Filter 1/2, Out strips (on, filter route / type, pan or drive, fader); filter topology + split above | NEW |
 | MATRIX: full-page route list | **Matrix tab**: number, source, curve, amount, polarity, destination, aux source, mute, remove; same routes as the bay | NEW |
-| Preset browser | **Browse tab**: search, banks, categories with counts, sortable list, details, Save as… | NEW |
+| Preset browser | **Browse tab**: search, banks, categories with counts, sortable list, details, Save as…, multi-tag filters, favorites bank, audition (Wave 7) | NEW |
 | FX: rack list + module panels | FX tab (reorderable chain, one module shown) | HAVE |
 | GLOBAL: UI settings, voice control, quality, tuning | Global tab (output, voicing, arp/seq, MPE, expression) + settings popover (theme, size) | partly |
 | Wavetable editor | — | GAP |
@@ -34,11 +34,12 @@ planned yet; the user decides).
 | Idea | Notes | State |
 |---|---|---|
 | Drawable route curve | Curve **DRAW**: up to 16 points with bendable segments, editor below the Matrix list (presets Linear / Inverse / Ease in / Ease out / Steps); the 5 fixed curves stay | NEW |
+| Per-point LFO modulation | `LFO 1..10 POINT` targets move one breakpoint of a custom curve; point number per route; global sources only | HAVE (Wave 7) |
 | Aux invert, curve & slew | **Inv** + separate **Aux Curve** per route + independent **Rise / Fall** slew (`0–2000 ms`) | HAVE (Wave 1B) |
 | Output/scale column (post-curve gain) | **Output** 0–100 % per route, after curve, amount and aux | HAVE |
 | Lock Matrix toggle | **Lock Matrix** header button freezes route edits against accidental changes | HAVE (Wave 1B) |
 | Route-count badge on each source (macro, LFO, env) | Number on the ENV / LFO tabs and beside the macro and CC labels | HAVE |
-| Drag a source onto a knob to create a route | | PLANNED (Wave 7) |
+| Drag a source onto a knob to create a route | Env/LFO tabs and the source chips under the Matrix (`initModDrag`) | HAVE (Wave 7) |
 
 ### Browser
 | Idea | Notes | State |
@@ -70,15 +71,15 @@ planned yet; the user decides).
 | 10 LFOs (incl. Rössler 2D, Path XY X/Y, Dir, Mono, Anchor) | All 10 LFO tabs (`L1`–`L10`), 2D trajectory editor, Rössler chaos & `Lfo{1..10}Y` sources | HAVE (Wave 1A) |
 | 6 DAHDSR envelopes | Delay, Hold, Attack/Decay/Release curves, Tempo Sync & per-Env Legato across Env 1–6 | HAVE (Wave 1B) |
 | Extended filters, F1↔F2 blend, Env Untie | 23 extended Serum-2 filter models, Clean mode, Filter Level, per-source `F1↔F2` Blend, `UNTIE` filter tail release | HAVE (Wave 1C) |
-| Envelope / LFO view zoom and grid controls | | PLANNED (Wave 7) |
+| Envelope / LFO view zoom and grid controls | | DONE (Env zoom, LFO cycles, grid in settings) |
 
 ### Global and performance
 | Idea | Notes | State |
 |---|---|---|
 | Per-voice random / step values | `Random2`, `DiscreteRandom`, `Alt1`/`Alt2`, `VoiceIndex`, `ActiveVoices`, `Fixed` sources | HAVE (Wave 1B) |
 | Envelope and LFO time scaling | Env 1–6 Tempo Sync (`env*_sync`) + `Env{1..6}{Attack,Decay,Release}` mod targets | HAVE (Wave 1B) |
-| Tuning: A4 reference, tuning files | Scala `.scl`/`.kbm` / MTS-ESP | PLANNED (Wave 7) |
-| UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | PLANNED (Wave 7) |
+| Tuning: A4 reference, tuning files | `tune_a4` + Scala `.scl`/`.kbm` dropped on the Global tab (`schachtel-core::tuning`, embedded in the preset); MTS-ESP not included (licence check open) | HAVE (Wave 7); MTS-ESP PLANNED |
+| UI preferences: mouse-wheel control, double-click = reset or type, tooltips on/off | Double-click types a value today | DONE (wheel, double-click types, tooltips in settings) |
 | On-screen keyboard, clip / arp pattern slots | Clip slots (`12` patterns) + Arp importer | PARTIAL (Wave 6): 12 arp / sequence clips with automation and key-switch, arp note clips with grid editor and `ArpClip` import (HAVE); Chord mode and Strum lane in engine, preset, import and editor (HAVE); New-only step modes, wrap and range PLANNED; Serum's MIDI-clip player is not planned |
 
 ## Serum 2 Parity Roadmap (Waves 1–7)
@@ -89,4 +90,4 @@ planned yet; the user decides).
 4. **Wave 4 — Spectral Engine Parity (DONE, #94):** Serum-2 Spectral osc import (embedded audio, root, transients), two warp slots per osc (Shift/Stretch/Smear/Comb), spectral unison (up to 8 lanes, 4 in Eco) and 12 new mod targets. Still open: Serum's oscillator-level scan/loop keys and `kSpectralShift` mapping (see `formats/GAPS.md`).
 5. **Wave 5 — FX Rack Parity & Import Coverage (DONE in the importer, #95; key names unverified):** Serum-2 `FXRack1/2` bus send/order/filter/bias key mapping + compressor Single/Multiband import disambiguation.
 6. **Wave 6 — 12-Slot Clip & Pattern Sequencer (PARTIAL):** done: clips 1–12 as arp / sequence snapshots (`clip_active`, `clip_quant`, key switch, `blobs.clips`). Also done: note clips (beat-based note lists on held keys) and the `ArpClip0–11` import. Also done: Chord mode and Strum areas (engine, preset, `ArpClip` import of the Strum lane). Open: New-only step modes, wrap and range. The `MidiClip` player is dropped. 12 switchable Arp/Sequence clips with note/automation triggers and Serum 2 clip import.
-7. **Wave 7 — Workflow, Tuning & Global Polish (PLANNED):** Scala/MTS-ESP tuning, per-point LFO modulation (`LFOPointModBus`), drag-source-to-knob creation, multi-tag/favorites/audition in Preset Browser, zoom/grid view controls & UI preferences.
+7. **Wave 7 — Workflow, Tuning & Global Polish (DONE, MTS-ESP deferred):** Scala/MTS-ESP tuning, per-point LFO modulation (`Lfo*Point` targets, global sources), drag-source-to-knob creation, multi-tag/favorites/audition in Preset Browser, zoom/grid view controls & UI preferences.

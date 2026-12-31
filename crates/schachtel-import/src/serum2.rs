@@ -9,10 +9,10 @@
 //! - `21+J..25+J`: `u32` LE payload kind (`2`)
 //! - `25+J..`: zstd-compressed CBOR map (`28 B5 2F FD`)
 
-use std::io::Write;
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
+use ruzstd::decoding::StreamingDecoder;
 use schachtel_core::params::GrExt;
 use schachtel_core::{
     FxModuleId, LfoPointSpec, ModCurve, ModRoute, ModSource, ModTarget, Patch, Pid, TableRef, DEFAULT_FX_ORDER,
@@ -22,7 +22,7 @@ use schachtel_dsp::wavetable::FRAME_SIZE;
 use serde_json::Value;
 
 use crate::cbor::{self, CborValue};
-use crate::wavetable::{resample_frame_to_2048, write_wavetable_wav};
+use crate::wavetable::{resample_frame_to_2048, wavetable_wav_bytes, write_hashed_wav};
 use crate::{ImportError, ImportFormat, ImportReport, MappingStatus};
 
 const MAGIC: &[u8; 9] = b"XferJson\0";
@@ -54,8 +54,11 @@ pub fn serum2_warp_ext(menu: &str) -> Option<f32> {
         "kDistTube" => 8.0,
         "kDistSinFold" => 9.0,
         "kFM_SUB" => 16.0,
+        "kFM_NOISE" => 17.0,
+        "kAM_SUB" => 24.0,
         "kAM_NOISE" => 25.0,
         "kRM_SUB" => 29.0,
+        "kRM_NOISE" => 30.0,
         _ => return None,
     })
 }
@@ -214,9 +217,11 @@ pub fn serum2_filter_type(code: &str) -> (f32, f32, MappingStatus) {
 /// Map Serum 2 numeric mod source ID (`source[0]` / `source[1]`) to schachtel [`ModSource`].
 pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
     match id {
-        1 => Some(ModSource::Env1),
-        2 => Some(ModSource::Env2),
-        3 => Some(ModSource::Env3),
+        1 => Some(ModSource::ModWheel),
+        2 => Some(ModSource::Env1),
+        3 => Some(ModSource::Env2),
+        4 => Some(ModSource::Env3),
+        5 => Some(ModSource::Env4),
         6 => Some(ModSource::Lfo1),
         7 => Some(ModSource::Lfo2),
         8 => Some(ModSource::Lfo3),
@@ -235,6 +240,15 @@ pub fn serum2_mod_source(id: i64) -> Option<ModSource> {
         30 => Some(ModSource::Macro6),
         31 => Some(ModSource::Macro7),
         32 => Some(ModSource::Macro8),
+        16 => Some(ModSource::Velocity),
+        17 => Some(ModSource::Keytrack),
+        // Channel and poly aftertouch, and MPE Z (press).
+        18 | 19 | 36 => Some(ModSource::Aftertouch),
+        // NoteOn Rand 1, Rand 2 and discrete random.
+        21 | 22 | 59 => Some(ModSource::Random),
+        33 => Some(ModSource::PitchBend),
+        35 => Some(ModSource::Slide),
+        37 => Some(ModSource::Lift),
         _ => None,
     }
 }
@@ -306,6 +320,37 @@ pub fn serum2_mod_target(module: &str, id: i64, param: &str) -> Option<ModTarget
         ("FXDelay", _, "kParamWet") => Some(ModTarget::FxDlyMix),
         ("FXReverb", _, "kParamDecay") => Some(ModTarget::FxRevDecay),
         ("FXReverb", _, "kParamWet") => Some(ModTarget::FxRevMix),
+        // `Oscillator3` is the noise and `Oscillator4` the sub.
+        ("Oscillator", 3, "kParamVolume") => Some(ModTarget::NoiseLevel),
+        ("Oscillator", 3, "kParamPan") => Some(ModTarget::NoisePan),
+        ("Oscillator", 4, "kParamVolume") => Some(ModTarget::SubLevel),
+        ("Oscillator", 4, "kParamPan") => Some(ModTarget::SubPan),
+        ("Oscillator", 0, "kParamFine") => Some(ModTarget::Osc1Pitch),
+        ("Oscillator", 1, "kParamFine") => Some(ModTarget::Osc2Pitch),
+        ("Oscillator", 2, "kParamFine") => Some(ModTarget::Osc3Pitch),
+        ("Env", 0, "kParamAttack") => Some(ModTarget::Env1Attack),
+        ("Env", 0, "kParamDecay") => Some(ModTarget::Env1Decay),
+        ("Env", 0, "kParamRelease") => Some(ModTarget::Env1Release),
+        ("Env", 1, "kParamAttack") => Some(ModTarget::Env2Attack),
+        ("Env", 1, "kParamDecay") => Some(ModTarget::Env2Decay),
+        ("Env", 1, "kParamRelease") => Some(ModTarget::Env2Release),
+        ("Env", 2, "kParamAttack") => Some(ModTarget::Env3Attack),
+        ("Env", 2, "kParamDecay") => Some(ModTarget::Env3Decay),
+        ("Env", 2, "kParamRelease") => Some(ModTarget::Env3Release),
+        ("Env", 3, "kParamAttack") => Some(ModTarget::Env4Attack),
+        ("Env", 3, "kParamDecay") => Some(ModTarget::Env4Decay),
+        ("Env", 3, "kParamRelease") => Some(ModTarget::Env4Release),
+        ("LFO", 0, "kParamRate") => Some(ModTarget::Lfo1Rate),
+        ("LFO", 1, "kParamRate") => Some(ModTarget::Lfo2Rate),
+        ("LFO", 2, "kParamRate") => Some(ModTarget::Lfo3Rate),
+        ("LFO", 3, "kParamRate") => Some(ModTarget::Lfo4Rate),
+        ("LFO", 4, "kParamRate") => Some(ModTarget::Lfo5Rate),
+        ("LFO", 5, "kParamRate") => Some(ModTarget::Lfo6Rate),
+        ("LFO", 6, "kParamRate") => Some(ModTarget::Lfo7Rate),
+        ("LFO", 7, "kParamRate") => Some(ModTarget::Lfo8Rate),
+        ("LFO", 8, "kParamRate") => Some(ModTarget::Lfo9Rate),
+        ("LFO", 9, "kParamRate") => Some(ModTarget::Lfo10Rate),
+        ("FXConv", _, "kParamWet") => Some(ModTarget::FxConvMix),
         ("Global", _, "kParamMasterVolume") => Some(ModTarget::AmpLevel),
         _ => None,
     }
@@ -589,9 +634,8 @@ pub fn import_serum2(
                             frames.push(resample_frame_to_2048(&samples[start..end]));
                         }
                         if let Some(dir) = export_dir {
-                            std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-                            let out_path = dir.join(format!("osc{}_serum2_wt.wav", idx + 1));
-                            write_wavetable_wav(&out_path, &frames)?;
+                            let stem = format!("osc{}_serum2_wt", idx + 1);
+                            let out_path = write_hashed_wav(dir, &stem, &wavetable_wav_bytes(&frames))?;
                             patch.blobs.wavetables[idx] = TableRef::File { path: out_path };
                         }
                         report.push(
@@ -612,10 +656,8 @@ pub fn import_serum2(
                             let linked_path = if let Some(dir) = export_dir {
                                 if let Ok(raw) = std::fs::read(&local_path) {
                                     if let Ok(parsed) = crate::wavetable::read_wavetable_wav(&raw, None) {
-                                        std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-                                        let out_path = dir.join(format!("osc{}_serum2_local_wt.wav", idx + 1));
-                                        write_wavetable_wav(&out_path, &parsed.frames)?;
-                                        out_path
+                                        let stem = format!("osc{}_serum2_local_wt", idx + 1);
+                                        write_hashed_wav(dir, &stem, &wavetable_wav_bytes(&parsed.frames))?
                                     } else {
                                         local_path.clone()
                                     }
@@ -700,7 +742,8 @@ pub fn import_serum2(
                 MappingStatus::Approximated,
                 format!("noise sample mode on; sample '{path}' is relative to Serum's folders: drop the file on the Noise sample box"),
             );
-            if let Some(d) = find("detuneFactor").and_then(CborValue::as_f32) {
+            // 0.475822 is in 1004 of 1010 presets, so it is Serum's default: nothing to report.
+            if let Some(d) = find("detuneFactor").and_then(CborValue::as_f32).filter(|d| (d - 0.475_822).abs() > 1e-4) {
                 report.push(
                     "NoiseOsc3.detuneFactor",
                     None::<&str>,
@@ -1057,6 +1100,11 @@ pub fn import_serum2(
 
         match (serum2_mod_source(src_id), serum2_mod_target(dst_mod, dst_id, dst_param)) {
             (Some(src), Some(dst)) => {
+                // Serum's Fine knob spans 200 cents, our pitch target +-24 semitones.
+                let fine = dst_param == "kParamFine";
+                let amount = if fine { amount / 12.0 } else { amount };
+                // shortcut: our key tracking is centred on C4, Serum's Note# is not; rescale once measured.
+                let approx = fine || src == ModSource::Keytrack;
                 patch.blobs.mod_routes.push(ModRoute {
                     src,
                     aux,
@@ -1070,7 +1118,7 @@ pub fn import_serum2(
                 report.push(
                     format!("{key}:{src_id}->{dst_mod}.{dst_param}"),
                     Some(format!("{src:?}->{dst:?}")),
-                    MappingStatus::Mapped,
+                    if approx { MappingStatus::Approximated } else { MappingStatus::Mapped },
                     "mod route",
                 );
             }
@@ -1153,6 +1201,23 @@ pub fn import_serum2(
                                     set_p!("FXDistortion.shape", Pid::FxDistShape, shape, st, mode_s);
                                 }
                             }
+                            // Saved as 1 = Pre, 2 = Post (assumed); absent = filter off.
+                            if let Some(pos) = fx_f32(fx, "kParamPrePost") {
+                                set_p!(
+                                    "FXDistortion.kParamPrePost",
+                                    Pid::FxDistFlt,
+                                    pos,
+                                    MappingStatus::Mapped,
+                                    "filter"
+                                );
+                                // Exponential 8 Hz..22.05 kHz knob; 0.6083 reads 1000 Hz in Serum.
+                                let (hz, note) = match fx_f32(fx, "kParamFreq") {
+                                    Some(v) => (8.0 * (22_050.0_f32 / 8.0).powf(v), "filter freq"),
+                                    None => (425.0, "filter freq (Serum default)"),
+                                };
+                                let st = MappingStatus::Approximated;
+                                set_p!("FXDistortion.kParamFreq", Pid::FxDistFltFreq, hz, st, note);
+                            }
                             Some(FxModuleId::Distortion)
                         }
                         1 => {
@@ -1229,8 +1294,41 @@ pub fn import_serum2(
                                 };
                                 set_p!("FXDelay.mode", Pid::FxDlyMode, dm, MappingStatus::Mapped, mode_s);
                             }
-                            if let Some(damp) = fx_f32(fx, "kParamHighCut").or_else(|| fx_f32(fx, "kParamFreq")) {
+                            if let Some(damp) = fx_f32(fx, "kParamHighCut") {
                                 set_p!("FXDelay.damp", Pid::FxDlyDamp, damp, MappingStatus::Mapped, "damp");
+                            }
+                            // Serum's delay filter is a band-pass in Hz; the unit of its width (BW) is unknown.
+                            if let Some(hz) = fx_f32(fx, "kParamFreq") {
+                                let st = MappingStatus::Approximated;
+                                set_p!("FXDelay.bp", Pid::FxDlyBp, 1.0, st, "band-pass");
+                                set_p!("FXDelay.kParamFreq", Pid::FxDlyBpFreq, hz, st, "band-pass frequency");
+                            }
+                            // Sync is on unless saved as 0; free times are in seconds.
+                            let mut r_over_l = 1.0;
+                            if fx_f32(fx, "kParamBeatSync").is_some_and(|v| v < 0.5) {
+                                let st = MappingStatus::Mapped;
+                                set_p!("FXDelay.kParamBeatSync", Pid::FxDlySync, 0.0, st, "free time");
+                                if let Some(l) = fx_f32(fx, "kParamTimeL") {
+                                    set_p!("FXDelay.kParamTimeL", Pid::FxDlyTime, l, st, "left time");
+                                    r_over_l = fx_f32(fx, "kParamTimeR").map_or(1.0, |r| r / l);
+                                }
+                            }
+                            // Offsets scale each side (1.5 = dotted), in free and synced mode.
+                            let off_l = fx_f32(fx, "kParamOffsetL").unwrap_or(1.0);
+                            let off_r = fx_f32(fx, "kParamOffsetR").unwrap_or(1.0) * r_over_l;
+                            let status = |v: f32| {
+                                if (0.5..=2.0).contains(&v) {
+                                    MappingStatus::Mapped
+                                } else {
+                                    MappingStatus::Approximated
+                                }
+                            };
+                            if off_l != 1.0 {
+                                set_p!("FXDelay.kParamOffsetL", Pid::FxDlyOffL, off_l, status(off_l), "left offset");
+                            }
+                            if (off_r - off_l).abs() > 1e-4 {
+                                set_p!("FXDelay.link", Pid::FxDlyLink, 0.0, status(off_r), "unlinked times");
+                                set_p!("FXDelay.kParamOffsetR", Pid::FxDlyOffR, off_r, status(off_r), "right offset");
                             }
                             Some(FxModuleId::Delay)
                         }
@@ -1313,14 +1411,18 @@ pub fn import_serum2(
                                 let amt = if g <= 1.0 { g } else { (g / 24.0).clamp(0.0, 1.0) };
                                 set_p!("FXComp.amt", Pid::FxMbAmt, amt, MappingStatus::Approximated, "OTT depth");
                             }
-                            if let Some(lo) = fx_f32(fx, "kParamLowGain") {
-                                set_p!("FXComp.low", Pid::FxMbLow, lo, MappingStatus::Mapped, "low band gain");
+                            // Saved presets use `kParamGain0..2` (dB, low to high); the named keys are unseen.
+                            for (key, old, pid, what) in [
+                                ("kParamGain0", "kParamLowGain", Pid::FxMbLow, "low band gain"),
+                                ("kParamGain1", "kParamMidGain", Pid::FxMbMid, "mid band gain"),
+                                ("kParamGain2", "kParamHighGain", Pid::FxMbHigh, "high band gain"),
+                            ] {
+                                if let Some(g) = fx_f32(fx, key).or_else(|| fx_f32(fx, old)) {
+                                    set_p!(key, pid, g, MappingStatus::Approximated, what);
+                                }
                             }
-                            if let Some(mid) = fx_f32(fx, "kParamMidGain") {
-                                set_p!("FXComp.mid", Pid::FxMbMid, mid, MappingStatus::Mapped, "mid band gain");
-                            }
-                            if let Some(hi) = fx_f32(fx, "kParamHighGain") {
-                                set_p!("FXComp.high", Pid::FxMbHigh, hi, MappingStatus::Mapped, "high band gain");
+                            if let Some(g) = fx_f32(fx, "kParamMakeup") {
+                                set_p!("FXComp.out", Pid::FxMbOut, g, MappingStatus::Approximated, "make-up gain (dB)");
                             }
                             Some(FxModuleId::MultibandComp)
                         }
@@ -1377,6 +1479,11 @@ pub fn import_serum2(
                                 let sec = if pre > 1.0 { pre / 1000.0 } else { pre };
                                 set_p!("FXReverb.pre", Pid::FxRevPre, sec, MappingStatus::Mapped, "predelay");
                             }
+                            // Saved presets use `kParamDelay` in ms (0-250); ours ends at 100 ms.
+                            if let Some(ms) = fx_f32(fx, "kParamDelay") {
+                                let st = if ms > 100.0 { MappingStatus::Approximated } else { MappingStatus::Mapped };
+                                set_p!("FXReverb.delay", Pid::FxRevPre, (ms / 1000.0).clamp(0.0, 0.1), st, "predelay");
+                            }
                             Some(FxModuleId::Reverb)
                         }
                         7 => {
@@ -1414,6 +1521,27 @@ pub fn import_serum2(
                                             "pass direction the band can't do",
                                         ),
                                     }
+                                }
+                            }
+                            // Saved presets number the two bands: 1 = low, 2 = high. The type numbers
+                            // (absent = shelf, 1 = peak, 2 = pass) and the Reso-to-Q curve are not confirmed.
+                            for (n, freq, gain, ty_pid, q_pid) in [
+                                (1, Pid::FxEqLoFreq, Pid::FxEqLoGain, Pid::FxEqLoType, Pid::FxEqLoQ),
+                                (2, Pid::FxEqHiFreq, Pid::FxEqHiGain, Pid::FxEqHiType, Pid::FxEqHiQ),
+                            ] {
+                                if let Some(f) = fx_f32(fx, &format!("kParamFreq{n}")) {
+                                    set_p!("FXEQ.freq", freq, f, MappingStatus::Mapped, "band freq");
+                                }
+                                if let Some(g) = fx_f32(fx, &format!("kParamGain{n}")) {
+                                    set_p!("FXEQ.gain", gain, g, MappingStatus::Mapped, "band gain");
+                                }
+                                if let Some(t) = fx_f32(fx, &format!("kParamType{n}")) {
+                                    let t = t.round().clamp(0.0, 2.0);
+                                    set_p!("FXEQ.type", ty_pid, t, MappingStatus::Approximated, "band type");
+                                }
+                                if let Some(r) = fx_f32(fx, &format!("kParamReso{n}")) {
+                                    let q = 0.1 * 100.0f32.powf((r / 100.0).clamp(0.0, 1.0));
+                                    set_p!("FXEQ.q", q_pid, q, MappingStatus::Approximated, "band Q");
                                 }
                             }
                             Some(FxModuleId::Eq4)
@@ -1514,6 +1642,69 @@ pub fn import_serum2(
                                 );
                             }
                             Some(FxModuleId::HyperDim)
+                        }
+                        10 => {
+                            use MappingStatus::Approximated as A;
+                            set_p!("FXRack0.FXBode", Pid::FxFshOn, 1.0, MappingStatus::Mapped, "FX Frequency Shifter");
+                            if let Some(m) = mix {
+                                set_p!("FXBode.mix", Pid::FxFshMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            // Shift is read as percent of Range; the Range default is unseen, so both
+                            // must be saved. Our positive shift moves down, hence the sign.
+                            if let (Some(sh), Some(range)) = (fx_f32(fx, "kParamShift"), fx_f32(fx, "kParamRange")) {
+                                let hz = (-sh / 100.0 * range).clamp(-1000.0, 1000.0);
+                                set_p!("FXBode.shift", Pid::FxFshHz, hz, A, "shift");
+                            }
+                            if let Some(fb) = fx_f32(fx, "kParamFeedback") {
+                                set_p!("FXBode.fb", Pid::FxFshFb, norm01(fb) * 0.85, A, "feedback");
+                            }
+                            Some(FxModuleId::FreqShifter)
+                        }
+                        12 => {
+                            use MappingStatus::{Approximated as A, Mapped as M};
+                            set_p!("FXRack0.FXUtils", Pid::FxUtilOn, 1.0, M, "FX Utility");
+                            if let Some(m) = mix {
+                                set_p!("FXUtils.mix", Pid::FxUtilMix, m, M, "mix");
+                            }
+                            if let Some(w) = fx_f32(fx, "kParamWidth") {
+                                let st = if w > 200.0 { A } else { M };
+                                set_p!("FXUtils.width", Pid::FxUtilWidth, (w / 100.0).clamp(0.0, 2.0), st, "width");
+                            }
+                            if let Some(b) = fx_f32(fx, "kParamBalance") {
+                                set_p!("FXUtils.pan", Pid::FxUtilPan, (b / 100.0).clamp(-1.0, 1.0), A, "balance");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamHPF") {
+                                set_p!("FXUtils.hpf", Pid::FxUtilHpf, f.clamp(20.0, 2000.0), M, "high-pass");
+                            }
+                            if let Some(f) = fx_f32(fx, "kParamLPF") {
+                                set_p!("FXUtils.lpf", Pid::FxUtilLpf, f.clamp(200.0, 20_000.0), M, "low-pass");
+                            }
+                            if fx_f32(fx, "kParamLFMono").is_some_and(|v| v >= 0.5) {
+                                let hz = fx_f32(fx, "kParamLFXover");
+                                let st = if hz.is_some() { M } else { A };
+                                set_p!("FXUtils.mono", Pid::FxUtilMono, hz.unwrap_or(120.0), st, "mono bass");
+                            }
+                            for (key, pid) in
+                                [("kParamPolarityL", Pid::FxUtilInvL), ("kParamPolarityR", Pid::FxUtilInvR)]
+                            {
+                                if let Some(v) = fx_f32(fx, key) {
+                                    set_p!(key, pid, v, M, "polarity");
+                                }
+                            }
+                            Some(FxModuleId::Utility)
+                        }
+                        11 => {
+                            set_p!("FXRack0.FXConv", Pid::FxConvOn, 1.0, MappingStatus::Mapped, "FX Convolve");
+                            if let Some(m) = mix {
+                                set_p!("FXConv.mix", Pid::FxConvMix, m, MappingStatus::Mapped, "mix");
+                            }
+                            report.push(
+                                "FXRack0.type(11).impulse",
+                                None::<&str>,
+                                MappingStatus::Dropped,
+                                "Serum's impulse response is not available; ours stays at its default",
+                            );
+                            Some(FxModuleId::Convolve)
                         }
                         13 | 14 if primary_split => {
                             // Splitter L/H (13) or L/M/H (14): crossover Hz from kParamFreq(2); the band racks
@@ -2162,41 +2353,26 @@ fn embedded_audio(section: &CborValue) -> (Vec<Vec<f32>>, u32) {
     (chans, rate)
 }
 
-/// Decompress a zstd frame using the system `zstd` CLI (off the audio thread).
+/// Largest CBOR payload a preset may unpack to.
+const MAX_PAYLOAD: usize = 32 * 1024 * 1024;
+
+/// Decompress a zstd frame (off the audio thread), never to more than [`MAX_PAYLOAD`] bytes.
 fn decompress_zstd(compressed: &[u8], expected_size: usize) -> Result<Vec<u8>, ImportError> {
     if compressed.len() < 4 || compressed[0..4] != ZSTD_MAGIC {
         return Err(ImportError::InvalidContainer("payload does not start with zstd magic 28 B5 2F FD".into()));
     }
-    if expected_size > 32 * 1024 * 1024 {
+    if expected_size > MAX_PAYLOAD {
         return Err(ImportError::InvalidContainer("declared uncompressed payload exceeds 32 MB safety limit".into()));
     }
-    let mut child = Command::new("zstd")
-        .args(["-d", "-c", "--no-progress"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| ImportError::Io(format!("failed to invoke zstd CLI: {e}")))?;
-
-    // Feed stdin from a thread: a payload larger than the pipe buffers (embedded audio) would
-    // otherwise block here while zstd blocks writing its output.
-    let writer = child.stdin.take().map(|mut stdin| {
-        let data = compressed.to_vec();
-        std::thread::spawn(move || stdin.write_all(&data))
-    });
-    let output = child.wait_with_output().map_err(|e| ImportError::Io(format!("zstd wait failed: {e}")))?;
-    if let Some(w) = writer {
-        if let Ok(Err(e)) = w.join() {
-            if output.status.success() {
-                return Err(ImportError::Io(format!("zstd stdin write failed: {e}")));
-            }
-        }
+    let fail = |e: String| ImportError::InvalidContainer(format!("zstd decompression failed: {e}"));
+    let decoder = StreamingDecoder::new(compressed).map_err(|e| fail(e.to_string()))?;
+    let mut out = Vec::with_capacity(expected_size);
+    // One byte over the limit tells "too large" from "exactly the limit".
+    decoder.take(MAX_PAYLOAD as u64 + 1).read_to_end(&mut out).map_err(|e| fail(e.to_string()))?;
+    if out.len() > MAX_PAYLOAD {
+        return Err(fail("more than 32 MB".into()));
     }
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr);
-        return Err(ImportError::InvalidContainer(format!("zstd decompression failed: {}", err.trim())));
-    }
-    Ok(output.stdout)
+    Ok(out)
 }
 
 /// Pure-Rust RFC 1321 MD5 hex digest (for verifying Serum 2 `header.hash` integrity checksum).
@@ -2305,9 +2481,8 @@ fn import_spectral_osc(
         let frames = chans.iter().map(Vec::len).min().unwrap_or(0);
         if frames >= 16 && rate >= 8_000.0 {
             if let Some(dir) = export_dir {
-                std::fs::create_dir_all(dir).map_err(|e| ImportError::Io(e.to_string()))?;
-                let out_path = dir.join(format!("osc{}_serum2_spectral.wav", idx + 1));
-                write_float_wav(&out_path, &chans, frames, rate as u32)?;
+                let stem = format!("osc{}_serum2_spectral", idx + 1);
+                let out_path = write_hashed_wav(dir, &stem, &float_wav_bytes(&chans, frames, rate as u32))?;
                 patch.blobs.samples[idx] = Some(schachtel_core::patch::SampleSource::File(out_path));
                 report.push(
                     format!("{sp_key}.embedded_audio"),
@@ -2360,8 +2535,8 @@ fn import_spectral_osc(
     Ok(())
 }
 
-/// Write `chans` (1 or 2 equal-length channels) as a 32-bit float WAV file.
-fn write_float_wav(path: &Path, chans: &[Vec<f32>], frames: usize, rate: u32) -> Result<(), ImportError> {
+/// `chans` (1 or 2 equal-length channels) as the bytes of a 32-bit float WAV file.
+fn float_wav_bytes(chans: &[Vec<f32>], frames: usize, rate: u32) -> Vec<u8> {
     let n = chans.len().clamp(1, 2) as u16;
     let data_len = frames as u32 * n as u32 * 4;
     let mut b = Vec::with_capacity(44 + data_len as usize);
@@ -2382,11 +2557,21 @@ fn write_float_wav(path: &Path, chans: &[Vec<f32>], frames: usize, rate: u32) ->
             b.extend_from_slice(&ch[i].clamp(-4.0, 4.0).to_le_bytes());
         }
     }
-    std::fs::write(path, b).map_err(|e| ImportError::Io(e.to_string()))
+    b
 }
 
 #[cfg(test)]
 mod filter_type_tests {
+    #[test]
+    fn zstd_is_decoded_without_the_command_line_tool() {
+        let frame: &[u8] = &[
+            0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x58, 0x85, 0x00, 0x00, 0x50, 0x73, 0x63, 0x68, 0x61, 0x63, 0x68, 0x74, 0x65,
+            0x6c, 0x20, 0x01, 0x00, 0x4d, 0x0a, 0x12, 0xb4, 0x19, 0xa9, 0x7e,
+        ];
+        assert_eq!(super::decompress_zstd(frame, 64).unwrap(), b"schachtel schachtel schachtel");
+        assert!(super::decompress_zstd(&frame[..frame.len() - 6], 64).is_err());
+    }
+
     use super::*;
 
     #[test]

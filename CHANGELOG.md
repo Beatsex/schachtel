@@ -9,6 +9,11 @@ marked **(sound)**.
 
 ### Changed
 
+- Serum 2 import: the Mod Wheel was read as Env 1 and Env 2–4 were shifted by one. Fixed; Velocity, Note, Aftertouch, Random, Pitch Bend, MPE Y/Z and Release Velocity now import as mod sources, plus free delay times and the distortion filter.
+- **(sound)** Serum 2 import takes over more settings: modulation of noise, sub, fine tune,
+  envelope times and LFO rates, the multiband compressor band gains, the EQ bands, the Convolve
+  module, the frequency shifter, the utility module, the reverb predelay and the FM-from-noise
+  warps. Re-import a preset to get them.
 - **(sound)** Serum 2 import: `FXRack1/2` now fill the two FX buses (FX list, order, per-FX settings)
   and the Osc sends come from `RoutingSlot<n>.kParamFXBus<b>Level`. An `FXComp` without
   `kParamMultiband` is a single-band compressor (Serum stores only non-defaults), so presets that
@@ -58,6 +63,21 @@ marked **(sound)**.
   scan and loop settings are still reported as dropped.
 
 - **Convolve:** user impulse responses can be converted to minimum phase (`ϕ Min`, real cepstrum off the audio thread, stored in the preset alongside SIZE); Pre-Delay can now sync to host tempo (`Sync` + division, main rack and both buses, clamped to 250 ms).
+- Per-point LFO modulation: new targets LFO 1 to 10 POINT move one breakpoint of a custom LFO
+  curve (the route's point number picks it). Global sources only (macros, mod wheel, bend, CC,
+  voices). Costs nothing without such routes. Old presets are unaffected.
+- Interface preferences in the settings popover: Env zoom (1×, 2×, 4×), LFO cycles (1, 2, 4, 8),
+  graph grid (off, 4, 8, 16), optional mouse wheel on knobs, "double-click types" anywhere on a
+  knob, and tooltips on or off. Stored per user, no effect on sound or presets.
+- Preset browser: presets can carry several tags (typed in the Save dialog, shown and filtered in
+  Browse; tag filters combine), a star marks favorites (new Favorites bank, key F on a row), and
+  Audition plays a short C4 note, optionally on every preset you select.
+- Drag a modulation source onto a knob to create a route: besides the Env and LFO tabs this now
+  works for macros, MIDI CC A to D, velocity, note, random, mod wheel, bend, pressure, slide, lift
+  and the sequencer sources (open "Sources" under the Matrix).
+- Microtuning: drop a Scala `.scl` scale (and an optional `.kbm` keyboard map) on the editor to
+  tune every note; the files are saved inside the preset. New A4 Reference parameter (400 to
+  480 Hz) on the Global tab. 12-TET at 440 Hz sounds exactly as before. MTS-ESP is not included.
 - **Unison Mode** (per oscillator, wavetable): besides Curve (Linear or Exp) the unison voices can
   follow Super (tight center, far outer voices), Inverse (outer voices bunched near the full detune)
   or Random (a new random detune for every voice of every note). **Unison Drift** lets every unison

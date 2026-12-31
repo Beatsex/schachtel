@@ -2,7 +2,7 @@
 //! sample rate, detects Serum-style `clm ` chunk frame sizes, resamples each frame to 2048
 //! samples (cubic Hermite), and caps at 256 frames. Never panics on malformed/truncated data.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use schachtel_core::wav;
 use schachtel_dsp::wavetable::{Wavetable, FRAME_SIZE, MAX_FRAMES};
@@ -97,6 +97,16 @@ pub fn read_wavetable_wav(bytes: &[u8], frame_size_hint: Option<usize>) -> Resul
 /// 2048, crossfade interpolation, not a factory table), so other wavetable synths cut it right.
 pub fn write_wavetable_wav(path: &Path, frames: &[[f32; FRAME_SIZE]]) -> Result<(), ImportError> {
     std::fs::write(path, wavetable_wav_bytes(frames)).map_err(|e| ImportError::Io(e.to_string()))
+}
+
+/// Write `bytes` to `dir/<stem>_<content hash>.wav` and return the path. Saved presets point at these
+/// files, so a later import must never change one: other content gets another name.
+pub(crate) fn write_hashed_wav(dir: &Path, stem: &str, bytes: &[u8]) -> Result<PathBuf, ImportError> {
+    let path = dir.join(format!("{stem}_{}.wav", &crate::serum2::md5_hex(bytes)[..12]));
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(&path, bytes))
+        .map_err(|e| ImportError::Io(e.to_string()))?;
+    Ok(path)
 }
 
 /// The bytes [`write_wavetable_wav`] writes.
